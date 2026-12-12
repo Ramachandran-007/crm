@@ -1,4 +1,4 @@
-"""S01-SEC-64, S01-SEC-78 (ADR-Q7 owner override, contract 0.3.1; SEC-025): routing and 405.
+"""S01-SEC-64, S01-SEC-78 (Q-66 (ADR-Q7) owner override, contract 0.3.1; SEC-025): routing and 405.
 
 Documented routes (contract 0.3.1): ``POST /v1/goals``; ``GET /v1/goals/{id}``; ``GET /health/live``;
 ``GET /health/ready``. A known path with an unserved method -> 405 ``method_not_allowed`` with ``Allow``

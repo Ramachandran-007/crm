@@ -1,11 +1,11 @@
-"""CT-001..CT-036: independent contract tests for ``revenueos_contracts`` (v0.3.1).
+"""CT-001..CT-038: independent contract tests for ``revenueos_contracts`` (v0.3.2).
 
 Written by QA against the S00 shared conventions and the ratified S01 decisions
 (docs/decisions/S01-ratified.md: D-02 envelope names, D-03 error codes, D-10
-structured ``next``; §8 Q-8 ``spend_cap_reached`` / ``paused_budget``, Q-9
-``ERROR_CHECK_ORDER``; §8.2 contract-wide number rule; §8.4 ADR-Q7 405
-``method_not_allowed`` + routing steps, Q-11 remaining budget, Q-12
-``paused_budget`` exits, Q-13 calendar windows), not against the package's own
+structured ``next``; §8 Q-70 (Q-8) ``spend_cap_reached`` / ``paused_budget``, Q-71 (Q-9)
+``ERROR_CHECK_ORDER``; §8.2 contract-wide number rule; §8.4 Q-66 (ADR-Q7) 405
+``method_not_allowed`` + routing steps, Q-85 (Q-11) remaining budget, Q-86 (Q-12)
+``paused_budget`` exits, Q-87 (Q-13) calendar windows), not against the package's own
 tests. Skipped if the package is not importable, unless
 REVENUEOS_REQUIRE_IMPLEMENTATION=1 (then a missing package is an error).
 
@@ -227,7 +227,7 @@ def test_ct016_invalid_keys_rejected(key) -> None:
 
 
 # --- errors -----------------------------------------------------------------
-# D-03 set + Q-8 ``spend_cap_reached`` (S01-ratified §8) + ADR-Q7 ``method_not_allowed`` (§8.4,
+# D-03 set + Q-70 (Q-8) ``spend_cap_reached`` (S01-ratified §8) + Q-66 (ADR-Q7) ``method_not_allowed`` (§8.4,
 # contract 0.3.1): exactly 13 codes and their HTTP statuses.
 V1_CODES = {
     "unauthenticated": 401,
@@ -247,23 +247,23 @@ V1_CODES = {
 
 
 def test_ct017_error_codes_match_d03_plus_q8_plus_q7() -> None:
-    """CT-017 (0.3.1): ErrorCode is exactly the D-03 set plus Q-8 ``spend_cap_reached`` plus
-    ADR-Q7 ``method_not_allowed`` (13 codes); the pre-D-03 name is gone."""
+    """CT-017 (0.3.1): ErrorCode is exactly the D-03 set plus Q-70 (Q-8) ``spend_cap_reached`` plus
+    Q-66 (ADR-Q7) ``method_not_allowed`` (13 codes); the pre-D-03 name is gone."""
     values = {getattr(c, "value", c) for c in rc.ErrorCode}
     assert len(V1_CODES) == 13
-    assert values == set(V1_CODES), f"ErrorCode differs from D-03 + Q-8 + Q-7: {sorted(values ^ set(V1_CODES))}"
+    assert values == set(V1_CODES), f"ErrorCode differs from D-03 + Q-70 (Q-8) + Q-66 (Q-7): {sorted(values ^ set(V1_CODES))}"
     assert "idempotency_conflict" not in values, "pre-D-03 code name still present"
 
 
 @pytest.mark.parametrize("code,status", sorted(V1_CODES.items()))
 def test_ct017b_error_code_http_status(code: str, status: int) -> None:
-    """CT-017b: each code maps to its ratified HTTP status (spend_cap_reached -> 429, Q-8)."""
+    """CT-017b: each code maps to its ratified HTTP status (spend_cap_reached -> 429, Q-70 (Q-8))."""
     assert rc.http_status_for(code) == status
     assert rc.HTTP_STATUS_BY_ERROR_CODE[rc.ErrorCode(code)] == status
 
 
 def test_ct017d_retry_after_codes() -> None:
-    """CT-017d (D-03, Q-8): exactly 429 rate_limited, 429 spend_cap_reached and 503
+    """CT-017d (D-03, Q-70 (Q-8)): exactly 429 rate_limited, 429 spend_cap_reached and 503
     dependency_unavailable require Retry-After; no other code does."""
     expected = {"rate_limited", "spend_cap_reached", "dependency_unavailable"}
     assert {getattr(c, "value", c) for c in rc.RETRY_AFTER_ERROR_CODES} == expected
@@ -272,7 +272,7 @@ def test_ct017d_retry_after_codes() -> None:
 
 
 def test_ct017e_spend_cap_error_body_is_valid_error_v1() -> None:
-    """CT-017e (Q-8): a spend_cap_reached ErrorV1 validates with details null; an unknown
+    """CT-017e (Q-70 (Q-8)): a spend_cap_reached ErrorV1 validates with details null; an unknown
     code still raises (the server must never emit a code outside ErrorCode)."""
     m = rc.ErrorV1.model_validate(
         {"code": "spend_cap_reached", "message": "Spend cap reached.", "request_id": "req-1", "details": None}
@@ -283,7 +283,7 @@ def test_ct017e_spend_cap_error_body_is_valid_error_v1() -> None:
 
 
 def test_ct017f_allow_header_codes() -> None:
-    """CT-017f (ADR-Q7, 0.3.1): exactly 405 method_not_allowed requires an ``Allow`` header;
+    """CT-017f (Q-66 (ADR-Q7), 0.3.1): exactly 405 method_not_allowed requires an ``Allow`` header;
     no other code does, and 405 does not require Retry-After."""
     assert {getattr(c, "value", c) for c in rc.ALLOW_HEADER_ERROR_CODES} == {"method_not_allowed"}
     for code in V1_CODES:
@@ -618,7 +618,7 @@ def test_ct027e_documented_number_examples(name: str, reason: str) -> None:
     assert exc.value.reason == _reason(reason)
 
 
-# --- Q-9 error precedence ------------------------------------------------------
+# --- Q-71 (Q-9) error precedence ------------------------------------------------------
 Q9_ORDER = [
     ("route", 404, {"not_found"}),
     ("method", 405, {"method_not_allowed"}),
@@ -634,7 +634,7 @@ Q9_ORDER = [
 
 
 def test_ct028_error_check_order_is_q9() -> None:
-    """CT-028 (Q-9 + 0.3.1 routing steps): ERROR_CHECK_ORDER is importable from the package
+    """CT-028 (Q-71 (Q-9) + 0.3.1 routing steps): ERROR_CHECK_ORDER is importable from the package
     root and is exactly 404 route -> 405 method -> 413 -> 415 -> 401 -> 403 -> 429 ->
     422 parse -> 409 -> 422."""
     from revenueos_contracts import ERROR_CHECK_ORDER, ErrorCheck  # root import is part of the contract
@@ -671,9 +671,9 @@ def test_ct028b_error_check_order_properties() -> None:
     assert len(steps) == len(set(steps))
 
 
-# --- paused_budget (Q-8) -------------------------------------------------------
+# --- paused_budget (Q-70 (Q-8)) -------------------------------------------------------
 def test_ct029_paused_budget_status_and_transitions() -> None:
-    """CT-029 (Q-8): paused_budget exists; entered only from planning/running; leaves only to
+    """CT-029 (Q-70 (Q-8)): paused_budget exists; entered only from planning/running; leaves only to
     planning/running/cancelled; never to completed; not terminal; not initial."""
     S = rc.GoalStatus
     assert S("paused_budget") is S.PAUSED_BUDGET
@@ -694,7 +694,7 @@ def test_ct029_paused_budget_status_and_transitions() -> None:
 
 
 def test_ct030_spend_cap_constants() -> None:
-    """CT-030 (Q-8): hard caps in integer paise under the D-22 money rule."""
+    """CT-030 (Q-70 (Q-8)): hard caps in integer paise under the D-22 money rule."""
     assert rc.SPEND_CAP_PER_GOAL_MINOR == 50_000
     assert rc.SPEND_CAP_PER_TENANT_DAY_MINOR == 200_000
     assert rc.SPEND_CAP_GLOBAL_MONTH_MINOR == 2_500_000
@@ -703,9 +703,9 @@ def test_ct030_spend_cap_constants() -> None:
         assert type(v) is int and 0 <= v <= rc.MAX_SAFE_INTEGER
 
 
-# --- step 8 lists every field error (Q-9, N3/N4 at contract level) ------------
+# --- step 8 lists every field error (Q-71 (Q-9), N3/N4 at contract level) ------------
 def test_ct031_validation_lists_all_field_errors() -> None:
-    """CT-031 (Q-9 step 8, HTTP_ERRORS N3): every field error is listed in details."""
+    """CT-031 (Q-71 (Q-9) step 8, HTTP_ERRORS N3): every field error is listed in details."""
     body = valid_goal_body("contract")
     body["tenant_id"] = str(uuid.uuid4())
     body["success"]["qualified_accounts"] = -1
@@ -733,7 +733,7 @@ def test_ct031b_unsupported_goal_type_wins_and_all_errors_listed() -> None:
     assert ("body", "goal_type") in locs and ("body", "intent") in locs, locs
 
 
-# --- paused_budget exits (Q-12, 0.3.1) ---------------------------------------------------
+# --- paused_budget exits (Q-86 (Q-12), 0.3.1) ---------------------------------------------------
 def _aware(days: float = 0.0, seconds: float = 0.0):
     from datetime import UTC, datetime, timedelta
 
@@ -741,7 +741,7 @@ def _aware(days: float = 0.0, seconds: float = 0.0):
 
 
 def test_ct032_resume_target_is_persisted_previous_state_only() -> None:
-    """CT-032 (Q-12): resume_target returns planning/running unchanged; anything else raises."""
+    """CT-032 (Q-86 (Q-12)): resume_target returns planning/running unchanged; anything else raises."""
     S = rc.GoalStatus
     assert rc.PAUSED_BUDGET_RESUMABLE_STATES == {S.PLANNING, S.RUNNING}
     assert rc.resume_target("planning") is S.PLANNING
@@ -753,66 +753,270 @@ def test_ct032_resume_target_is_persisted_previous_state_only() -> None:
 
 
 def test_ct033_can_exit_paused_budget_matrix() -> None:
-    """CT-033 (Q-12): human resumes only to the persisted phase or cancels; system only cancels
-    and only after >= 7 days; agent never exits; unknown actors/states deny; naive datetimes raise."""
+    """CT-033 (Q-86 (Q-12) as amended by §8.5; 0.3.2): human resumes only to the persisted phase and only while the
+    auto-cancel is NOT due (SR-17: once due, cancel only); human cancel always; system only cancels and only
+    once due; agent never exits; unknown actors/targets deny; invalid previous state -> resume refused but
+    cancel still allowed; naive datetimes raise. ``db_now`` is keyword-only."""
     from datetime import timedelta
 
     assert rc.PAUSED_BUDGET_AUTO_CANCEL_AFTER == timedelta(days=7)
     t0 = _aware()
     early, due = _aware(days=6, seconds=86_399), _aware(days=7)
 
-    def ok(prev, dst, actor, now):
-        return rc.can_exit_paused_budget(prev, dst, actor_type=actor, entered_at=t0, now=now)
+    def ok(prev, dst, actor, db_now):
+        return rc.can_exit_paused_budget(prev, dst, actor_type=actor, entered_at=t0, db_now=db_now)
 
     for prev in ("planning", "running"):
         other = "running" if prev == "planning" else "planning"
-        for now in (early, due):
-            assert ok(prev, prev, "human", now) is True
-            assert ok(prev, "cancelled", "human", now) is True
-            assert ok(prev, other, "human", now) is False, "resume to the other phase"
-            assert ok(prev, prev, "system", now) is False, "no auto-resume"
-            assert ok(prev, prev, "agent", now) is False
-            assert ok(prev, "cancelled", "agent", now) is False
+        assert ok(prev, prev, "human", early) is True
+        assert ok(prev, prev, "human", due) is False, "SR-17: resume refused once the auto-cancel is due"
+        for db_now in (early, due):
+            assert ok(prev, "cancelled", "human", db_now) is True
+            assert ok(prev, other, "human", db_now) is False, "resume to the other phase"
+            assert ok(prev, prev, "system", db_now) is False, "no auto-resume"
+            assert ok(prev, prev, "agent", db_now) is False
+            assert ok(prev, "cancelled", "agent", db_now) is False
             for dst in ("completed", "failed", "paused", "blocked", "awaiting_approval", "accepted",
                         "paused_budget", "CANCELLED", "nope"):
-                assert ok(prev, dst, "human", now) is False, dst
+                assert ok(prev, dst, "human", db_now) is False, dst
         assert ok(prev, "cancelled", "system", early) is False
         assert ok(prev, "cancelled", "system", due) is True
         for actor in ("Human", "HUMAN", "System", "", "owner", None):
             assert ok(prev, "cancelled", actor, due) is False, actor
     for prev in ("accepted", "paused", "blocked", "paused_budget", "Planning", None):
-        assert ok(prev, "cancelled", "human", due) is False, prev
-        assert ok(prev, "planning", "human", due) is False, prev
+        # §8.5: an invalid stored previous state refuses resume but still allows cancel
+        assert ok(prev, "planning", "human", early) is False, prev
+        assert ok(prev, "running", "human", early) is False, prev
+        assert ok(prev, "cancelled", "human", early) is True, prev
+        assert ok(prev, "cancelled", "human", due) is True, prev
+        assert ok(prev, "cancelled", "system", early) is False, prev
+        assert ok(prev, "cancelled", "system", due) is True, prev
+        assert ok(prev, "cancelled", "agent", due) is False, prev
     from datetime import datetime
 
     naive = datetime(2026, 12, 1, 6, 0)
     with pytest.raises(ValueError):
-        rc.can_exit_paused_budget("planning", "cancelled", actor_type="human", entered_at=naive, now=due)
+        rc.can_exit_paused_budget("planning", "cancelled", actor_type="human", entered_at=naive, db_now=due)
     with pytest.raises(ValueError):
-        rc.can_exit_paused_budget("planning", "cancelled", actor_type="human", entered_at=t0, now=naive)
+        rc.can_exit_paused_budget("planning", "cancelled", actor_type="human", entered_at=t0, db_now=naive)
+    with pytest.raises(TypeError):  # the 0.3.1 keyword is gone: callers must name the DB clock
+        rc.can_exit_paused_budget("planning", "cancelled", actor_type="human", entered_at=t0, now=due)
 
 
 def test_ct033b_paused_budget_auto_cancel_due() -> None:
-    """CT-033b (Q-12): due iff elapsed >= 7 days on UTC instants; a clock behind entered_at is never due."""
+    """CT-033b (Q-86 (Q-12), §8.5): due iff elapsed >= 7 x 24 h on UTC instants; a clock behind entered_at is never
+    due; ``db_now`` is keyword-only (positional or ``now=`` -> TypeError)."""
     from datetime import datetime, timedelta, timezone
 
     t0 = _aware()
-    assert rc.paused_budget_auto_cancel_due(t0, _aware(days=7)) is True
-    assert rc.paused_budget_auto_cancel_due(t0, _aware(days=7, seconds=-0.001)) is False
-    assert rc.paused_budget_auto_cancel_due(t0, _aware(days=-1)) is False
+    assert rc.paused_budget_auto_cancel_due(t0, db_now=_aware(days=7)) is True
+    assert rc.paused_budget_auto_cancel_due(t0, db_now=_aware(days=7, seconds=-0.001)) is False
+    assert rc.paused_budget_auto_cancel_due(t0, db_now=_aware(days=-1)) is False
     ist = timezone(timedelta(hours=5, minutes=30))
-    assert rc.paused_budget_auto_cancel_due(t0, _aware(days=7).astimezone(ist)) is True
+    assert rc.paused_budget_auto_cancel_due(t0, db_now=_aware(days=7).astimezone(ist)) is True
     with pytest.raises(ValueError):
-        rc.paused_budget_auto_cancel_due(datetime(2026, 12, 1), _aware(days=8))
+        rc.paused_budget_auto_cancel_due(datetime(2026, 12, 1), db_now=_aware(days=8))
+    with pytest.raises(TypeError):
+        rc.paused_budget_auto_cancel_due(t0, _aware(days=8))  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        rc.paused_budget_auto_cancel_due(t0, now=_aware(days=8))  # type: ignore[call-arg]
 
 
-# --- spend caps: Q-11 remaining budget / reservation, Q-13 calendar windows -------------------
+# --- paused_budget exits, contracts v0.3.2 (S01-ratified §8.5: Q-86 (Q-12) details, SR-17, tzdata) ----------
+_PREV_VALID = ("planning", "running")
+_PREV_INVALID = ("accepted", "paused", "blocked", "paused_budget", "completed", "Planning", "RUNNING", "", "nope", None)
+_ACTORS = ("human", "system", "agent", "Human", "", None, "owner")
+_TARGETS = ("planning", "running", "cancelled", "completed", "failed", "paused", "blocked", "awaiting_approval",
+            "accepted", "paused_budget", "CANCELLED", "nope")
+
+
+def _decide(prev, dst, actor, db_now, entered_at=None):
+    return rc.decide_paused_budget_exit(prev, dst, actor_type=actor, entered_at=entered_at or _aware(), db_now=db_now)
+
+
+def test_ct037_decision_object_has_no_truth_value_and_is_consistent() -> None:
+    """CT-037 (0.3.2): ``decide_paused_budget_exit`` returns ``PausedBudgetExitDecision(allowed, reason,
+    alert)``; ``bool(decision)`` raises TypeError (``if decision:`` can never be read as "allowed");
+    ``allowed`` is a real bool and agrees with ``can_exit_paused_budget`` for every input."""
+    d = _decide("planning", "planning", "human", _aware(days=1))
+    assert isinstance(d, rc.PausedBudgetExitDecision)
+    assert d.allowed is True and d.reason == rc.PausedBudgetExitReason.HUMAN_RESUME and d.alert is None
+    with pytest.raises(TypeError):
+        bool(d)
+    with pytest.raises(TypeError):
+        if d:  # noqa: SIM108
+            pass
+    for days in (1, 7, 30):
+        for prev in (*_PREV_VALID, *_PREV_INVALID):
+            for actor in _ACTORS:
+                for dst in _TARGETS:
+                    dec = _decide(prev, dst, actor, _aware(days=days))
+                    assert type(dec.allowed) is bool
+                    assert dec.allowed is rc.can_exit_paused_budget(
+                        prev, dst, actor_type=actor, entered_at=_aware(), db_now=_aware(days=days)
+                    ), (prev, dst, actor, days)
+    with pytest.raises((TypeError, ValueError)):
+        rc.PausedBudgetExitDecision(allowed=True, reason=rc.PausedBudgetExitReason.AUTO_CANCEL_DUE)
+    with pytest.raises(TypeError):
+        rc.PausedBudgetExitDecision(allowed=1, reason=rc.PausedBudgetExitReason.HUMAN_CANCEL)  # type: ignore[arg-type]
+
+
+def test_ct037b_never_permanently_stuck_invariant() -> None:
+    """CT-037b (§8.5 Q-86 (Q-12) details: "a goal can never be permanently stuck in paused_budget"): for EVERY
+    stored previous state (valid, invalid, None, garbage) and every elapsed time, a human cancel is allowed;
+    once the auto-cancel is due, the system cancel is allowed too. So an exit always exists."""
+    R = rc.PausedBudgetExitReason
+    for prev in (*_PREV_VALID, *_PREV_INVALID, 0, b"running"):
+        for days, seconds in ((0, 0), (3, 0), (6, 86_399), (7, 0), (7, 1), (365, 0)):
+            db_now = _aware(days=days, seconds=seconds)
+            human = _decide(prev, "cancelled", "human", db_now)
+            assert human.allowed is True and human.reason == R.HUMAN_CANCEL, (prev, days)
+            system = _decide(prev, "cancelled", "system", db_now)
+            if (days, seconds) >= (7, 0):
+                assert system.allowed is True and system.reason == R.SYSTEM_AUTO_CANCEL, (prev, days)
+            else:
+                assert system.allowed is False and system.reason == R.AUTO_CANCEL_NOT_DUE, (prev, days)
+            assert any(_decide(prev, dst, actor, db_now).allowed for dst in _TARGETS for actor in _ACTORS)
+
+
+@pytest.mark.parametrize("prev", _PREV_INVALID)
+def test_ct037c_invalid_previous_state_cancel_allowed_with_alert(prev) -> None:
+    """CT-037c (§8.5 "Changed"): an invalid stored previous state -> resume refused
+    (``INVALID_PREVIOUS_STATE``), cancel allowed (human any time; system once due), and EVERY decision,
+    allowed or not and for every actor, carries ``alert=INVALID_PREVIOUS_STATE``. A valid one never alerts."""
+    R, A = rc.PausedBudgetExitReason, rc.PausedBudgetAlert
+    early, due = _aware(days=1), _aware(days=8)
+    for dst in ("planning", "running"):
+        d = _decide(prev, dst, "human", early)
+        assert d.allowed is False and d.reason == R.INVALID_PREVIOUS_STATE and d.alert == A.INVALID_PREVIOUS_STATE
+    d = _decide(prev, "cancelled", "human", early)
+    assert d.allowed is True and d.reason == R.HUMAN_CANCEL and d.alert == A.INVALID_PREVIOUS_STATE
+    d = _decide(prev, "cancelled", "system", due)
+    assert d.allowed is True and d.reason == R.SYSTEM_AUTO_CANCEL and d.alert == A.INVALID_PREVIOUS_STATE
+    for actor in _ACTORS:
+        for dst in _TARGETS:
+            assert _decide(prev, dst, actor, early).alert == A.INVALID_PREVIOUS_STATE, (actor, dst)
+    for ok_prev in _PREV_VALID:
+        for actor in _ACTORS:
+            for dst in _TARGETS:
+                assert _decide(ok_prev, dst, actor, early).alert is None
+
+
+def test_ct037d_cancel_only_once_due() -> None:
+    """CT-037d (§8.5 SR-17): once the 7-day auto-cancel is due, a human resume is refused
+    (``AUTO_CANCEL_DUE``) and cancel is the only exit; one microsecond before, the resume is allowed."""
+    R = rc.PausedBudgetExitReason
+    t0 = _aware()
+    just_before = _aware(days=7, seconds=-0.000001)
+    for prev in _PREV_VALID:
+        assert _decide(prev, prev, "human", just_before, t0).allowed is True
+        for db_now in (_aware(days=7), _aware(days=7, seconds=1), _aware(days=30)):
+            d = _decide(prev, prev, "human", db_now, t0)
+            assert d.allowed is False and d.reason == R.AUTO_CANCEL_DUE, db_now
+            allowed = {(dst, actor) for dst in _TARGETS for actor in _ACTORS if _decide(prev, dst, actor, db_now, t0).allowed}
+            assert allowed == {("cancelled", "human"), ("cancelled", "system")}, allowed
+
+
+def test_ct037e_due_is_judged_on_db_now_only() -> None:
+    """CT-037e (§8.5 SR-17: "due" is judged on database time, never the caller's clock): ``db_now`` is a
+    required keyword-only parameter of every paused_budget time function, no other clock parameter exists,
+    and the result follows ``db_now`` alone: a db_now far in the past or future gives the answer for THAT
+    instant, whatever the host clock says."""
+    import inspect
+    from datetime import UTC, datetime, timedelta
+
+    for fn in (rc.paused_budget_auto_cancel_due, rc.decide_paused_budget_exit, rc.can_exit_paused_budget):
+        params = inspect.signature(fn).parameters
+        assert "db_now" in params and params["db_now"].kind is inspect.Parameter.KEYWORD_ONLY, fn.__name__
+        assert params["db_now"].default is inspect.Parameter.empty, f"{fn.__name__}: db_now must be required"
+        assert not ({"now", "now_utc", "clock", "current_time"} & set(params)), fn.__name__
+    past0 = datetime(2001, 1, 1, tzinfo=UTC)
+    future0 = datetime(2999, 1, 1, tzinfo=UTC)
+    assert rc.paused_budget_auto_cancel_due(past0, db_now=past0 + timedelta(days=7)) is True  # host clock: 2026+
+    assert rc.paused_budget_auto_cancel_due(future0, db_now=future0 + timedelta(days=6)) is False  # host: far earlier
+    assert _decide("planning", "planning", "human", future0 + timedelta(days=6), future0).allowed is True
+    assert _decide("planning", "planning", "human", past0 + timedelta(days=7), past0).allowed is False
+
+
+def test_ct037f_new_york_dst_regression() -> None:
+    """CT-037f (SR-16 regression, §8.5 "7 x 24 h measured in UTC"): both datetimes in America/New_York (one
+    shared tzinfo, so naive Python arithmetic would subtract WALL-CLOCK time). Autumn: entered 2026-10-25
+    02:00 EDT, db_now 2026-11-01 01:30 EST (after fall-back): true elapsed 7 d 0 h 30 m -> due (wall clock
+    says 6 d 23 h 30 m). Spring: entered 2026-03-02 02:30 EST, db_now 2026-03-09 02:45 EDT: true elapsed
+    6 d 23 h 15 m -> NOT due (wall clock says 7 d 0 h 15 m)."""
+    from datetime import UTC, datetime
+    from zoneinfo import ZoneInfo
+
+    ny = ZoneInfo("America/New_York")
+    a0 = datetime(2026, 10, 25, 2, 0, tzinfo=ny)
+    a1 = datetime(2026, 11, 1, 1, 30, fold=1, tzinfo=ny)  # second 01:30, EST
+    assert (a1.astimezone(UTC) - a0.astimezone(UTC)).total_seconds() == 7 * 86_400 + 1_800  # fixture sanity
+    assert (a1 - a0).total_seconds() < 7 * 86_400  # the wall-clock trap is real
+    assert rc.paused_budget_auto_cancel_due(a0, db_now=a1) is True
+    assert _decide("running", "running", "human", a1, a0).allowed is False
+    assert _decide("running", "cancelled", "system", a1, a0).allowed is True
+    s0 = datetime(2026, 3, 2, 2, 30, tzinfo=ny)
+    s1 = datetime(2026, 3, 9, 2, 45, tzinfo=ny)
+    assert s1.utcoffset() != s0.utcoffset()  # DST started in between
+    assert (s1.astimezone(UTC) - s0.astimezone(UTC)).total_seconds() == 7 * 86_400 - 2_700
+    assert (s1 - s0).total_seconds() > 7 * 86_400
+    assert rc.paused_budget_auto_cancel_due(s0, db_now=s1) is False
+    assert _decide("planning", "planning", "human", s1, s0).allowed is True
+    assert _decide("planning", "cancelled", "system", s1, s0).allowed is False
+
+
+def test_ct038_spend_window_zone_loads_from_pinned_tzdata() -> None:
+    """CT-038 (§8.5 "tzdata"): ``load_spend_window_zone()`` defaults to ``Asia/Kolkata`` and loads from the
+    pinned ``tzdata`` package (2026.6), not from the host tz database: it still loads with the host search
+    path pointed at an empty directory."""
+    import importlib.metadata
+    import tempfile
+    import zoneinfo
+
+    assert importlib.metadata.version("tzdata") == "2026.6"
+    assert rc.SPEND_WINDOW_TZ == "Asia/Kolkata"
+    z = rc.load_spend_window_zone()
+    assert z.key == "Asia/Kolkata"
+    from datetime import UTC, datetime
+
+    assert datetime(2026, 12, 12, 0, 0, tzinfo=UTC).astimezone(z).utcoffset().total_seconds() == 5.5 * 3600
+    saved = zoneinfo.TZPATH
+    with tempfile.TemporaryDirectory() as empty:
+        try:
+            zoneinfo.reset_tzpath(to=[empty])
+            assert rc.load_spend_window_zone("Pacific/Chatham").key == "Pacific/Chatham"
+        finally:
+            zoneinfo.reset_tzpath(to=saved)
+
+
+@pytest.mark.parametrize(
+    "name,reason",
+    [
+        ("localtime", "host_dependent"), ("LOCALTIME", "host_dependent"), ("posixrules", "host_dependent"),
+        ("Factory", "host_dependent"), ("posix/Asia/Kolkata", "host_dependent"), ("right/UTC", "host_dependent"),
+        ("", "not_a_zone_name"), ("/etc/localtime", "not_a_zone_name"), ("../etc/passwd", "not_a_zone_name"),
+        (" Asia/Kolkata", "not_a_zone_name"), ("Asia/Kolkata ", "not_a_zone_name"), (None, "not_a_zone_name"),
+        (b"Asia/Kolkata", "not_a_zone_name"), ("Not/AZone", "unknown_zone"), ("asia/kolkata", "unknown_zone"),
+    ],
+)
+def test_ct038b_spend_window_zone_refusals(name, reason) -> None:
+    """CT-038b (§8.5 "tzdata", Q-87 (Q-13)): unknown, host-dependent (``localtime`` ...), malformed or empty zone
+    names raise ``SpendWindowZoneError`` (a ValueError) with a ``reason``; the message never echoes the value."""
+    with pytest.raises(rc.SpendWindowZoneError) as ei:
+        rc.load_spend_window_zone(name)
+    assert isinstance(ei.value, ValueError)
+    assert ei.value.reason == reason and ei.value.reason == rc.SpendWindowZoneErrorReason(reason)
+    if isinstance(name, str) and len(name.strip()) >= 4:
+        assert name.strip() not in str(ei.value)
+
+
+# --- spend caps: Q-85 (Q-11) remaining budget / reservation, Q-87 (Q-13) calendar windows -------------------
 _BAD_AMOUNTS = [(True, TypeError), (1.0, TypeError), ("1", TypeError), (None, TypeError),
                 (-1, ValueError), (2**53, ValueError)]
 
 
 def test_ct034_remaining_budget_is_lowest_of_three() -> None:
-    """CT-034 (Q-11): remaining_budget_minor = min(goal, tenant-day, global-month); D-22 money rule."""
+    """CT-034 (Q-85 (Q-11)): remaining_budget_minor = min(goal, tenant-day, global-month); D-22 money rule."""
     assert rc.remaining_budget_minor(50_000, 200_000, 2_500_000) == 50_000
     assert rc.remaining_budget_minor(50_000, 10, 2_500_000) == 10
     assert rc.remaining_budget_minor(50_000, 200_000, 0) == 0
@@ -830,7 +1034,7 @@ def test_ct034_remaining_budget_is_lowest_of_three() -> None:
 
 
 def test_ct034b_reservation_allowed_never_clamps() -> None:
-    """CT-034b (Q-11, Q-11a): estimate <= remaining is allowed, above is refused (no clamping);
+    """CT-034b (Q-85 (Q-11), Q-95 (Q-11a)): estimate <= remaining is allowed, above is refused (no clamping);
     an estimate < 1 paisa raises (an exhausted cap never passes)."""
     assert rc.reservation_allowed(1, 1) is True
     assert rc.reservation_allowed(10, 10) is True
@@ -848,7 +1052,7 @@ def test_ct034b_reservation_allowed_never_clamps() -> None:
 
 
 def test_ct035_calendar_windows_ist() -> None:
-    """CT-035 (Q-13): calendar windows in Asia/Kolkata (UTC+05:30): the day resets at IST midnight
+    """CT-035 (Q-87 (Q-13)): calendar windows in Asia/Kolkata (UTC+05:30): the day resets at IST midnight
     (18:30 UTC), the month on the 1st at IST midnight; at exactly midnight the new window has started."""
     from datetime import UTC, datetime
 
@@ -869,7 +1073,7 @@ def test_ct035_calendar_windows_ist() -> None:
 
 
 def test_ct036_retry_after_seconds_rounds_up_and_is_positive() -> None:
-    """CT-036 (Q-13): Retry-After = whole seconds to the reset, rounded up, >= 1."""
+    """CT-036 (Q-87 (Q-13)): Retry-After = whole seconds to the reset, rounded up, >= 1."""
     from datetime import UTC, datetime
 
     tz = "Asia/Kolkata"
@@ -898,7 +1102,7 @@ def test_ct036_retry_after_seconds_rounds_up_and_is_positive() -> None:
     ],
 )
 def test_ct036b_window_inputs_fail_closed(now: str, tz, period) -> None:
-    """CT-036b (Q-13): naive or non-UTC now_utc, a non-IANA tz (incl. ``localtime``) or an unknown
+    """CT-036b (Q-87 (Q-13)): naive or non-UTC now_utc, a non-IANA tz (incl. ``localtime``) or an unknown
     period raises ValueError in every window function (callers treat it as a refused reservation)."""
     from datetime import UTC, datetime, timedelta, timezone
 

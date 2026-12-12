@@ -1,11 +1,11 @@
-"""One startup guard: ``assert_profile_safety()`` (S01-ratified §1.1; D-06, D-11, D-12; ADR-Q5;
-ADR-Q6 as ratified 2026-12-12; §8.2 "APP URL must not resolve to the migration role").
+"""One startup guard: ``assert_profile_safety()`` (S01-ratified §1.1; D-06, D-11, D-12; Q-64 (ADR-Q5);
+Q-65 (ADR-Q6) as ratified 2026-12-12; §8.2 "APP URL must not resolve to the migration role").
 
 A test-only capability fails closed outside local/test, and the runtime DB role is checked in
 every profile. Checks, in this order (the first failing one is reported):
 
 1. ``unknown_profile`` - ``REVENUEOS_ENV`` is not exactly one of ``local``, ``test``, ``staging``,
-   ``pilot``, ``production``. Unset or empty means ``production`` (§1.1 check 4, D-12, ADR-Q5).
+   ``pilot``, ``production``. Unset or empty means ``production`` (§1.1 check 4, D-12, Q-64 (ADR-Q5)).
 2. ``inspector_url`` - ``REVENUEOS_INSPECTOR_DATABASE_URL`` is present (even empty) outside
    local/test (§1.1 check 1, D-06). Only its presence is checked; the API never connects with it.
 3. ``fault_inject`` - ``REVENUEOS_FAULT_INJECT`` is present (even empty) and the profile is not
@@ -15,10 +15,17 @@ every profile. Checks, in this order (the first failing one is reported):
    says (§1.1 check 2, D-11).
 5. ``token_config`` - outside local/test (SR-08, §8.4): ``REVENUEOS_TOKEN_ISSUER``,
    ``REVENUEOS_TOKEN_AUDIENCE`` or ``REVENUEOS_TOKEN_KID`` is unset, empty or blank, or equals
-   (after trimming and case-folding) a synthetic/dev identifier: the synthetic issuer, audience
-   or kid, or the synthetic key fingerprint; or contains the synthetic issuer, kid or fingerprint.
-   There is no default for these outside local/test (``config.token_identity``).
-6. ``db_role`` - in EVERY profile (ADR-Q6, §8.2): the app DSN names a forbidden (superuser) user,
+   (after NFKC normalisation, trimming and case-folding; Q-101 (SRQ-4), SR-18) a synthetic/dev
+   identifier: the synthetic issuer, audience or kid, or the synthetic key fingerprint; or
+   contains the synthetic issuer, kid or fingerprint. There is no default for these outside
+   local/test (``config.token_identity``).
+6. ``spend_window_tz`` - in EVERY profile (§8.5 "tzdata"): ``REVENUEOS_SPEND_WINDOW_TZ`` (unset
+   means ``Asia/Kolkata``) cannot be loaded as a fixed IANA zone from the pinned ``tzdata``
+   package: empty, padded, not an IANA name, host-dependent (``localtime``, ``posixrules``,
+   ``Factory``, ``posix/``, ``right/``), unknown, or tzdata missing/broken
+   (``revenueos_contracts.load_spend_window_zone``). No I/O beyond reading tz data, so it runs
+   before anything is connected.
+7. ``db_role`` - in EVERY profile (Q-65 (ADR-Q6), §8.2): the app DSN names a forbidden (superuser) user,
    or the same user as ``REVENUEOS_MIGRATION_DATABASE_URL`` / ``REVENUEOS_INSPECTOR_DATABASE_URL``
    (parsed, never connected); or the connected role fails
    ``revenueos_persistence.assert_db_role_safe(conn, migration_role=resolve_migration_role(env))``
@@ -31,8 +38,8 @@ On failure ``ProfileSafetyError(check)`` is raised. The run command prints exact
 include a DSN, password, key material or a configured token identifier.
 
 SR-09: ``assert_profile_safety()`` is the ONLY sequence. ``bootstrap.build_runtime`` calls it and
-nothing else; it hands over the engine as a factory, so the engine is built only after checks 1-5
-and the pre-connect part of 6 passed, and the connected part of 6 waits here for PostgreSQL.
+nothing else; it hands over the engine as a factory, so the engine is built only after checks 1-6
+and the pre-connect part of 7 passed, and the connected part of 7 waits here for PostgreSQL.
 ``cli`` calls ``assert_env_profile_safety`` (checks 1-3, the same functions, in the same order)
 once before configuring logging, purely as an early exit; ``build_runtime`` re-runs them.
 """
@@ -40,6 +47,7 @@ once before configuring logging, purely as an early exit; ``build_runtime`` re-r
 from __future__ import annotations
 
 import time
+import unicodedata
 from collections.abc import Callable, Mapping
 from typing import Final
 from urllib.parse import unquote, urlsplit
@@ -66,6 +74,7 @@ from .dev.synthetic_key import (
     SYNTHETIC_TOKEN_KID,
 )
 from .keys import VerificationKey
+from .spend_window import SpendWindowZoneError, load_spend_window_zone, spend_window_tz_name
 
 __all__ = [
     "CHECKS",
@@ -75,11 +84,20 @@ __all__ = [
     "assert_dsn_roles_distinct",
     "assert_env_profile_safety",
     "assert_profile_safety",
+    "assert_spend_window_tz_check",
     "assert_synthetic_key_check",
     "assert_token_config_check",
 ]
 
-CHECKS: Final = ("unknown_profile", "inspector_url", "fault_inject", "synthetic_key", "token_config", "db_role")
+CHECKS: Final = (
+    "unknown_profile",
+    "inspector_url",
+    "fault_inject",
+    "synthetic_key",
+    "token_config",
+    "spend_window_tz",
+    "db_role",
+)
 
 # Role NAME of the migration role (no secret); Platform's resolve_migration_role reads it too.
 MIGRATION_ROLE_ENV: Final = "REVENUEOS_MIGRATION_DB_ROLE"
@@ -88,7 +106,7 @@ TENANT_TABLES: Final = ("tenants", "goals", "goal_requests", "outbox_events")
 
 
 class DatabaseUnavailableAtStartup(RuntimeError):
-    """PostgreSQL did not accept the check-6 connection within ``REVENUEOS_DB_STARTUP_WAIT_S``."""
+    """PostgreSQL did not accept the check-7 connection within ``REVENUEOS_DB_STARTUP_WAIT_S``."""
 
 
 class ProfileSafetyError(RuntimeError):
@@ -125,7 +143,11 @@ def assert_synthetic_key_check(profile: str, key: VerificationKey) -> None:
 
 # -- check 5: token identifiers (SR-08) ----------------------------------------------------------
 def _norm(value: str) -> str:
-    return value.strip().casefold()
+    """Comparison form of a token identifier (Q-101 (SRQ-4), SR-18): NFKC, case-folded, NFKC again (the
+    Unicode "NFKC_Casefold" idea: folding can produce non-NFKC text), then trimmed. So fullwidth,
+    ligature, compatibility and mis-cased variants of a synthetic value compare equal to it."""
+    folded = unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", value).casefold())
+    return folded.strip()
 
 
 # Exact (normalised) values refused for ANY of iss / aud / kid: every synthetic identifier and the
@@ -154,7 +176,19 @@ def assert_token_config_check(profile: str, env: Mapping[str, str]) -> None:
             raise ProfileSafetyError("token_config", f"{var} must not be a synthetic/dev value outside local/test")
 
 
-# -- check 6: database role -------------------------------------------------------------------
+# -- check 6: spend-window time zone (§8.5 "tzdata") -------------------------------------------
+def assert_spend_window_tz_check(env: Mapping[str, str]) -> None:
+    """Check 6, every profile. The zone (default ``Asia/Kolkata``) must load as a fixed IANA zone.
+    The message never echoes the configured value."""
+    try:
+        load_spend_window_zone(spend_window_tz_name(env))
+    except SpendWindowZoneError as exc:  # message = reason only, never the value
+        raise ProfileSafetyError("spend_window_tz", f"REVENUEOS_SPEND_WINDOW_TZ refused: {exc.reason.value}") from None
+    except Exception:  # noqa: BLE001 - anything unexpected from the loader also refuses (fail closed)
+        raise ProfileSafetyError("spend_window_tz", "REVENUEOS_SPEND_WINDOW_TZ refused: zone loader failed") from None
+
+
+# -- check 7: database role -------------------------------------------------------------------
 def _dsn_user(dsn: str) -> str | None:
     """User name of a ``postgresql://`` URL (parsed only; nothing is connected)."""
     parts = urlsplit(dsn.strip())
@@ -164,7 +198,7 @@ def _dsn_user(dsn: str) -> str | None:
 
 
 def assert_dsn_roles_distinct(env: Mapping[str, str]) -> str:
-    """Pre-connect part of check 6. Returns the app DSN user.
+    """Pre-connect part of check 7. Returns the app DSN user.
 
     The migration and inspector DSNs are only PARSED here to compare user names (§8.2); the API
     never opens a connection with them.
@@ -193,7 +227,7 @@ def assert_dsn_roles_distinct(env: Mapping[str, str]) -> str:
     return app_user
 
 
-# ADR-Q6 (ratified): member, directly or TRANSITIVELY, of any superuser or BYPASSRLS role.
+# Q-65 (ADR-Q6) (ratified): member, directly or TRANSITIVELY, of any superuser or BYPASSRLS role.
 _DANGEROUS_MEMBERSHIP_SQL = text(
     """
     WITH RECURSIVE up(oid) AS (
@@ -234,7 +268,7 @@ def _migration_role_names(conn: Connection, env: Mapping[str, str]) -> set[str]:
 
 
 def assert_db_role_check(engine: Engine, env: Mapping[str, str]) -> None:
-    """Connected part of check 6, all profiles. Raises ``ProfileSafetyError("db_role")``."""
+    """Connected part of check 7, all profiles. Raises ``ProfileSafetyError("db_role")``."""
     from revenueos_persistence import UnsafeDatabaseRoleError, assert_db_role_safe, resolve_migration_role
 
     try:
@@ -267,7 +301,7 @@ EngineSource = Engine | Callable[[], Engine]
 
 
 def _wait_for_db_role_check(engine: Engine, env: Mapping[str, str], wait_s: float) -> None:
-    """Connected part of check 6, retried while PostgreSQL is unavailable (never on a refusal)."""
+    """Connected part of check 7, retried while PostgreSQL is unavailable (never on a refusal)."""
     from .store import classify_db_error
 
     deadline = time.monotonic() + wait_s
@@ -288,23 +322,24 @@ def assert_profile_safety(
     engine: EngineSource | None,
     db_wait_s: float = 0.0,
 ) -> str:
-    """THE startup guard (S01-ratified §1.1, SR-09): checks 1-6 in order; returns the profile.
+    """THE startup guard (S01-ratified §1.1, SR-09): checks 1-7 in order; returns the profile.
 
     ``engine`` is an ``Engine`` or a zero-argument factory. A factory is called only after checks
-    1-5 and the pre-connect part of 6 passed, so nothing is connected before them. If the
-    connected part of 6 refuses (or PostgreSQL stays unavailable for ``db_wait_s``), the engine
-    is disposed before the error propagates. ``engine=None`` is for unit tests of checks 1-5 and
-    6 pre-connect only; the run command always passes the real engine factory.
+    1-6 and the pre-connect part of 7 passed, so nothing is connected before them. If the
+    connected part of 7 refuses (or PostgreSQL stays unavailable for ``db_wait_s``), the engine
+    is disposed before the error propagates. ``engine=None`` is for unit tests of checks 1-6 and
+    7 pre-connect only; the run command always passes the real engine factory.
     """
     profile = assert_env_profile_safety(env)  # 1-3
     assert_synthetic_key_check(profile, verification_key)  # 4
     assert_token_config_check(profile, env)  # 5
-    assert_dsn_roles_distinct(env)  # 6, pre-connect
+    assert_spend_window_tz_check(env)  # 6, every profile
+    assert_dsn_roles_distinct(env)  # 7, pre-connect
     if engine is None:
         return profile
     eng = engine if isinstance(engine, Engine) else engine()
     try:
-        _wait_for_db_role_check(eng, env, db_wait_s)  # 6, connected role
+        _wait_for_db_role_check(eng, env, db_wait_s)  # 7, connected role
     except BaseException:
         eng.dispose()
         raise

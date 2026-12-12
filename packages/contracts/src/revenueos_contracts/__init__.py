@@ -9,15 +9,24 @@ pre-S01 amendments (docs/decisions/S01-ratified.md §6): ``parse_json_strict``,
 
 0.3.0 (S01-ratified §8, §8.2, §8.3 step 1): contract-wide number rule in
 ``parse_json_strict``, ``ErrorCode.SPEND_CAP_REACHED`` (429),
-``ERROR_CHECK_ORDER`` (Q-9 precedence, amends D-04), ``GoalStatus.PAUSED_BUDGET``
-and the Q-8 spend-cap constants (enforced from S04).
+``ERROR_CHECK_ORDER`` (Q-71 (Q-9) precedence, amends D-04), ``GoalStatus.PAUSED_BUDGET``
+and the Q-70 (Q-8) spend-cap constants (enforced from S04).
 
 0.3.1 (S01-ratified §8.4): ``ErrorCode.METHOD_NOT_ALLOWED`` (405 + ``Allow``,
-ADR-Q7) and the routing steps at the head of ``ERROR_CHECK_ORDER``; Q-12
+Q-66 (ADR-Q7)) and the routing steps at the head of ``ERROR_CHECK_ORDER``; Q-86 (Q-12)
 ``paused_budget`` exits (``resume_target``, ``can_exit_paused_budget``,
-7-day auto-cancel); Q-11 ``remaining_budget_minor`` / ``reservation_allowed``;
-Q-13 calendar windows (``SPEND_WINDOW_TZ``, ``window_reset_utc``,
+7-day auto-cancel); Q-85 (Q-11) ``remaining_budget_minor`` / ``reservation_allowed``;
+Q-87 (Q-13) calendar windows (``SPEND_WINDOW_TZ``, ``window_reset_utc``,
 ``retry_after_seconds``).
+
+0.3.2 (S01-ratified §8.5, SR-16, SR-17): exit decisions for ``paused_budget`` as
+a structured result (``decide_paused_budget_exit`` ->
+``PausedBudgetExitDecision`` with ``reason`` and ``alert``); resume refused once
+the auto-cancel is due, judged on database time (keyword ``db_now``); an invalid
+stored previous state refuses resume, allows cancel and raises
+``PausedBudgetAlert.INVALID_PREVIOUS_STATE``; elapsed-time and deadline checks
+compare in UTC; pinned ``tzdata`` and ``load_spend_window_zone`` /
+``SpendWindowZoneError`` for the startup refusal.
 """
 
 from __future__ import annotations
@@ -101,8 +110,12 @@ from .lifecycle import (
     PAUSED_BUDGET_RESUMABLE_STATES,
     TERMINAL_GOAL_STATUSES,
     GoalStatus,
+    PausedBudgetAlert,
+    PausedBudgetExitDecision,
+    PausedBudgetExitReason,
     can_exit_paused_budget,
     can_transition,
+    decide_paused_budget_exit,
     paused_budget_auto_cancel_due,
     resume_target,
 )
@@ -120,6 +133,9 @@ from .spend_caps import (
     SPEND_CAP_PER_TENANT_DAY_MINOR,
     SPEND_WINDOW_TZ,
     SpendWindow,
+    SpendWindowZoneError,
+    SpendWindowZoneErrorReason,
+    load_spend_window_zone,
     remaining_budget_minor,
     reservation_allowed,
     retry_after_seconds,
@@ -134,7 +150,7 @@ from .validation import (
     safe_validation_details,
 )
 
-__version__ = "0.3.1"
+__version__ = "0.3.2"
 CONTRACTS_VERSION = __version__
 
 __all__ = [  # noqa: RUF022 - grouped by topic on purpose
@@ -172,10 +188,14 @@ __all__ = [  # noqa: RUF022 - grouped by topic on purpose
     "TERMINAL_GOAL_STATUSES",
     "INITIAL_GOAL_STATUS",
     "can_transition",
-    # paused_budget exits (Q-12)
+    # paused_budget exits (Q-86 (Q-12))
     "PAUSED_BUDGET_RESUMABLE_STATES",
     "PAUSED_BUDGET_AUTO_CANCEL_AFTER",
     "resume_target",
+    "decide_paused_budget_exit",
+    "PausedBudgetExitDecision",
+    "PausedBudgetExitReason",
+    "PausedBudgetAlert",
     "can_exit_paused_budget",
     "paused_budget_auto_cancel_due",
     # errors / validation
@@ -233,13 +253,16 @@ __all__ = [  # noqa: RUF022 - grouped by topic on purpose
     "DecimalString",
     "ISO_4217_CODES",
     "is_iso4217",
-    # spend caps (Q-8, Q-11, Q-13; enforced from S04)
+    # spend caps (Q-70 (Q-8), Q-85 (Q-11), Q-87 (Q-13); enforced from S04)
     "SPEND_CAP_PER_GOAL_MINOR",
     "SPEND_CAP_PER_TENANT_DAY_MINOR",
     "SPEND_CAP_GLOBAL_MONTH_MINOR",
     "SPEND_CAP_CURRENCY",
     "SPEND_WINDOW_TZ",
     "SpendWindow",
+    "load_spend_window_zone",
+    "SpendWindowZoneError",
+    "SpendWindowZoneErrorReason",
     "window_remaining_minor",
     "remaining_budget_minor",
     "reservation_allowed",

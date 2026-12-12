@@ -4,7 +4,7 @@ Every message is a fixed sentence per code (never built from input). ``reason`` 
 machine word for SERVER LOGS only; it is never put in a response (D-04).
 
 Every code emitted comes from ``revenueos_contracts.ErrorCode`` and every HTTP status from
-``http_status_for`` (D-03), with no exception. 405 is ``method_not_allowed`` (ADR-Q7 owner
+``http_status_for`` (D-03), with no exception. 405 is ``method_not_allowed`` (Q-66 (ADR-Q7) owner
 override, contracts 0.3.1); it always carries an ``Allow`` header listing the methods the matched
 route serves (``requires_allow_header``). The interim ``not_found`` mapping is retired.
 """

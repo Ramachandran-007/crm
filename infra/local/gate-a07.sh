@@ -12,7 +12,7 @@
 #   3  migrate from blank (revenueos-migrate downgrade base; upgrade head) as the owner
 #   4  S01-SEC-16 (1)(2) again, after migrations
 #   5  seed synthetic tenants (revenueos-seed) as the owner -> infra/local/.state/gate-seed.env
-#   6  provision the inspector: tests/fixtures/create_inspector_role.sh (ADR-Q2 operator step,
+#   6  provision the inspector: tests/fixtures/create_inspector_role.sh (Q-61 (ADR-Q2) operator step,
 #      superuser over the container Unix socket only, AFTER the last migration)
 #   7  S01-SEC-16 (3): exactly revenueos_qa_inspector has BYPASSRLS
 #   8  S01-SEC-16 (4): no inspector provisioning in migrations, db/init, apps/api or Dockerfiles
@@ -119,8 +119,8 @@ set -a; # shellcheck disable=SC1091
 : "${REVENUEOS_TENANT_A_ID:?seed did not write REVENUEOS_TENANT_A_ID}" "${REVENUEOS_TENANT_B_ID:?seed did not write REVENUEOS_TENANT_B_ID}"
 echo "seed ids: $STATE/gate-seed.env (A=$REVENUEOS_TENANT_A_ID B=$REVENUEOS_TENANT_B_ID)"
 
-# ---- 6. inspector (ADR-Q2) ----------------------------------------------------------------------
-step "6. provision the D-06 inspector (ADR-Q2 operator step; after the last migration)"
+# ---- 6. inspector (Q-61 (ADR-Q2)) ----------------------------------------------------------------------
+step "6. provision the D-06 inspector (Q-61 (ADR-Q2) operator step; after the last migration)"
 op_start="$(container_now)"
 $RUN --dsns inspector tests/fixtures/create_inspector_role.sh
 echo "inspector $op_start $(container_now)" >>"$OPWIN"

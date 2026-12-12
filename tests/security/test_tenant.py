@@ -106,7 +106,7 @@ def test_body_tenant_injection(env, db: Db, principals, case: str) -> None:
     NOLEAK(r)
     assert principals.tenant_b not in r.text, "422 echoes T_B"
     locs = [e["loc"] for e in data["details"]["errors"]]
-    # The field is named, or redacted to "*" when it is a key no contract declares (REV-08, ADR-Q9).
+    # The field is named, or redacted to "*" when it is a key no contract declares (REV-08, Q-68 (ADR-Q9)).
     assert any(loc[-1] in (name, "*") and (not parent or parent in loc) for loc in locs), locs
     assert _tenant_counts(db, principals.tenant_a, principals.tenant_b) == before, "NOWRITE violated"
     assert _marker_rows(db, marker) == {"goals": 0, "goal_requests": 0, "outbox_events": 0}

@@ -1,4 +1,4 @@
-"""HTTP edge with a fake store (no DB): Q-9 ERROR_CHECK_ORDER, error shapes, 404/405, headers.
+"""HTTP edge with a fake store (no DB): Q-71 (Q-9) ERROR_CHECK_ORDER, error shapes, 404/405, headers.
 
 In-process (TestClient) on purpose: this is the implementer's unit layer, NOT e2e evidence
 (S01_SECURITY_TEST_LIST §2.1). Rebuilt from the WIP, whose order test asserted the retired D-04
@@ -131,7 +131,7 @@ BAD_JSON = b'{"intent":'
 
 
 def test_contract_order_is_the_one_implemented() -> None:
-    # contracts 0.3.1: routing (404, 405) precedes the Q-9 order.
+    # contracts 0.3.1: routing (404, 405) precedes the Q-71 (Q-9) order.
     assert [c.http_status for c in ERROR_CHECK_ORDER] == [404, 405, 413, 415, 401, 403, 429, 422, 409, 422]
     assert [c.step for c in ERROR_CHECK_ORDER][:3] == ["route", "method", "body_size"]
 
@@ -309,7 +309,7 @@ def test_routes_methods_health(env) -> None:
         err(client.get(path), 404, "not_found")
 
 
-# -- 405 method_not_allowed (ADR-Q7 owner override, contracts 0.3.1) ------------------------------
+# -- 405 method_not_allowed (Q-66 (ADR-Q7) owner override, contracts 0.3.1) ------------------------------
 ALLOW = {
     "/health/live": "GET",
     "/health/ready": "GET",
@@ -460,7 +460,7 @@ def test_injected_db_fault_access_log_marks_it_forced(env, monkeypatch, capsys) 
     assert access[-1]["error_code"] == "dependency_unavailable"
 
 
-# -- Q-9 condition for the BE-Q2 deferral: the 64 KiB limit counts bytes ACTUALLY READ -------------
+# -- Q-71 (Q-9) condition for the Q-89 (BE-Q2) deferral: the 64 KiB limit counts bytes ACTUALLY READ -------------
 def _asgi_post(chunks: list[bytes], headers: list[tuple[bytes, bytes]], verifier) -> tuple[int, int]:
     """Drive the ASGI app directly so the declared Content-Length can lie. Returns
     (status, number of body chunks the app pulled)."""
@@ -524,7 +524,7 @@ def test_read_body_capped_counts_received_bytes() -> None:
         assert info.value.status == 413 and info.value.reason == "body_over_limit"
 
 
-# -- BE-Q1 forced-429 hook: GET honours rate_limited only (spend caps apply to new goals) -----------
+# -- Q-90 (BE-Q1) forced-429 hook: GET honours rate_limited only (spend caps apply to new goals) -----------
 def test_forced_limits_on_get(env) -> None:
     _, client, token, limit = env
     auth = {"Authorization": f"Bearer {token()}"}
@@ -534,7 +534,7 @@ def test_forced_limits_on_get(env) -> None:
     assert r.headers["retry-after"].isdigit()
     limit.point = "spend_cap_reached"
     err(client.get(f"/v1/goals/{uuid.uuid4()}", headers=auth), 404, "not_found")
-    # 401 and 403 still win over a forced 429 (Q-9 order).
+    # 401 and 403 still win over a forced 429 (Q-71 (Q-9) order).
     err(client.get(f"/v1/goals/{uuid.uuid4()}"), 401, "unauthenticated")
     limit.point = "rate_limited"
     err(client.get(f"/v1/goals/{uuid.uuid4()}", headers={"Authorization": f"Bearer {token(tenant_id=str(TENANT_S))}"}),

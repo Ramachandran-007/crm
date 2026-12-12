@@ -151,7 +151,7 @@ def test_goal_type_strings(env, db: Db, principals, value: str) -> None:
 @sec(57)
 @pytest.mark.parametrize("case", list(GOAL_TYPE_NON_STRINGS))
 def test_goal_type_non_strings(env, db: Db, principals, case: str) -> None:
-    """Non-string or missing goal_type -> 422 validation_failed (ADR-Q4)."""
+    """Non-string or missing goal_type -> 422 validation_failed (Q-63 (ADR-Q4))."""
     marker = new_marker()
     raw = json.dumps(_set(valid_goal_body(marker), "goal_type", GOAL_TYPE_NON_STRINGS[case])).encode()
     _reject(env, db, principals.p_a1, raw, marker, "validation_failed", None)

@@ -3,7 +3,7 @@
 Black-box at the function boundary H-SEC-7: ``revenueos_api.tokens.verify_synthetic_token(token, *,
 now, config)``. QA builds its own verifier config with a FRESH Ed25519 key (never the committed
 synthetic key) and ``example-*`` identifiers, and signs tokens with QA's own signer
-(``security._tokens.sign_eddsa``). The backend's own token tests do not count for this row (QA Q14).
+(``security._tokens.sign_eddsa``). The backend's own token tests do not count for this row (Q-93 (QA Q14)).
 
 Rules (D-11): with skew S (0 <= S <= MAX_SKEW_SECONDS), reject if now > exp + S, now < nbf - S,
 iat > now + S, or exp - iat > MAX_LIFETIME_SECONDS (900).

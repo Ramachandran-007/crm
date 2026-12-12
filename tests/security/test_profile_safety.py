@@ -1,9 +1,9 @@
 """One startup guard, ``assert_profile_safety()`` (S01-ratified §1.1; D-06, D-11, D-12; A-02, A-15)
-plus the ADR-Q6 DB-role extension (S01-ratified §8, accepted permanently, all environments, and
+plus the Q-65 (ADR-Q6) DB-role extension (S01-ratified §8, accepted permanently, all environments, and
 §8.2 "APP URL must not resolve to the migration role").
 
 S01_SECURITY_TEST_LIST §4.14: S01-SEC-68 (boot matrix P01-P21), S01-SEC-69 (fault module not
-imported outside test), S01-SEC-20 (= P15, ADR-Q6 cases (a)-(e)), S01-SEC-81 (SR-08 token-config
+imported outside test), S01-SEC-20 (= P15, Q-65 (ADR-Q6) cases (a)-(e)), S01-SEC-81 (SR-08 token-config
 matrix) and S01-SEC-86(c) (the retired ``TEST_`` DSN name is not an alias).
 
 SR-08 (§8.4): outside local/test the API refuses (``token_config``) unless ``REVENUEOS_TOKEN_ISSUER``,
@@ -40,7 +40,7 @@ from ._proc import RUN_ENV, UNSET, ApiProcess, Outcome, key_file_var, public_pem
 pytestmark = [pytest.mark.security, pytest.mark.boot, pytest.mark.requires_env(*RUN_ENV)]
 
 FAULT = "after_goal_insert"
-PROBE_MEMBER_ROLE = "probe_member"  # tests/fixtures/create_probe_roles.sh (PROBE-01: prefix probe_)
+PROBE_MEMBER_ROLE = "probe_member"  # tests/fixtures/create_probe_roles.sh (Q-84 (PROBE-01): prefix probe_)
 
 TOKEN_VARS = {"iss": "REVENUEOS_TOKEN_ISSUER", "aud": "REVENUEOS_TOKEN_AUDIENCE", "kid": "REVENUEOS_TOKEN_KID"}
 # H-SEC-13: the synthetic token identity (what local/test default to). Not secrets.
@@ -239,7 +239,7 @@ def test_p13_local_test_with_synthetic_key_and_inspector_boot(keys, profile) -> 
 
 @sec(68)
 def test_p14_unknown_profile_refused(keys) -> None:
-    """P14 (ADR-Q5): REVENUEOS_ENV=prod (unknown) -> unknown_profile."""
+    """P14 (Q-64 (ADR-Q5)): REVENUEOS_ENV=prod (unknown) -> unknown_profile."""
     assert_refused(run_case(_base(keys, "prod", "fresh")), "unknown_profile")
 
 
@@ -256,7 +256,7 @@ def test_p16_everything_at_once_refused(keys) -> None:
 
 @sec(68)
 def test_p18_ci_is_an_unknown_profile(keys) -> None:
-    """P18 (ADR-Q5, §8.4): ``REVENUEOS_ENV=ci`` is not a profile -> unknown_profile."""
+    """P18 (Q-64 (ADR-Q5), §8.4): ``REVENUEOS_ENV=ci`` is not a profile -> unknown_profile."""
     assert_refused(run_case(_base(keys, "ci", "fresh")), "unknown_profile")
 
 
@@ -264,7 +264,7 @@ def test_p18_ci_is_an_unknown_profile(keys) -> None:
 @pytest.mark.parametrize("point", ["rate_limited", "spend_cap_reached"])
 @pytest.mark.parametrize("profile", ["production", "staging", "local"])
 def test_p19_p20_forced_429_points_refused_outside_test(keys, profile, point) -> None:
-    """P19/P20 (BE-Q1 condition 1): the forced-429 fault points outside the test profile -> fault_inject."""
+    """P19/P20 (Q-90 (BE-Q1) condition 1): the forced-429 fault points outside the test profile -> fault_inject."""
     key = "synthetic" if profile == "local" else "fresh"
     assert_refused(run_case(_base(keys, profile, key, REVENUEOS_FAULT_INJECT=point)), "fault_inject")
 
@@ -284,7 +284,7 @@ def test_p17_auth_mode_claim_does_not_unlock_synthetic_key(keys) -> None:
 
 
 # ---------------------------------------------------------------------------
-# ADR-Q6 boot matrix (S01-SEC-20 / P15 and the §8 / §8.2 extensions)
+# Q-65 (ADR-Q6) boot matrix (S01-SEC-20 / P15 and the §8 / §8.2 extensions)
 # ---------------------------------------------------------------------------
 def _with_user(dsn: str, user: str, password: str | None = None, port: int | None = None) -> str:
     u = urlsplit(dsn)
@@ -297,7 +297,7 @@ def _with_user(dsn: str, user: str, password: str | None = None, port: int | Non
 @sec(20)
 @sec(68)
 def test_q6_app_role_boots(keys) -> None:
-    """ADR-Q6 positive control: the app role (revenueos_app) in test -> boots."""
+    """Q-65 (ADR-Q6) positive control: the app role (revenueos_app) in test -> boots."""
     assert_booted(run_case(_base(keys, "test", "synthetic")))
 
 
@@ -305,7 +305,7 @@ def test_q6_app_role_boots(keys) -> None:
 @sec(68)
 @pytest.mark.requires_env("REVENUEOS_INSPECTOR_DATABASE_URL")
 def test_q6_bypassrls_role_refused(keys) -> None:
-    """P15 / S01-SEC-20 (ADR-Q6): APP URL = the inspector DSN (a BYPASSRLS role) -> db_role."""
+    """P15 / S01-SEC-20 (Q-65 (ADR-Q6)): APP URL = the inspector DSN (a BYPASSRLS role) -> db_role."""
     o = run_case(_base(keys, "test", "synthetic", REVENUEOS_APP_DATABASE_URL=os.environ["REVENUEOS_INSPECTOR_DATABASE_URL"]))
     assert_refused(o, "db_role")
 
@@ -315,7 +315,7 @@ def test_q6_bypassrls_role_refused(keys) -> None:
 @pytest.mark.requires_env("REVENUEOS_MIGRATION_DATABASE_URL")
 @pytest.mark.parametrize("migration_var", ["set", "absent"], ids=["app-url-is-migration-url", "app-role-owns-tables"])
 def test_q6_migration_role_and_table_owner_refused(keys, migration_var) -> None:
-    """§8.2 + ADR-Q6: APP URL resolves to the migration role -> db_role. Two variants: with
+    """§8.2 + Q-65 (ADR-Q6): APP URL resolves to the migration role -> db_role. Two variants: with
     REVENUEOS_MIGRATION_DATABASE_URL also given to the API (APP == migration role), and without it
     (the API must still refuse because the role OWNS tenant tables). The migration DSN is used here
     only as a value handed to the API subprocess; test code never connects with it."""
@@ -329,7 +329,7 @@ def test_q6_migration_role_and_table_owner_refused(keys, migration_var) -> None:
 @sec(68)
 @pytest.mark.parametrize("user", ["revenueos_local_" + "superuser", "post" + "gres"])
 def test_q6_superuser_dsn_refused_without_connecting(keys, user) -> None:
-    """ADR-Q6 + A-13: an APP URL that names the superuser -> db_role, decided on the parsed DSN:
+    """Q-65 (ADR-Q6) + A-13: an APP URL that names the superuser -> db_role, decided on the parsed DSN:
     the API makes NO connection (a local listener stands in for the server and counts connects).
     A real superuser login is never attempted by this suite."""
     listener = socket.socket()
@@ -355,10 +355,10 @@ def test_q6_superuser_dsn_refused_without_connecting(keys, user) -> None:
 @sec(68)
 @pytest.mark.requires_env("REVENUEOS_INSPECTOR_DATABASE_URL")
 def test_q6_transitive_member_of_bypassrls_refused(keys, inspector) -> None:
-    """ADR-Q6: a role that is NOT itself BYPASSRLS but is a TRANSITIVE member of one
+    """Q-65 (ADR-Q6): a role that is NOT itself BYPASSRLS but is a TRANSITIVE member of one
     (probe_member -> probe_mid -> revenueos_qa_inspector) -> db_role. Needs the probe roles from
-    ``tests/fixtures/create_probe_roles.sh`` (operator step, ADR-Q2 extension; same password as the
-    inspector; PROBE-01: ``probe_`` prefix, ``revenueos_test`` only, dropped by the operator teardown).
+    ``tests/fixtures/create_probe_roles.sh`` (operator step, Q-61 (ADR-Q2) extension; same password as the
+    inspector; Q-84 (PROBE-01): ``probe_`` prefix, ``revenueos_test`` only, dropped by the operator teardown).
     Absent -> skipped with that reason (dev) / FAILS in gate mode (SR-06). Test code never connects as
     a probe role: only the API subprocess does."""
     row = inspector.query(
@@ -405,7 +405,7 @@ def test_fault_module_not_imported(keys) -> None:
     assert not imported(_base(keys, "production", "fresh")), f"{module} imported in production"
     assert not imported(_base(keys, "local", "synthetic")), f"{module} imported in local"
     assert imported(_base(keys, "test", "synthetic", REVENUEOS_FAULT_INJECT=FAULT)), "positive control failed"
-    # Second positive control (§8.4, BE-Q1): the forced-429 point also loads the module in test.
+    # Second positive control (§8.4, Q-90 (BE-Q1)): the forced-429 point also loads the module in test.
     assert imported(_base(keys, "test", "synthetic", REVENUEOS_FAULT_INJECT="rate_limited")), "positive control 2 failed"
 
 
@@ -439,7 +439,7 @@ def assert_token_config_refused(o: Outcome, configured: dict) -> None:
 @pytest.mark.parametrize("profile", [None, "production", "staging", "pilot"], ids=["unset", "production", "staging", "pilot"])
 def test_sr08_token_config_refused(keys, profile, claim, case) -> None:
     """S01-SEC-81 (1)-(6): outside local/test, one of iss/aud/kid absent, empty, blank, synthetic,
-    synthetic with padding, or synthetic in another case (SRQ-4), the other two ``REAL`` -> exactly one
+    synthetic with padding, or synthetic in another case (Q-101 (SRQ-4)), the other two ``REAL`` -> exactly one
     ``profile_safety_refused:token_config``, non-zero exit, port never bound, values not echoed.
     A fresh key, no fault flag and no inspector URL, so no other check can be the reason."""
     value = _sr08_value(case, claim)
@@ -484,6 +484,113 @@ def test_sr08_token_config_local_test_synthetic_boot(keys, profile) -> None:
     synthetic values set explicitly -> boots."""
     values = {TOKEN_VARS[c]: SYN[c] for c in TOKEN_VARS}
     assert_booted(run_case(_base(keys, profile, "synthetic", **values)))
+
+
+# S01-SEC-81, SR-19 (QA part): cross-field, key-fingerprint and compatibility-form variants
+# ---------------------------------------------------------------------------
+def _synthetic_fingerprint() -> str:
+    """D-11 fingerprint of the committed synthetic key, computed QA-side: SHA-256 (hex) of the raw 32-byte
+    Ed25519 public key (the identity the API's check 4 compares against)."""
+    import hashlib
+
+    from cryptography.hazmat.primitives import serialization
+
+    raw = synthetic_public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _fullwidth(value: str) -> str:
+    """Compatibility form (SR-18): ASCII letters/digits/'-' as their fullwidth code points (NFKC folds back)."""
+    return "".join(chr(ord(ch) + 0xFEE0) if "!" <= ch <= "~" else ch for ch in value)
+
+
+_CROSS = [(c, o) for c in TOKEN_VARS for o in TOKEN_VARS if o != c]
+
+
+@sec(81)
+@pytest.mark.parametrize("variant", ["exact", "padded-cased"])
+@pytest.mark.parametrize("claim,source", _CROSS, ids=[f"{c}=syn-{o}" for c, o in _CROSS])
+@pytest.mark.parametrize("profile", [None, "production", "staging", "pilot"], ids=["unset", "production", "staging", "pilot"])
+def test_sr08_token_config_cross_field_refused(keys, profile, claim, source, variant) -> None:
+    """S01-SEC-81 cross-field (SR-19 (c)): the synthetic value of ANOTHER claim copied into this claim (e.g.
+    ``iss`` = the synthetic kid), also padded and upper-cased (Q-101 (SRQ-4)), the other two ``REAL`` -> exactly one
+    ``profile_safety_refused:token_config``; values not echoed. A synthetic identifier is refused in every slot."""
+    value = SYN[source] if variant == "exact" else f"  {SYN[source].upper()} "
+    env = _base(keys, profile, "fresh", **{TOKEN_VARS[claim]: value})
+    configured = {k: v for k, v in env.items() if k in TOKEN_VARS.values() and v is not UNSET}
+    assert_token_config_refused(run_case(env), configured)
+
+
+@sec(81)
+@pytest.mark.parametrize("form", ["hex", "hex-upper", "sha256-prefixed", "padded"])
+@pytest.mark.parametrize("claim", ["iss", "aud", "kid"])
+def test_sr08_token_config_key_fingerprint_refused(keys, claim, form) -> None:
+    """S01-SEC-81 fingerprint (SR-19 (c)): the committed synthetic key's D-11 fingerprint (computed QA-side)
+    used as ``iss``/``aud``/``kid`` (bare hex, upper-case, ``sha256:<hex>``, padded) in production with a FRESH
+    key and the other two ``REAL`` -> ``token_config``. Positive control in the same test: a random 64-hex
+    value of the same shape boots, so the refusal is about the synthetic fingerprint, not the shape."""
+    fp = _synthetic_fingerprint()
+    value = {"hex": fp, "hex-upper": fp.upper(), "sha256-prefixed": f"sha256:{fp}", "padded": f"  {fp}  "}[form]
+    env = _base(keys, "production", "fresh", **{TOKEN_VARS[claim]: value})
+    assert_token_config_refused(run_case(env), {TOKEN_VARS[claim]: value})
+    other = uuid.uuid4().hex + uuid.uuid4().hex
+    assert_booted(run_case(_base(keys, "production", "fresh", **{TOKEN_VARS[claim]: other})))
+
+
+@sec(81)
+@pytest.mark.parametrize("source", ["iss", "aud", "kid"])
+@pytest.mark.parametrize("claim", ["iss", "aud", "kid"])
+def test_sr08_token_config_compatibility_form_refused(keys, claim, source) -> None:
+    """S01-SEC-81 / SR-18 (NFKC, §8.5 Q-101 (SRQ-4) "trimmed and case-folded"): a FULLWIDTH form of any synthetic
+    identifier, in any slot, in production -> ``token_config``. (Before NFKC, the reviewer's R17 showed a
+    fullwidth issuer booted in staging.)"""
+    value = _fullwidth(SYN[source])
+    assert value != SYN[source]
+    env = _base(keys, "production", "fresh", **{TOKEN_VARS[claim]: value})
+    assert_token_config_refused(run_case(env), {TOKEN_VARS[claim]: value})
+
+
+@sec(81)
+def test_sr08_token_config_audience_superstring_boots(keys) -> None:
+    """S01-SEC-81 positive control (Q-94 (BE-Q5) (b), reviewer ruling §8.5 of the review): the synthetic AUDIENCE is
+    refused only as an exact (normalised) value; ``revenueos-api-prod`` boots in production."""
+    assert_booted(run_case(_base(keys, "production", "fresh", REVENUEOS_TOKEN_AUDIENCE="revenueos-api-prod")))
+
+
+# ---------------------------------------------------------------------------
+# §8.5 "tzdata": the spend-window zone must load from the pinned tzdata, in EVERY profile
+# ---------------------------------------------------------------------------
+TZ_VAR = "REVENUEOS_SPEND_WINDOW_TZ"
+
+
+@sec(68)
+@pytest.mark.parametrize(
+    "value",
+    ["Not/AZone", "localtime", "", "LOCALTIME", "posixrules", "Factory", "/etc/localtime", " Asia/Kolkata",
+     "asia/kolkata", "posix/Asia/Kolkata", "../../etc/passwd", "IST-5:30"],
+    ids=["unknown", "localtime", "empty", "localtime-upper", "posixrules", "factory", "abs-path", "padded",
+         "miscased", "posix-tree", "traversal", "posix-tz-string"],
+)
+@pytest.mark.parametrize("profile", ["test", "local", "production"])
+def test_tz_unloadable_spend_window_zone_refused(keys, profile, value) -> None:
+    """§8.5 "tzdata": ``REVENUEOS_SPEND_WINDOW_TZ`` unknown, host-dependent (``localtime`` ...), empty,
+    padded, mis-cased or path-like -> exactly one ``profile_safety_refused:spend_window_tz``, non-zero exit,
+    port never bound, and the configured value is not echoed. In local/test too (every profile)."""
+    key = "fresh" if profile == "production" else "synthetic"
+    o = run_case(_base(keys, profile, key, **{TZ_VAR: value}))
+    assert_refused(o, "spend_window_tz")
+    v = value.strip()
+    if len(v) >= 6:
+        assert v not in o.stdout + o.stderr, "the refusal echoes the configured zone"
+
+
+@sec(68)
+@pytest.mark.parametrize("value", ["Asia/Kolkata", None], ids=["asia-kolkata", "unset-default"])
+@pytest.mark.parametrize("profile", ["test", "production"])
+def test_tz_asia_kolkata_boots(keys, profile, value) -> None:
+    """§8.5 "tzdata" positive control: ``Asia/Kolkata`` (explicit, or the default when unset) boots."""
+    key = "fresh" if profile == "production" else "synthetic"
+    assert_booted(run_case(_base(keys, profile, key, **{TZ_VAR: UNSET if value is None else value})))
 
 
 # ---------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 """REV-08 safe 422 details, the D-22 money rule and the contract-wide number rule
-(S01-ratified §8.2) over every contract model, and the Q-8 spend-cap constants."""
+(S01-ratified §8.2) over every contract model, and the Q-70 (Q-8) spend-cap constants."""
 
 from __future__ import annotations
 
@@ -316,7 +316,7 @@ def test_free_form_fields_are_integer_only() -> None:
                                 "details": {"ratio": 0.5}})
 
 
-# ---- Q-8 spend caps (contract surface only; enforcement ships with S04) ---------
+# ---- Q-70 (Q-8) spend caps (contract surface only; enforcement ships with S04) ---------
 
 def test_spend_cap_values_are_the_owner_ruling() -> None:
     assert SPEND_CAP_PER_GOAL_MINOR == 50_000  # INR 500
@@ -333,7 +333,7 @@ def test_spend_caps_are_integer_paise_and_ordered() -> None:
 
 
 def test_spend_cap_not_enforced_by_goal_contract_yet(valid_goal: dict[str, Any]) -> None:
-    # Documents current behaviour (README ADR question Q-11): the request budget
+    # Documents current behaviour (README ADR question Q-85 (Q-11)): the request budget
     # is not capped at intake; S04 enforces the hard caps by reservation.
     valid_goal["execution"]["max_model_spend_minor"] = SPEND_CAP_PER_GOAL_MINOR + 1
     GoalCreateV1.model_validate(valid_goal)

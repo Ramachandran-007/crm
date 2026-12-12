@@ -26,6 +26,23 @@ nothing can be green by skipping or by printing BLOCKED:
     mode and a SKIP in dev mode (never PASS). Partial checks call
     ``revenueos_testlib.report_blocked`` / ``require_env`` instead of printing.
 
+SR-15 (closes the two SR-06 gaps the reviewer reproduced):
+  * a skip raised while COLLECTING a module (module-level ``pytest.skip(..., allow_module_level=True)``,
+    an unguarded ``pytest.importorskip``) is a collection FAILURE in gate mode
+    (``pytest_make_collect_report``); a ``pytest_sessionfinish`` backstop makes any gate run whose
+    summary counts a skip exit non-zero;
+  * BLOCKED is a STRUCTURED signal: ``revenueos_testlib.report_blocked`` (the single BLOCKED helper;
+    the ``blocked`` marker goes through it too) records the node id, so a test that signalled BLOCKED is
+    never passed, even if it caught the exception or ran under ``-s``;
+  * gate mode refuses ``-s`` / ``--capture=no`` (usage error, exit 4): nothing printed can escape the
+    report. In dev mode a write-through tee still sees a printed BLOCKED under ``-s`` (-> skip).
+
+Q-98 (SRQ-1) named exclusions (S01-ratified §8.5; ``tests/gate_exclusions.toml``, ``revenueos_gate.py``): in
+gate mode the exact node IDs listed there are reported **EXCLUDED** (never passed) when, and only when,
+they report BLOCKED with exactly their recorded reason. The summary prints the EXCLUDED count and list.
+The file fails closed: an entry that matches no collected test, a wildcard or prefix, a row without an
+owner ruling, a non-local profile or target, or an expiry marker makes the run a usage error (exit 4).
+
 DSN variables are named by ROLE only (S01-ratified §8.2): REVENUEOS_APP_DATABASE_URL,
 REVENUEOS_MIGRATION_DATABASE_URL, REVENUEOS_INSPECTOR_DATABASE_URL. The retired
 REVENUEOS_TEST_DATABASE_URL / REVENUEOS_TEST_MIGRATION_DATABASE_URL are a usage
@@ -55,10 +72,13 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from revenueos_testlib import (  # noqa: E402
+    BLOCKED_PREFIX,
+    BLOCKED_SIGNALS,
     INSPECTOR_DSN_ENV,
     RETIRED_DSN_ENVS,
     SUPERUSER_GUARD_EXIT_CODE,
     Api,
+    blocked_message,
     ConnectionRoleError,
     Db,
     Env,
@@ -66,6 +86,7 @@ from revenueos_testlib import (  # noqa: E402
     exit_on_role_error,
     forbidden_db_users,
     missing_env,
+    report_blocked,
     require_env,
     retired_dsn_envs_set,
 )
@@ -105,7 +126,7 @@ MARKERS = {
     "ci_check": "static repository check with a negative self-test (CI job)",
     "requires_env(*names)": "per-test hook variables; unset -> skip (gate mode: fail)",
     "blocked(reason)": "cannot run in S01 by design; dev: skipped BLOCKED; gate mode: FAILED BLOCKED (SR-06)",
-    "q9": "Q-9 error-precedence adjacent-pair / N-property test (HTTP_ERRORS.md §2.5)",
+    "q9": "Q-71 (Q-9) error-precedence adjacent-pair / N-property test (HTTP_ERRORS.md §2.5)",
     "number_rule": "contract-wide number rule over HTTP (S01-ratified §8.2)",
     "boot": "starts the API with REVENUEOS_API_RUN_CMD in a subprocess (integration)",
     **{f"S01_SEC_{n:02d}": f"S01_SECURITY_TEST_LIST row S01-SEC-{n:02d}" for n in range(1, 89)},
@@ -128,9 +149,51 @@ def pytest_configure(config: pytest.Config) -> None:
         raise pytest.UsageError(
             "REVENUEOS_REQUIRE_IMPLEMENTATION=1 but required env vars are unset: " + ", ".join(missing)
         )
+    if ENV.require_implementation and config.getoption("capture") == "no":
+        # SR-15 (b): without capture a printed BLOCKED (or anything written straight to fd 1/2) is invisible
+        # to the report. A gate run therefore never runs uncaptured.
+        raise pytest.UsageError(
+            "gate mode (SR-15): -s / --capture=no is refused; a gate run must capture output "
+            "(use the default capture, or --capture=tee-sys to also see it live)"
+        )
+    if ENV.require_implementation:
+        from revenueos_gate import ExclusionError, load_for_gate
+
+        try:
+            _GATE["excl"] = load_for_gate(Path(str(config.rootpath)))
+        except ExclusionError as exc:
+            raise pytest.UsageError(f"gate mode (SRQ-1): {exc}") from None
 
 
-GATE_FAIL_MARKERS = ("gate mode (REVENUEOS_REQUIRE_IMPLEMENTATION=1)", "BLOCKED:")
+def _match_exclusions(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Q-98 (SRQ-1) rule 6: called BEFORE any -k/-m deselection. Every exclusion whose module is part of this run
+    must match a collected test exactly, otherwise the run fails (exit 4)."""
+    excl = _GATE["excl"]
+    if not ENV.require_implementation or excl is None:
+        return
+    from revenueos_gate import ExclusionError, check_collection
+
+    root = Path(str(config.rootpath)).resolve()
+    collected: dict[str, str] = {}
+    for item in items:
+        try:
+            rel = item.path.resolve().relative_to(root).as_posix()
+        except ValueError:
+            continue
+        rest = item.nodeid.split("::", 1)[1] if "::" in item.nodeid else ""
+        collected[f"{rel}::{rest}"] = item.nodeid
+    try:
+        _GATE["active"], _GATE["inactive"] = check_collection(excl, collected)
+    except ExclusionError as exc:
+        raise pytest.UsageError(f"gate mode (SRQ-1): {exc}") from None
+
+
+GATE_FAIL_MARKERS = ("gate mode (REVENUEOS_REQUIRE_IMPLEMENTATION=1)", BLOCKED_PREFIX)
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+# Q-98 (SRQ-1) named exclusions (S01-ratified §8.5), gate mode only. Filled by pytest_configure /
+# pytest_collection_modifyitems; read by the report hooks and the terminal summary.
+_GATE: dict = {"excl": None, "active": {}, "inactive": [], "excluded": [], "skipped_collect": []}
 
 
 def _blocked_reason(item: pytest.Item) -> str | None:
@@ -140,16 +203,18 @@ def _blocked_reason(item: pytest.Item) -> str | None:
     return marker.args[0] if marker.args else marker.kwargs.get("reason", "")
 
 
-def _gate_refusal(item: pytest.Item) -> str | None:
-    """SR-06: the reason a gate-mode run must fail this item without running it, or None."""
+def _gate_refusal(item: pytest.Item) -> tuple[str, str | None] | None:
+    """SR-06: (failure text, BLOCKED reason or None) if a gate-mode run must fail this item without
+    running it, else None."""
     reason = _blocked_reason(item)
     if reason is not None:
-        return f"BLOCKED: {reason}"
+        return blocked_message(reason), reason
     names = [n for m in item.iter_markers("requires_env") for n in m.args]
     missing = missing_env(names)
     if missing:
         return (
-            f"{GATE_FAIL_MARKERS[0]}: S01 implementation not available: unset {', '.join(sorted(set(missing)))}"
+            f"{GATE_FAIL_MARKERS[0]}: S01 implementation not available: unset {', '.join(sorted(set(missing)))}",
+            None,
         )
     return None
 
@@ -160,21 +225,26 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None):
     unset, is reported FAILED ("BLOCKED: <reason>") without setting up any fixture (no API
     instance, no DB connection). Setup is logged as passed and the call as failed, so the
     summary shows ``failed``, not ``error`` or ``skipped``. The setup stack is torn down
-    exactly as the default protocol would (``teardown_exact(nextitem)``)."""
+    exactly as the default protocol would (``teardown_exact(nextitem)``). A ``blocked`` row goes
+    through the single BLOCKED helper (``report_blocked``), so the Q-98 (SRQ-1) exclusion logic applies to it
+    exactly as to a run-time BLOCKED (SR-15)."""
     if not ENV.require_implementation:
         return None
     refusal = _gate_refusal(item)
     if refusal is None:
         return None
+    text, reason = refusal
     from _pytest.outcomes import Exit
-    from _pytest.reports import TestReport
     from _pytest.runner import CallInfo
 
     ihook = item.ihook
     ihook.pytest_runtest_logstart(nodeid=item.nodeid, location=item.location)
 
     def _fail() -> None:
-        pytest.fail(refusal, pytrace=False)
+        if reason is not None:
+            BLOCKED_SIGNALS[item.nodeid] = reason
+            report_blocked(reason)
+        pytest.fail(text, pytrace=False)
 
     for when, func in (
         ("setup", lambda: None),
@@ -182,16 +252,63 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None):
         ("teardown", lambda: item.session._setupstate.teardown_exact(nextitem)),
     ):
         call = CallInfo.from_call(func, when=when, reraise=(Exit, KeyboardInterrupt))
-        ihook.pytest_runtest_logreport(report=TestReport.from_item_and_call(item, call))
+        ihook.pytest_runtest_logreport(report=ihook.pytest_runtest_makereport(item=item, call=call))
     ihook.pytest_runtest_logfinish(nodeid=item.nodeid, location=item.location)
     return True
 
 
-def _longrepr_text(rep: pytest.TestReport) -> str:
+def _longrepr_text(rep) -> str:
     lr = rep.longrepr
     if isinstance(lr, tuple) and len(lr) == 3:  # skip: (path, lineno, message)
         return str(lr[2])
     return str(lr) if lr is not None else ""
+
+
+class _Tee:
+    """SR-15 (b): with ``-s`` (no capture) a print is invisible to the report; this write-through tee
+    (sys level) keeps a copy so a passing test that printed BLOCKED is still caught (dev mode; gate mode
+    refuses ``-s`` outright)."""
+
+    def __init__(self, stream) -> None:
+        self._stream = stream
+        self.buf: list[str] = []
+
+    def write(self, s: str) -> int:
+        self.buf.append(s)
+        return self._stream.write(s)
+
+    def __getattr__(self, name: str):
+        return getattr(self._stream, name)
+
+
+_TEED_KEY = pytest.StashKey[str]()
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_call(item: pytest.Item):
+    if item.config.getoption("capture") != "no":
+        yield
+        return
+    out, err = _Tee(sys.stdout), _Tee(sys.stderr)
+    sys.stdout, sys.stderr = out, err
+    try:
+        yield
+    finally:
+        sys.stdout, sys.stderr = out._stream, err._stream
+        item.stash[_TEED_KEY] = "".join(out.buf) + "".join(err.buf)
+
+
+def _excluded(rep, item: pytest.Item, entry, reason: str) -> None:
+    """Q-98 (SRQ-1): report as EXCLUDED (outcome ``skipped`` for pytest's bookkeeping, so it never counts as
+    passed; category ``excluded`` in the summary; never a gate-mode skip)."""
+    rep.outcome = "skipped"
+    rep.longrepr = (
+        str(item.path),
+        item.location[1] or 0,
+        f"EXCLUDED ({entry.row.split()[0]}, {entry.ruling}): {blocked_message(reason)}",
+    )
+    rep.user_properties.append(("gate_excluded", entry.id))
+    _GATE["excluded"].append(entry)
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -200,9 +317,13 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
     at run time). Any xfail outcome, in any phase, is turned into a FAILURE, so nothing in this
     suite can ever be reported as xfailed or xpassed.
 
-    SR-06 (see the module docstring): gate mode turns every skip into a failure, reports a gate-mode
-    env failure during setup as ``failed``, and turns a passing test that printed BLOCKED into a
-    failure (dev mode: a skip)."""
+    SR-06 / SR-15 (see the module docstring): BLOCKED is a structured signal (``report_blocked`` records
+    it); a test that signalled BLOCKED is never passed, even if it caught the exception. Gate mode turns
+    every skip into a failure, reports a gate-mode env failure during setup as ``failed``, and turns a
+    passing test that printed BLOCKED into a failure (dev mode: a skip).
+
+    Q-98 (SRQ-1): a named exclusion (``tests/gate_exclusions.toml``) that reported exactly its recorded BLOCKED
+    reason is reported EXCLUDED; any other outcome of an excluded test is a FAILURE."""
     outcome = yield
     rep = outcome.get_result()
     if hasattr(rep, "wasxfail"):
@@ -212,6 +333,27 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
         rep.longrepr = f"xfail is forbidden in the S01 suite (never xfail-as-pass); xfail reason was: {reason!r}"
         return
     gate = ENV.require_implementation
+    entry = _GATE["active"].get(item.nodeid) if gate else None
+    signal = BLOCKED_SIGNALS.get(item.nodeid)
+    if signal is not None and rep.when != "teardown" and not rep.skipped:
+        if entry is not None and rep.when == "call" and signal == entry.blocked_reason and rep.failed:
+            _excluded(rep, item, entry, signal)
+            return
+        if gate:
+            if rep.passed:  # the test caught the BLOCKED exception: still BLOCKED
+                rep.outcome = "failed"
+                rep.longrepr = f"gate mode (SR-15): the test signalled {blocked_message(signal)} and must not pass"
+            if rep.when == "setup":
+                rep.when = "call"
+        elif rep.passed:
+            rep.outcome = "skipped"
+            rep.longrepr = (str(item.path), item.location[1] or 0, f"{blocked_message(signal)} (signalled by a passing test)")
+        if entry is not None and rep.when == "call" and rep.failed:
+            rep.longrepr = (
+                f"SRQ-1: excluded test {entry.id} reported {blocked_message(signal)!r}, not the recorded reason "
+                f"{entry.blocked_reason!r}; only the exact recorded reason is EXCLUDED.\n{_longrepr_text(rep)}"
+            )
+        return
     if gate and rep.skipped:
         msg = _longrepr_text(rep)
         rep.outcome = "failed"
@@ -224,6 +366,7 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
         return
     if rep.when == "call" and rep.passed:
         printed = "\n".join(content for name, content in rep.sections if "Captured std" in name)
+        printed += "\n" + item.stash.get(_TEED_KEY, "")
         if "BLOCKED" in printed:
             line = next(ln for ln in printed.splitlines() if "BLOCKED" in ln)
             if gate:
@@ -232,9 +375,75 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
             else:
                 rep.outcome = "skipped"
                 rep.longrepr = (str(item.path), item.location[1] or 0, f"BLOCKED (reported by a passing test): {line.strip()}")
+            return
+    if entry is not None and rep.when == "call":
+        if rep.passed:
+            rep.outcome = "failed"
+            rep.longrepr = (
+                f"SRQ-1: {entry.id} is a named gate exclusion but did not report BLOCKED "
+                f"({entry.blocked_reason!r}); the exclusion is stale and must be removed from "
+                f"tests/gate_exclusions.toml. A named exclusion is never reported as passed."
+            )
+        elif rep.failed:
+            rep.longrepr = f"SRQ-1: excluded test {entry.id} FAILED for a reason other than its recorded BLOCKED reason (not excluded).\n{_longrepr_text(rep)}"
 
 
+def pytest_report_teststatus(report, config):
+    if report.when == "call" and any(k == "gate_excluded" for k, _ in report.user_properties):
+        return "excluded", "e", "EXCLUDED"
+    return None
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_make_collect_report(collector):
+    """SR-15 (a): a skip raised while COLLECTING a module (module-level ``pytest.skip(...,
+    allow_module_level=True)``, an unguarded ``pytest.importorskip``) produces a collect report that the
+    runtest hooks never see. In gate mode it is turned into a collection FAILURE (the run fails)."""
+    outcome = yield
+    rep = outcome.get_result()
+    if ENV.require_implementation and rep.skipped:
+        msg = _longrepr_text(rep)
+        _GATE["skipped_collect"].append(collector.nodeid)
+        rep.outcome = "failed"
+        rep.longrepr = f"gate mode (SR-15): a skip raised while collecting {collector.nodeid or '<root>'} is a failure; skip reason was: {msg}"
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_sessionfinish(session: pytest.Session, exitstatus) -> None:
+    """SR-15 backstop: a gate run whose summary counts any ``skipped`` can never exit 0."""
+    if not ENV.require_implementation:
+        return
+    tr = session.config.pluginmanager.get_plugin("terminalreporter")
+    skipped = len(tr.stats.get("skipped", [])) if tr is not None else 0
+    if (skipped or _GATE["skipped_collect"]) and session.exitstatus == 0:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus, config) -> None:
+    """Q-98 (SRQ-1): every gate run prints the EXCLUDED count and list (with ruling, control and expiry)."""
+    excl = _GATE["excl"]
+    if not ENV.require_implementation or excl is None:
+        return
+    tr = terminalreporter
+    tr.section("gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed", sep="=")
+    tr.write_line(f"file: {excl.path} sha256={excl.sha256}")
+    tr.write_line(f"EXCLUDED: {len(_GATE['excluded'])}")
+    for e in _GATE["excluded"]:
+        tr.write_line(f"EXCLUDED {e.id}")
+        tr.write_line(f"    row: {e.row}")
+        tr.write_line(f"    ruling: {e.ruling}")
+        tr.write_line(f"    compensating control: {e.compensating_control}")
+        tr.write_line(f"    expires: {e.expires}")
+    not_excluded = [e for nid, e in _GATE["active"].items() if e not in _GATE["excluded"]]
+    for e in not_excluded:
+        tr.write_line(f"NOT EXCLUDED (did not report its recorded BLOCKED reason; counted as its real outcome): {e.id}")
+    for e in _GATE["inactive"]:
+        tr.write_line(f"inactive (module not part of this run): {e.id}")
+
+
+@pytest.hookimpl(tryfirst=True)  # before the -k/-m deselection, so Q-98 (SRQ-1) matching sees every collected item
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    _match_exclusions(config, items)
     offenders = [i.nodeid for i in items if i.get_closest_marker("xfail")]
     if offenders:
         raise pytest.UsageError("xfail is forbidden in the S01 suite (never xfail-as-pass): " + ", ".join(offenders))

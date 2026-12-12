@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Revenue OS — rotate the LOCAL stack's role passwords (owner ruling ADR 1, S01-ratified §8.4; SR-04).
+# Revenue OS — rotate the LOCAL stack's role passwords (owner ruling Q-83 (ADR 1), S01-ratified §8.4; SR-04).
 #
 #   make rotate-local-passwords                      # == infra/local/rotate-local-passwords.sh
 #   infra/local/rotate-local-passwords.sh [--all]    # --all: rotate every password, not only stale ones
@@ -8,7 +8,7 @@
 #
 # Replaces every password in infra/local/.env that reuses a public placeholder or any value found in
 # this repository's history with a fresh random one (mode 600), applies the values to the running
-# revenueos-local cluster with ALTER ROLE as the superuser over the container's Unix socket (ADR-Q2
+# revenueos-local cluster with ALTER ROLE as the superuser over the container's Unix socket (Q-61 (ADR-Q2)
 # operator path; SCRAM verifiers passed via the environment and psql \getenv, never argv), then checks
 # over TCP that the owner/app/inspector roles accept the new values and refuse the old ones.
 # Refuses any target other than the local compose project (CI, the gate project, other projects,

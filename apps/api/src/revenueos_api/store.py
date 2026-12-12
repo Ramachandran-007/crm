@@ -8,7 +8,7 @@ All SQL is static text with bound parameters; no model or client text is ever tu
 Methods, by step of ``ERROR_CHECK_ORDER`` (docs/contracts/HTTP_ERRORS.md §2.2):
 
 * ``tenant_status`` (step 3/4): current status of the principal's tenant, read on every
-  request, never cached (H-SEC-4, ADR-Q10).
+  request, never cached (H-SEC-4, Q-69 (ADR-Q10)).
 * ``lookup_request`` (step 7): **read-only** ``SELECT`` of ``(tenant_id, idempotency_key)``.
   An invalid body never reserves a key, because nothing is written here.
 * ``create_goal`` (step 9): ONE transaction (D-09), no external side effect before COMMIT:
@@ -286,7 +286,7 @@ class GoalStore:
         self._db_call(_ping)
 
     def tenant_status(self, tenant_id: uuid.UUID) -> str | None:
-        """Current status of the tenant (``None`` = unknown). Never cached (ADR-Q10)."""
+        """Current status of the tenant (``None`` = unknown). Never cached (Q-69 (ADR-Q10))."""
 
         def _read() -> str | None:
             with tenant_transaction(self._engine, tenant_id) as conn:

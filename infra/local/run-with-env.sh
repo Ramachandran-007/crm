@@ -17,8 +17,8 @@
 # Always exported (not secrets): REVENUEOS_ENV (= --profile), COMPOSE_PROJECT_NAME, REVENUEOS_STACK,
 # REVENUEOS_PG_HOST_PORT, REVENUEOS_COMPOSE_FILE, REVENUEOS_COMPOSE_ENV_FILE, REVENUEOS_OWNER_USER,
 # REVENUEOS_APP_USER, REVENUEOS_DB, REVENUEOS_TEST_DB, REVENUEOS_MIGRATION_DB_ROLE (the migration
-# role NAME, which the API's startup check compares against; ADR-Q6 / §8.2).
-# `--dsns inspector` also exports REVENUEOS_INSPECTOR_PASSWORD (needed by the ADR-Q2 fixture).
+# role NAME, which the API's startup check compares against; Q-65 (ADR-Q6) / §8.2).
+# `--dsns inspector` also exports REVENUEOS_INSPECTOR_PASSWORD (needed by the Q-61 (ADR-Q2) fixture).
 #
 # Why a wrapper instead of `set -a; . infra/local/.env`:
 #   * Allowlist, not source. The env file is PARSED (never executed) and only the keys below are

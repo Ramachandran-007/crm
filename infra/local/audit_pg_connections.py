@@ -7,7 +7,7 @@ Reads the postgres container log of a run that used the gate/CI override
 bootstrap superuser) had a session, or even attempted one, from a host other than ``[local]``.
 
 ``[local]`` (Unix socket inside the container) is allowed only for container init and the
-inspector fixture (ADR-Q2, owner-approved). Everything the app, the migrator, the seed and the
+inspector fixture (Q-61 (ADR-Q2), owner-approved). Everything the app, the migrator, the seed and the
 tests do goes over TCP, so any forbidden user on a non-``[local]`` host is a violation.
 
 Operator sessions (SR-12): every ``[local]`` session of a forbidden user is an OPERATOR session and is
@@ -19,7 +19,7 @@ counted and labelled. It is allowed only
     written by gate-a07.sh step 6 and ``make inspector`` from the CONTAINER clock, so host/VM clock
     skew cannot cause false positives; ``--window-slack-ms`` (default 1000) absorbs log/exec latency),
 and only with an allowed ``application_name`` (``--operator-app-names``, default ``psql``: what the
-entrypoint and the ADR-Q2 fixtures use). Any other ``[local]`` line of a forbidden user (outside
+entrypoint and the Q-61 (ADR-Q2) fixtures use). Any other ``[local]`` line of a forbidden user (outside
 every window, a non-UTC timestamp, or another/no application_name) is a violation. Windows that end
 before init are harmless: no post-init line can fall inside them.
 
@@ -196,7 +196,7 @@ def report(res: Result, app_user: str) -> int:
     )
     by_label = ", ".join(f"{k} {v}" for k, v in sorted(res.operator_sessions.items())) or "none"
     print(
-        f"superuser-use-audit: operator sessions ([local] superuser, ADR-Q2): {sum(res.operator_sessions.values())} "
+        f"superuser-use-audit: operator sessions ([local] superuser, Q-61 (ADR-Q2)): {sum(res.operator_sessions.values())} "
         f"({by_label}); init marker {'seen' if res.init_marker else 'NOT seen (all [local] lines need a window)'}"
     )
     if res.received == 0:

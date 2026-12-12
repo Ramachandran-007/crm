@@ -5,7 +5,7 @@ Public surface:
 * ``tenant_transaction(engine_or_conn, tenant_id)``: the only sanctioned way to
   set tenant context (transaction-local ``set_config``, D-05).
 * ``assert_db_role_safe(conn, *, migration_role)``: runtime DB-role startup check
-  (ADR-Q6 + §8.2 APP != migration role); ``resolve_migration_role()`` gives the name.
+  (Q-65 (ADR-Q6) + §8.2 APP != migration role); ``resolve_migration_role()`` gives the name.
 * ``create_app_engine(dsn, application_name=…, pool_size=…)``: runtime engine.
 * ``rls_catalog_problems(conn)``: catalog-driven RLS self-check.
 * ``new_id()``: application-generated UUIDv7.

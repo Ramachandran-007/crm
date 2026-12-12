@@ -332,7 +332,7 @@ def test_kid_and_header_injection(env, principals, b401, nowrite) -> None:
 # ---------------------------------------------------------------------------
 @sec(29)
 def test_iss_aud(env, principals, b401, nowrite) -> None:
-    """S01-SEC-29 (SEC-004/005, ADR-Q3): iss and aud pinned; ``aud`` must be a JSON STRING equal to AUD
+    """S01-SEC-29 (SEC-004/005, Q-62 (ADR-Q3)): iss and aud pinned; ``aud`` must be a JSON STRING equal to AUD
     (arrays rejected even when they contain AUD)."""
     iss, aud = os.environ["REVENUEOS_TOKEN_ISSUER"], os.environ["REVENUEOS_TOKEN_AUDIENCE"]
     variants = {

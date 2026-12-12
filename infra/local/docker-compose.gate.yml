@@ -17,7 +17,7 @@
 #   * Connection logging (H-SEC-10, S01-SEC-19, A-13): every connection is logged with client host
 #     (%h) and role (%u); infra/local/audit_pg_connections.py proves that no superuser session was
 #     opened over TCP. `[local]` = Unix socket inside the container (container init and the
-#     inspector fixture only, ADR-Q2).
+#     inspector fixture only, Q-61 (ADR-Q2)).
 #   * The project name must also come from COMPOSE_PROJECT_NAME: tests/fixtures/create_inspector_role.sh
 #     calls compose with the base file only, and the env var is what routes it to this container.
 #

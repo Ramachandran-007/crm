@@ -2,14 +2,16 @@
 
 Status: **implemented, unreviewed** (Backend Agent, S01 step 3 of `docs/decisions/S01-ratified.md`
 §8.3; tickets ROS-002, ROS-003, ROS-005, ROS-006, ROS-007), plus the §8.4 follow-ups that fall to
-the API: SR-08 (`token_config` refusal), SR-09 (one guard call), SR-05 (FI-001 → 503), ADR-Q7
-(405 `method_not_allowed`), the BE-Q1 forced-429 hook and the Q-9 byte-count condition. It must
-not merge before the A-07 gate passes and the Security Reviewer (never the implementer) has
-reviewed it.
+the API: SR-08 (`token_config` refusal), SR-09 (one guard call), SR-05 (FI-001 → 503), Q-66 (ADR-Q7)
+(405 `method_not_allowed`), the Q-90 (BE-Q1) forced-429 hook and the Q-71 (Q-9) byte-count condition; and the
+API items of the owner's fourth ruling set (§8.5): the Q-99 (SRQ-2) test-only 500 fault point (§7.1),
+the `spend_window_tz` startup refusal ("tzdata", §5 check 6) and NFKC in the SR-08 comparison
+(Q-101 (SRQ-4) / SR-18, §5 check 5). It must not merge before the A-07 gate passes and the Security
+Reviewer (never the implementer) has reviewed it.
 
 Binding sources: `docs/decisions/S01-ratified.md` (D-01, D-05, D-08 to D-12, §1.1, D-14, D-21 to
-D-23, §5.1, §8 table, §8.2), `docs/contracts/HTTP_ERRORS.md` (§2 order, §2.2 walk-through, §2.5
-adjacent pairs, R1/R2 routing steps), `packages/contracts` v0.3.1, `packages/persistence` and
+D-23, §5.1, §8 table, §8.2, §8.4, §8.5), `docs/contracts/HTTP_ERRORS.md` (§2 order, §2.2 walk-through, §2.5
+adjacent pairs, R1/R2 routing steps), `packages/contracts` v0.3.2, `packages/persistence` and
 `docs/architecture/A07_RLS_DESIGN.md`, `docs/security/S01_SECURITY_TEST_LIST.md` (§2.1, §3.5).
 
 ## 1. Scope
@@ -22,7 +24,7 @@ adjacent pairs, R1/R2 routing steps), `packages/contracts` v0.3.1, `packages/per
 | `GET /health/ready` | `{"status":"ready"}` after one `SELECT 1` on the pool; `503 dependency_unavailable` + `Retry-After` otherwise. |
 
 Any other path returns 404 `not_found` as an ErrorV1, for **every** method (never 405). A known
-path with a method it does not serve returns **405 `method_not_allowed`** (contracts 0.3.1, ADR-Q7
+path with a method it does not serve returns **405 `method_not_allowed`** (contracts 0.3.1, Q-66 (ADR-Q7)
 owner override) with an `Allow` header listing exactly the served methods (`POST` for `/v1/goals`,
 `GET` for the other three routes; `HEAD` is not served, so it is not listed), `details: null` and no
 `Retry-After`. `/docs`, `/redoc` and `/openapi.json` are disabled, and trailing-slash redirects are
@@ -37,7 +39,8 @@ relay exists yet. Any future external effect goes through the policy/tool gatewa
 |---|---|---|
 | `cli.py` | `revenueos-api` console script (H-SEC-1). Takes no arguments. Refuses with one stderr line and an exit code. | no |
 | `bootstrap.py` | `build_runtime(env)`: config + key → `assert_profile_safety()` (once; it builds the engine through a factory) → verifier → store. Runs before the port is bound. | no |
-| `profile_safety.py` | `assert_profile_safety()` (§1.1 + ADR-Q6 + §8.2 + SR-08), six checks in a fixed order, including the DB startup wait. The only guard sequence (SR-09). | no |
+| `profile_safety.py` | `assert_profile_safety()` (§1.1 + Q-65 (ADR-Q6) + §8.2 + SR-08 + §8.5 tzdata), seven checks in a fixed order, including the DB startup wait. The only guard sequence (SR-09). | no |
+| `spend_window.py` | `REVENUEOS_SPEND_WINDOW_TZ` resolution (unset ⇒ default, empty stays empty); the zone is loaded by `revenueos_contracts.load_spend_window_zone` (contracts 0.3.2, pinned `tzdata` only; §5 check 6). | no |
 | `config.py` | `Settings.from_env`. The API reads exactly one DSN, `REVENUEOS_APP_DATABASE_URL`. | no |
 | `keys.py` | Ed25519 public-key loader (PEM LF/CRLF, DER, JWK without `d`, raw 32 bytes). Fingerprint = sha256 of the raw public key. | no |
 | `tokens.py` | `verify_synthetic_token(token, *, now)` (H-SEC-7) and `principal_from_authorization`. | no |
@@ -47,10 +50,10 @@ relay exists yet. Any future external effect goes through the policy/tool gatewa
 | `errors.py` | `ApiError`, ErrorV1 bodies, `Retry-After` / `WWW-Authenticate` headers. | no |
 | `jsonlog.py` | JSON lines logging with an allow-listed field set (H-SEC-9). | no |
 | `app.py` | FastAPI routes and middleware. Runs the steps in `ERROR_CHECK_ORDER`. | yes |
-| `fault_inject.py` | TEST-ONLY fault hook (H-SEC-8): FI-001 DB fault and the BE-Q1 forced 429s (§7.1). Imported only when `REVENUEOS_ENV=test` and `REVENUEOS_FAULT_INJECT` is set. | no |
+| `fault_inject.py` | TEST-ONLY fault hook (H-SEC-8): FI-001 DB fault, the Q-90 (BE-Q1) forced 429s and the Q-99 (SRQ-2) unhandled exception (§7.1). Imported only when `REVENUEOS_ENV=test` and `REVENUEOS_FAULT_INJECT` is set. | no |
 | `dev/` | Committed synthetic TEST-ONLY Ed25519 key pair and the `revenueos-dev-token` CLI (local/test only). The private key is excluded from the wheel and sdist. | no |
 
-## 3. `POST /v1/goals`: check order (routing + Q-9, `revenueos_contracts.ERROR_CHECK_ORDER`)
+## 3. `POST /v1/goals`: check order (routing + Q-71 (Q-9), `revenueos_contracts.ERROR_CHECK_ORDER`)
 
 The first failing step answers, with exactly one code per response. HTTP_ERRORS.md §2.2 is the
 walk-through and §2.5 is the adjacent-pair matrix (rows R-a…R-d for routing).
@@ -58,12 +61,12 @@ walk-through and §2.5 is the adjacent-pair matrix (rows R-a…R-d for routing).
 | # | Step | Status / code | Implementation |
 |---|---|---|---|
 | R1 | route | 404 `not_found` | Starlette router, from the request line only. Any method on an unknown path. |
-| R2 | method | 405 `method_not_allowed` + `Allow` | Starlette router (`Match.PARTIAL`), from the request line only: **no body byte is read** (unit test drives the ASGI app and asserts `receive` is never called), no auth, no tenant state, no DB. So an oversized, wrongly typed, unauthenticated `PUT /v1/goals` is 405, not 413/415/401 (restrictive default; ADR question Q-14 in HTTP_ERRORS §2.6). |
-| 1 | body_size | 413 `payload_too_large` | Bytes are counted **while streaming**: `read_body_capped` sums the lengths of the chunks it actually receives and stops with 413 at the chunk that takes the total past 65,536 (`DEFAULT_MAX_BODY_BYTES` = 64 KiB, D-21). A declared `Content-Length` above the limit is only a fast path; a declared length that is **smaller** than the body (or absent, chunked) cannot bypass the cap, because the declared value is never used as the count. This is the §8.4 condition for deferring the lying-`Content-Length` HTTP/1.1 case to the edge (BE-Q2); unit tests feed the ASGI app `Content-Length: 10` / `0` / `65536` / none with 81,920 bytes → 413. No DB access, no auth. |
+| R2 | method | 405 `method_not_allowed` + `Allow` | Starlette router (`Match.PARTIAL`), from the request line only: **no body byte is read** (unit test drives the ASGI app and asserts `receive` is never called), no auth, no tenant state, no DB. So an oversized, wrongly typed, unauthenticated `PUT /v1/goals` is 405, not 413/415/401 (restrictive default; ADR question Q-96 (Q-14) in HTTP_ERRORS §2.6). |
+| 1 | body_size | 413 `payload_too_large` | Bytes are counted **while streaming**: `read_body_capped` sums the lengths of the chunks it actually receives and stops with 413 at the chunk that takes the total past 65,536 (`DEFAULT_MAX_BODY_BYTES` = 64 KiB, D-21). A declared `Content-Length` above the limit is only a fast path; a declared length that is **smaller** than the body (or absent, chunked) cannot bypass the cap, because the declared value is never used as the count. This is the §8.4 condition for deferring the lying-`Content-Length` HTTP/1.1 case to the edge (Q-89 (BE-Q2)); unit tests feed the ASGI app `Content-Length: 10` / `0` / `65536` / none with 81,920 bytes → 413. No DB access, no auth. |
 | 2 | content_type | 415 `unsupported_media_type` | Exactly one `Content-Type`, equal to `application/json` with at most `charset=utf-8`. Any `Content-Encoding` other than `identity` is refused. |
 | 3 | authn | 401 `unauthenticated` + `WWW-Authenticate: Bearer realm="revenueos"` | Exactly one `Authorization: Bearer <jws>` header. EdDSA only, pinned `kid`/`iss`/`aud`, strict header `{alg,typ,kid}`, signature checked before claims are parsed. Skew ≤ 60 s, lifetime ≤ 900 s (D-11). An **unknown tenant** (tenant status lookup returns no row) gets the same 401 body and headers as a bad signature; the reason (`auth_reason`) goes only to the log. |
-| 4 | tenant_status_and_capability | 403 `forbidden` | The tenant status is read from the DB **on every request**, with no cache (H-SEC-4, ADR-Q10). Anything other than `active` → 403. Then `goal.create` (`business_owner`, `enterprise_supervisor`). This runs before any idempotency lookup, so a suspended tenant can never replay a cached 202 (the D-04 property, S01-SEC-37). |
-| 5 | rate_and_spend | 429 `rate_limited` / `spend_cap_reached` + `Retry-After` | Reserved. S01 has no limiter and no spend enforcement (Q-8 ships in S04). In the test profile only, `REVENUEOS_FAULT_INJECT=rate_limited` / `spend_cap_reached` forces this step (§7.1, BE-Q1, approved with conditions). |
+| 4 | tenant_status_and_capability | 403 `forbidden` | The tenant status is read from the DB **on every request**, with no cache (H-SEC-4, Q-69 (ADR-Q10)). Anything other than `active` → 403. Then `goal.create` (`business_owner`, `enterprise_supervisor`). This runs before any idempotency lookup, so a suspended tenant can never replay a cached 202 (the D-04 property, S01-SEC-37). |
+| 5 | rate_and_spend | 429 `rate_limited` / `spend_cap_reached` + `Retry-After` | Reserved. S01 has no limiter and no spend enforcement (Q-70 (Q-8) ships in S04). In the test profile only, `REVENUEOS_FAULT_INJECT=rate_limited` / `spend_cap_reached` forces this step (§7.1, Q-90 (BE-Q1), approved with conditions). |
 | 6 | parse_canonical | 422 `validation_failed` | `parse_json_strict`: UTF-8, no BOM, no duplicate keys, an object at the top level. Number rule (§8.2): integers only, within ±(2^53−1); `.`, `e`, `E` and `-0` are refused. Then `Idempotency-Key`: exactly one header, contract syntax. |
 | 7 | idempotency | 409 `idempotency_key_conflict` | Read-only `SELECT` on `(tenant_id, idempotency_key)`, with nothing written. Same principal **and** same fingerprint → the stored 202 is returned byte-for-byte. A different principal **or** a different fingerprint → one identical 409 (D-01). Fingerprint = `request_fingerprint("POST", "/v1/goals", body)` over the JCS form (RFC 8785). |
 | 8 | validation | 422 `validation_failed` / `unsupported_goal_type` | `GoalCreateV1` plus `check_deadline_window`. All errors are reported through `safe_validation_details` (values never echoed), and the code comes from `error_code_for_validation`. `outbound_enabled: true` → 422. |
@@ -75,8 +78,12 @@ same body) → 200.
 
 Every response carries `x-request-id` (`req-` + 32 hex, equal to `ErrorV1.request_id`),
 `cache-control: no-store` and `x-content-type-options: nosniff`, and no `server` header.
-An unhandled exception becomes `500 internal_error` with `details: null`. Only the exception class
-and stack location are logged, never the message, which could contain SQL parameters.
+An unhandled exception becomes `500 internal_error` with `details: null` and the fixed message
+`Internal error.`; no traceback, SQL, file path or exception text reaches the body or a header.
+The error log line (`event: request_exception`) carries only `exc_type` (the class name) and
+`stack` (up to six `file-basename:line:function` frames); the access line carries
+`error_code: internal_error`, `reason: unhandled_exception` and `exc_type`. The exception message
+is never logged (it could hold SQL parameters). Q-99 (SRQ-2) forces this path in the test profile (§7.1).
 
 ## 4. Transaction (D-09, ROS-006/007)
 
@@ -124,7 +131,7 @@ COMMIT                                                       -- deferred FK goal
   `details: null`, identical to a real DB outage at that point. The access log line carries
   `reason: "injected_db_fault"` so evidence can show the 503 was forced.
 
-## 5. Startup guard: `assert_profile_safety()` (§1.1, ADR-Q5, ADR-Q6, §8.2, SR-08)
+## 5. Startup guard: `assert_profile_safety()` (§1.1, Q-64 (ADR-Q5), Q-65 (ADR-Q6), §8.2, SR-08)
 
 The guard runs before the port is bound. The first failing check is reported as one stderr line,
 `profile_safety_refused:<check>`, and the process exits 3. The line never contains a DSN,
@@ -134,18 +141,29 @@ password, key material or a configured token identifier.
 |---|---|---|---|
 | 1 | `unknown_profile` | `REVENUEOS_ENV` is not exactly `local`, `test`, `staging`, `pilot` or `production`. Unset or empty means `production`. Case and whitespace are not normalised. | all |
 | 2 | `inspector_url` | `REVENUEOS_INSPECTOR_DATABASE_URL` is present (even empty). Only its presence is checked; the API never connects with it. | outside local/test |
-| 3 | `fault_inject` | `REVENUEOS_FAULT_INJECT` is present (even empty) and the profile is not `test`; or, in `test`, it names an unsupported point. Covers all three points, so the BE-Q1 forced-429 hook is refused outside `test`. | all |
+| 3 | `fault_inject` | `REVENUEOS_FAULT_INJECT` is present (even empty) and the profile is not `test`; or, in `test`, it names an unsupported point. Covers all four points, so the Q-90 (BE-Q1) forced-429 hook and the Q-99 (SRQ-2) 500 hook are refused outside `test`. | all |
 | 4 | `synthetic_key` | The loaded verification key's fingerprint equals the committed synthetic key, whatever the file encoding. | outside local/test |
-| 5 | `token_config` (SR-08) | `REVENUEOS_TOKEN_ISSUER`, `REVENUEOS_TOKEN_AUDIENCE` or `REVENUEOS_TOKEN_KID` is unset, empty or blank; or, after trimming and case-folding, **equals** any synthetic identifier (the synthetic issuer, audience or kid, in any of the three variables) or the synthetic key fingerprint; or **contains** the synthetic issuer, kid or fingerprint (derived dev values). The audience word `revenueos-api` is refused only as an exact value. | outside local/test |
-| 6 | `db_role` | See the two parts below. | **all** |
+| 5 | `token_config` (SR-08) | `REVENUEOS_TOKEN_ISSUER`, `REVENUEOS_TOKEN_AUDIENCE` or `REVENUEOS_TOKEN_KID` is unset, empty or blank; or, in comparison form (see below), **equals** any synthetic identifier (the synthetic issuer, audience or kid, in any of the three variables) or the synthetic key fingerprint; or **contains** the synthetic issuer, kid or fingerprint (derived dev values). The audience word `revenueos-api` is refused only as an exact value. | outside local/test |
+| 6 | `spend_window_tz` (§8.5 "tzdata") | `REVENUEOS_SPEND_WINDOW_TZ` (unset ⇒ `Asia/Kolkata`) is refused by `revenueos_contracts.load_spend_window_zone` (contracts 0.3.2), which loads zones **only from the pinned `tzdata` package, never the host tz database**. Refused: present but empty; not exactly an IANA key (no trimming, so padded values, absolute paths, `..` and POSIX TZ strings such as `IST-5:30` are refused); host-dependent (`localtime`, `posixrules`, `Factory`, anything under `posix/` or `right/`, refused even where the host has them); not a zone in the pinned tzdata (unknown, a directory such as `Asia`); tzdata missing or broken. Any other loader exception is also a refusal (fail closed). The internal detail names only the contracts `reason`, never the value; the stderr line is just `profile_safety_refused:spend_window_tz`. Reads tz data only; nothing is connected. | **all** |
+| 7 | `db_role` | See the two parts below. | **all** |
+
+**Comparison form (check 5; Q-101 (SRQ-4), SR-18):** `NFKC(casefold(NFKC(value))).strip()`. Values are
+therefore trimmed, case-folded and compatibility-normalised, so fullwidth (`ｒevenueos-…`),
+ligature, small-form and ideographic-space variants of a synthetic value compare equal to it and
+are refused. NFKC is a comparison form only: a non-synthetic value is used exactly as configured.
+Zero-width and other non-printable characters never reach check 5: the config parser refuses them
+first (`startup_refused:config:<VAR>`, exit 2; QA O1 ruling).
 
 Check 5 has no silent fallback behind it: `config.token_identity` returns the synthetic defaults
 only in `local` / `test`; elsewhere an unset value stays `""` (refused here, and
 `TokenVerifierConfig` also refuses an empty `iss`/`aud`/`kid` as defence in depth). Check 5 runs
-after check 4, so a synthetic key is still reported as `synthetic_key`, and before check 6, so a
-missing token setting is reported before any DSN problem and before any connection.
+after check 4, so a synthetic key is still reported as `synthetic_key`, and before checks 6 and 7,
+so a missing token setting is reported before a bad zone, any DSN problem and any connection.
+Check 6 runs before check 7, so a bad zone is reported before any DSN problem and nothing is
+connected; the zone is loaded once, by the guard (`Settings` only carries the configured name, and
+the `startup` log line reports it as `spend_window_tz`). Spend-cap enforcement itself is S04.
 
-Check 6 has two parts:
+Check 7 has two parts:
 
 * **Pre-connect:** the app DSN has no user, names a forbidden user (superuser), or names the same
   user as `REVENUEOS_MIGRATION_DATABASE_URL`, `REVENUEOS_INSPECTOR_DATABASE_URL` or
@@ -159,8 +177,8 @@ Check 6 has two parts:
 **One sequence (SR-09).** `bootstrap.build_runtime` parses `Settings`, loads the key and then calls
 `assert_profile_safety(env, verification_key=key, engine=<factory>, db_wait_s=REVENUEOS_DB_STARTUP_WAIT_S)`
 exactly once; it calls no component check itself (a unit test asserts this on the module's AST).
-The guard calls the engine factory only after checks 1–5 and the pre-connect part of 6 passed,
-waits for PostgreSQL, runs the connected part of 6, and disposes the engine if it refuses. The run
+The guard calls the engine factory only after checks 1–6 and the pre-connect part of 7 passed,
+waits for PostgreSQL, runs the connected part of 7, and disposes the engine if it refuses. The run
 command (`cli`) additionally calls `assert_env_profile_safety` (checks 1–3, the same functions) once
 before configuring logging, purely as an early exit; `build_runtime` repeats them inside the guard.
 
@@ -182,9 +200,9 @@ Other refusals:
 |---|---|---|
 | `REVENUEOS_ENV` | unset ⇒ `production` | `local` \| `test` \| `staging` \| `pilot` \| `production`. Any other value is refused. |
 | `REVENUEOS_APP_DATABASE_URL` | required | `postgresql://example-app-user:example-password@127.0.0.1:55432/example_db`. The **only** DSN the API connects with. |
-| `REVENUEOS_MIGRATION_DATABASE_URL` | unset | Never connected. If set, only its user is compared (check 6). |
-| `REVENUEOS_INSPECTOR_DATABASE_URL` | unset | Never connected. Presence outside local/test → refusal. Its user is compared (check 6). |
-| `REVENUEOS_MIGRATION_DB_ROLE` | unset | Name of the migration role (not a secret). Compared in check 6. |
+| `REVENUEOS_MIGRATION_DATABASE_URL` | unset | Never connected. If set, only its user is compared (check 7). |
+| `REVENUEOS_INSPECTOR_DATABASE_URL` | unset | Never connected. Presence outside local/test → refusal. Its user is compared (check 7). |
+| `REVENUEOS_MIGRATION_DB_ROLE` | unset | Name of the migration role (not a secret). Compared in check 7. |
 | `REVENUEOS_API_HOST` / `REVENUEOS_API_PORT` | `127.0.0.1` / `8000` | H-SEC-1. |
 | `REVENUEOS_DB_POOL_SIZE` | `5` (1..100) | `max_overflow=0`. H-SEC-5 (the A-07 gate sets 1). |
 | `REVENUEOS_DB_LOCK_TIMEOUT_MS` | `5000` | H-SEC-6, D-09. |
@@ -194,7 +212,8 @@ Other refusals:
 | `REVENUEOS_TOKEN_SKEW_SECONDS` | `30` (max 60) | D-11. |
 | `REVENUEOS_TOKEN_MAX_LIFETIME_SECONDS` | `900` (max 900) | D-11. |
 | `REVENUEOS_LOG_LEVEL` | `INFO` | `DEBUG` \| `INFO` \| `WARNING` \| `ERROR`. |
-| `REVENUEOS_FAULT_INJECT` | unset | Test profile only: `after_goal_insert` \| `rate_limited` \| `spend_cap_reached` (§7.1). Present in any other profile, even empty → `profile_safety_refused:fault_inject`. |
+| `REVENUEOS_SPEND_WINDOW_TZ` | `Asia/Kolkata` (`revenueos_contracts.SPEND_WINDOW_TZ`) | Q-87 (Q-13) spend-window zone, set per deployment. Every profile: must load as a fixed IANA zone or boot is refused with `spend_window_tz` (§5 check 6). Present but empty is refused (it is not "unset"). Used exactly: no trimming or case folding. |
+| `REVENUEOS_FAULT_INJECT` | unset | Test profile only: `after_goal_insert` \| `rate_limited` \| `spend_cap_reached` \| `unhandled_exception` (§7.1). Present in any other profile, even empty → `profile_safety_refused:fault_inject`. |
 
 ## 7. Hooks for QA and Security (S01_SECURITY_TEST_LIST §3.5)
 
@@ -212,7 +231,7 @@ Other refusals:
 | H-SEC-10 | Platform (`docker-compose.gate.yml`). |
 | Test 429 / FI-001 | `REVENUEOS_FAULT_INJECT` (test profile only), see §7.1. |
 
-### 7.1 `REVENUEOS_FAULT_INJECT`: test-only fault points (D-12, SR-05, BE-Q1)
+### 7.1 `REVENUEOS_FAULT_INJECT`: test-only fault points (D-12, SR-05, Q-90 (BE-Q1))
 
 One variable, one value per process. It is process configuration only: no header, query parameter
 or body field can trigger it (FI-003, S01-SEC-70). Honoured only with `REVENUEOS_ENV=test`; in any
@@ -222,14 +241,35 @@ the module `revenueos_api.fault_inject` is never imported (S01-SEC-69).
 | Value | Effect | Response |
 |---|---|---|
 | `after_goal_insert` | Simulated DB fault inside the goal transaction, after the `goal_requests` + `goals` inserts and before the outbox insert. Everything rolls back; the key is not reserved (FI-002: the same key + body then gets 202 on a healthy instance). | `POST /v1/goals` that reaches step 9: exactly **503 `dependency_unavailable`**, `Retry-After: 2`, `details: null`. Access log `reason: "injected_db_fault"`. |
-| `rate_limited` | Forces step 5 (Q-9 position: after 401 and 403, before 422 parse / 409 / 422 validation) on `POST /v1/goals` **and** `GET /v1/goals/{id}`. | **429 `rate_limited`**, `Retry-After: 2`, `details: null`. Access log `reason: "forced_rate_limited"`. |
+| `rate_limited` | Forces step 5 (Q-71 (Q-9) position: after 401 and 403, before 422 parse / 409 / 422 validation) on `POST /v1/goals` **and** `GET /v1/goals/{id}`. | **429 `rate_limited`**, `Retry-After: 2`, `details: null`. Access log `reason: "forced_rate_limited"`. |
 | `spend_cap_reached` | Forces step 5 on `POST /v1/goals` only (spend caps apply to new goals); `GET` is unaffected. | **429 `spend_cap_reached`**, `Retry-After: 2`, `details: null`. Access log `reason: "forced_spend_cap_reached"`. |
+| `unhandled_exception` (Q-99 (SRQ-2)) | Every request **routed** to `POST /v1/goals` or `GET /v1/goals/{id}` raises `InjectedUnhandledError`, a plain `Exception` subclass (not `DependencyUnavailable`, not a DB error), as the handler's first statement, before step 1: no body byte read, no token needed, no DB access. Its message deliberately holds SQL-like text, a file path and a fake secret marker (`revenueos_api.fault_inject.UNHANDLED_FAULT_CANARIES`, listed below). Routing still wins (unknown path → 404, wrong method → 405); `/health/live` and `/health/ready` are unaffected. | Exactly **500 `internal_error`**, `details: null`, message `Internal error.`, no `Retry-After`/`Allow`. No canary, traceback, SQL, path or exception text in the body or any header. Logs: access `error_code: "internal_error"`, `reason: "unhandled_exception"`, `exc_type: "InjectedUnhandledError"`; error line `event: "request_exception"` with `exc_type` and `stack` (basename:line:function frames) only. No canary in any log line. |
+
+Q-99 (SRQ-2) canaries (each must be absent from every response and every log line; QA can grep for them
+verbatim or import `UNHANDLED_FAULT_CANARIES`):
+
+```
+INJECTED-UNHANDLED-500
+SELECT api_secret FROM goal_requests WHERE tenant_id = 'example-tenant'
+/srv/revenueos/example-secrets/settings.py
+api_key=example-srq2-canary-6c1f0e
+```
+
+The marker is an `example-*` placeholder (secret-scan allowlist (b)); the path does not exist.
+Useful leak words for a looser check: `Traceback`, `SELECT`, `goal_requests`, `/srv/`,
+`example-srq2`, `api_key`, `INJECTED`. Example (faulty instance on 8002):
+
+```bash
+infra/local/run-with-env.sh --db test --profile test --dsns app -- \
+  env REVENUEOS_API_PORT=8002 REVENUEOS_FAULT_INJECT=unhandled_exception .venv/bin/revenueos-api
+curl -si -X POST http://127.0.0.1:8002/v1/goals -H 'Content-Type: application/json' -d '{}'
+```
 
 Earlier steps still win over a forced 429: 404/405 (routing), 413, 415, 401, 403. So rows 4a/4b
 (403 beats 429) and 5a/5b (429 beats 422 parse) of HTTP_ERRORS §2.5 can run against a forced
 instance, and an idempotent replay of an accepted goal also gets the forced 429 (§2.2).
 
-Conditions from the BE-Q1 ruling (Security Reviewer, approved with conditions), which QA must keep:
+Conditions from the Q-90 (BE-Q1) ruling (Security Reviewer, approved with conditions), which QA must keep:
 
 1. Run each forced instance as a **separate process on its own port** (`REVENUEOS_API_PORT`),
    on the same test DB, next to the healthy instance.
@@ -279,10 +319,13 @@ non-synthetic values (`example-*` in docs and tests).
 
 | ID | Question | Status |
 |---|---|---|
-| ADR-Q7 | 405 had no `ErrorV1.code` in D-03. | **Closed (owner override, §8.4):** `method_not_allowed` (contracts 0.3.1), with `Allow`. The interim `not_found` is retired. |
-| Q-14 (HTTP_ERRORS §2.6) | Placement of routing (404/405) relative to 413/415/401. | Implemented as the contract's restrictive default: routing first, from the request line only, no body read. A different owner decision changes only the router placement. |
-| BE-Q1 | Test-only forcing of step 5. | **Approved with conditions** (Security Reviewer); implemented and documented in §7.1. |
-| BE-Q2 | §2.5 row 1b variant (`Content-Length: 10` with a longer body) cannot reach the app as 413: HTTP/1.1 framing ends the request after 10 bytes. | **Accepted (§8.4)** on the condition that the app's cap counts bytes actually read; met (§3 step 1, unit tests). The variant stays edge-owned (Q-10, N5). |
-| BE-Q3 | A CI profile name (`ci`). | **Closed (§8.4):** no `ci` profile; CI runs with `REVENUEOS_ENV=test`. `ci` is refused as `unknown_profile`. |
-| BE-Q4 | S01-SEC-38 and some §2.5 expectations in the security list still describe the retired D-04 order. | Q-9 governs (reviewer ruling); the security list is being regenerated (SR-10). |
-| BE-Q5 | SR-08 strictness: should `example-*` placeholder identifiers also be refused outside local/test, and should the synthetic *audience* (`revenueos-api`) be refused as a substring, not only as an exact value? | Not refused today: `example-*` values are the required positive control, and `revenueos-api` is a generic word. Restrictive alternatives are one-line changes in `profile_safety`. Decider: SEC / OWN. |
+| Q-66 (ADR-Q7) | 405 had no `ErrorV1.code` in D-03. | **Closed (owner override, §8.4):** `method_not_allowed` (contracts 0.3.1), with `Allow`. The interim `not_found` is retired. |
+| Q-96 (Q-14) (HTTP_ERRORS §2.6) | Placement of routing (404/405) relative to 413/415/401. | Implemented as the contract's restrictive default: routing first, from the request line only, no body read. A different owner decision changes only the router placement. |
+| Q-90 (BE-Q1) | Test-only forcing of step 5. | **Approved with conditions** (Security Reviewer); implemented and documented in §7.1. |
+| Q-89 (BE-Q2) | §2.5 row 1b variant (`Content-Length: 10` with a longer body) cannot reach the app as 413: HTTP/1.1 framing ends the request after 10 bytes. | **Accepted (§8.4)** on the condition that the app's cap counts bytes actually read; met (§3 step 1, unit tests). The variant stays edge-owned (Q-72 (Q-10), N5). |
+| Q-88 (BE-Q3) | A CI profile name (`ci`). | **Closed (§8.4):** no `ci` profile; CI runs with `REVENUEOS_ENV=test`. `ci` is refused as `unknown_profile`. |
+| Q-91 (BE-Q4) | S01-SEC-38 and some §2.5 expectations in the security list still describe the retired D-04 order. | Q-71 (Q-9) governs (reviewer ruling); the security list is being regenerated (SR-10). |
+| Q-94 (BE-Q5) | SR-08 strictness: should `example-*` placeholder identifiers also be refused outside local/test, and should the synthetic *audience* (`revenueos-api`) be refused as a substring, not only as an exact value? | **Closed:** both accepted by the Security Reviewer (S01_SECURITY_REVIEW §8.5); Q-101 (SRQ-4) accepted by the owner (§8.5: trimmed and case-folded). NFKC added for SR-18 (§5 check 5). |
+| Q-99 (SRQ-2) | 500 path e2e. | **Implemented:** fault point `unhandled_exception` (§7.1). QA owns the one e2e test. |
+| tzdata | Refuse startup if the spend-window zone cannot load. | **Implemented** as check 6 `spend_window_tz` (§5). `db_role` is now check 7; QA's boot-matrix check list (`tests/security/_proc.py` `CHECK_NAMES`) needs the new name in that position. |
+| tz data source | Host tz database vs the pinned `tzdata` package. | **Closed by contracts 0.3.2:** `load_spend_window_zone` reads only the pinned `tzdata` package (never `zoneinfo.TZPATH`); the API delegates to it. A unit test blocks the `tzdata` import and shows the boot is refused (`tzdata_unavailable`) although this host has `/usr/share/zoneinfo`. |

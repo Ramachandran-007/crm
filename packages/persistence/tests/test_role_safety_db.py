@@ -1,9 +1,9 @@
-"""ADR-Q6 + §8.2 role refusals against REAL catalogs, in a THROWAWAY PostgreSQL container.
+"""Q-65 (ADR-Q6) + §8.2 role refusals against REAL catalogs, in a THROWAWAY PostgreSQL container.
 
 Why a throwaway container: refusing superuser / BYPASSRLS / membership / ownership needs
 roles that carry those properties. Creating them needs a superuser. The developer and gate
 databases must never get such roles, the app and the tests never connect as a superuser
-(§5.1(4)), and the ADR-Q2 operator step is only for the inspector. So this module starts its
+(§5.1(4)), and the Q-61 (ADR-Q2) operator step is only for the inspector. So this module starts its
 own container (same digest-pinned image as infra/local, data on tmpfs, random loopback port,
 random password, ``docker run --rm``) whose first-init hook creates the roles
 (``roletest_init/10-throwaway-roles.sh``). The tests then log in over TCP **only as
@@ -74,7 +74,7 @@ class Throwaway:
 @pytest.fixture(scope="module")
 def throwaway() -> Iterator[Throwaway]:
     if shutil.which("docker") is None:
-        pytest.fail("docker is required for the throwaway role-safety database (ADR-Q6 tests)")
+        pytest.fail("docker is required for the throwaway role-safety database (Q-65 (ADR-Q6) tests)")
     image = _pinned_postgres_image()
     name = f"revenueos-roletest-{uuid.uuid4().hex[:12]}"
     pw = secrets.token_urlsafe(24)

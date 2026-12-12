@@ -6,7 +6,7 @@ Documented entry points for tests:
 
 * ``revenueos_api.tokens.verify_synthetic_token(token, *, now, config=None)`` (H-SEC-7), with
   ``revenueos_api.tokens.MAX_SKEW_SECONDS`` (60) and ``MAX_LIFETIME_SECONDS`` (900);
-* ``revenueos_api.profile_safety.assert_profile_safety`` (S01-ratified §1.1 + ADR-Q6 + §8.2);
+* ``revenueos_api.profile_safety.assert_profile_safety`` (S01-ratified §1.1 + Q-65 (ADR-Q6) + §8.2);
 * fault hook module ``revenueos_api.fault_inject`` (H-SEC-8; imported only when
   ``REVENUEOS_ENV=test`` and ``REVENUEOS_FAULT_INJECT`` is set).
 

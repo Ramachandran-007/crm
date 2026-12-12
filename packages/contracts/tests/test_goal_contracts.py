@@ -4,6 +4,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import ValidationError
@@ -411,3 +412,30 @@ def test_check_deadline_window() -> None:
         check_deadline_window(now + timedelta(days=400), now)
     with pytest.raises(ValueError):
         check_deadline_window(datetime(2027, 1, 1), now)
+
+
+def test_check_deadline_window_compares_utc_instants() -> None:
+    # SR-16 (0.3.2): with one shared non-UTC tzinfo, Python adds and compares wall-clock
+    # times. Across the 2026-11-01 New York fall-back, now + 5 min (wall clock) and the
+    # deadline are the same wall-clock time but an hour apart as instants.
+    ny = ZoneInfo("America/New_York")
+    now = datetime(2026, 11, 1, 1, 30, tzinfo=ny)  # 05:30Z (first 01:30, EDT; fold=0)
+    deadline = datetime(2026, 11, 1, 1, 34, fold=1, tzinfo=ny)  # 06:34Z (second 01:34, EST)
+    assert deadline < now + timedelta(minutes=5)  # the wall-clock trap: looks too soon
+    assert deadline.astimezone(UTC) - now.astimezone(UTC) == timedelta(hours=1, minutes=4)
+    check_deadline_window(deadline, now)  # 64 minutes ahead in real time: accepted
+    # and the reverse: 4 real minutes ahead, but wall-clock says 1 h 4 min
+    now2 = datetime(2026, 11, 1, 1, 58, fold=0, tzinfo=ny)  # 05:58Z
+    deadline2 = datetime(2026, 11, 1, 1, 2, fold=1, tzinfo=ny)  # 06:02Z
+    assert deadline2.astimezone(UTC) - now2.astimezone(UTC) == timedelta(minutes=4)
+    with pytest.raises(ValueError):
+        check_deadline_window(deadline2, now2)
+
+
+@pytest.mark.parametrize("bad", [None, "2027-01-01T00:00:00Z", 1_797_100_000, datetime(2027, 1, 1)])
+def test_check_deadline_window_rejects_non_aware(bad: Any) -> None:
+    now = datetime(2026, 12, 12, tzinfo=UTC)
+    with pytest.raises(ValueError):
+        check_deadline_window(bad, now)
+    with pytest.raises(ValueError):
+        check_deadline_window(now + timedelta(days=30), bad)

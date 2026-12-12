@@ -18,8 +18,16 @@ Points (``config.SUPPORTED_FAULT_POINTS``):
   the same response as a real DB outage at that point.
 * ``rate_limited`` / ``spend_cap_reached``: the reserved step 5 of ``ERROR_CHECK_ORDER`` reports
   that limit for every request that reaches it (429 + ``Retry-After``). S01 has no limiter and
-  no spend enforcement (Q-8 ships in S04); this exists only so QA can exercise the 429 rows of
+  no spend enforcement (Q-70 (Q-8) ships in S04); this exists only so QA can exercise the 429 rows of
   HTTP_ERRORS.md §2.5 instead of leaving them BLOCKED.
+* ``unhandled_exception`` (Q-99 (SRQ-2), S01-ratified §8.5): every request routed to ``POST /v1/goals`` or
+  ``GET /v1/goals/{id}`` raises ``InjectedUnhandledError``, a plain ``Exception`` subclass (NOT a
+  ``DependencyUnavailable`` and not a SQLAlchemy error), as the first statement of the handler,
+  before step 1. Its message deliberately holds SQL-like text, a file path and a fake
+  secret-looking marker (``UNHANDLED_FAULT_CANARIES``). The response must be exactly
+  **500** ``internal_error`` with ``details: null``, and neither the response nor any log line may
+  contain any of the canaries; the logs carry only ``exc_type: "InjectedUnhandledError"``.
+  Routing (404/405) still wins, and the health routes are unaffected (readiness polling works).
 """
 
 from __future__ import annotations
@@ -30,9 +38,27 @@ from dataclasses import dataclass
 from .config import SUPPORTED_FAULT_POINTS
 from .store import DependencyUnavailable
 
-__all__ = ["INJECTED_DB_FAULT_REASON", "FaultHook", "InjectedFault", "build_fault_hook"]
+__all__ = [
+    "INJECTED_DB_FAULT_REASON",
+    "UNHANDLED_FAULT_CANARIES",
+    "UNHANDLED_FAULT_MESSAGE",
+    "FaultHook",
+    "InjectedFault",
+    "InjectedUnhandledError",
+    "build_fault_hook",
+]
 
 INJECTED_DB_FAULT_REASON = "injected_db_fault"  # access-log ``reason``: marks the 503 as forced
+
+# Q-99 (SRQ-2): substrings that must never reach a response (body or headers) or a log line. Synthetic:
+# the "secret" is an ``example-*`` placeholder (secret-scan allowlist (b)), the path does not exist.
+UNHANDLED_FAULT_CANARIES = (
+    "INJECTED-UNHANDLED-500",
+    "SELECT api_secret FROM goal_requests WHERE tenant_id = 'example-tenant'",
+    "/srv/revenueos/example-secrets/settings.py",
+    "api_key=example-srq2-canary-6c1f0e",
+)
+UNHANDLED_FAULT_MESSAGE = " ; ".join(UNHANDLED_FAULT_CANARIES)
 
 
 class InjectedFault(DependencyUnavailable):
@@ -40,6 +66,11 @@ class InjectedFault(DependencyUnavailable):
 
     def __init__(self) -> None:
         super().__init__(INJECTED_DB_FAULT_REASON)
+
+
+class InjectedUnhandledError(Exception):
+    """Deliberate test-only unexpected exception (-> 500 ``internal_error``). Deliberately a plain
+    ``Exception``: the API must treat it like any real bug, with no special case anywhere."""
 
 
 @dataclass(frozen=True)
@@ -50,6 +81,11 @@ class FaultHook:
         """Raise ``InjectedFault`` when execution reaches the configured raising point."""
         if current == self.point == "after_goal_insert":
             raise InjectedFault()
+
+    def in_request(self) -> None:
+        """Called first by the /v1/goals handlers: raise the unexpected exception (Q-99 (SRQ-2))."""
+        if self.point == "unhandled_exception":
+            raise InjectedUnhandledError(UNHANDLED_FAULT_MESSAGE)
 
     def forced_limit(self) -> str | None:
         """``"rate_limited"`` / ``"spend_cap_reached"`` if step 5 is forced, else ``None``."""

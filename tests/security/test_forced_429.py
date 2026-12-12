@@ -1,6 +1,6 @@
-"""S01-SEC-88 (Q-9 step 5, BE-Q1, A-15): forced-429 rows beyond the adjacent pairs.
+"""S01-SEC-88 (Q-71 (Q-9) step 5, Q-90 (BE-Q1), A-15): forced-429 rows beyond the adjacent pairs.
 
-Forced by test hook (BE-Q1); not evidence of a rate limiter or of spend-cap enforcement (S04).
+Forced by test hook (Q-90 (BE-Q1)); not evidence of a rate limiter or of spend-cap enforcement (S04).
 
 Two SEPARATE test-profile instances, each on its own port, started here with the real run command
 (``revenueos_forced.forced_instance``): F_RL (``REVENUEOS_FAULT_INJECT=rate_limited``) and F_SC
@@ -12,7 +12,7 @@ instances are module-scoped and their DB backends are verified gone on teardown,
   (r) replay during 429: P_A1 G0+K on the normal API -> 202 (g, e); the identical request to F_RL
       and F_SC -> 429 (step 5 precedes the step-7 replay), body contains neither g nor e;
       ONE_GOAL(K) unchanged.
-  (g) GET /v1/goals/{g} as P_A1: F_RL -> 429 rate_limited; F_SC -> 200 (caps apply to new goals only, Q-8).
+  (g) GET /v1/goals/{g} as P_A1: F_RL -> 429 rate_limited; F_SC -> 200 (caps apply to new goals only, Q-70 (Q-8)).
   (t) on the NORMAL API the points are not request-triggerable: header, query parameter -> 202;
       body field -> 422 (unknown field).
 """
@@ -20,12 +20,14 @@ instances are module-scoped and their DB backends are verified gone on teardown,
 from __future__ import annotations
 
 import json
+import os
+import time
 
 import httpx
 import pytest
 
 from revenueos_e2e import MINT_ENV, TENANT_A_B_ENV, assert_one_error
-from revenueos_forced import FORCED_LABEL, forced_instance
+from revenueos_forced import FORCED_LABEL, forced_process
 from revenueos_testlib import Api, Db, assert_no_write, body_json, new_key, new_marker, snapshot, valid_goal_body
 
 pytestmark = [
@@ -37,15 +39,25 @@ pytestmark = [
 
 
 @pytest.fixture(scope="module")
-def f_rl(db: Db):
-    with forced_instance("rate_limited", db) as url:
-        yield url
+def f_rl_proc(db: Db):
+    with forced_process("rate_limited", db) as api:
+        yield api
 
 
 @pytest.fixture(scope="module")
-def f_sc(db: Db):
-    with forced_instance("spend_cap_reached", db) as url:
-        yield url
+def f_sc_proc(db: Db):
+    with forced_process("spend_cap_reached", db) as api:
+        yield api
+
+
+@pytest.fixture(scope="module")
+def f_rl(f_rl_proc) -> str:
+    return f_rl_proc.url
+
+
+@pytest.fixture(scope="module")
+def f_sc(f_sc_proc) -> str:
+    return f_sc_proc.url
 
 
 def _retry_after(r) -> int:
@@ -54,9 +66,56 @@ def _retry_after(r) -> int:
     return int(ra)
 
 
-def test_forced_label_is_recorded() -> None:
-    """The gate record wording (BE-Q1 condition 4) is fixed in one place."""
-    assert FORCED_LABEL.startswith("forced by test hook (BE-Q1)")
+def _access_records(api) -> list[dict]:
+    time.sleep(0.5)  # let the access log flush
+    out = []
+    for ln in (api.read("stdout") + "\n" + api.read("stderr")).splitlines():
+        try:
+            rec = json.loads(ln)
+        except ValueError:
+            continue
+        if isinstance(rec, dict) and rec.get("event") == "request":
+            out.append(rec)
+    return out
+
+
+@pytest.mark.requires_env("REVENUEOS_API_LOG_FILE")
+def test_forced_429_is_labelled_forced_in_the_access_log(env, principals, f_rl_proc, f_sc_proc, record_property) -> None:
+    """SR-21 (replaces the constant-prefix tautology): Q-90 (BE-Q1) condition 4 on REAL forced-429 responses.
+
+    (a) A POST and a GET to F_RL and a POST to F_SC each get a 429 whose own access record in that instance's
+        log (matched by ``x-request-id``) has ``status`` 429, the matching ``error_code`` and
+        ``reason == "forced_<point>"``: the run evidence tells a forced 429 apart from a real one.
+    (b) Every 429 access record a forced instance wrote carries a ``forced_`` reason (no unlabelled 429).
+    (c) The NORMAL API's log (``REVENUEOS_API_LOG_FILE``) has no 429 record and no ``forced_`` reason, so no
+        forced 429 can be read as evidence of a rate limiter or of S04 spend caps.
+    The gate record label (``FORCED_LABEL``) is attached to this test's junit entry."""
+    record_property("forced_label", FORCED_LABEL)
+    gid_resp = Api(env.api_url, principals.p_a1).post_goal(valid_goal_body(new_marker()), new_key())
+    assert gid_resp.status_code == 202, gid_resp.text[:200]
+    gid = str(body_json(gid_resp)["goal_id"])
+    cases = [
+        (f_rl_proc, "rate_limited", Api(f_rl_proc.url, principals.p_a1).post_goal(valid_goal_body(new_marker()), new_key())),
+        (f_rl_proc, "rate_limited", Api(f_rl_proc.url, principals.p_a1).get_goal(gid)),
+        (f_sc_proc, "spend_cap_reached", Api(f_sc_proc.url, principals.p_a1).post_goal(valid_goal_body(new_marker()), new_key())),
+    ]
+    for proc, code, r in cases:
+        assert_one_error(r, 429, code, secrets=(principals.p_a1,))
+        rid = r.headers.get("x-request-id")
+        assert rid, "429 without x-request-id"
+        recs = [rec for rec in _access_records(proc) if rec.get("request_id") == rid]
+        assert len(recs) == 1, f"{code}: expected one access record for {rid}, got {len(recs)}"
+        rec = recs[0]
+        assert rec.get("status") == 429 and rec.get("error_code") == code, rec
+        assert rec.get("reason") == f"forced_{code}", f"forced 429 not labelled forced in the access log: {rec}"
+    for proc in (f_rl_proc, f_sc_proc):
+        for rec in _access_records(proc):
+            if rec.get("status") == 429:
+                assert str(rec.get("reason", "")).startswith("forced_"), f"unlabelled 429 on a forced instance: {rec}"
+    with open(os.environ["REVENUEOS_API_LOG_FILE"], errors="replace") as fh:
+        normal = [json.loads(ln) for ln in fh if ln.strip().startswith("{")]
+    assert not [rec for rec in normal if rec.get("status") == 429], "the NORMAL API logged a 429"
+    assert not [rec for rec in normal if str(rec.get("reason", "")).startswith("forced_")], "forced label on the normal API"
 
 
 def test_r_replay_during_forced_429(env, db: Db, principals, f_rl: str, f_sc: str) -> None:

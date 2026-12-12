@@ -1,18 +1,20 @@
-"""Forced-429 API instances (BE-Q1 reviewer ruling, S01-ratified §8.4; S01-SEC-88).
+"""Forced-429 API instances (Q-90 (BE-Q1) reviewer ruling, S01-ratified §8.4; S01-SEC-88).
 
-S01 has no rate limiter, and spend caps are enforced from S04 (Q-8). To test the Q-9 step-5 rows,
+S01 has no rate limiter, and spend caps are enforced from S04 (Q-70 (Q-8)). To test the Q-71 (Q-9) step-5 rows,
 the API's TEST-PROFILE-ONLY fault points force the outcome:
 
   * ``REVENUEOS_FAULT_INJECT=rate_limited``      -> 429 ``rate_limited`` on POST and GET;
   * ``REVENUEOS_FAULT_INJECT=spend_cap_reached`` -> 429 ``spend_cap_reached`` on POST only.
 
-BE-Q1 conditions honoured here:
+Q-90 (BE-Q1) conditions honoured here:
   (1) test profile only: each instance is started with ``REVENUEOS_ENV=test`` (the boot matrix,
       S01-SEC-68 P19/P20, proves the points are refused in every other profile);
   (2) a SEPARATE instance on its own free port, started by the test with the real run command
       (``REVENUEOS_API_RUN_CMD``); the normal API (``REVENUEOS_API_URL``) never runs a fault point;
   (3) not request-triggerable (S01-SEC-70, S01-SEC-88(t));
-  (4) labelled: every test id contains ``forced`` and the gate record carries ``FORCED_LABEL``;
+  (4) labelled: every test id contains ``forced``, the gate record carries ``FORCED_LABEL``, and the
+      API's own access record of every forced 429 says ``reason: forced_<point>`` (asserted by
+      ``tests/security/test_forced_429.py::test_forced_429_is_labelled_forced_in_the_access_log``);
   (5) never during S01-SEC-08 or ``make gate-a07``: instances are module-scoped, and on teardown the
       process group is killed and the test WAITS until the inspector sees the number of
       ``revenueos-api`` backends drop back to the count before the start (asserted), so the later
@@ -32,7 +34,7 @@ from pathlib import Path
 
 from revenueos_testlib import Db, require_env
 
-FORCED_LABEL = "forced by test hook (BE-Q1); not evidence of a rate limiter or of spend-cap enforcement (S04)"
+FORCED_LABEL = "forced by test hook (Q-90 (BE-Q1)); not evidence of a rate limiter or of spend-cap enforcement (S04)"
 FORCED_POINTS = ("rate_limited", "spend_cap_reached")
 API_APPLICATION_NAME = "revenueos-api"  # H-SEC-3
 _BACKENDS_SQL = (
@@ -96,9 +98,16 @@ def api_instance(db: Db, fault: str | None = None) -> Iterator:
 
 
 @contextlib.contextmanager
-def forced_instance(point: str, db: Db) -> Iterator[str]:
+def forced_process(point: str, db: Db) -> Iterator:
     """Start a test-profile API with ``REVENUEOS_FAULT_INJECT=<point>`` (a forced-429 point) on a free
-    port; yield its URL."""
+    port; yield the ``ApiProcess`` (``.url``; ``.read("stdout"|"stderr")`` = its JSON log)."""
     assert point in FORCED_POINTS, point
     with api_instance(db, point) as api:
+        yield api
+
+
+@contextlib.contextmanager
+def forced_instance(point: str, db: Db) -> Iterator[str]:
+    """As ``forced_process``, yielding only the URL."""
+    with forced_process(point, db) as api:
         yield api.url

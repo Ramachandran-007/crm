@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# THROWAWAY role fixtures for packages/persistence/tests/test_role_safety_db.py (ADR-Q6, §8.2).
+# THROWAWAY role fixtures for packages/persistence/tests/test_role_safety_db.py (Q-65 (ADR-Q6), §8.2).
 #
 # Runs ONLY inside a throwaway PostgreSQL container started by that test module
 # (docker run --rm, data on tmpfs, random loopback port, random password). It is executed

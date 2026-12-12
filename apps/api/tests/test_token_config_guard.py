@@ -54,6 +54,15 @@ LOCAL_TEST = ["local", "test"]
 MISSING = object()
 
 
+def _fullwidth(text: str, *, only_first: bool = False) -> str:
+    """Map printable ASCII to its fullwidth compatibility form (U+FF01..U+FF5E), which NFKC folds back
+    (SR-18: the reviewer's ``ｒevenueos-synthetic-issuer`` case)."""
+    def fw(ch: str) -> str:
+        return chr(ord(ch) + 0xFEE0) if "!" <= ch <= "~" else ch
+
+    return fw(text[0]) + text[1:] if only_first else "".join(fw(c) for c in text)
+
+
 def _fresh():
     pub = Ed25519PrivateKey.generate().public_key()
     return parse_verification_key(pub.public_bytes(Encoding.Raw, PublicFormat.Raw))
@@ -91,6 +100,13 @@ def _bad_values(var: str) -> dict[str, object]:
         "derived_issuer": SYNTHETIC_TOKEN_ISSUER + "-v2",
         "derived_kid": "kid-" + SYNTHETIC_TOKEN_KID,
         "derived_fingerprint": "sha256:" + SYNTHETIC_PUBLIC_KEY_SHA256,
+        # Q-101 (SRQ-4) / SR-18: NFKC before trimming and case-folding.
+        "fullwidth_first": _fullwidth(own, only_first=True),
+        "fullwidth_all": _fullwidth(own),
+        "fullwidth_upper_padded": "\u3000" + _fullwidth(own.upper()) + " ",
+        "fullwidth_other_field": _fullwidth(SYNTHETIC_TOKEN_ISSUER if var != ISS else SYNTHETIC_TOKEN_KID),
+        "fullwidth_derived": "example-" + _fullwidth(SYNTHETIC_TOKEN_KID, only_first=True) + "-v2",
+        "fullwidth_fingerprint": _fullwidth(SYNTHETIC_PUBLIC_KEY_SHA256[:8]) + SYNTHETIC_PUBLIC_KEY_SHA256[8:],
     }
 
 
@@ -139,6 +155,8 @@ def test_all_three_synthetic_refused(profile: str | None) -> None:
         {ISS: "https://example-idp.example/", AUD: "example-revenueos", KID: "example-2027-01"},
         # The synthetic AUDIENCE word inside a longer value is allowed (only exact equality refused).
         {ISS: "example-issuer", AUD: SYNTHETIC_TOKEN_AUDIENCE + "-example", KID: "example-kid"},
+        # NFKC is a comparison form only: a non-synthetic fullwidth value is still accepted.
+        {ISS: _fullwidth("example-issuer"), AUD: "example-audience", KID: _fullwidth("example-kid")},
     ],
 )
 def test_non_synthetic_values_pass_outside_local_test(profile: str | None, values: dict[str, str]) -> None:
@@ -159,7 +177,44 @@ def test_local_and_test_keep_synthetic_defaults(profile: str, values: dict[str, 
 
 # -- ordering within the one guard ---------------------------------------------------------------
 def test_check_names_and_order() -> None:
-    assert CHECKS == ("unknown_profile", "inspector_url", "fault_inject", "synthetic_key", "token_config", "db_role")
+    assert CHECKS == (
+        "unknown_profile",
+        "inspector_url",
+        "fault_inject",
+        "synthetic_key",
+        "token_config",
+        "spend_window_tz",  # §8.5 "tzdata": every profile, before anything is connected
+        "db_role",
+    )
+
+
+def test_sr18_reviewer_case_fullwidth_r_is_refused_in_staging() -> None:
+    """SR-18 (§8.3 R17) booted ``ｒ`` + ``evenueos-synthetic-issuer`` in staging; NFKC now refuses it."""
+    value = "\uff52" + SYNTHETIC_TOKEN_ISSUER[1:]
+    assert SYNTHETIC_TOKEN_ISSUER[0] == "r" and value != SYNTHETIC_TOKEN_ISSUER
+    with pytest.raises(ProfileSafetyError) as info:
+        assert_profile_safety(_env("staging", **{ISS: value}), verification_key=_fresh(), engine=None)
+    assert info.value.check == "token_config" and value not in str(info.value)
+
+
+@pytest.mark.parametrize(
+    "value,refused",
+    [
+        (SYNTHETIC_TOKEN_ISSUER, True),
+        ("  " + SYNTHETIC_TOKEN_ISSUER.upper() + "\t", True),  # trim + case-fold
+        ("\uff52" + SYNTHETIC_TOKEN_ISSUER[1:], True),  # fullwidth (NFKC)
+        (SYNTHETIC_TOKEN_ISSUER.replace("-", "\ufe63"), True),  # small hyphen-minus (NFKC -> "-")
+        ("\u3000" + SYNTHETIC_TOKEN_ISSUER, True),  # ideographic space (NFKC -> " ", then trimmed)
+        ("example-issuer", False),
+    ],
+)
+def test_comparison_is_nfkc_trimmed_and_casefolded(value: str, refused: bool) -> None:
+    env = {ISS: value, AUD: "example-audience", KID: "example-kid"}
+    if refused:
+        with pytest.raises(ProfileSafetyError):
+            assert_token_config_check("production", env)
+    else:
+        assert_token_config_check("production", env)
 
 
 @pytest.mark.parametrize(
@@ -217,6 +272,8 @@ COMPONENT_CHECKS = (
     "assert_env_profile_safety",
     "assert_synthetic_key_check",
     "assert_token_config_check",
+    "assert_spend_window_tz_check",
+    "load_spend_window_zone",
     "assert_dsn_roles_distinct",
     "assert_db_role_check",
 )

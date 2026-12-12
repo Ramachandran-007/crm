@@ -1,7 +1,7 @@
-"""Body limit, streaming 413 and canonical JSON (D-21, Q-10, D-08). S01_SECURITY_TEST_LIST §4.10:
+"""Body limit, streaming 413 and canonical JSON (D-21, Q-72 (Q-10), D-08). S01_SECURITY_TEST_LIST §4.10:
 S01-SEC-52, 53, 54, 55. Black-box (raw socket where httpx cannot express the framing).
 
-All rows use P_A1 (authenticated); under Q-9 the 413/415 checks would fire even without auth.
+All rows use P_A1 (authenticated); under Q-71 (Q-9) the 413/415 checks would fire even without auth.
 NOWRITE applies to every rejected case.
 """
 
@@ -68,7 +68,7 @@ def test_body_limit_boundary(env, db: Db, principals) -> None:
 # ---------------------------------------------------------------------------
 @sec(53)
 def test_limit_before_parse(env, db: Db, principals) -> None:
-    """S01-SEC-53 (SEC-014/015, D-21, Q-10): (a) 65,537 bytes of unterminated JSON, (b) 65,537 x '[',
+    """S01-SEC-53 (SEC-014/015, D-21, Q-72 (Q-10)): (a) 65,537 bytes of unterminated JSON, (b) 65,537 x '[',
     (c) a 10 MiB valid body -> 413 (not 422 = parsed, not 500); (d) Content-Length 10,000,000 with
     1 KiB sent -> 413 within 3 s; (e) chunked, no Content-Length, 70 KB in 4 KB chunks -> 413;
     (f) Content-Encoding gzip (10 KB inflating to 10 MiB) -> 415, never decompressed; (g) a normal
@@ -222,7 +222,7 @@ def test_content_type_control_charset(env, principals) -> None:
 
 
 # ---------------------------------------------------------------------------
-# S01-SEC-79 (b), (d), (f): the app's 64 KiB limit counts the bytes actually read (Q-10, §8.4)
+# S01-SEC-79 (b), (d), (f): the app's 64 KiB limit counts the bytes actually read (Q-72 (Q-10), §8.4)
 # ---------------------------------------------------------------------------
 @sec(79)
 def test_limit_counts_bytes_read(env, db: Db, principals) -> None:

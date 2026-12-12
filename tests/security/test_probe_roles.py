@@ -1,7 +1,7 @@
-"""S01-SEC-82 (PROBE-01, S01-ratified §8.4; ADR-Q2; A-13): probe-role lifecycle.
+"""S01-SEC-82 (Q-84 (PROBE-01), S01-ratified §8.4; Q-61 (ADR-Q2); A-13): probe-role lifecycle.
 
-Probe roles exist only for the ADR-Q6 transitive-membership boot case (S01-SEC-20(e)). Rules:
-prefix ``probe_``; ``revenueos_test`` only; created by the ADR-Q2 operator step
+Probe roles exist only for the Q-65 (ADR-Q6) transitive-membership boot case (S01-SEC-20(e)). Rules:
+prefix ``probe_``; ``revenueos_test`` only; created by the Q-61 (ADR-Q2) operator step
 (``tests/fixtures/create_probe_roles.sh``, superuser over the container's Unix socket, outside the
 test process); dropped in teardown (``create_probe_roles.sh --run -- CMD`` drops them in an EXIT
 trap, even when CMD fails, and verifies that 0 ``probe_`` roles remain).

@@ -1,10 +1,15 @@
-"""Q-8 / Q-11 / Q-13 spend-cap contract surface (S01-ratified §8, §8.4). Enforcement is S04."""
+"""Q-70 (Q-8) / Q-85 (Q-11) / Q-87 (Q-13) spend-cap contract surface (S01-ratified §8, §8.4). Enforcement is S04."""
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import IntEnum
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -17,6 +22,9 @@ from revenueos_contracts import (
     SPEND_CAP_PER_TENANT_DAY_MINOR,
     SPEND_WINDOW_TZ,
     SpendWindow,
+    SpendWindowZoneError,
+    SpendWindowZoneErrorReason,
+    load_spend_window_zone,
     remaining_budget_minor,
     reservation_allowed,
     retry_after_seconds,
@@ -33,7 +41,7 @@ def utc(*args: int) -> datetime:
     return datetime(*args, tzinfo=UTC)  # type: ignore[misc]
 
 
-# ---- Q-11: remaining budget = lowest of the three; no clamping -----------------------------
+# ---- Q-85 (Q-11): remaining budget = lowest of the three; no clamping -----------------------------
 
 def test_remaining_is_the_lowest_of_the_three() -> None:
     assert remaining_budget_minor(50_000, 200_000, 2_500_000) == 50_000
@@ -74,7 +82,7 @@ def test_end_to_end_refusal_when_any_cap_is_lower() -> None:
 
 
 def test_zero_estimate_is_refused() -> None:
-    # Restrictive (ADR Q-11a): a 0 estimate would pass an exhausted cap (0 <= 0).
+    # Restrictive (ADR Q-95 (Q-11a)): a 0 estimate would pass an exhausted cap (0 <= 0).
     with pytest.raises(ValueError):
         reservation_allowed(0, 0)
     with pytest.raises(ValueError):
@@ -123,7 +131,7 @@ def test_money_rule_range(bad: int) -> None:
         window_remaining_minor(10, bad)
 
 
-# ---- Q-13: calendar windows in Asia/Kolkata, stored in UTC ---------------------------------
+# ---- Q-87 (Q-13): calendar windows in Asia/Kolkata, stored in UTC ---------------------------------
 
 def test_default_window_tz() -> None:
     assert SPEND_WINDOW_TZ == "Asia/Kolkata"
@@ -259,3 +267,165 @@ def test_period_is_day_or_month_only(period: Any) -> None:
     for fn in (window_start_utc, window_reset_utc, retry_after_seconds):
         with pytest.raises(ValueError):
             fn(now, IST, period)
+
+
+# ---- tzdata (owner ruling "tzdata", S01-ratified §8.5, contract 0.3.2) ---------------------
+
+PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
+
+
+def test_tzdata_is_a_pinned_runtime_dependency() -> None:
+    import tomllib
+
+    deps = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]["dependencies"]
+    tz = [d for d in deps if d.split("==")[0].strip().lower() == "tzdata"]
+    assert len(tz) == 1 and tz[0].count("==") == 1, tz  # exact pin, no range
+    import tzdata  # the installed version is the pinned one
+
+    assert tz[0].split("==")[1].strip() == tzdata.__version__
+
+
+def test_default_zone_loads_from_tzdata() -> None:
+    zone = load_spend_window_zone()
+    assert str(zone) == SPEND_WINDOW_TZ == "Asia/Kolkata"
+    assert zone.utcoffset(datetime(2026, 12, 12)) == timedelta(hours=5, minutes=30)
+    assert load_spend_window_zone(SPEND_WINDOW_TZ) is zone  # cached
+    # same answer as the stdlib lookup for this instant
+    now = utc(2026, 12, 12, 18, 30)
+    assert now.astimezone(zone).replace(tzinfo=None) == now.astimezone(ZoneInfo(IST)).replace(tzinfo=None)
+
+
+@pytest.mark.parametrize("name", ["UTC", "Etc/UTC", "Europe/London", "America/Argentina/Buenos_Aires",
+                                  "Etc/GMT+5", "America/Port-au-Prince", "Asia/Calcutta"])
+def test_other_iana_zones_load(name: str) -> None:
+    assert str(load_spend_window_zone(name)) == name
+
+
+@pytest.mark.parametrize(
+    ("name", "reason"),
+    [
+        ("localtime", SpendWindowZoneErrorReason.HOST_DEPENDENT),
+        ("posixrules", SpendWindowZoneErrorReason.HOST_DEPENDENT),
+        ("Factory", SpendWindowZoneErrorReason.HOST_DEPENDENT),  # shipped by tzdata, refused by name
+        ("posix/Asia/Kolkata", SpendWindowZoneErrorReason.HOST_DEPENDENT),
+        ("right/Asia/Kolkata", SpendWindowZoneErrorReason.HOST_DEPENDENT),
+        ("LOCALTIME", SpendWindowZoneErrorReason.HOST_DEPENDENT),
+        ("factory", SpendWindowZoneErrorReason.HOST_DEPENDENT),
+        ("Right/UTC", SpendWindowZoneErrorReason.HOST_DEPENDENT),
+        ("/etc/localtime", SpendWindowZoneErrorReason.NOT_A_ZONE_NAME),
+        ("/usr/share/zoneinfo/Asia/Kolkata", SpendWindowZoneErrorReason.NOT_A_ZONE_NAME),
+        ("../etc/passwd", SpendWindowZoneErrorReason.NOT_A_ZONE_NAME),
+        ("Asia/../Asia/Kolkata", SpendWindowZoneErrorReason.NOT_A_ZONE_NAME),
+        ("Asia/./Kolkata", SpendWindowZoneErrorReason.NOT_A_ZONE_NAME),
+        (" Asia/Kolkata", SpendWindowZoneErrorReason.NOT_A_ZONE_NAME),
+        ("Asia/Kolkata\n", SpendWindowZoneErrorReason.NOT_A_ZONE_NAME),
+        ("Asia/Kolkata\x00", SpendWindowZoneErrorReason.NOT_A_ZONE_NAME),
+        ("Asia//Kolkata", SpendWindowZoneErrorReason.NOT_A_ZONE_NAME),
+        ("", SpendWindowZoneErrorReason.NOT_A_ZONE_NAME),
+        ("UTC+5:30", SpendWindowZoneErrorReason.NOT_A_ZONE_NAME),
+        ("A" * 65, SpendWindowZoneErrorReason.NOT_A_ZONE_NAME),
+        (None, SpendWindowZoneErrorReason.NOT_A_ZONE_NAME),
+        (330, SpendWindowZoneErrorReason.NOT_A_ZONE_NAME),
+        (b"Asia/Kolkata", SpendWindowZoneErrorReason.NOT_A_ZONE_NAME),
+        ("asia/kolkata", SpendWindowZoneErrorReason.UNKNOWN_ZONE),  # exact, case-sensitive
+        ("IST", SpendWindowZoneErrorReason.UNKNOWN_ZONE),
+        ("Asia", SpendWindowZoneErrorReason.UNKNOWN_ZONE),  # a directory, not a zone
+        ("Mars/Olympus_Mons", SpendWindowZoneErrorReason.UNKNOWN_ZONE),
+        ("zone1970.tab", SpendWindowZoneErrorReason.NOT_A_ZONE_NAME),
+    ],
+)
+def test_zone_refusals(name: Any, reason: SpendWindowZoneErrorReason) -> None:
+    with pytest.raises(SpendWindowZoneError) as info:
+        load_spend_window_zone(name)
+    assert info.value.reason is reason
+    assert isinstance(info.value, ValueError)  # window functions keep raising ValueError
+    if isinstance(name, str) and name:
+        assert name not in str(info.value)  # the configured value is never echoed
+    # the window functions use the same loader, so they refuse the same names
+    with pytest.raises(SpendWindowZoneError):
+        window_reset_utc(utc(2026, 12, 12), name, DAY)
+
+
+def _run_isolated(code: str, env_tzpath: str) -> dict[str, Any]:
+    env = {k: v for k, v in os.environ.items() if k not in ("TZ", "PYTHONTZPATH")}
+    env["PYTHONTZPATH"] = env_tzpath
+    out = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, env=env,
+                         check=False, timeout=60)
+    assert out.returncode == 0, out.stderr
+    result: dict[str, Any] = json.loads(out.stdout)
+    return result
+
+
+_PROBE = """
+import json, os, zoneinfo
+from datetime import datetime, UTC
+from revenueos_contracts import load_spend_window_zone, window_reset_utc
+on_tzpath = any(os.path.exists(os.path.join(p, "Asia", "Kolkata")) for p in zoneinfo.TZPATH)
+try:  # what a plain stdlib lookup does with this host (TZPATH first, then tzdata)
+    zoneinfo.ZoneInfo.no_cache("Asia/Kolkata")
+    stdlib = "ok"
+except ValueError:
+    stdlib = "invalid_host_file"
+z = load_spend_window_zone()
+print(json.dumps({
+    "tzpath": list(zoneinfo.TZPATH),
+    "found_on_tzpath": on_tzpath,
+    "stdlib": stdlib,
+    "zone": str(z),
+    "offset_s": z.utcoffset(datetime(2026, 12, 12)).total_seconds(),
+    "reset": window_reset_utc(datetime(2026, 12, 12, 18, 29, 59, tzinfo=UTC), "Asia/Kolkata", "day").isoformat(),
+}))
+"""
+
+
+def test_kolkata_loads_from_tzdata_without_system_tz_database(tmp_path: Path) -> None:
+    # PYTHONTZPATH="" -> zoneinfo.TZPATH is empty: no system tz database is visible at all.
+    r = _run_isolated(_PROBE, "")
+    assert r["tzpath"] == []
+    assert r["found_on_tzpath"] is False
+    assert r["zone"] == "Asia/Kolkata"
+    assert r["offset_s"] == 19_800.0
+    assert r["reset"] == "2026-12-12T18:30:00+00:00"
+    # PYTHONTZPATH=<empty dir> -> TZPATH holds only a directory with no zone files.
+    empty = tmp_path / "empty-tzpath"
+    empty.mkdir()
+    r = _run_isolated(_PROBE, str(empty))
+    assert r["tzpath"] == [str(empty)]
+    assert r["found_on_tzpath"] is False
+    assert r["zone"] == "Asia/Kolkata"
+    assert r["reset"] == "2026-12-12T18:30:00+00:00"
+
+
+def test_host_tz_database_is_never_read(tmp_path: Path) -> None:
+    # A host tz database whose Asia/Kolkata is garbage must not change the result: the loader
+    # reads only the pinned tzdata package.
+    fake = tmp_path / "fake-zoneinfo"
+    (fake / "Asia").mkdir(parents=True)
+    (fake / "Asia" / "Kolkata").write_bytes(b"not a tzif file")
+    r = _run_isolated(_PROBE, str(fake))
+    assert r["tzpath"] == [str(fake)]
+    assert r["found_on_tzpath"] is True
+    assert r["stdlib"] == "invalid_host_file"  # a plain ZoneInfo() would have read the host file
+    assert r["zone"] == "Asia/Kolkata"
+    assert r["offset_s"] == 19_800.0
+
+
+def test_missing_tzdata_refuses() -> None:
+    # Simulate an environment without the tzdata package: the loader must refuse, never fall
+    # back to the host database.
+    code = """
+import json, sys
+sys.modules["tzdata"] = None  # import of tzdata now raises ImportError
+from revenueos_contracts import SpendWindowZoneError, load_spend_window_zone
+try:
+    load_spend_window_zone()
+except SpendWindowZoneError as e:
+    print(json.dumps({"reason": e.reason.value}))
+else:
+    print(json.dumps({"reason": None}))
+"""
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONTZPATH"}
+    out = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, env=env,
+                         check=False, timeout=60)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout) == {"reason": "tzdata_unavailable"}

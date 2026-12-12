@@ -3,13 +3,13 @@
 Routes: ``POST /v1/goals``, ``GET /v1/goals/{goal_id}``, ``GET /health/live``, ``GET /health/ready``.
 No docs/OpenAPI routes, no slash redirects.
 
-``POST /v1/goals`` runs ``revenueos_contracts.ERROR_CHECK_ORDER`` (routing + Q-9) exactly; the first
+``POST /v1/goals`` runs ``revenueos_contracts.ERROR_CHECK_ORDER`` (routing + Q-71 (Q-9)) exactly; the first
 failing step wins and the response carries one code (docs/contracts/HTTP_ERRORS.md §2.2):
 
   - route          404  no route matches the path (any method): ``not_found``
   - method         405  the path matches, the method is not served: ``method_not_allowed`` + ``Allow``
                         (both decided by the router from the request line only: no body byte is
-                        read, no auth, no tenant state; contracts 0.3.1, ADR-Q7)
+                        read, no auth, no tenant state; contracts 0.3.1, Q-66 (ADR-Q7))
   1 body_size      413  streaming byte count (and a declared Content-Length fast path)
   2 content_type   415  application/json, no content coding
   3 authn          401  EdDSA token (D-11); unknown tenant -> the same 401 (reason in logs only)
@@ -102,6 +102,10 @@ class LimitHook(Protocol):  # revenueos_api.fault_inject.FaultHook (test profile
     def forced_limit(self) -> str | None: ...
 
 
+class RequestFaultHook(Protocol):  # revenueos_api.fault_inject.FaultHook (test profile only, Q-99 (SRQ-2))
+    def in_request(self) -> None: ...
+
+
 @dataclass
 class Runtime:
     """Everything a request needs; built by ``bootstrap.build_runtime`` (or a unit test)."""
@@ -110,6 +114,7 @@ class Runtime:
     verifier: TokenVerifierConfig
     clock: Callable[[], float] = time.time
     limit_hook: LimitHook | None = None
+    request_hook: RequestFaultHook | None = None
     on_shutdown: Callable[[], None] | None = None
 
 
@@ -296,7 +301,7 @@ def create_app(runtime: Runtime) -> FastAPI:
             raise ApiError(ErrorCode.FORBIDDEN, reason=f"capability_missing:{capability}")
 
     def _rate_and_spend(*, new_goal: bool) -> None:
-        """Step 5 (reserved). S01 has no rate limiter and no spend enforcement (Q-8: S04).
+        """Step 5 (reserved). S01 has no rate limiter and no spend enforcement (Q-70 (Q-8): S04).
 
         Only the test-profile fault hook can force it, so QA can exercise the 429 rows.
         """
@@ -311,6 +316,12 @@ def create_app(runtime: Runtime) -> FastAPI:
         log["goal_id"] = str(outcome.accepted.goal_id)
         log["event_id"] = str(outcome.accepted.event_id)
         return _json(202, outcome.accepted.model_dump_json().encode("utf-8"))
+
+    def _request_fault() -> None:
+        """Test profile only (Q-99 (SRQ-2)): ``REVENUEOS_FAULT_INJECT=unhandled_exception`` raises a plain
+        unexpected exception here. Nothing catches it but ``RequestContextMiddleware`` (-> 500)."""
+        if runtime.request_hook is not None:
+            runtime.request_hook.in_request()
 
     # -- routes ----------------------------------------------------------------------------
     @app.get("/health/live")
@@ -331,6 +342,7 @@ def create_app(runtime: Runtime) -> FastAPI:
     async def post_goal(request: Request) -> Response:
         log = _state_log(request)
         log["route"] = GOALS_ROUTE
+        _request_fault()
         headers = request.headers
         # 1 body_size (413): count bytes while streaming; a declared over-limit length fails fast.
         check_declared_length(headers.getlist("content-length"))
@@ -389,6 +401,7 @@ def create_app(runtime: Runtime) -> FastAPI:
     async def get_goal(request: Request) -> Response:
         log = _state_log(request)
         log["route"] = GOAL_ROUTE
+        _request_fault()
         principal = _authenticate(request)
         await _tenant_then_capability(request, principal, GOAL_READ)
         _rate_and_spend(new_goal=False)

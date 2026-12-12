@@ -6,10 +6,10 @@ SR-09), so the order of the checks lives in one place (``profile_safety``):
 
 1. ``Settings.from_env`` (``ConfigError`` on a bad value) and load the verification key;
 2. ``assert_profile_safety(env, verification_key=key, engine=<factory>, db_wait_s=...)``:
-   checks 1-6 in order. The engine factory (``application_name=revenueos-api``,
-   ``REVENUEOS_DB_POOL_SIZE``, ``REVENUEOS_DB_LOCK_TIMEOUT_MS``) is only called after checks 1-5
-   and the pre-connect part of check 6 passed; the guard then waits up to
-   ``REVENUEOS_DB_STARTUP_WAIT_S`` for PostgreSQL and runs check 6 on the connected role;
+   checks 1-7 in order. The engine factory (``application_name=revenueos-api``,
+   ``REVENUEOS_DB_POOL_SIZE``, ``REVENUEOS_DB_LOCK_TIMEOUT_MS``) is only called after checks 1-6
+   (6 = ``spend_window_tz``) and the pre-connect part of check 7 passed; the guard then waits up to
+   ``REVENUEOS_DB_STARTUP_WAIT_S`` for PostgreSQL and runs check 7 on the connected role;
 3. only when ``REVENUEOS_ENV=test`` and ``REVENUEOS_FAULT_INJECT`` is set: import the fault module.
 
 The run command (``cli``) runs checks 1-3 once before step 1 as an early exit (same functions).
@@ -49,16 +49,16 @@ def build_runtime(env: Mapping[str, str]) -> tuple[Settings, Runtime]:
     built: list[Engine] = []
 
     def engine_factory() -> Engine:
-        # Called by the guard only after checks 1-5 and check 6 (pre-connect) passed.
+        # Called by the guard only after checks 1-6 and check 7 (pre-connect) passed.
         try:
             engine = create_app_engine(
                 settings.app_database_url,
                 application_name=APPLICATION_NAME,
                 pool_size=settings.db_pool_size,
                 lock_timeout_ms=settings.db_lock_timeout_ms,
-                check_role=False,  # check 6 (connected) is run by the guard, with the startup wait
+                check_role=False,  # check 7 (connected) is run by the guard, with the startup wait
             )
-        except ForbiddenDatabaseUserError:  # unreachable after check 6 pre-connect; fail closed anyway
+        except ForbiddenDatabaseUserError:  # unreachable after check 7 pre-connect; fail closed anyway
             raise ProfileSafetyError("db_role", "the app DSN names a forbidden database user") from None
         except ValueError:
             raise ConfigError(APP_DSN_ENV, "must be a postgresql:// URL with an explicit user") from None
@@ -86,6 +86,7 @@ def build_runtime(env: Mapping[str, str]) -> tuple[Settings, Runtime]:
         store=GoalStore(engine, fault_hook=fault_hook),
         verifier=TokenVerifierConfig.from_settings(settings, key),
         limit_hook=fault_hook,
+        request_hook=fault_hook,
         on_shutdown=engine.dispose,
     )
     log.info(
@@ -99,6 +100,8 @@ def build_runtime(env: Mapping[str, str]) -> tuple[Settings, Runtime]:
             "lock_timeout_ms": settings.db_lock_timeout_ms,
             "fault_inject": fault_hook.point if fault_hook is not None else None,
             "key_fingerprint_16": key.fingerprint[:16],
+            # Loaded by the guard (check spend_window_tz); not a secret.
+            "spend_window_tz": settings.spend_window_tz,
         },
     )
     return settings, runtime

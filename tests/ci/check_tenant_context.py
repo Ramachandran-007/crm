@@ -6,7 +6,7 @@ directories, ``__pycache__`` and virtualenvs excluded) for every mention of ``ap
 
   * Every WRITE must be ``set_config('app.tenant_id', <bind parameter>, true)`` where the bind
     parameter is ``:name``, ``%s``, ``%(name)s`` or ``$n``.
-  * READS ``current_setting('app.tenant_id', true)`` are allowed (A07-Q3 ruling).
+  * READS ``current_setting('app.tenant_id', true)`` are allowed (Q-75 (A07-Q3) ruling).
   * Offences: ``SET [SESSION|LOCAL] app.tenant_id``; ``set_config('app.tenant_id', ...)`` with
     anything but a bind parameter or with ``false`` / a non-literal third argument;
     ``RESET app.tenant_id``; and any line naming ``app.tenant_id`` inside an f-string or next to

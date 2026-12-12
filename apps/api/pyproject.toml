@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 license = { text = "Proprietary" }
 # Exact pins only (A-11). Transitive pins live in uv.lock.
 dependencies = [
-    "revenueos-contracts==0.3.1",  # 0.3.1: ErrorCode.METHOD_NOT_ALLOWED (405), routing steps (ADR-Q7)
+    "revenueos-contracts==0.3.2",  # 0.3.2: load_spend_window_zone + pinned tzdata (§8.5); 0.3.1: 405 (Q-66 (ADR-Q7))
     "revenueos-persistence==0.1.0",
     "fastapi==0.168.0",
     "starlette==1.10.0",

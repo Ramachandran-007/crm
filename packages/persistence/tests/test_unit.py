@@ -119,7 +119,7 @@ def test_runtime_role_evaluator_accepts_safe_app() -> None:
         ({"owned_relations": 4}, "owns_relations"),
         ({"owned_schemas": 1}, "owns_schemas"),
         ({"owned_databases": 1}, "owns_databases"),
-        # ADR-Q6: transitive membership of superuser / BYPASSRLS roles; tenant-table ownership
+        # Q-65 (ADR-Q6): transitive membership of superuser / BYPASSRLS roles; tenant-table ownership
         ({"member_of": ["grp"], "member_of_superuser": ["grp"], "memberships": 1}, "member_of_superuser"),
         ({"member_of": ["a", "b"], "member_of_bypassrls": ["b"], "memberships": 1}, "member_of_bypassrls"),
         ({"owned_tenant_tables": ["public.goals"], "owned_relations": 1}, "owns_tenant_table"),

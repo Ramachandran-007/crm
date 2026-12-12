@@ -4,13 +4,16 @@ build-backend = "hatchling.build"
 
 [project]
 name = "revenueos-contracts"
-version = "0.3.1"
+version = "0.3.2"
 description = "Revenue OS versioned data contracts (Pydantic v2 / JSON Schema). Pure contracts: no I/O, no framework imports."
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "Proprietary" }
 dependencies = [
     "pydantic==2.14.4",
+    # Owner ruling §8.5 "tzdata": pinned IANA tz data, so the spend-window zone
+    # (Q-87 (Q-13), default Asia/Kolkata) never depends on the host's tz database.
+    "tzdata==2026.6",
 ]
 
 [project.optional-dependencies]

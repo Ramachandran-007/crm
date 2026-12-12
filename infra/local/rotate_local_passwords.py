@@ -1,4 +1,4 @@
-"""Rotate the LOCAL stack's role passwords (owner ruling ADR 1, S01-ratified §8.4; SR-04).
+"""Rotate the LOCAL stack's role passwords (owner ruling Q-83 (ADR 1), S01-ratified §8.4; SR-04).
 
 Entry point: ``infra/local/rotate-local-passwords.sh`` (``make rotate-local-passwords``). Run with the
 root venv's interpreter (``.venv/bin/python -I``): the TCP verification uses psycopg.
@@ -17,10 +17,10 @@ What it does, in order (exit 0 only if every step passed):
      and every ``*_DATABASE_URL`` line re-derived for its role. A pending file left by an
      interrupted run is reused, so a crash between the database change and the rename converges.
   4. Applies the env file's values to the roles in ONE transaction as the superuser over the
-     container's Unix socket (ADR-Q2 operator path): ``docker compose exec -T -e ROT_* postgres``
+     container's Unix socket (Q-61 (ADR-Q2) operator path): ``docker compose exec -T -e ROT_* postgres``
      + ``psql`` (no ``-h``) + ``\\getenv``. Only SCRAM-SHA-256 verifiers computed here are sent, so
      no plaintext password reaches the server, its logs, ``pg_stat_activity``, or any argv. The
-     inspector is updated only if it exists (it is created by the ADR-Q2 fixture, never here).
+     inspector is updated only if it exists (it is created by the Q-61 fixture, never here).
   5. Renames the pending file over the env file (atomic, mode 600).
   6. Verifies over TCP (127.0.0.1:<published port>) that the owner, app and (if present) inspector
      roles log in with the new values and NOT with the replaced ones. Prints only ok/FAIL. The
@@ -58,7 +58,7 @@ INSPECTOR_ROLE = "revenueos_qa_inspector"
 PW_KEYS = ("POSTGRES_SUPERUSER_PASSWORD", "REVENUEOS_OWNER_PASSWORD", "REVENUEOS_APP_PASSWORD",
            "REVENUEOS_INSPECTOR_PASSWORD")
 IDENT = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
-# Accepted by run-with-env.sh (^[A-Za-z0-9._~-]{12,128}$) AND the ADR-Q2 fixture (^[A-Za-z0-9._-]{12,128}$).
+# Accepted by run-with-env.sh (^[A-Za-z0-9._~-]{12,128}$) AND the Q-61 (ADR-Q2) fixture (^[A-Za-z0-9._-]{12,128}$).
 PW_OK = re.compile(r"^[A-Za-z0-9._-]{12,128}$")
 URL_LINE = re.compile(r"^(?P<key>[A-Z][A-Z0-9_]*DATABASE_URL)=(?P<scheme>postgres(?:ql)?://)"
                       r"(?P<user>[^:/@\s]+):(?P<pw>[^@\s]*)@(?P<rest>\S+)$")

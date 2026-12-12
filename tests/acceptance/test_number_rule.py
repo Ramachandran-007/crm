@@ -6,7 +6,7 @@ integer outside the range is rejected (``json_integer_out_of_range``). All at pa
 **422 validation_failed** with exactly ONE ``details.errors`` entry (``loc: ["body"]``) naming
 the reason, before any idempotency lookup, and nothing is written.
 
-Also here: step 8 lists **all** field errors (Q-9), and the money boundary (D-22) round-trips
+Also here: step 8 lists **all** field errors (Q-71 (Q-9)), and the money boundary (D-22) round-trips
 without float rounding.
 
 Black-box HTTP; uses the env tokens (REVENUEOS_TOKEN_TENANT_A) and the inspector DB.
@@ -105,7 +105,7 @@ def test_decimal_strings_are_not_numbers(api_a: Api, db: Db) -> None:
 
 
 def test_validation_lists_every_field_error(api_a: Api, db: Db, env) -> None:
-    """Q-9 step 8: ALL field errors are listed in details.errors (not just the first). Four
+    """Q-71 (Q-9) step 8: ALL field errors are listed in details.errors (not just the first). Four
     independent faults -> >= 4 entries; an invented key name is redacted to "*" in loc; no
     entry carries ``input``/``ctx``/``url``."""
     marker, key = new_marker(), new_key()

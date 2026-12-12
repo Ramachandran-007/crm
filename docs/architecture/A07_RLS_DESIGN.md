@@ -5,7 +5,7 @@
 | Issue | A-07 (S01 first implementation slice; `docs/decisions/S01-ratified.md` §5.1(1), §7) |
 | Owner / implementer | Persistence/Backend agent |
 | Code | `packages/persistence/` (package `revenueos_persistence`, migrations `0001_a07` and `0002_paused_budget`, commands `revenueos-migrate` and `revenueos-seed`); gate harness `make gate-a07` (`infra/local/gate-a07.sh`) |
-| Binding sources | S01-ratified D-01, D-02, D-05, D-06, D-19, D-22, D-23, §1.1, §5.1, §8 (ADR-Q2, ADR-Q6, DB URL naming, secret scan scope, Q-8), §8.2 (three role-named URLs, APP ≠ migration role); `docs/security/S01_SECURITY_TEST_LIST.md` §2.1, §3, §4.1–4.5; blueprint §9.2, §15; `infra/local/*` |
+| Binding sources | S01-ratified D-01, D-02, D-05, D-06, D-19, D-22, D-23, §1.1, §5.1, §8 (Q-61 (ADR-Q2), Q-65 (ADR-Q6), DB URL naming, secret scan scope, Q-70 (Q-8)), §8.2 (three role-named URLs, APP ≠ migration role); `docs/security/S01_SECURITY_TEST_LIST.md` §2.1, §3, §4.1–4.5; blueprint §9.2, §15; `infra/local/*` |
 | Security tests | Written by QA in `tests/security/` (D-07). The implementer's own tests in `packages/persistence/tests/` cover migration mechanics only and do **not** count towards S01-SEC-xx. |
 | Status | Implemented. The implementer's earlier 14/14 run was superseded: the security review (SR-01) found it predated a SEC-08 edit, and the gate then failed 13/1. After the SR-01 fix, the orchestrator ran `make gate-a07` on 2026-12-12 at 10:06Z on the **uncommitted, security-reviewed** tree: exit 0; `tests/security/test_rls.py -m a07_gate` in gate mode **14 passed / 0 skipped / 0 failed** in 6.05s, including S01-SEC-08 over HTTP against the API started by its console script; superuser-use audit: 1409 log lines, 320 connections, 21 `revenueos_app` TCP sessions, **0 violations**. This is not an S01 pass until a re-run on the committed SHA and the human gate record in `docs/evidence/S01_GATE.md`. |
 
@@ -70,7 +70,7 @@ Indexes (all tenant-leading): `goals (tenant_id, created_at, id)`, `goals (tenan
 `outbox_events (tenant_id, aggregate_type, aggregate_id)`,
 `outbox_events (tenant_id, occurred_at, id) WHERE published_at IS NULL`.
 
-**Migration 0002 (`0002_paused_budget`, Q-8).** Replaces only `goals_status_check` (drop + add) so it lists the 10
+**Migration 0002 (`0002_paused_budget`, Q-70 (Q-8)).** Replaces only `goals_status_check` (drop + add) so it lists the 10
 contract values. No table, policy, owner or grant changes; `test_0002_is_reversible_and_keeps_rls_and_grants` checks
 that the RLS catalog, owners and app grants are identical before and after. Downgrade restores the 0001 nine-value
 CHECK and **fails closed** (whole transaction rolled back) while any `paused_budget` row exists.
@@ -129,7 +129,7 @@ non-empty value still raises 22P02, which is also closed: no row is returned.
   (S01-SEC-22). Package source writes the setting only through the bound-parameter `set_config(..., true)`
   above. `test_schema_contract.py` pre-checks this for the package.
 
-## 7. Startup check: `assert_db_role_safe(conn, *, migration_role)` (ADR-Q6, §8.2)
+## 7. Startup check: `assert_db_role_safe(conn, *, migration_role)` (Q-65 (ADR-Q6), §8.2)
 
 **Interface the API's `assert_profile_safety()` must call** (once, before binding its port):
 
@@ -155,9 +155,9 @@ It reads `pg_roles`, `pg_auth_members` (recursive walk upwards, any depth, whate
 
 | Problem token | Rule | Source |
 |---|---|---|
-| `superuser`, `bypassrls` | the role itself | ADR-Q6 |
-| `member_of_superuser`, `member_of_bypassrls` | member, directly or transitively, of any superuser / BYPASSRLS role | ADR-Q6 |
-| `owns_tenant_table` | owns any tenant table, discovered from the catalog (any non-system schema; a `tenant_id` column, or `tenants`) | ADR-Q6 |
+| `superuser`, `bypassrls` | the role itself | Q-65 (ADR-Q6) |
+| `member_of_superuser`, `member_of_bypassrls` | member, directly or transitively, of any superuser / BYPASSRLS role | Q-65 (ADR-Q6) |
+| `owns_tenant_table` | owns any tenant table, discovered from the catalog (any non-system schema; a `tenant_id` column, or `tenants`) | Q-65 (ADR-Q6) |
 | `is_migration_role`, `member_of_migration_role` | `current_user` is the migration role, or is a member of it | §8.2 |
 | `set_role_in_effect`, `createrole`, `createdb`, `replication`, `role_membership` (any), `owns_relations`, `owns_schemas`, `owns_databases` | stricter role-model rules (P6) | this design |
 
@@ -171,7 +171,7 @@ Unknown or NULL facts fail closed. With the owner URL it refuses with `is_migrat
 `test_role_safety_db.py` starts a **throwaway** PostgreSQL container (same digest-pinned image, tmpfs, random
 loopback port, random password, `docker run --rm`) whose first-init hook creates the probe roles; the tests log
 in only as non-superuser roles, and superuser roles (NOLOGIN) are evaluated by name with
-`fetch_role_facts(conn, role=…)`. Nothing is created in the developer or gate database and the ADR-Q2 step is
+`fetch_role_facts(conn, role=…)`. Nothing is created in the developer or gate database and the Q-61 (ADR-Q2) step is
 not used. `test_migrations_db.py` covers the app and owner roles of the compose database.
 
 ## 8. Hooks for QA (S01-SEC-01…08)
@@ -186,9 +186,9 @@ not used. `test_migrations_db.py` covers the app and owner roles of the compose 
 | H-SEC-5 pool size | `create_app_engine(..., pool_size=N)`. The API maps `REVENUEOS_DB_POOL_SIZE`. |
 | H-SEC-6 lock timeout | `create_app_engine(..., lock_timeout_ms=N)`. The API maps `REVENUEOS_DB_LOCK_TIMEOUT_MS`. |
 | S01-SEC-01 catalog | Policies are as in §4. `rls_catalog_problems(conn)` implements the same check for startup use. |
-| S01-SEC-04/07 factories | Columns are in §3. `tenants` and every UPDATE return **42501 permission denied** for the app role (no grant). See A07-Q1. |
+| S01-SEC-04/07 factories | Columns are in §3. `tenants` and every UPDATE return **42501 permission denied** for the app role (no grant). See Q-73 (A07-Q1). |
 | S01-SEC-21 scan | `tests/ci/check_migrations.py` scans `packages/persistence/**/migrations/` and passes (§9). |
-| S01-SEC-22 scan | The package contains **read-only** occurrences `current_setting('app.tenant_id', true)` in the migration policy text, `tenancy.py` and `engine.py`. The scan must allow these (A07-Q3). |
+| S01-SEC-22 scan | The package contains **read-only** occurrences `current_setting('app.tenant_id', true)` in the migration policy text, `tenancy.py` and `engine.py`. The scan must allow these (Q-75 (A07-Q3)). |
 
 ### 8.1 Seed command (`revenueos-seed`)
 
@@ -227,7 +227,7 @@ developer volume and never needs `down -v`.
 1. **Fresh cluster**, then S01-SEC-16 (1)(2) role checks (as the app role).
 2. **Migrate from blank.** `revenueos-migrate downgrade base`, then `upgrade head` (migration URL only). Role checks again.
 3. **Seed.** `revenueos-seed --env-file infra/local/.state/gate-seed.env` (migration URL only).
-4. **Provision the inspector.** `tests/fixtures/create_inspector_role.sh` (ADR-Q2 operator step: superuser over the
+4. **Provision the inspector.** `tests/fixtures/create_inspector_role.sh` (Q-61 (ADR-Q2) operator step: superuser over the
    container Unix socket, after the last migration). S01-SEC-16 (3)(4).
 5. **API** (if runnable): synthetic tokens (`revenueos-dev-token env`), start `revenueos-api` (console script,
    H-SEC-1) with **only** the app URL and `REVENUEOS_DB_POOL_SIZE=1`, one accepted POST per tenant (non-vacuity rows).
@@ -270,13 +270,13 @@ infra/local/run-with-env.sh --dsns app bash -c 'pw="${REVENUEOS_APP_DATABASE_URL
 
 | # | Question | Default applied |
 |---|---|---|
-| A07-Q1 | S01-SEC-04(b) and S01-SEC-07(c) expect `rowcount = 0` for UPDATE. S01 grants **no** UPDATE (no S01 update path), so they get 42501 `permission denied`. | Keep least privilege. Ask the Security Reviewer to accept 42501 as fail-closed for (b)/(c), as the list already does for INSERT (04a) and 07(b). |
-| A07-Q2 | Outbox relay (S02) and idempotency purge (D-23, ADR-Q8) work across tenants, but every table is FORCE-RLS. | Nothing granted. S02 decides between iterating `tenant_transaction` per tenant and dedicated roles with their own narrowly scoped policies. Either needs Security Reviewer approval. |
-| A07-Q3 | The S01-SEC-22 wording says *every* occurrence of `app.tenant_id` in application source must be `set_config(..., :bind, true)`. Policies and guards need read-only `current_setting('app.tenant_id', true)`. | Reads are allowed. Writes only use the bound-parameter `set_config(..., true)`. |
-| A07-Q4 | Blueprint §9.2 has tenant status `closed`. D-04 and the work order name only `active`/`suspended`. | CHECK allows only `active`, `suspended`. Adding `closed` is a constraint change with defined API behaviour. |
-| A07-Q5 | Tenant provisioning. The app has no INSERT on `tenants`. | Tenants are created only by the owner (`revenueos-seed` now, and a future admin path) inside the new tenant's own context. |
-| A07-Q6 | H-SEC-4 says `set-tenant-status <tenant_id>` with any ID. | Only the four seeded synthetic IDs are accepted (`unknown_tenant` otherwise). Widening this needs a reason. |
-| A07-Q7 | Should the seed also write sample goals so that S01-SEC-02…07 can run at the integration layer before the API exists? | No. The list says the rows come from the seed **plus accepted API POSTs**. A sample-rows option would be an orchestrator or Security Reviewer decision. |
+| Q-73 (A07-Q1) | S01-SEC-04(b) and S01-SEC-07(c) expect `rowcount = 0` for UPDATE. S01 grants **no** UPDATE (no S01 update path), so they get 42501 `permission denied`. | Keep least privilege. Ask the Security Reviewer to accept 42501 as fail-closed for (b)/(c), as the list already does for INSERT (04a) and 07(b). |
+| Q-74 (A07-Q2) | Outbox relay (S02) and idempotency purge (D-23, Q-67 (ADR-Q8)) work across tenants, but every table is FORCE-RLS. | Nothing granted. S02 decides between iterating `tenant_transaction` per tenant and dedicated roles with their own narrowly scoped policies. Either needs Security Reviewer approval. |
+| Q-75 (A07-Q3) | The S01-SEC-22 wording says *every* occurrence of `app.tenant_id` in application source must be `set_config(..., :bind, true)`. Policies and guards need read-only `current_setting('app.tenant_id', true)`. | Reads are allowed. Writes only use the bound-parameter `set_config(..., true)`. |
+| Q-76 (A07-Q4) | Blueprint §9.2 has tenant status `closed`. D-04 and the work order name only `active`/`suspended`. | CHECK allows only `active`, `suspended`. Adding `closed` is a constraint change with defined API behaviour. |
+| Q-77 (A07-Q5) | Tenant provisioning. The app has no INSERT on `tenants`. | Tenants are created only by the owner (`revenueos-seed` now, and a future admin path) inside the new tenant's own context. |
+| Q-81 (A07-Q6) | H-SEC-4 says `set-tenant-status <tenant_id>` with any ID. | Only the four seeded synthetic IDs are accepted (`unknown_tenant` otherwise). Widening this needs a reason. |
+| Q-82 (A07-Q7) | Should the seed also write sample goals so that S01-SEC-02…07 can run at the integration layer before the API exists? | No. The list says the rows come from the seed **plus accepted API POSTs**. A sample-rows option would be an orchestrator or Security Reviewer decision. |
 
 ## 11. Known gaps and risks
 

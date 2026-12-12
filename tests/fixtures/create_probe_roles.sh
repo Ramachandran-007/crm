@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Revenue OS: provision the ADR-Q6 "transitive membership" probe roles for the S01 boot matrix
-# (S01-SEC-20(e)), under PROBE-01 (S01-ratified §8.4).
+# Revenue OS: provision the Q-65 (ADR-Q6) "transitive membership" probe roles for the S01 boot matrix
+# (S01-SEC-20(e)), under Q-84 (PROBE-01) (S01-ratified §8.4).
 #
-# TEST FIXTURE ONLY. Extension of the ADR-Q2 operator step (S01-ratified §8), PROBE-01 rules:
+# TEST FIXTURE ONLY. Extension of the Q-61 (ADR-Q2) operator step (S01-ratified §8), Q-84 rules:
 #   * every probe role name starts with `probe_` (^probe_[a-z0-9_]+$);
 #   * probe roles exist only for the `revenueos_test` database (CONNECT there only);
 #   * they are dropped in teardown: `--run -- CMD` creates them, runs CMD and ALWAYS drops them
@@ -22,9 +22,9 @@
 #                 member of probe_mid; password = the inspector's;
 #                 CONNECT on revenueos_test only; no direct table privileges, owns nothing
 # so probe_member is a TRANSITIVE (2-hop) member of a BYPASSRLS role while having no special
-# attribute itself: the API must refuse to boot as it (ADR-Q6, test_profile_safety.py).
+# attribute itself: the API must refuse to boot as it (Q-65, test_profile_safety.py).
 # Deliberately NOT created: any role with a membership path to a SUPERUSER (that would be a
-# login path to the superuser); that ADR-Q6 branch stays a backend unit-test responsibility.
+# login path to the superuser); that Q-65 branch stays a backend unit-test responsibility.
 #
 # Refuses (exit != 0, nothing created, docker never called): REVENUEOS_ENV other than local/test;
 # a PGHOST that is not a Unix-socket directory (absolute path); a test database name that does not
@@ -50,7 +50,7 @@ esac
 
 case "${REVENUEOS_ENV:-local}" in
   local|test) ;;
-  *) echo "refusing: REVENUEOS_ENV='${REVENUEOS_ENV}' (probe roles are local/test only, PROBE-01)" >&2; exit 1 ;;
+  *) echo "refusing: REVENUEOS_ENV='${REVENUEOS_ENV}' (probe roles are local/test only, Q-84 (PROBE-01))" >&2; exit 1 ;;
 esac
 if [[ -n "${PGHOST:-}" && "${PGHOST}" != /* ]]; then
   echo "refusing: PGHOST is not a Unix-socket directory (probe roles are provisioned over the socket only)" >&2
@@ -58,7 +58,7 @@ if [[ -n "${PGHOST:-}" && "${PGHOST}" != /* ]]; then
 fi
 if [[ -n "${REVENUEOS_TEST_DB:-}" ]]; then
   if [[ ! "$REVENUEOS_TEST_DB" =~ _test$ || "$REVENUEOS_TEST_DB" == "${REVENUEOS_DB:-}" ]]; then
-    echo "refusing: REVENUEOS_TEST_DB must be the separate *_test database (PROBE-01: revenueos_test only)" >&2
+    echo "refusing: REVENUEOS_TEST_DB must be the separate *_test database (Q-84 (PROBE-01): revenueos_test only)" >&2
     exit 1
   fi
 fi

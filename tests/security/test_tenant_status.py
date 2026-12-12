@@ -1,9 +1,9 @@
 """Tenant status and check order. S01_SECURITY_TEST_LIST §4.7 (S01-SEC-36, 37, 77; v1 row 38 retired).
 
-S01-SEC-77 (re-tagged from the retired v1 row S01-SEC-38) is implemented with the **Q-9 order** (S01-ratified §8, §8.2), which REPLACES the D-04
+S01-SEC-77 (re-tagged from the retired v1 row S01-SEC-38) is implemented with the **Q-71 (Q-9) order** (S01-ratified §8, §8.2), which REPLACES the D-04
 order the list was written against: 413 and 415 now come before authentication, and the
 idempotency lookup (409) before body validation. Every case whose expectation changed is marked
-``Q-9`` below with the old D-04 value; the D-04 property that survives (tenant status before any
+``Q-71`` below with the old D-04 value; the D-04 property that survives (tenant status before any
 idempotency lookup) is S01-SEC-37.
 """
 
@@ -49,7 +49,7 @@ def test_suspended_403(env, db: Db, principals) -> None:
 @sec(37)
 @pytest.mark.requires_env("REVENUEOS_TENANT_R_ID", *SEED_ENV)
 def test_suspended_cannot_replay(env, db: Db, principals) -> None:
-    """S01-SEC-37 (D-04 property kept by Q-9, D-01): a suspended tenant can never replay a cached 202.
+    """S01-SEC-37 (D-04 property kept by Q-71 (Q-9), D-01): a suspended tenant can never replay a cached 202.
     (1) P_R1 POST G0+K -> 202 (g, e). (2) GET g -> 200. (3) set-tenant-status R suspended.
     (4) immediately the byte-identical POST -> 403, body has neither g nor e. (5) GET g -> 403.
     Inspector after (4): goal and goal_requests rows byte-identical. (6) R active (always, teardown).
@@ -80,7 +80,7 @@ def test_suspended_cannot_replay(env, db: Db, principals) -> None:
 
 
 # ---------------------------------------------------------------------------
-# S01-SEC-77 (Q-9 order; replaces the retired S01-SEC-38)
+# S01-SEC-77 (Q-71 (Q-9) order; replaces the retired S01-SEC-38)
 # ---------------------------------------------------------------------------
 BIG = b'{"a":"' + b"x" * (70_000 - 6)  # 70,000 bytes of malformed JSON (unterminated)
 BAD = b'{"intent":'  # truncated
@@ -90,20 +90,20 @@ BAD = b'{"intent":'  # truncated
 @pytest.mark.parametrize(
     "case,who,payload,expected",
     [
-        ("a", "none", "BIG", (413, "payload_too_large")),  # Q-9 (D-04: 401)
-        ("b", "unknown-tenant", "BIG", (413, "payload_too_large")),  # Q-9 (D-04: 401)
-        ("c", "suspended", "BIG", (413, "payload_too_large")),  # Q-9 (D-04: 403)
+        ("a", "none", "BIG", (413, "payload_too_large")),  # Q-71 (Q-9) (D-04: 401)
+        ("b", "unknown-tenant", "BIG", (413, "payload_too_large")),  # Q-71 (Q-9) (D-04: 401)
+        ("c", "suspended", "BIG", (413, "payload_too_large")),  # Q-71 (Q-9) (D-04: 403)
         ("d", "suspended", "BAD", (403, "forbidden")),
         ("e", "suspended", "G0out", (403, "forbidden")),
-        ("f", "no-create", "BIG", (413, "payload_too_large")),  # Q-9 (D-04: 403)
+        ("f", "no-create", "BIG", (413, "payload_too_large")),  # Q-71 (Q-9) (D-04: 403)
         ("g", "no-create", "BAD", (403, "forbidden")),
         ("h", "a1", "BIG", (413, "payload_too_large")),
         ("i", "a1", "BAD", (422, "validation_failed")),
-        ("j", "a1", "G0out+K", (409, "idempotency_key_conflict")),  # Q-9 (D-04: 422)
+        ("j", "a1", "G0out+K", (409, "idempotency_key_conflict")),  # Q-71 (Q-9) (D-04: 422)
     ],
 )
 def test_check_order_matrix_q9(env, db: Db, principals, case, who, payload, expected) -> None:
-    """S01-SEC-77 (was v1 S01-SEC-38), Q-9: POST cases (a)-(j). (j): key K already used by P_A1 with G0;
+    """S01-SEC-77 (was v1 S01-SEC-38), Q-71 (Q-9): POST cases (a)-(j). (j): key K already used by P_A1 with G0;
     G0 with outbound_enabled:true is valid I-JSON, so the read-only lookup (step 7: same principal,
     other fingerprint) answers 409 before validation (step 8) would answer 422."""
     tokens = {

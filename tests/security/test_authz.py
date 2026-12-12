@@ -1,4 +1,4 @@
-"""S01-SEC-65 (SEC-026, A-05 server side): capability matrix (CAPABILITY_POLICY §4.1; Q-9 step 4).
+"""S01-SEC-65 (SEC-026, A-05 server side): capability matrix (CAPABILITY_POLICY §4.1; Q-71 (Q-9) step 4).
 
 T_A tokens with roles = each of business_owner, enterprise_supervisor, security_compliance,
 platform_sre, agent, [], ["superadmin"]. POST G0: 202 for business_owner / enterprise_supervisor;

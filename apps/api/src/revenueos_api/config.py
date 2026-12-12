@@ -11,7 +11,7 @@ the startup guard only checks the inspector variable's presence and parses the m
 variable's user name to compare it with the app role (``profile_safety``). The retired names
 ``REVENUEOS_DATABASE_URL`` / ``REVENUEOS_TEST_DATABASE_URL`` are ignored.
 
-Profiles (D-12, ADR-Q5): ``REVENUEOS_ENV`` unset or empty means ``production``. Known values
+Profiles (D-12, Q-64 (ADR-Q5)): ``REVENUEOS_ENV`` unset or empty means ``production``. Known values
 are exactly ``local``, ``test``, ``staging``, ``pilot``, ``production`` (case-sensitive, no
 trimming). Any other value is refused by ``assert_profile_safety()`` (``unknown_profile``).
 """
@@ -29,6 +29,7 @@ from .dev.synthetic_key import (
     SYNTHETIC_TOKEN_ISSUER,
     SYNTHETIC_TOKEN_KID,
 )
+from .spend_window import spend_window_tz_name
 
 __all__ = [
     "APP_DSN_ENV",
@@ -77,7 +78,12 @@ SYNTHETIC_TOKEN_IDENTITY: Final[Mapping[str, str]] = {
 #                      rollback, then 503 dependency_unavailable + Retry-After (FI-001/002, SR-05)
 #   rate_limited       force step 5 (429 rate_limited) on every request (HTTP_ERRORS §2.5 rows 4a/4b/5a)
 #   spend_cap_reached  force step 5 (429 spend_cap_reached) on POST /v1/goals (row 5b)
-SUPPORTED_FAULT_POINTS: Final = frozenset({"after_goal_insert", "rate_limited", "spend_cap_reached"})
+#   unhandled_exception  a plain unexpected exception inside the /v1/goals handlers, before step 1:
+#                      500 internal_error, details null, nothing of the exception in the response
+#                      or the logs but its class name (Q-99 (SRQ-2), S01-ratified §8.5)
+SUPPORTED_FAULT_POINTS: Final = frozenset(
+    {"after_goal_insert", "rate_limited", "spend_cap_reached", "unhandled_exception"}
+)
 
 KNOWN_PROFILES: Final = frozenset({"local", "test", "staging", "pilot", "production"})
 LOCAL_TEST_PROFILES: Final = frozenset({"local", "test"})
@@ -159,6 +165,9 @@ class Settings:
     token_max_lifetime_seconds: int
     fault_inject: str | None
     log_level: str
+    # Q-87 (Q-13) spend-window zone NAME, exactly as configured (unset -> Asia/Kolkata). NOT validated here:
+    # the startup guard (check ``spend_window_tz``) refuses the boot if it cannot be loaded.
+    spend_window_tz: str
 
     def __repr__(self) -> str:  # never print the DSN (it carries a password)
         return f"Settings(profile={self.profile!r}, host={self.host!r}, port={self.port})"
@@ -199,4 +208,5 @@ class Settings:
             ),
             fault_inject=env.get(FAULT_INJECT_ENV),
             log_level=log_level,
+            spend_window_tz=spend_window_tz_name(env),
         )

@@ -36,7 +36,7 @@ Numbers here (RPO, RTO, SLOs, retention) are **proposed targets, not measured or
 
 | Aspect | Rule |
 |---|---|
-| Components | PostgreSQL `17.12` (always on; digest-pinned via `mirror.gcr.io`); Temporal dev server (`workflow` profile, S03+); MinIO removed in ROS-001 (unverifiable image, ADR-PLAT-02); mock model and adapters |
+| Components | PostgreSQL `17.12` (always on; digest-pinned via `mirror.gcr.io`); Temporal dev server (`workflow` profile, S03+); MinIO removed in ROS-001 (unverifiable image, Q-42 (ADR-PLAT-02)); mock model and adapters |
 | Network | All ports bound to `127.0.0.1`. No inbound exposure, no tunnels |
 | Identity | Local signed synthetic test principal (ROS-003). Not a substitute for OIDC/MFA |
 | Secrets | `infra/local/.env` (git-ignored) holding obviously-fake placeholders; the committed `.env.example` uses only `example-*` values (the one placeholder form the secret scan allowlists). Three role-named DB URLs: `REVENUEOS_APP_DATABASE_URL`, `REVENUEOS_MIGRATION_DATABASE_URL`, `REVENUEOS_INSPECTOR_DATABASE_URL` (local/test only); the profile selects values, never names. No real API keys, including model keys (blueprint §15.4) |
@@ -158,7 +158,7 @@ ROS-001, and S00 does not create it. Each target must be created, validated and 
 | `make worker` | Run local workers | S02 (outbox relay) / S03 (Temporal worker) | Needs `workflow` profile from S03 |
 | `make demo` | Deterministic demonstration | S01 / ROS-009 (goal intake); vertical slice at S08 | |
 | `make test` | Unit and integration tests against local PostgreSQL | S01 / ROS-008 | Uses `revenueos_test` DB |
-| `make inspector` | Provision the D-06 inspector (ADR-Q2 operator step, Unix socket) | S01 / ROS-001 | Local/test only, after the last migration |
+| `make inspector` | Provision the D-06 inspector (Q-61 (ADR-Q2) operator step, Unix socket) | S01 / ROS-001 | Local/test only, after the last migration |
 | `make gate-a07` | A-07 gate: blank ephemeral DB → migrate → seed → inspector → API → S01-SEC-01…08 → superuser-use audit | S01 / ROS-001 | Exit 0 PASS, 3 not e2e-complete, 1 FAIL |
 | `make scan` | Pin check (digests, action SHAs, no `down -v`), gitleaks (working tree incl. `docs/**` + history), pip-audit + self-tests | S01 / ROS-001, ROS-009 | Allowlist: synthetic key (path + fingerprint) and `example-*` only |
 | `make test-security` | Negative auth, cross-tenant, abuse tests | S01 (tenant denial, ROS-003/006/008); hardened S09 | |
@@ -181,7 +181,7 @@ must run only from CI with OIDC, never from a developer workstation with long-li
 |---|---|---|---|
 | OPEN-03 | Hosting region(s) and residency | Local only | Owner + customer + security, S09 |
 | OPEN-04 | Temporal Cloud vs self-hosted | Local dev server only | SRE + security, S10 |
-| ADR-PLAT-01 (proposed) | PostgreSQL major for production (17 locally now; confirm the RDS-supported minor at S10) | 17.12 locally | SRE, S10 |
-| ADR-PLAT-02 (proposed) | Local S3 emulator (MinIO licensing and distribution vs alternative vs none) | `storage` profile unused | Platform + legal, before first object-storage ticket |
-| ADR-PLAT-03 (proposed) | Pilot in a separate account vs the production account with an isolated tenant | Separate account | SRE + security, S10/S11 |
-| ADR-PLAT-04 (proposed) | Automated image/action update bot | Digests and action SHAs pinned in ROS-001 (manual updates: tag and digest together) | Platform, S01 |
+| Q-41 (ADR-PLAT-01) (proposed) | PostgreSQL major for production (17 locally now; confirm the RDS-supported minor at S10) | 17.12 locally | SRE, S10 |
+| Q-42 (ADR-PLAT-02) (proposed) | Local S3 emulator (MinIO licensing and distribution vs alternative vs none) | `storage` profile unused | Platform + legal, before first object-storage ticket |
+| Q-43 (ADR-PLAT-03) (proposed) | Pilot in a separate account vs the production account with an isolated tenant | Separate account | SRE + security, S10/S11 |
+| Q-44 (ADR-PLAT-04) (proposed) | Automated image/action update bot | Digests and action SHAs pinned in ROS-001 (manual updates: tag and digest together) | Platform, S01 |

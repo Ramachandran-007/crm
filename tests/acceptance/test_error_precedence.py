@@ -1,7 +1,7 @@
-"""Q-9 error precedence: one test per adjacent pair, plus N1-N5 (docs/contracts/HTTP_ERRORS.md §2.5).
+"""Q-71 (Q-9) error precedence: one test per adjacent pair, plus N1-N5 (docs/contracts/HTTP_ERRORS.md §2.5).
 
-Owner ruling Q-9 (S01-ratified §8, §8.2; replaces the D-04 order), preceded by routing
-(contract 0.3.1, ADR-Q7, HTTP_ERRORS §2): **404 (route) -> 405 (method) -> 413 -> 415 -> 401 -> 403
+Owner ruling Q-71 (Q-9) (S01-ratified §8, §8.2; replaces the D-04 order), preceded by routing
+(contract 0.3.1, Q-66 (ADR-Q7), HTTP_ERRORS §2): **404 (route) -> 405 (method) -> 413 -> 415 -> 401 -> 403
 -> 429 -> 422 (parse/canonical) -> 409 (idempotency) -> 422 (validation)**.
 First failing check wins; exactly one code per response.
 
@@ -16,17 +16,19 @@ tenants from ``revenueos-seed`` (``REVENUEOS_TENANT_{A,B,S,R}_ID``). Without the
 everything here is skipped with the unset variable names (a failure in gate mode).
 
 429 rows (4a, 4b, 5a, 5b; S01-SEC-88): S01 has no rate limiter and spend caps are enforced from
-S04 (Q-8). Under the BE-Q1 reviewer ruling they run against SEPARATE test-profile instances
+S04 (Q-70 (Q-8)). Under the Q-90 (BE-Q1) reviewer ruling they run against SEPARATE test-profile instances
 started with ``REVENUEOS_FAULT_INJECT=rate_limited`` / ``spend_cap_reached`` (``revenueos_forced``).
-Every such test id contains ``forced``: "forced by test hook (BE-Q1); not evidence of a rate
+Every such test id contains ``forced``: "forced by test hook (Q-90 (BE-Q1)); not evidence of a rate
 limiter or of spend-cap enforcement (S04)".
 
 Routing rows R-a..R-d (HTTP_ERRORS §2, S01-SEC-78): an unknown path is 404 for every method;
 a known path with an unserved method is 405 ``method_not_allowed`` + ``Allow``, before the body
 is read (so before 413/415) and before authentication.
 
-N5 (edge 413, S01-SEC-80): no edge exists in S01; without ``REVENUEOS_EDGE_URL`` the rows are
-BLOCKED (SRQ-1 pending owner ruling): skipped in dev, FAILED in gate mode (SR-06).
+N5 (edge 413, S01-SEC-80): no edge exists in S01; without ``REVENUEOS_EDGE_URL`` the rows report
+BLOCKED through ``report_blocked``: skipped in dev. In gate mode they are the owner's NAMED EXCLUSION
+(Q-98 (SRQ-1), S01-ratified §8.5; ``tests/gate_exclusions.toml``): reported EXCLUDED, never passed, and only
+for exactly this BLOCKED reason; anything else (a pass, another failure) fails the gate.
 """
 
 from __future__ import annotations
@@ -73,7 +75,8 @@ pytestmark = [
     pytest.mark.requires_env(*MINT_ENV, *TENANT_A_B_ENV),
 ]
 
-BLOCKED_EDGE = "no edge in S01 (SRQ-1 pending owner ruling)"
+# Must equal `blocked_reason` in tests/gate_exclusions.toml (Q-98 (SRQ-1) named exclusion), byte for byte.
+BLOCKED_EDGE = "no edge in S01 (S01-SEC-80; named exclusion SRQ-1, S01-ratified §8.5)"
 
 
 @pytest.fixture
@@ -123,7 +126,7 @@ def test_row1_413_beats_415(env, db: Db, p: Principals) -> None:
 
 @pytest.mark.parametrize("content_length", [None, "10"], ids=["chunked-no-content-length", "chunked-lying-content-length-10"])
 def test_row1b_413_streaming(env, db: Db, p: Principals, content_length) -> None:
-    """Row 1b (413 vs 415, streaming; Q-10): chunked upload of > 64 KiB with no Content-Length,
+    """Row 1b (413 vs 415, streaming; Q-72 (Q-10)): chunked upload of > 64 KiB with no Content-Length,
     and with a lying ``Content-Length: 10`` -> 413. The size is counted while streaming, never
     taken from Content-Length. (RFC 9112 also lets a server reject TE+CL with 400; the contract
     row requires 413, so a 400 here is reported as a contract question, not silently accepted.)"""
@@ -188,7 +191,7 @@ def test_row3_401_beats_403(env, db: Db, p: Principals, variant: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Rows 4a, 4b, 5a, 5b: 429, forced by test hook (BE-Q1; S01-SEC-88)
+# Rows 4a, 4b, 5a, 5b: 429, forced by test hook (Q-90 (BE-Q1); S01-SEC-88)
 # ---------------------------------------------------------------------------
 @pytest.fixture(scope="module")
 def f_rl(db: Db):
@@ -214,7 +217,7 @@ def _retry_after_in_range(r) -> None:
 def test_row4_403_beats_429_forced(db: Db, p: Principals, f_rl: str, row: str) -> None:
     """Rows 4a/4b (403 vs 429), against F_RL (every request there would be 429 rate_limited):
     4a P_S1 (suspended tenant) and 4b P_A0 (no goal.create) with G0 -> 403 forbidden, not 429.
-    Forced by test hook (BE-Q1); not evidence of a rate limiter or of spend-cap enforcement (S04)."""
+    Forced by test hook (Q-90 (BE-Q1)); not evidence of a rate limiter or of spend-cap enforcement (S04)."""
     token = p.p_s1 if row.startswith("4a") else p.p_a0
     marker, key = new_marker(), new_key()
     before = db.table_counts()
@@ -228,7 +231,7 @@ def test_row5_429_beats_422_parse_forced(db: Db, p: Principals, f_rl: str, f_sc:
     """Rows 5a/5b (429 vs 422 parse): P_A1 sends G0 with ``"max_model_spend_minor": 20000.0`` (a parse
     error at step 6) to F_RL -> 429 rate_limited / to F_SC -> 429 spend_cap_reached; Retry-After 1..300,
     details null, one code. The 5b body names no cap, window or amount.
-    Forced by test hook (BE-Q1); not evidence of a rate limiter or of spend-cap enforcement (S04)."""
+    Forced by test hook (Q-90 (BE-Q1)); not evidence of a rate limiter or of spend-cap enforcement (S04)."""
     url, code = (f_rl, "rate_limited") if row.startswith("5a") else (f_sc, "spend_cap_reached")
     marker, key = new_marker(), new_key()
     raw = with_raw(valid_goal_body(marker), "execution.max_model_spend_minor", "20000.0")
@@ -346,7 +349,7 @@ def test_n1_suspended_tenant_cannot_replay_cached_202(env, db: Db, p: Principals
     snap = snapshot(db, str(first["goal_id"]), key)
     try:
         seed_set_tenant_status(p.tenant_r, "suspended")
-        r = _api(env, token).post_goal(body, key)  # immediately, no sleep (ADR-Q10: no status cache)
+        r = _api(env, token).post_goal(body, key)  # immediately, no sleep (Q-69 (ADR-Q10): no status cache)
         assert_one_error(r, 403, "forbidden", secrets=(token,))
         assert str(first["goal_id"]) not in r.text and str(first["event_id"]) not in r.text
         assert snapshot(db, str(first["goal_id"]), key) == snap
@@ -391,13 +394,15 @@ def test_n4_unsupported_goal_type_wins_and_lists_all(env, db: Db, p: Principals)
 
 
 # ---------------------------------------------------------------------------
-# N5: edge 413 shape (Q-10)
+# N5: edge 413 shape (Q-72 (Q-10))
 # ---------------------------------------------------------------------------
+@pytest.mark.S01_SEC_80
 @pytest.mark.parametrize("framing", ["content-length", "chunked", "chunked-lying-content-length"])
 def test_n5_edge_413_is_error_v1(db: Db, p: Principals, framing: str) -> None:
-    """N5 (Q-10, S01-SEC-80): through the edge proxy (``REVENUEOS_EDGE_URL``), a 65,537-byte body -> 413
+    """N5 (Q-72 (Q-10), S01-SEC-80): through the edge proxy (``REVENUEOS_EDGE_URL``), a 65,537-byte body -> 413
     whose body validates as ErrorV1 (not a proxy HTML page); bytes are counted while streaming.
-    No edge exists in S01: without REVENUEOS_EDGE_URL this is BLOCKED (SRQ-1), a FAILURE in gate mode."""
+    No edge exists in S01: without REVENUEOS_EDGE_URL this is BLOCKED; in gate mode it is the Q-98 (SRQ-1) named
+    exclusion (EXCLUDED, never passed; S01-ratified §8.5)."""
     import os
 
     edge = (os.environ.get("REVENUEOS_EDGE_URL") or "").strip()

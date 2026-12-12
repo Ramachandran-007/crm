@@ -49,6 +49,7 @@ LOG_FIELDS: Final = frozenset(
         "lock_timeout_ms",
         "fault_inject",
         "key_fingerprint_16",
+        "spend_window_tz",
     }
 )
 

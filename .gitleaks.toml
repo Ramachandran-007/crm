@@ -11,7 +11,7 @@
 #   (b) placeholders explicitly marked `example-*`.
 # Any new allowlist entry needs Security Reviewer approval and must be as narrow as these.
 #
-# HISTORY ONLY (owner ruling ADR 1, S01-ratified §8.4: "baseline file; no history squash"):
+# HISTORY ONLY (owner ruling Q-83 (ADR 1), S01-ratified §8.4: "baseline file; no history squash"):
 #   (c) .gitleaks-baseline.json lists exactly the 12 known history findings (11 old-convention
 #       `local-*-not-a-secret` placeholders + 1 fake literal in a negative-test DSN to port 1), keyed by
 #       gitleaks FINGERPRINT `<commit>:<file>:<rule>:<line>`. It is NOT an allowlist in this file and

@@ -82,5 +82,5 @@
   ],
   "title": "GoalReadV1",
   "type": "object",
-  "x-revenueos-contracts-version": "0.3.1"
+  "x-revenueos-contracts-version": "0.3.2"
 }

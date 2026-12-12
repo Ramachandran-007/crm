@@ -1,4 +1,4 @@
-"""S01-SEC-14, S01-SEC-15 (D-06; ADR-Q2): the read-only inspector role.
+"""S01-SEC-14, S01-SEC-15 (D-06; Q-61 (ADR-Q2)): the read-only inspector role.
 
 Layer: integration. Connections are the inspector's only (``REVENUEOS_INSPECTOR_DATABASE_URL``,
 identity-checked by ``checked_connect``); the superuser and the owner role are never used. Every

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Revenue OS: provision the D-06 read-only inspector role for the S01 test suite.
 #
-# TEST FIXTURE ONLY (S01-ratified D-06; S01_SECURITY_TEST_LIST §3.1, ADR-Q2 default).
+# TEST FIXTURE ONLY (S01-ratified D-06; S01_SECURITY_TEST_LIST §3.1, Q-61 (ADR-Q2) default).
 #   * Never part of the migration set, infra/local/db/init, the API package or a Dockerfile
 #     (S01-SEC-16 greps for that).
 #   * Only a superuser can grant BYPASSRLS, and the app/tests never connect as the superuser

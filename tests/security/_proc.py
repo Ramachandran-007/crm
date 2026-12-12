@@ -41,8 +41,11 @@ TOKEN_SETTINGS = (
     "REVENUEOS_TOKEN_SKEW_SECONDS",
     "REVENUEOS_TOKEN_MAX_LIFETIME_SECONDS",
 )
-# H-SEC-1 check names, in the order the API runs them (SR-08 added ``token_config``, §8.4).
-CHECK_NAMES = ("unknown_profile", "inspector_url", "fault_inject", "synthetic_key", "token_config", "db_role")
+# H-SEC-1 check names, in the order the API runs them (SR-08 added ``token_config``, §8.4; the §8.5
+# "tzdata" ruling added ``spend_window_tz``, every profile).
+CHECK_NAMES = (
+    "unknown_profile", "inspector_url", "fault_inject", "synthetic_key", "token_config", "spend_window_tz", "db_role",
+)
 UNSET = object()  # marker: make sure a variable is absent
 
 

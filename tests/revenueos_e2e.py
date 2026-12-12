@@ -10,8 +10,8 @@
 * ``raw_http``: a raw-socket HTTP/1.1 client for the framing cases httpx refuses to
   send (chunked bodies with a lying ``Content-Length``, early 413 while uploading).
 * ``assert_one_error``: ERR + NOLEAK + the response validates as ``ErrorV1`` with
-  exactly one code (Q-9: "one code per response"), ``Retry-After`` per D-03/Q-8 and
-  ``Allow`` per ADR-Q7 (contract 0.3.1: present on 405 only).
+  exactly one code (Q-71 (Q-9): "one code per response"), ``Retry-After`` per D-03/Q-70 (Q-8) and
+  ``Allow`` per Q-66 (ADR-Q7) (contract 0.3.1: present on 405 only).
 """
 
 from __future__ import annotations
@@ -299,7 +299,7 @@ def auth(token: str | None) -> list[tuple[str, str]]:
 def assert_one_error(
     resp, status: int, code: str, *, secrets: tuple[str, ...] = (), allow: str | None = None
 ) -> dict:
-    """Q-9: exactly one code per response. ERR + NOLEAK + ErrorV1 validation (+ Retry-After rule,
+    """Q-71 (Q-9): exactly one code per response. ERR + NOLEAK + ErrorV1 validation (+ Retry-After rule,
     + Allow rule: a 405 ``method_not_allowed`` carries ``Allow`` (equal to ``allow`` when given,
     compared as a method set); every other code carries none)."""
     import revenueos_contracts as rc
@@ -316,7 +316,7 @@ def assert_one_error(
         assert "retry-after" not in {k.lower() for k in resp.headers}, f"{code} must not send Retry-After"
     if rc.requires_allow_header(code):
         got = resp.headers.get("allow")
-        assert got, f"{code} requires an Allow header (ADR-Q7)"
+        assert got, f"{code} requires an Allow header (Q-66 (ADR-Q7))"
         if allow is not None:
             norm = lambda v: {m.strip().upper() for m in v.split(",") if m.strip()}  # noqa: E731
             assert norm(got) == norm(allow), f"Allow: expected {allow!r}, got {got!r}"

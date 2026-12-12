@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""S01-SEC-83 (PROBE-01, S01-ratified §8.4): CI fails if ``probe_`` appears in any production
+"""S01-SEC-83 (Q-84 (PROBE-01), S01-ratified §8.4): CI fails if ``probe_`` appears in any production
 migration.
 
-Probe roles (``probe_*``) are test fixtures created by the ADR-Q2 operator step
+Probe roles (``probe_*``) are test fixtures created by the Q-61 (ADR-Q2) operator step
 (``tests/fixtures/create_probe_roles.sh``) on ``revenueos_test`` only. They must never be
 created, granted or referenced by a migration.
 

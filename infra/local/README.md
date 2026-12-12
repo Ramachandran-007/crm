@@ -18,7 +18,8 @@ provisions cloud resources, and nothing here may be pointed at staging, pilot or
 | `run-with-env.sh` | Runs one command with the stack's environment; derives the three role-named DB URLs and exports only those requested (`--dsns`) |
 | `gate-a07.sh` | The A-07 gate harness (`make gate-a07`; run order in `docs/architecture/A07_RLS_DESIGN.md` §8.2) |
 | `audit_pg_connections.py` | S01-SEC-19 superuser-use audit of a gate/CI connection log (with `--self-test`); SR-12 operator-session counts and windows |
-| `rotate-local-passwords.sh` (+ `rotate_local_passwords.py`) | `make rotate-local-passwords`: replace stale local role passwords in `.env` and apply them to the running local cluster (ADR 1) |
+| `rotate-local-passwords.sh` (+ `rotate_local_passwords.py`) | `make rotate-local-passwords`: replace stale local role passwords in `.env` and apply them to the running local cluster (Q-83 (ADR 1)) |
+| `rotation_selftest.py` | `make test-rotation` (SR-22): the rotation tool's automated test, on a throwaway tmpfs project and an env file generated from `.env.example` only |
 | `gate_preload.py` | Gate step: one accepted `POST /v1/goals` per tenant through the real API (non-vacuity rows) |
 
 | Service | Image (exact tag) | Host address | Profile | First needed |
@@ -70,8 +71,8 @@ uses `${VAR:?}` and the command errors instead of starting with blank or default
 |---|---|---|---|
 | `revenueos-migrate`, `revenueos-seed` | `revenueos_owner` | `REVENUEOS_MIGRATION_DATABASE_URL` | Owns DBs, `public` schema and every table it creates. NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE |
 | API, workers, app-role tests | `revenueos_app` | `REVENUEOS_APP_DATABASE_URL` | CONNECT + schema USAGE; SELECT/INSERT/UPDATE on owner-created tables and sequences via default privileges. No CREATE, no TEMP, no DELETE/TRUNCATE by default, NOBYPASSRLS, not an owner |
-| QA inspection (D-06, test fixture) | `revenueos_qa_inspector` | `REVENUEOS_INSPECTOR_DATABASE_URL` | BYPASSRLS, read-only, `revenueos_test` only; created by `tests/fixtures/create_inspector_role.sh` (ADR-Q2), never by a migration |
-| Container entrypoint and ADR-Q2 step only | `revenueos_local_superuser` | — | Superuser, Unix socket inside the container only. Applications and tests must not connect as it |
+| QA inspection (D-06, test fixture) | `revenueos_qa_inspector` | `REVENUEOS_INSPECTOR_DATABASE_URL` | BYPASSRLS, read-only, `revenueos_test` only; created by `tests/fixtures/create_inspector_role.sh` (Q-61 (ADR-Q2)), never by a migration |
+| Container entrypoint and Q-61 (ADR-Q2) step only | `revenueos_local_superuser` | — | Superuser, Unix socket inside the container only. Applications and tests must not connect as it |
 
 Exactly three DB URL variables exist, named by **role** (S01-ratified §8.2). The environment selects the value
 (`--db dev|test`, `--stack local|gate`), never the name: there are no `TEST_` variants.
@@ -84,7 +85,7 @@ code path that serves requests.
 **DELETE is not granted by default.** Audit and outbox tables must be append-only for the app role. A migration
 that needs DELETE on a particular table grants it explicitly, so a reviewer sees it.
 
-## Rotating local passwords (ADR 1, S01-ratified §8.4)
+## Rotating local passwords (Q-83 (ADR 1), S01-ratified §8.4)
 
 Older checkouts used `local-*-not-a-secret` placeholders that are now public in git history. Run
 `make rotate-local-passwords` (add `ALL=1` to rotate every password) with the local stack up. It:
@@ -94,7 +95,7 @@ Older checkouts used `local-*-not-a-secret` placeholders that are now public in 
 2. replaces each password in `infra/local/.env` that is a placeholder form (`example-*`, `*not-a-secret*`), shorter
    than 24 characters, or present anywhere in this repository's history with `secrets.token_hex(24)`, and re-derives
    the three `*_DATABASE_URL` lines (file stays mode 600; values are never printed);
-3. applies them with `ALTER ROLE` in one transaction as the superuser over the container's Unix socket (the ADR-Q2
+3. applies them with `ALTER ROLE` in one transaction as the superuser over the container's Unix socket (the Q-61 (ADR-Q2)
    operator path). Only SCRAM verifiers computed on the host are sent, via `docker compose exec -e NAME` and psql
    `\getenv`, so no plaintext password reaches argv, the server log or `pg_stat_activity`;
 4. checks over TCP that the owner, app and (if provisioned) inspector roles log in with the new values and are refused
@@ -104,6 +105,22 @@ Re-running is safe: fresh values are kept and the roles are re-converged to the 
 `infra/local/.env.rotate-pending` (git-ignored, mode 600), which the next run applies. The gate stack needs nothing:
 it initialises a fresh tmpfs cluster from `.env` on every `make gate-a07`. The script also accepts
 `--disposable revenueos-rotatetest-<id> --env-file FILE` for tests against a throwaway tmpfs project.
+
+`make test-rotation` (SR-22) is the committed test of this tool. It starts its own `revenueos-rotatetest-st<random>`
+project (tmpfs data, a free port that is neither 55432 nor 55433), writes an env file generated from `.env.example`
+into a private temporary directory, and checks: the refusal guards (CI, gate/local/malformed/absent projects,
+`--env-file` without `--disposable`, the real `.env`, the dev port, a wrong port, a non-local profile), stale
+detection for each reason, new values accepted and replaced ones refused (owner, app, inspector), idempotency,
+`--all`, resuming from a pending file written before and after the database change, refusal of an invalid pending
+file, and that no value or SCRAM verifier reaches the tool output or the server log. It never reads or writes
+`infra/local/.env`, does not take the operator's rotation lock, and removes its project and files at the end. It
+does not run in CI: the tool refuses to run when `CI` or `GITHUB_ACTIONS` is set, by design, and running it
+there would need a reviewed change to that guard.
+
+Operator windows (SR-12, SR-22): `make inspector` records its superuser window in
+`build/test/operator-windows-<stack>.txt`. The file's first line is `# container <id>`; `make up` and
+`make inspector` start it fresh whenever the stack's postgres container changes, so it holds only windows for the
+container whose log `make audit-superuser` reads, and that target ignores a file recorded for another container.
 
 ## How data persists
 

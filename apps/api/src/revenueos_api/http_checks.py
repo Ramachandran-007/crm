@@ -74,7 +74,7 @@ def check_declared_length(content_length: Sequence[str]) -> None:
     """Fast path: a declared ``Content-Length`` above the limit is 413 before reading a byte.
 
     This is NOT the enforcement (a declared length can lie, or be absent with chunked
-    encoding): ``read_body_capped`` counts the bytes actually received (Q-10).
+    encoding): ``read_body_capped`` counts the bytes actually received (Q-72 (Q-10)).
     """
     for value in content_length:
         v = value.strip()

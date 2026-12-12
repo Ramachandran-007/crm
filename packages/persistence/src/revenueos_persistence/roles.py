@@ -1,4 +1,4 @@
-"""Database role guards (D-05, A-06, ADR-Q6, ratified §5.1(4), §8.2).
+"""Database role guards (D-05, A-06, Q-65 (ADR-Q6), ratified §5.1(4), §8.2).
 
 Runtime (API / worker) check, called once at startup before serving traffic::
 
@@ -19,7 +19,7 @@ Runtime (API / worker) check, called once at startup before serving traffic::
   column, plus ``tenants``;
 * **is the migration role** (``is_migration_role``: ``current_user`` equals
   ``migration_role``) or is a member of it (``member_of_migration_role``);
-* and, stricter than ADR-Q6 (role model P6 in ``docs/architecture/A07_RLS_DESIGN.md``):
+* and, stricter than Q-65 (ADR-Q6) (role model P6 in ``docs/architecture/A07_RLS_DESIGN.md``):
   ``set_role_in_effect``, ``createrole``, ``createdb``, ``replication``,
   ``role_membership`` (any membership at all), ``owns_relations``, ``owns_schemas``,
   ``owns_databases``.
@@ -214,7 +214,7 @@ def migration_role_problems(facts: Mapping[str, Any]) -> list[str]:
 
 
 def runtime_role_problems(facts: Mapping[str, Any], *, migration_role: str) -> list[str]:
-    """Problems for the runtime (API / worker) role (ADR-Q6 + §8.2 + role model P6)."""
+    """Problems for the runtime (API / worker) role (Q-65 (ADR-Q6) + §8.2 + role model P6)."""
     _check_ident(migration_role, "migration_role")
     problems = migration_role_problems(facts)
     if facts.get("rolname") == migration_role:

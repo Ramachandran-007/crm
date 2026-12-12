@@ -1401,10 +1401,11 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "revenueos-contracts"
-version = "0.3.1"
+version = "0.3.2"
 source = { editable = "packages/contracts" }
 dependencies = [
     { name = "pydantic" },
+    { name = "tzdata" },
 ]
 
 [package.optional-dependencies]
@@ -1416,6 +1417,7 @@ dev = [
 requires-dist = [
     { name = "pydantic", specifier = "==2.14.4" },
     { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },
+    { name = "tzdata", specifier = "==2026.6" },
 ]
 provides-extras = ["dev"]
 

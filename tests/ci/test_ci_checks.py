@@ -67,8 +67,8 @@ def _run(script: Path, *args: str, env: dict | None = None) -> subprocess.Comple
 def test_sec21_repository_migrations_are_clean() -> None:
     """S01-SEC-21 (D-06, D-05): no BYPASSRLS / RLS or role weakening in any migration."""
     r = _run(MIGRATION_SCAN)
-    if r.returncode == 2 and not GATE:
-        pytest.skip("BLOCKED (S01-SEC-21): no migration files under packages/persistence yet")
+    if r.returncode == 2:
+        report_blocked("S01-SEC-21: no migration files under packages/persistence yet")
     assert r.returncode == 0, f"migration-safety-scan failed (rc={r.returncode}):\n{r.stdout}{r.stderr}"
     assert "0 finding(s)" in r.stdout
 
@@ -305,13 +305,33 @@ SR06_CASES = {
         "import pytest\n\n@pytest.fixture\ndef fx():\n    pytest.skip('BLOCKED: fixture-level')\n\n"
         "def test_f(fx):\n    pass\n"
     ),
+    # SR-15: BLOCKED is a structured signal; catching the helper's exception does not make the test pass.
+    "g_caught_blocked": (
+        "from revenueos_testlib import report_blocked\n\n"
+        "def test_g():\n    try:\n        report_blocked('caught on purpose')\n    except BaseException:\n        pass\n"
+    ),
 }
 
+# SR-15 (a): skips raised while COLLECTING a module (the reviewer's reproduction: module-level BLOCKED skip
+# plus one passing test gave ``1 passed, 1 skipped``, exit 0). Each case: one module that skips at import,
+# one module with a passing test.
+SR15_COLLECT_CASES = {
+    "module_skip": "import pytest\n\npytest.skip('BLOCKED: module-level', allow_module_level=True)\n\ndef test_m():\n    pass\n",
+    "importorskip": "import pytest\n\npytest.importorskip('qa_sr15_surely_missing_module')\n\ndef test_i():\n    pass\n",
+    "module_report_blocked": (
+        "from revenueos_testlib import report_blocked\n\nreport_blocked('module-level helper')\n\ndef test_r():\n    pass\n"
+    ),
+}
+SR15_PASSING = "def test_ok():\n    assert True\n"
 
-def _sr06_child(tmp_path: Path, name: str, gate: bool) -> tuple[subprocess.CompletedProcess, str]:
+
+def _sr06_child(
+    tmp_path: Path, name: str, gate: bool, *, files: dict[str, str] | None = None, extra: tuple[str, ...] = ()
+) -> tuple[subprocess.CompletedProcess, str]:
     d = tmp_path / ("gate" if gate else "dev") / name
     d.mkdir(parents=True)
-    (d / f"test_{name}.py").write_text(SR06_CASES[name])
+    for fname, text in (files or {f"test_{name}.py": SR06_CASES[name]}).items():
+        (d / fname).write_text(text)
     env = {
         k: v
         for k, v in os.environ.items()
@@ -335,7 +355,7 @@ def _sr06_child(tmp_path: Path, name: str, gate: bool) -> tuple[subprocess.Compl
         )
     r = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-rA", "-p", "no:cacheprovider", "-p", "conftest",
-         "--basetemp", str(d / "bt"), "--rootdir", str(d), str(d)],
+         "--basetemp", str(d / "bt"), "--rootdir", str(d), *extra, str(d)],
         cwd=d,
         env=env,
         capture_output=True,
@@ -384,8 +404,74 @@ def test_sr06_blocked_skips_in_dev_mode(tmp_path: Path, name: str) -> None:
     ), skip_lines
 
 
+@pytest.mark.S01_SEC_87
+@pytest.mark.parametrize("name", sorted(SR15_COLLECT_CASES))
+def test_sr15_collection_skip_fails_in_gate_mode(tmp_path: Path, name: str) -> None:
+    """SR-15 (a), the reviewer's reproduction: gate mode, a module that skips while being COLLECTED plus a
+    module with one passing test. Before the fix: ``1 passed, 1 skipped``, exit 0. Now: non-zero exit, the
+    collect report is an error naming SR-15, and nothing is reported skipped."""
+    files = {f"test_{name}.py": SR15_COLLECT_CASES[name], "test_passing.py": SR15_PASSING}
+    r, out = _sr06_child(tmp_path, name, gate=True, files=files)
+    summary = _summary(out)
+    assert r.returncode not in (0, 5), out[-2000:]
+    assert "error" in summary and "skipped" not in summary, summary
+    # the helper already FAILS at module level in gate mode; the two raw skips are converted by SR-15
+    expected = "BLOCKED: module-level helper" if name == "module_report_blocked" else "gate mode (SR-15)"
+    assert expected in out, out[-2000:]
+
+
+@pytest.mark.S01_SEC_87
+@pytest.mark.parametrize("name", sorted(SR15_COLLECT_CASES))
+def test_sr15_collection_skip_dev_mode_is_reported_skipped(tmp_path: Path, name: str) -> None:
+    """SR-15 (a) dev-mode control: the same layout is ``1 passed, 1 skipped``, exit 0 (dev mode may skip),
+    proving the gate-mode failure above comes from the gate policy, not from a broken fixture."""
+    files = {f"test_{name}.py": SR15_COLLECT_CASES[name], "test_passing.py": SR15_PASSING}
+    r, out = _sr06_child(tmp_path, name, gate=False, files=files)
+    assert r.returncode == 0, out[-2000:]
+    assert _summary(out) == "1 passed, 1 skipped", _summary(out)
+
+
+@pytest.mark.S01_SEC_87
+@pytest.mark.parametrize("flag", ["-s", "--capture=no"])
+def test_sr15_print_blocked_under_s_never_passes_gate(tmp_path: Path, flag: str) -> None:
+    """SR-15 (b), the reviewer's reproduction: a test that only prints BLOCKED passed under ``-s``. Gate mode
+    now refuses uncaptured runs outright (usage error, exit 4), so nothing printed can escape the report."""
+    r, out = _sr06_child(tmp_path, "c_print_and_return", gate=True, extra=(flag,))
+    assert r.returncode == 4, out[-2000:]
+    assert "SR-15" in out and "passed" not in _summary(out), out[-2000:]
+
+
+@pytest.mark.S01_SEC_87
+def test_sr15_print_blocked_under_s_dev_mode_is_skip(tmp_path: Path) -> None:
+    """SR-15 (b) dev mode: under ``-s`` the write-through tee still sees the printed BLOCKED -> 1 skipped."""
+    r, out = _sr06_child(tmp_path, "c_print_and_return", gate=False, extra=("-s",))
+    summary = _summary(out)
+    assert r.returncode == 0 and "1 skipped" in summary and "passed" not in summary, out[-2000:]
+
+
+@pytest.mark.S01_SEC_87
+def test_sr15_every_blocked_path_uses_the_helper() -> None:
+    """SR-15: BLOCKED has ONE spelling and ONE helper. No test module outside the policy files writes a
+    ``BLOCKED`` skip, fail or print itself; every BLOCKED path calls ``report_blocked`` (or uses the
+    ``blocked`` marker, which goes through it)."""
+    import re
+
+    allowed = {"tests/conftest.py", "tests/revenueos_testlib.py", "tests/revenueos_gate.py", "tests/ci/test_ci_checks.py",
+               "tests/ci/test_gate_exclusions.py"}
+    rx = re.compile(r"""(pytest\.(skip|fail|exit)|print|\.write)\(\s*f?["'][^"']*BLOCKED""")
+    offenders = []
+    for path in sorted((REPO / "tests").rglob("*.py")):
+        rel = path.relative_to(REPO).as_posix()
+        if rel in allowed or "/.venv/" in f"/{rel}" or "/fixtures/" in rel:
+            continue
+        for n, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
+            if rx.search(line):
+                offenders.append(f"{rel}:{n}")
+    assert not offenders, "BLOCKED written outside report_blocked: " + ", ".join(offenders)
+
+
 # ---------------------------------------------------------------------------
-# S01-SEC-83 (PROBE-01): `probe_` in any production migration fails CI
+# S01-SEC-83 (Q-84 (PROBE-01)): `probe_` in any production migration fails CI
 # ---------------------------------------------------------------------------
 PROBE_SCAN = HERE / "check_probe_roles.py"
 PROBE_MIGRATIONS = REPO / "tests" / "security" / "fixtures" / "probe_migrations"
@@ -474,7 +560,7 @@ def test_sec86d_self_test(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# S01-SEC-85 (ADR 1): history-secret baseline lint (read-only; Platform owns the baseline and the scan)
+# S01-SEC-85 (Q-83 (ADR 1)): history-secret baseline lint (read-only; Platform owns the baseline and the scan)
 # ---------------------------------------------------------------------------
 @pytest.mark.S01_SEC_85
 def test_sec85_history_baseline_is_exactly_12_fingerprints() -> None:

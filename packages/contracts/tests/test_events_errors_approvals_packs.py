@@ -206,8 +206,8 @@ D03 = {
     "internal_error": 500,
     "dependency_unavailable": 503,
 }
-# Contract 0.3.0: D-03 set + Q-8 ``spend_cap_reached`` (429, Retry-After).
-# Contract 0.3.1: + ADR-Q7 ``method_not_allowed`` (405, Allow).
+# Contract 0.3.0: D-03 set + Q-70 (Q-8) ``spend_cap_reached`` (429, Retry-After).
+# Contract 0.3.1: + Q-66 (ADR-Q7) ``method_not_allowed`` (405, Allow).
 CODES = {**D03, "spend_cap_reached": 429, "method_not_allowed": 405}
 RETRY_AFTER = {"rate_limited", "spend_cap_reached", "dependency_unavailable"}
 
@@ -254,7 +254,7 @@ def test_method_not_allowed_is_405_with_allow_header() -> None:
     assert ALLOW_HEADER_ERROR_CODES == frozenset({ErrorCode.METHOD_NOT_ALLOWED})
     assert not any(requires_allow_header(c) for c in set(CODES) - {"method_not_allowed"})
     assert [c for c in ErrorCode if http_status_for(c) == 405] == [ErrorCode.METHOD_NOT_ALLOWED]
-    # ADR-Q7 replaces the interim not_found-on-405: not_found stays 404 only.
+    # Q-66 (ADR-Q7) replaces the interim not_found-on-405: not_found stays 404 only.
     assert http_status_for(ErrorCode.NOT_FOUND) == 404
 
 
@@ -272,10 +272,10 @@ def test_spend_cap_reached_is_429_with_retry_after() -> None:
     assert requires_retry_after(ErrorCode.SPEND_CAP_REACHED)
 
 
-# ---- Q-9 error precedence (amends D-04) ---------------------------------------
+# ---- Q-71 (Q-9) error precedence (amends D-04) ---------------------------------------
 
 Q9_ORDER = [
-    ("route", 404, {"not_found"}),  # 0.3.1 routing steps (ADR-Q7; placement ADR Q-14)
+    ("route", 404, {"not_found"}),  # 0.3.1 routing steps (Q-66 (ADR-Q7); placement ADR Q-96 (Q-14))
     ("method", 405, {"method_not_allowed"}),
     ("body_size", 413, {"payload_too_large"}),
     ("content_type", 415, {"unsupported_media_type"}),
@@ -292,7 +292,7 @@ def test_error_check_order_is_the_q9_order() -> None:
     got = [(c.step, c.http_status, {code.value for code in c.codes}) for c in ERROR_CHECK_ORDER]
     assert got == Q9_ORDER
     assert [c.http_status for c in ERROR_CHECK_ORDER] == [404, 405, 413, 415, 401, 403, 429, 422, 409, 422]
-    # The owner's Q-9 order is unchanged after the routing prefix.
+    # The owner's Q-71 (Q-9) order is unchanged after the routing prefix.
     assert [c.http_status for c in ERROR_CHECK_ORDER[2:]] == [413, 415, 401, 403, 429, 422, 409, 422]
 
 
@@ -314,7 +314,7 @@ def test_error_check_order_keeps_the_d04_property() -> None:
     # The number rule (parse_canonical) runs before the lookup, so 5.0 vs 5 can
     # never be compared by fingerprint.
     assert steps.index("parse_canonical") < steps.index("idempotency") < steps.index("validation")
-    # Q-9: body size and content type are checked before authentication.
+    # Q-71 (Q-9): body size and content type are checked before authentication.
     assert steps[2:5] == ["body_size", "content_type", "authn"]
     # 0.3.1: routing (path, then method) before any body or auth check, so an
     # unserved route or method never reads the body. Unknown path -> 404, never 405.
@@ -335,7 +335,7 @@ def test_error_check_order_is_immutable() -> None:
     assert isinstance(ERROR_CHECK_ORDER, tuple)
     with pytest.raises(AttributeError):
         ERROR_CHECK_ORDER[0].http_status = 200  # type: ignore[misc]
-    assert DEFAULT_MAX_BODY_BYTES == 64 * 1024  # Q-10: app keeps its own 64 KiB check
+    assert DEFAULT_MAX_BODY_BYTES == 64 * 1024  # Q-72 (Q-10): app keeps its own 64 KiB check
 
 
 def test_error_valid_and_invalid() -> None:

@@ -1,4 +1,4 @@
-"""Q-8: add ``paused_budget`` to the goals.status CHECK (contracts v0.3.0 ``GoalStatus``).
+"""Q-70 (Q-8): add ``paused_budget`` to the goals.status CHECK (contracts v0.3.0 ``GoalStatus``).
 
 Revision ID: 0002_paused_budget
 Revises: 0001_a07

@@ -41,6 +41,11 @@ ART := $(BUILD)/test
 GATE_FLAG := $(if $(filter 1,$(GATE)),REVENUEOS_REQUIRE_IMPLEMENTATION=1,)
 , := ,
 TYPECHECK_SRC := packages/contracts/src packages/persistence/src $(wildcard apps/api/src)
+# SR-12 operator windows for `make audit-superuser`, written by `make inspector`. SR-22(b): the file is
+# bound to ONE postgres container (the one whose log the audit reads): line 1 is `# container <id>`,
+# and it starts fresh whenever `make up` / `make inspector` find a different container, so it never
+# grows across stack runs. The audit ignores a file recorded for another container (fail closed).
+OPWIN := $(ART)/operator-windows-$(STACK).txt
 
 # ---- prerequisite checks (each fails loudly with exit 2) ------------------------------------------
 define need_uv
@@ -64,9 +69,19 @@ define need_postgres
 	$(RUN) compose ps --status running --services 2>/dev/null | grep -qx postgres \
 	  || { echo "make: PostgreSQL ($(STACK) stack) is not running; run 'make up STACK=$(STACK)'" >&2; exit 2; }
 endef
+define opwin_bind
+	opwin_cid="$$($(RUN) compose ps -q postgres)"
+	[[ "$$opwin_cid" =~ ^[0-9a-f]{12,64}$$ ]] || { echo "make: cannot identify the $(STACK) postgres container" >&2; exit 2; }
+	mkdir -p $(ART)
+	if [[ "$$(head -n 1 $(OPWIN) 2>/dev/null || true)" != "# container $$opwin_cid" ]]; then
+	  printf '# container %s\n' "$$opwin_cid" > $(OPWIN)
+	  echo "operator windows: $(OPWIN) started fresh for container $${opwin_cid:0:12} (SR-22)"
+	fi
+endef
 
 .PHONY: help bootstrap tools up down migrate seed inspector api test test-security gate-a07 gate-down \
-        lint typecheck sbom scan scan-pins scan-secrets scan-deps audit-superuser rotate-local-passwords
+        lint typecheck sbom scan scan-pins scan-secrets scan-deps audit-superuser rotate-local-passwords \
+        test-rotation
 
 help: ## List targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -93,6 +108,7 @@ up: ## Start PostgreSQL (STACK=local|gate) and wait until healthy
 	$(need_envfile)
 	$(RUN) compose up -d --wait --wait-timeout 180 postgres
 	$(RUN) compose ps
+	$(opwin_bind)
 
 down: ## Stop the stack; named volumes (your data) are KEPT (the gate stack's tmpfs data is discarded)
 	$(need_docker)
@@ -116,16 +132,17 @@ seed: ## Create/converge the synthetic tenants as the owner (DB=dev|test); ids -
 	$(RUN) --db $(DB) --dsns migration $(VENV)/revenueos-seed --env-file infra/local/.state/seed-$(STACK)-$(DB).env
 	echo "seed: ids written to infra/local/.state/seed-$(STACK)-$(DB).env"
 
-inspector: ## Provision the D-06 read-only inspector on revenueos_test (ADR-Q2; after the LAST migration)
+inspector: ## Provision the D-06 read-only inspector on revenueos_test (Q-61 (ADR-Q2); after the LAST migration)
 	$(need_envfile)
 	$(need_docker)
 	$(need_postgres)
 	test -x tests/fixtures/create_inspector_role.sh || { echo "make: tests/fixtures/create_inspector_role.sh missing" >&2; exit 2; }
-	# SR-12: record the operator window from the container's clock for `make audit-superuser`.
-	mkdir -p $(ART)
+	# SR-12: record the operator window from the container's clock for `make audit-superuser`, in the
+	# file bound to this container (SR-22: fresh per container, never accumulated across stack runs).
+	$(opwin_bind)
 	t0="$$($(RUN) compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
 	$(RUN) --db test --dsns inspector tests/fixtures/create_inspector_role.sh
-	echo "inspector $$t0 $$($(RUN) compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> $(ART)/operator-windows-$(STACK).txt
+	echo "inspector $$t0 $$($(RUN) compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> $(OPWIN)
 
 api: ## Run the API (`revenueos-api` console script) as the app role against DB=dev|test; app URL only
 	$(need_envfile)
@@ -183,13 +200,18 @@ gate-a07: ## A-07 GATE on a fresh ephemeral DB: migrate from blank -> seed -> in
 	$(need_testvenv)
 	infra/local/gate-a07.sh
 
-rotate-local-passwords: ## Rotate stale role passwords in infra/local/.env and the running LOCAL cluster (ADR 1; ALL=1: every one)
+rotate-local-passwords: ## Rotate stale role passwords in infra/local/.env and the running LOCAL cluster (Q-83 (ADR 1); ALL=1: every one)
 	$(need_docker)
 	$(need_envfile)
 	$(need_venv)
 	test "$(STACK)" = local || { echo "make: rotate-local-passwords targets the local stack only (STACK=local)" >&2; exit 2; }
 	$(need_postgres)
 	infra/local/rotate-local-passwords.sh $(if $(filter 1,$(ALL)),--all,)
+
+test-rotation: ## SR-22: rotation-tool test on a DISPOSABLE tmpfs project + env copy (never infra/local/.env or a shared stack)
+	$(need_docker)
+	$(need_venv)
+	.venv/bin/python -I infra/local/rotation_selftest.py
 
 gate-down: ## Stop the gate stack (tmpfs data is discarded; no volume is ever removed)
 	$(need_docker)
@@ -224,7 +246,7 @@ scan-pins: ## S01-SEC-75 digest/SHA pin check + no `down -v`; plus the superuser
 	echo "== scan-pins: superuser-use audit tool self-test (S01-SEC-19)"
 	python3 -I infra/local/audit_pg_connections.py --self-test
 
-scan-secrets: ## S01-SEC-73 gitleaks 8.30.1: working tree incl. docs/** + all history (ADR 1 baseline by fingerprint) + self-tests
+scan-secrets: ## S01-SEC-73 gitleaks 8.30.1: working tree incl. docs/** + all history (Q-83 (ADR 1) baseline by fingerprint) + self-tests
 	GITLEAKS=$(GITLEAKS) .github/scripts/secret_scan.sh
 
 scan-deps: ## S01-SEC-74 lock freshness + pip-audit (hash-pinned uv.lock; QA requirements) + self-test
@@ -251,6 +273,16 @@ audit-superuser: ## S01-SEC-19 + SR-12: no TCP superuser session; [local] operat
 	mkdir -p $(ART)
 	$(RUN) compose logs --no-color --no-log-prefix postgres > $(ART)/postgres-connections.log
 	# SR-12: [local] superuser (operator) sessions are counted; outside container init they must fall in a
-	# window recorded by `make inspector` ($(ART)/operator-windows-$(STACK).txt), else the audit fails.
+	# window recorded by `make inspector` ($(OPWIN)), else the audit fails. SR-22: only windows recorded
+	# for THIS container are used; a file recorded for another container is ignored (fail closed).
+	audit_cid="$$($(RUN) compose ps -aq postgres)"
+	opwin_args=()
+	if [[ -f $(OPWIN) ]]; then
+	  if [[ -n "$$audit_cid" && "$$(head -n 1 $(OPWIN))" == "# container $$audit_cid" ]]; then
+	    opwin_args=(--operator-windows $(OPWIN))
+	  else
+	    echo "audit-superuser: $(OPWIN) was recorded for another container; ignored (fail closed)"
+	  fi
+	fi
 	python3 -I infra/local/audit_pg_connections.py $(ART)/postgres-connections.log --operator-app-names psql \
-	  $(if $(wildcard $(ART)/operator-windows-$(STACK).txt),--operator-windows $(ART)/operator-windows-$(STACK).txt,)
+	  "$${opwin_args[@]}"

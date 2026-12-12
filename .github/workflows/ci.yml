@@ -10,7 +10,7 @@
 #     same pinned image a developer runs.
 #   * No secrets. The only credentials are the `example-*` placeholders in infra/local/.env.example,
 #     copied to infra/local/.env. The superuser password is read by `docker compose` alone (container
-#     init and the ADR-Q2 inspector step, Unix socket). It never appears in any step `env:` (S01-SEC-23);
+#     init and the Q-61 (ADR-Q2) inspector step, Unix socket). It never appears in any step `env:` (S01-SEC-23);
 #     tests and the API never receive it (A-13), and every DB job ends with the superuser-use audit.
 #   * Least privilege: contents: read; no write tokens; `pull_request` (not pull_request_target).
 #   * Each job calls the same `make` targets a developer runs, so CI and local runs cannot drift.
@@ -81,9 +81,11 @@ jobs:
       - name: Install gitleaks 8.30.1 (SHA-256 verified)
         run: .github/scripts/install_tool.sh gitleaks "$RUNNER_TEMP/bin"
       # History findings are compared by fingerprint against .gitleaks-baseline.json (exactly the 12
-      # known ones, owner ruling ADR 1, S01-ratified §8.4); any other finding, tree or history, fails.
-      # fetch-depth: 0 above is required: the baseline is keyed on commit SHAs from all refs.
-      - name: gitleaks working tree + all history (ADR 1 baseline) + self-tests (S01-SEC-73)
+      # known ones, owner ruling Q-83 (ADR 1), S01-ratified §8.4); any other finding, tree or history, fails.
+      # fetch-depth: 0 above is required: the baseline is keyed on commit SHAs from all refs. SR-23: the
+      # scan FAILS on a shallow or partial clone, on a baseline commit that is missing or unreachable
+      # (e.g. a deleted branch), and on any baseline entry the scan did not see.
+      - name: gitleaks working tree + all history (Q-83 (ADR 1) baseline) + self-tests (S01-SEC-73)
         run: make scan-secrets GITLEAKS="$RUNNER_TEMP/bin/gitleaks"
 
   dependency-audit:

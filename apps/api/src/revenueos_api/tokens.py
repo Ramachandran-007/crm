@@ -16,7 +16,7 @@ Rules (restrictive defaults):
   claims are parsed only after the signature verified.
 * Claims: a strict JSON object whose members are a subset of
   ``{iss, aud, sub, tenant_id, roles, iat, nbf, exp, jti}``; ``iss`` and ``aud`` are strings equal
-  to the pinned values (an ``aud`` array is refused, ADR-Q3); ``sub`` is an OpaqueId;
+  to the pinned values (an ``aud`` array is refused, Q-62 (ADR-Q3)); ``sub`` is an OpaqueId;
   ``tenant_id`` is a canonical lower-case UUID string, not nil; ``roles`` is an array of strings;
   ``iat``, ``nbf``, ``exp`` are required JSON integers (not booleans, strings or floats).
 * Time, with skew ``S`` (``0 <= S <= MAX_SKEW_SECONDS``): reject if ``now > exp + S``,

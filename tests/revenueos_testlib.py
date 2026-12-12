@@ -103,7 +103,7 @@ REQUIRED_ENV = (
 #   REVENUEOS_APP_DATABASE_URL        runtime app role (revenueos_app): the API, and the A-06/A-07 DB-level rows
 #   REVENUEOS_MIGRATION_DATABASE_URL  table-owning role: ONLY the migrate/seed subprocesses. Test code never
 #                                     opens it (guard_dsn refuses the owner); it is only passed through to the
-#                                     REVENUEOS_SEED_CMD subprocess and, as a value, to the ADR-Q6 boot case
+#                                     REVENUEOS_SEED_CMD subprocess and, as a value, to the Q-65 (ADR-Q6) boot case
 #                                     that proves the API refuses to run as the migration role.
 #   REVENUEOS_INSPECTOR_DATABASE_URL  D-06 test-only read role (BYPASSRLS, read-only)
 APP_DSN_ENV = "REVENUEOS_APP_DATABASE_URL"
@@ -171,15 +171,46 @@ def require_env(*names: str) -> None:
     pytest.skip(msg)
 
 
-def report_blocked(reason: str) -> None:
-    """SR-06: a check that cannot run in S01. Dev mode: skip with ``BLOCKED: <reason>``. Gate mode
-    (REVENUEOS_REQUIRE_IMPLEMENTATION=1): FAIL with the same text. Never prints and passes."""
+BLOCKED_PREFIX = "BLOCKED: "
+
+# SR-15: BLOCKED is a STRUCTURED signal, not a word in the output. ``report_blocked`` records the
+# current test's node id here before raising, and ``conftest.pytest_runtest_makereport`` reads it, so
+# a test that catches the exception, or a test whose output is not captured (``-s``), can still never
+# be reported as passed. Keyed by node id; value = the reason.
+BLOCKED_SIGNALS: dict[str, str] = {}
+
+
+def blocked_message(reason: str) -> str:
+    """The one spelling of a BLOCKED outcome: ``BLOCKED: <reason>``."""
+    return f"{BLOCKED_PREFIX}{reason}"
+
+
+def _current_nodeid() -> str | None:
+    cur = os.environ.get("PYTEST_CURRENT_TEST") or ""
+    # "<nodeid> (setup|call|teardown)"
+    return cur.rsplit(" (", 1)[0] if cur else None
+
+
+def report_blocked(reason: str):
+    """THE single BLOCKED helper (SR-06, SR-15): a check that cannot run in S01.
+
+    * Records a structured BLOCKED signal for the running test (``BLOCKED_SIGNALS``), which the root
+      conftest turns into a failure (gate mode) or a skip (dev mode) even if the exception raised here
+      is caught, and even when output is not captured.
+    * Dev mode: skips with ``BLOCKED: <reason>``.
+    * Gate mode (REVENUEOS_REQUIRE_IMPLEMENTATION=1): FAILS with the same text, unless the test is a
+      named gate exclusion (``tests/gate_exclusions.toml``, Q-98 (SRQ-1)), which the conftest reports as
+      EXCLUDED (never as passed).
+    Never prints and passes. Every BLOCKED path in this suite goes through this function."""
     import pytest
 
-    msg = f"BLOCKED: {reason}"
+    msg = blocked_message(reason)
+    nodeid = _current_nodeid()
+    if nodeid:
+        BLOCKED_SIGNALS[nodeid] = reason
     if os.environ.get("REVENUEOS_REQUIRE_IMPLEMENTATION") == "1":
         pytest.fail(msg, pytrace=False)
-    pytest.skip(msg)
+    pytest.skip(msg, allow_module_level=True)  # module level too (gate mode: a collection failure, SR-15)
 
 
 @dataclass(frozen=True)

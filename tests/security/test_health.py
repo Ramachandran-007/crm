@@ -1,4 +1,4 @@
-"""S01-SEC-66 (SEC-054, S01-R9; ADR-Q7): health endpoints are minimal. No auth."""
+"""S01-SEC-66 (SEC-054, S01-R9; Q-66 (ADR-Q7)): health endpoints are minimal. No auth."""
 
 from __future__ import annotations
 

@@ -259,9 +259,21 @@ def check_deadline_window(
 
     Raises ``ValueError`` unless ``now + min_lead <= deadline <= now + max_horizon``.
     Kept out of the model so contract validation stays deterministic.
+
+    Both values are converted to UTC first (SR-16, contract 0.3.2): two
+    datetimes sharing one non-UTC ``tzinfo`` are otherwise added and compared
+    as wall-clock times, which is wrong across a DST change. Naive or
+    non-datetime values raise ``ValueError``.
     """
-    if deadline.utcoffset() is None or now.utcoffset() is None:
+    if (
+        not isinstance(deadline, datetime)
+        or not isinstance(now, datetime)
+        or deadline.utcoffset() is None
+        or now.utcoffset() is None
+    ):
         raise ValueError("deadline and now must be timezone-aware")
+    deadline = deadline.astimezone(UTC)
+    now = now.astimezone(UTC)
     if deadline < now + min_lead:
         raise ValueError("deadline must be in the future")
     if deadline > now + max_horizon:

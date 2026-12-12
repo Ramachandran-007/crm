@@ -211,3 +211,22 @@ These amend existing S00 artifacts. They're done as the first part of ROS-002, b
 | **SR-06** | A test that reports BLOCKED **must fail in gate mode** (`REVENUEOS_REQUIRE_IMPLEMENTATION=1`). |
 | **SR-05** | FI-001 expects **exactly 503 `dependency_unavailable`**. |
 | **SR-10** | **Regenerate** `docs/security/S01_SECURITY_TEST_LIST.md` from this record (security reviewer owns it, D-07). |
+
+### 8.5 Owner rulings, 2026-12-12 (fourth set)
+
+Question labels below are the ones in use when the owner ruled. Under the SR-20 ruling they are **aliases**; the permanent ID of each is assigned in `docs/architecture/ADR_QUESTIONS.md` (see its "Later questions" register).
+
+| Label | Ruling |
+|---|---|
+| **SRQ-1: edge 413 (S01-SEC-80 / N5)** | **Named exclusion for S01 only.** The exact test ID(s) are listed in a gate configuration file and reported as **EXCLUDED, never as passed**. Compensating control: the API's own byte-counted 64 KiB limit and its tests (S01-SEC-79). The exclusion **expires at the first non-local deployment or at G5, whichever comes first**. **Every other BLOCKED check still fails in gate mode** (SR-06 unchanged). |
+| **SR-17: resume after auto-cancel is due** | **Cancel only** once the 7-day auto-cancel is due. "Due" is judged on **database time**, never the caller's clock. |
+| **Q-14 (contracts label): routing first** | **Accepted.** 404 / 405 come before every other check; the app reads **no body byte** before routing. |
+| **Q-11a (contracts label): zero estimate** | **Accepted.** An estimate of 0 is refused. |
+| **Q-12 details** | **Accepted:** 7 × 24 h measured in UTC; agents can never cancel. **Changed:** if the stored previous state is invalid, **resume is refused but cancel is still allowed** (human cancel, or the 7-day auto-cancel), and the condition **raises an alert**. A goal can **never be permanently stuck** in `paused_budget`. |
+| **SRQ-2: 500 path** | Add **one e2e test**: the test-only fault hook forces an unhandled exception; the response is an `ErrorV1` body (`internal_error`) with **no traceback, SQL or file paths**. |
+| **SRQ-3: indirect superuser membership** | Add the test using probe roles: **`probe_a → probe_b → superuser`**. Startup **must refuse**. (PROBE-01 rules apply: `probe_` prefix, test database only, dropped in teardown, created by the operator step.) |
+| **SRQ-4: synthetic-value variants** | **Accepted.** Values are **trimmed and case-folded** before comparison. |
+| **tzdata** | **Pin `tzdata` now**, and **refuse startup** if the configured spend-window zone (default `Asia/Kolkata`) cannot be loaded. |
+| **SR-20: question IDs** | **Renumber.** `docs/architecture/ADR_QUESTIONS.md` is the **only** place that assigns question IDs. **IDs are never reused.** |
+| **S01 gate conditions (added)** | Failure injection must be **5/5**, with the restart tests run on a **throwaway Postgres** with persistent storage (never the shared local or gate stacks). **SR-15, SR-19 and SR-21 must be closed.** These are in addition to §5.1. |
+| **Local `.env`** | The owner is rotating the local passwords. |

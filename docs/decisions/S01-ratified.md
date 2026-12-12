@@ -1,7 +1,7 @@
 # S01 Ratified Decision Record (D-01 … D-25)
 
 - **Source:** owner review of `docs/evidence/S00_GATE.md` and `docs/evidence/S00_REVIEW.md`, 2026-12-12 (via session chat).
-- **Status:** D-01…D-14, D-16…D-19, D-21, D-22, D-24, D-25 **RATIFIED with amendments**. D-15, D-20, D-23 **RATIFIED IN PART**; open items are marked ⚠ below.
+- **Status:** D-01…D-25 **RATIFIED** (D-15 signed off 2026-12-12; D-20 ratified with conditions in §5.1; D-23 audit retention value deferred to legal before G5).
 - **Binding for:** every agent working on S01. Where this record and an earlier artifact disagree, this record wins until the artifact is amended. Conflicts with the master blueprint are recorded here as explicit overrides.
 
 ---
@@ -50,7 +50,7 @@ One test suite (`tests/security/test_profile_safety.py`) boots the process under
 | **D-19** Pooled | Keep silo cheap: `tenant_id` on every table, no global cross-tenant sequences (UUIDv7 IDs), no cross-tenant joins outside the inspector role. |
 | **D-20** Security assumptions | ⚠ **Not rubber-stamped.** Ratified only once every assumption in the register (§5) has an owner, a validating control/test and a status. Unvalidated assumptions are logged risks with an expiry. |
 | **D-21** Body limit | 64 KiB default, enforced at the edge **before JSON parsing** (413 `payload_too_large`). Per-route limits allowed later. |
-| **D-22** Currency | ISO 4217 `currency` column next to every amount, `CHECK (currency = 'INR')` for now. Amounts are integer minor units (paise), never floats. Adding a currency later is a constraint change only. |
+| **D-22** Currency | ISO 4217 `currency` column next to every amount, `CHECK (currency = 'INR')` for now. Adding a currency later is a constraint change only. **Money rule (owner, 2026-12-12):** amounts are always integer paise, `0 ≤ n ≤ 2^53−1`; any non-integer or larger value → 422. Rates, unit prices and tax percentages are always **decimal strings** in separately named fields. No field may accept both forms. |
 | **D-23** Retention | Idempotency records: **7 days**, storing only fingerprint + response summary, never the request body. Conversations: **30-day placeholder**; purge job built and tested in S01 or S02; legal sets the real value before G5. Audit logs: separate retention class. ⚠ Audit retention value is set by legal before G5; until then audit records are never purged. |
 | **D-24** ADRs | Repo numbering plus a mapping table to blueprint §5. In S01, write only the missing ADRs that S01 code depends on (blueprint 009 sandbox-only outbound, 014 PII-safe observability). Time-box 008 (packs) and 013 (HITL) to S02. |
 | **D-25** v1.1 | Superseded by v2. **No v1.1 files exist in this repository**, so there is nothing to archive. If they are ever added, they go to `/archive` with a superseded banner, excluded from agent context, plus a carried-over/dropped list. `MIGRATION_FROM_V1_1.md` changes from BLOCKED to CLOSED (superseded). |
@@ -73,7 +73,7 @@ A meeting counts as **one verified qualified meeting** when all of the following
 
 **Data model reservations (no S01 code):** `provider`, `provider_event_id`, `evidence_snapshot_id`, `confirmed_at_start_at`, reversal events.
 
-Owner: ☐ ratify ☐ change.
+Owner: ☒ ratified (signed off 2026-12-12).
 
 ---
 
@@ -81,7 +81,7 @@ Owner: ☐ ratify ☐ change.
 
 | Topic | Conflict | Resolution |
 |---|---|---|
-| Money under JCS (D-08 vs D-22) | D-08 says monetary fields are decimal strings; D-22 allows integer paise. | **Integer minor units, bounded to `0 … 2^53−1`.** JCS serialises such integers exactly, so precision is not lost. Any *fractional* monetary value (rates, prices with sub-paise precision) must be a decimal string. |
+| Money under JCS (D-08 vs D-22) | D-08 says monetary fields are decimal strings; D-22 allows integer paise. | **Superseded by the owner money rule in D-22.** |
 | Idempotency retention (D-01 vs D-23) | 24 h vs 7 days. | 7 days (D-23 states it supersedes). |
 | Error code name | Existing contract `idempotency_conflict` vs D-01 `idempotency_key_conflict`. | Rename to `idempotency_key_conflict` in the contract amendment. |
 | D-14 code vs `validation_failed` | New 422 code. | Added `unsupported_goal_type` to the D-03 set. |
@@ -110,7 +110,29 @@ Status values: **VERIFIED** (executed evidence exists), **SPECIFIED** (control/t
 | A-14 | Reviews are independent of implementers | Owner | AGENTS.md rule; reviewer recorded in gate evidence; D-07 | Process **SPECIFIED**; human H2 review **OPEN** | S01 exit |
 | A-15 | Fault-injection hook is inert outside test | Backend + Security | D-12 + `assert_profile_safety()` test | **SPECIFIED** | S01 exit |
 
-Owner: ☐ ratify register ☐ change.
+Owner: ☒ ratified with conditions (2026-12-12), see §5.1.
+
+### 5.1 Conditions of ratification (binding)
+
+1. **A-07 first.** A-07 (RLS fail-closed) is built immediately after the contract amendments and before any tenant-data story. **No tenant-data PR merges until the A-07 test passes** (no tenant set → 0 rows on every tenant table; insert fails).
+2. **Verification layer.** Each assumption carries a verification layer: `contract` / `unit` / `integration` / `e2e`. **Only `e2e` counts as VERIFIED.** The statuses above that say VERIFIED at contract or local level are therefore *not* verified under this rule.
+3. **S01 exit** requires A-01, A-03, A-06 and A-07 verified **e2e**, each with an evidence link in `docs/evidence/S01_GATE.md`.
+4. **Accepted-risk expiry.** A-09 (PII in goal text) and A-10 (provider terms) expire **no later than G5**. A-13 is narrowed: the local superuser is **never** used by the app or the tests; **CI fails if it is** (connection-role check).
+
+| ID | Highest verification layer reached today | Required for S01 exit |
+|---|---|---|
+| A-01 | contract | **e2e** |
+| A-02 | none | integration (startup guard) |
+| A-03 | contract | **e2e** |
+| A-04 | none (manual regex scan) | CI scanner |
+| A-05 | none | — (S06) |
+| A-06 | integration (manual, local) | **e2e** |
+| A-07 | none | **e2e** |
+| A-08 | unit | unit (golden vectors) |
+| A-11, A-12 | none | CI |
+| A-13 | — | CI superuser-use check |
+| A-14 | process | human H2 review |
+| A-15 | none | integration |
 
 ---
 
@@ -122,8 +144,14 @@ These amend existing S00 artifacts. They're done as the first part of ROS-002, b
 2. `EventEnvelopeV1`: blueprint §9.3 field names (D-02), plus the outbox column map test.
 3. `canonical_request_hash`: JCS; reject duplicate keys, lone surrogates, depth > 32 (D-08); new golden vectors.
 4. `GoalAcceptedV1.next`: structured object (D-10).
-5. `GoalCreateV1`: `goal_type` limited to `research_accounts` with 422 `unsupported_goal_type`; pack pinned (D-14); currency `INR` only (D-22); money bound `≤ 2^53−1` (§4).
+5. `GoalCreateV1`: `goal_type` limited to `research_accounts` with 422 `unsupported_goal_type`; pack pinned (D-14); currency `INR` only (D-22); money fields integer paise `0…2^53−1`, non-integer or larger → 422; any rate/price/percentage field is a decimal string with its own name (D-22 money rule).
 6. Fix REV-08: 422 responses never include `input` from `errors()`.
 7. Fix REV-09: lone surrogate gives 422, not 500 (covered by item 3).
 8. QA suite: concurrency expects 202 only (D-09); inspector env var (D-06); 409 code rename; tamper test fix (REV-13).
 9. Security reviewer writes the `tests/security/` test list (D-07).
+
+---
+
+## 7. S01 execution order (owner, 2026-12-12)
+
+**Contract amendments (§6) → A-07 → ROS-001 … ROS-010.**

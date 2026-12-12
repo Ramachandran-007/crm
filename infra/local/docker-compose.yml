@@ -1,0 +1,119 @@
+# Revenue OS — LOCAL development stack (profile: local). NOT for CI cloud, staging, pilot or production.
+#
+#   docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env up -d postgres
+#   docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env down     # keeps volumes
+#
+# Safety properties (see infra/local/README.md):
+#   * every published port is bound to 127.0.0.1 only;
+#   * every image is pinned to an exact version tag (digest pinning is a ROS-001 follow-up);
+#   * credentials come only from the env file; missing values fail closed (${VAR:?});
+#   * data lives in named volumes and survives `down`; nothing here runs `down -v`;
+#   * Temporal and MinIO are opt-in via compose profiles — S01 needs PostgreSQL only.
+
+name: revenueos-local
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  postgres:
+    <<: *hardening
+    # PostgreSQL 17 minor pinned exactly. Debian (glibc) variant chosen over Alpine (musl) so
+    # collation behaviour is closer to RDS PostgreSQL. Re-verify the RDS-supported 17.x minor at S10.
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:?set POSTGRES_SUPERUSER in infra/local/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set POSTGRES_SUPERUSER_PASSWORD in infra/local/.env}
+      # The superuser's own maintenance DB; application databases are created by db/init.
+      POSTGRES_DB: postgres
+      # SCRAM for all host connections; page checksums to detect storage corruption early.
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
+      # Consumed only by db/init/10-roles-and-databases.sh on FIRST initialisation of the volume.
+      REVENUEOS_OWNER_USER: ${REVENUEOS_OWNER_USER:?set REVENUEOS_OWNER_USER}
+      REVENUEOS_OWNER_PASSWORD: ${REVENUEOS_OWNER_PASSWORD:?set REVENUEOS_OWNER_PASSWORD}
+      REVENUEOS_APP_USER: ${REVENUEOS_APP_USER:?set REVENUEOS_APP_USER}
+      REVENUEOS_APP_PASSWORD: ${REVENUEOS_APP_PASSWORD:?set REVENUEOS_APP_PASSWORD}
+      REVENUEOS_DB: ${REVENUEOS_DB:?set REVENUEOS_DB}
+      REVENUEOS_TEST_DB: ${REVENUEOS_TEST_DB:?set REVENUEOS_TEST_DB}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-55432}:5432"
+    volumes:
+      - revenueos_pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    shm_size: 256mb
+    # Graceful shutdown so the restart-persistence test exercises a clean stop, not a crash.
+    stop_grace_period: 30s
+    healthcheck:
+      # Healthy only once init scripts have finished AND the app database accepts connections.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U \"$${POSTGRES_USER}\" -d \"$${REVENUEOS_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  temporal:
+    <<: *hardening
+    profiles: ["workflow"]
+    # Temporal CLI image; `server start-dev` = single-process dev server with SQLite + Web UI.
+    # Local only. Production uses Temporal Cloud or a reviewed self-hosted cluster (OPEN-04, ADR at S10).
+    image: temporalio/temporal:1.10.2
+    command:
+      - server
+      - start-dev
+      - --ip
+      - 0.0.0.0
+      - --db-filename
+      - /home/temporal/temporal.db
+      - --namespace
+      - default
+    ports:
+      - "127.0.0.1:${TEMPORAL_HOST_PORT:-57233}:7233"
+      - "127.0.0.1:${TEMPORAL_UI_HOST_PORT:-58233}:8233"
+    volumes:
+      # Image runs as non-root uid 1000 `temporal`; mounting its existing home dir lets Docker
+      # copy that ownership into the fresh named volume (a new path would be root-owned -> SQLite fails).
+      - revenueos_temporal:/home/temporal
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "127.0.0.1:7233"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  minio:
+    <<: *hardening
+    profiles: ["storage"]
+    # S3-compatible local object store (blueprint §4). Docker Hub minio/minio is no longer
+    # published; the tag below is from quay.io and was NOT pull-verified in S00 (see README "Gaps").
+    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD}
+      MINIO_BROWSER_REDIRECT: "off"
+    ports:
+      - "127.0.0.1:${MINIO_API_HOST_PORT:-59000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_HOST_PORT:-59001}:9001"
+    volumes:
+      - revenueos_minio:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+volumes:
+  revenueos_pgdata:
+    name: revenueos_local_pgdata
+  revenueos_temporal:
+    name: revenueos_local_temporal
+  revenueos_minio:
+    name: revenueos_local_minio

@@ -1,0 +1,148 @@
+# infra/local — Revenue OS local development stack
+
+**Profile:** `local` only (see `docs/architecture/DEPLOYMENT_PROFILES.md`).
+**Data allowed:** synthetic only. No customer data, no real credentials, no real providers.
+**Owner:** SRE/Platform agent (S00). Consumed by S01 tickets ROS-001 (Makefile/CI) and ROS-008 (restart/rollback tests).
+
+This directory is a **local bootstrap**, not infrastructure-as-code for any cloud environment. Nothing here
+provisions cloud resources, and nothing here may be pointed at staging, pilot or production.
+
+## Contents
+
+| File | Purpose |
+|---|---|
+| `docker-compose.yml` | PostgreSQL 17 (always on); Temporal dev server (profile `workflow`); MinIO (profile `storage`) |
+| `.env.example` | Obviously-fake local placeholder values. Copy to `.env` (git-ignored via `infra/local/.gitignore`) |
+| `db/init/10-roles-and-databases.sh` | One-time bootstrap on an empty volume: owner role, app role, `revenueos` + `revenueos_test` DBs |
+
+| Service | Image (exact tag) | Host address | Profile | First needed |
+|---|---|---|---|---|
+| `postgres` | `postgres:17.12-bookworm` | `127.0.0.1:55432` | (default) | S01 |
+| `temporal` | `temporalio/temporal:1.10.2` (`server start-dev`, SQLite) | gRPC `127.0.0.1:57233`, UI `http://127.0.0.1:58233` | `workflow` | S03 |
+| `minio` | `quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z` | API `127.0.0.1:59000`, console `127.0.0.1:59001` | `storage` | optional, later |
+
+Non-standard host ports (55432, 57233, …) avoid colliding with services already running on a developer machine.
+
+## Prerequisites (blueprint §15.4)
+
+Git, Python 3.12+, `uv`, Node.js current LTS, `pnpm` (or the package manager ROS-001 pins), Docker Engine or
+Docker Desktop with the Compose v2 plugin, an editor. Check with:
+
+```bash
+git --version; python --version; uv --version; node --version; pnpm --version
+docker --version; docker compose version
+```
+
+Only Docker + Compose are needed for this directory. No model API key, no cloud credentials, no AWS CLI.
+
+## Start / stop
+
+All commands run from the repository root. Until ROS-001 adds `make up` / `make down`, call Compose directly.
+
+```bash
+cp infra/local/.env.example infra/local/.env       # once; edit values if you like (they stay local)
+
+# Start PostgreSQL only (everything S01 needs)
+docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env up -d postgres
+docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env ps        # wait for "(healthy)"
+docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env exec postgres \
+  pg_isready -h 127.0.0.1 -p 5432 -d revenueos
+
+# Optional services (not used in S01)
+docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env --profile workflow up -d temporal
+docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env --profile storage  up -d minio
+
+# Stop. Containers are removed; named volumes (your data) are KEPT.
+docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env --profile workflow --profile storage down
+```
+
+If no env file is supplied (and `infra/local/.env` does not exist), Compose **fails closed**: every credential
+uses `${VAR:?}` and the command errors instead of starting with blank or default passwords.
+
+## Connecting
+
+| Who | Role | DSN variable in `.env.example` | Rights |
+|---|---|---|---|
+| Alembic migrations (ROS-004) | `revenueos_owner` | `REVENUEOS_MIGRATION_DATABASE_URL` / `REVENUEOS_TEST_MIGRATION_DATABASE_URL` | Owns DBs, `public` schema and every table it creates. NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE |
+| API, workers, integration tests | `revenueos_app` | `REVENUEOS_DATABASE_URL` / `REVENUEOS_TEST_DATABASE_URL` | CONNECT + schema USAGE; SELECT/INSERT/UPDATE on owner-created tables and sequences via default privileges. No CREATE, no TEMP, no DELETE/TRUNCATE by default, NOBYPASSRLS, not an owner |
+| Container entrypoint only | `revenueos_local_superuser` | — | Superuser. Applications and tests must not connect as it |
+
+**Why the app role must not own tables.** PostgreSQL skips RLS for a table's owner unless the table also has
+`FORCE ROW LEVEL SECURITY`, and superusers or `BYPASSRLS` roles skip it entirely. If the app role is not an owner
+and has neither attribute, the RLS policies added in ROS-004 (blueprint §9.2, ADR-010) actually constrain the
+code path that serves requests.
+
+**DELETE is not granted by default.** Audit and outbox tables must be append-only for the app role. A migration
+that needs DELETE on a particular table grants it explicitly, so a reviewer sees it.
+
+## How data persists
+
+* PostgreSQL data lives in the named volume `revenueos_local_pgdata`, Temporal's SQLite file in
+  `revenueos_local_temporal`, and MinIO objects in `revenueos_local_minio`. The volume names are fixed, so
+  they don't depend on the checkout directory name.
+* `docker compose down`, `stop`, `restart` and a host reboot all keep the volumes.
+* `db/init/*` runs **only** when the PostgreSQL volume is empty, the first time. Editing an init script has no
+  effect on an existing volume. To re-run it, remove the volume deliberately (see Safety below).
+* Postgres is initialised with `--data-checksums` and SCRAM-SHA-256 host auth.
+
+## How the S01 restart-persistence test should use this (ROS-008)
+
+Exit criterion "restart preserves data" (kickoff §4, blueprint §16.3 day 10). Suggested shape (ROS-008 owns the
+implementation):
+
+1. `up -d postgres` and wait for `healthy`. Run migrations as `revenueos_owner` against `revenueos_test`.
+2. As `revenueos_app`, `POST /v1/goals` (synthetic tenant), then record the goal id and outbox row.
+3. `docker compose -f infra/local/docker-compose.yml --env-file … restart postgres`, or `down` followed by `up -d postgres`. **Never `down -v`.**
+4. Wait for `healthy`, reconnect with a **new** connection pool, and `GET` the goal. Assert that the goal and
+   its single outbox event are present and that a same-key replay still returns the original goal.
+5. Optional: a crash variant (`docker kill revenueos-local-postgres-1`, then `up -d`) checks WAL recovery of
+   committed transactions as well as a clean shutdown.
+
+The S00 manual check of this flow is in the agent status report: a row written before `down` was read back after
+`up`, and the init script did not run a second time.
+
+Test isolation: tests use the `revenueos_test` database, never `revenueos`. If ROS-008 picks testcontainers
+instead, it should reuse the same image tag and the same `db/init` script so the role model matches.
+
+## Safety notes
+
+* **Localhost only.** Every published port is bound to `127.0.0.1`. Don't change it to `0.0.0.0` or put the stack
+  behind a tunnel.
+* **Never point this at, or copy it to, a non-local environment.** The `.env` values are placeholders. Staging, pilot
+  and production use AWS Secrets Manager/KMS with workload identity and are provisioned only by reviewed
+  Terraform/OpenTofu from S10 onward. No production host, DSN or credential may appear in `infra/local/`.
+* **No destructive reset command.** This directory ships no `reset`, `clean` or `down -v` helper, on purpose
+  (blueprint §15.4). If someone later adds one (for example `make reset-local`), it must:
+  (a) refuse unless `REVENUEOS_ENV=local`; (b) refuse if any DSN host is not `127.0.0.1`/`localhost`;
+  (c) name the exact `revenueos_local_*` volumes instead of using a wildcard; (d) require an interactive typed
+  confirmation; (e) be impossible to run in CI or cloud profiles.
+* A deliberate manual wipe of local data looks like this, and you must type it yourself:
+  `docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env down` and then
+  `docker volume rm revenueos_local_pgdata`.
+* **Synthetic data only.** Don't load customer exports, real contact lists or provider credentials, even locally.
+* Containers run with `no-new-privileges` and capped json-file logs. MinIO's browser redirect is disabled.
+* Temporal `start-dev` has no auth and no TLS. It is acceptable only because it is bound to loopback and holds synthetic workflows.
+
+## Image pinning and supply chain
+
+Tags are exact, but tags can be re-pushed. ROS-001 should pin by digest (`image: name:tag@sha256:…`) and let a
+bot update both. These are the digests observed in S00 (multi-arch index digests, pulled through `mirror.gcr.io`,
+which mirrors Docker Hub's official images):
+
+* `postgres:17.12-bookworm`: `sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7` (PG_VERSION `17.12-1.pgdg12+1`)
+* `temporalio/temporal:1.10.2`: `sha256:ab03d4a30532dab7c630599232e4c85b860e8bc874e0d3cb839855d7c373ac00`
+* MinIO: **not verified** (see Gaps)
+
+## Known gaps
+
+* **MinIO image unverified.** MinIO no longer publishes `minio/minio` on Docker Hub, and `quay.io` could not be
+  reached from the S00 agent sandbox, so the pinned tag was never pulled. Before the `storage` profile is
+  used, verify that the tag exists, pin its digest, and settle the licensing and distribution question in an
+  ADR (MinIO community edition is AGPLv3 and its binary distribution has changed). Alternatives include another
+  S3-compatible server, or leaving local S3 out until object storage is actually needed.
+* The Temporal dev server is a single process backed by SQLite. It does not represent production Temporal (OPEN-04).
+* **RLS policy pitfall for ROS-004.** In a pooled session, once a transaction has used `SET LOCAL app.tenant_id`,
+  `current_setting('app.tenant_id', true)` returns `''` (not `NULL`) in later transactions. The §9.2 sample
+  policy `current_setting(...)::uuid` then raises `invalid input syntax for type uuid` instead of returning
+  zero rows. This was observed in S00. Write the policy with `NULLIF(current_setting('app.tenant_id', true), '')::uuid` and
+  add a negative test for "missing context after connection reuse".

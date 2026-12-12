@@ -1,0 +1,2 @@
+# Real local env file is never committed; only .env.example is.
+.env

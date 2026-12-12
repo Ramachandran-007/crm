@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "revenueos-persistence"
+version = "0.1.0"
+description = "Revenue OS persistence: Alembic migrations, RLS fail-closed tenant context (A-07, D-05), DB role guards."
+requires-python = ">=3.12"
+license = { text = "Proprietary" }
+dependencies = [
+    "SQLAlchemy==2.1.10",
+    "alembic==1.20.1",
+    "psycopg[binary]==3.3.10",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    # Test-only: the schema constants are asserted equal to the contracts package.
+    # Migrations never import it at runtime (a migration is a frozen snapshot).
+    "revenueos-contracts==0.2.0",
+]
+
+[project.scripts]
+revenueos-migrate = "revenueos_persistence.cli:main"
+
+[tool.uv.sources]
+revenueos-contracts = { path = "../contracts", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/revenueos_persistence"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"

@@ -18,3 +18,6 @@ Rules (blueprint §18.4, kickoff §5):
 - The security reviewer is never the implementer.
 - No stage advances without the human gate (`docs/evidence/SXX_GATE.md`).
 - Apply the safest restrictive default when the spec is ambiguous.
+- Frozen records are never edited (owner ruling, S01-ratified §8.6): signed or ratified decisions
+  and gates, issued review sections, evidence logs, S00 deliverables. Decision records grow only by
+  appending dated sections; new question IDs go into the mapping table in `ADR_QUESTIONS.md`.

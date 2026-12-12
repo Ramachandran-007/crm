@@ -230,3 +230,17 @@ Question labels below are the ones in use when the owner ruled. Under the SR-20 
 | **SR-20: question IDs** | **Renumber.** `docs/architecture/ADR_QUESTIONS.md` is the **only** place that assigns question IDs. **IDs are never reused.** |
 | **S01 gate conditions (added)** | Failure injection must be **5/5**, with the restart tests run on a **throwaway Postgres** with persistent storage (never the shared local or gate stacks). **SR-15, SR-19 and SR-21 must be closed.** These are in addition to §5.1. |
 | **Local `.env`** | The owner is rotating the local passwords. |
+
+### 8.6 Owner rulings, 2026-12-12 (fifth set)
+
+Appended only; earlier sections of this record are frozen (see the frozen-records rule below).
+
+| Item | Ruling |
+|---|---|
+| **CI evidence** | **A hosted CI run is required** for S01. The owner opens a draft PR from `claude/loving-feynman-dqvv4d` to `main`, which triggers CI. **CI must use the same gate configuration** as the local gate: S01-SEC-80 is reported **EXCLUDED, not failed**, under the Q-98 (SRQ-1) exclusion file. The CI run link goes into `docs/evidence/S01_GATE.md`. |
+| **SR-24: rewrite of frozen records** | **Acknowledged once**, on condition that the security reviewer's diff shows **only question-ID tokens** changed. **From now on frozen records are never edited**; new IDs are added to a mapping table in `docs/architecture/ADR_QUESTIONS.md` instead. Frozen records: signed or ratified decisions and gates, review sections already issued, evidence logs, and S00 deliverables. A decision record grows only by appending dated sections. |
+| **SR-27** | **Confirmed: no non-local deployment exists.** |
+| **SR-25: history-secret baseline commit** | Commit `7ac2c2f` is tagged **`audit/secret-baseline-7ac2c2f`** and the tag is protected. **The owner creates the tag.** The WIP branch `claude/wip-stopped-agents-s01` may be deleted afterwards. |
+| **SR-22** | `make test-rotation` stays **local-only until the first deployment**. |
+| **`OD-` labels** | Get **permanent IDs under the SR-20 rule**, added through the mapping table only (frozen documents are not edited). |
+| **Owner actions** | The owner rotates the local `.env`, runs the ROS-009 demo on a fresh clone, does the ROS-010 teach-back, and signs `S01_GATE.md` §7 **after CI is green**. |

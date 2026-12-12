@@ -56,10 +56,12 @@ def test_p18_makefile_suite_runs_on_the_test_db_use_profile_test() -> None:
     assert bad == [], f"Makefile: --db test without --profile test: {bad}"
 
 
-def test_p18_gate_script_runs_everything_with_profile_test() -> None:
-    """``infra/local/gate-a07.sh`` defines one wrapper prefix ``RUN`` with ``--profile test`` and starts the
-    API and the A-07 rows only through it (no other run-with-env.sh invocation)."""
-    text = (ROOT / "infra/local/gate-a07.sh").read_text()
+@pytest.mark.parametrize("script", ["infra/local/gate-a07.sh", "infra/local/gate-s01.sh"])
+def test_p18_gate_script_runs_everything_with_profile_test(script: str) -> None:
+    """Each gate script (``gate-a07.sh``; ``gate-s01.sh``, the CI-parity S01 gate) defines one wrapper prefix
+    ``RUN`` with ``--profile test`` and starts the API and the QA rows only through it (no other
+    run-with-env.sh invocation)."""
+    text = (ROOT / script).read_text()
     code = [ln for ln in _logical_lines(text) if not ln.lstrip().startswith("#")]
     defs = [ln.strip() for ln in code if re.match(r"\s*RUN=", ln)]
     assert defs == ['RUN="infra/local/run-with-env.sh --stack gate --db test --profile test"'], defs
@@ -75,3 +77,37 @@ def test_p18_wrapper_refuses_other_profiles(profile) -> None:
     assert p.returncode != 0, (p.returncode, p.stderr[-200:])
     if profile:  # an empty value is refused earlier by the option parser (`${2:?}`)
         assert "--profile must be local or test" in p.stderr, p.stderr[-200:]
+
+
+def _workflow_jobs(text: str) -> dict[str, str]:
+    """Split a workflow into ``{job id: job text}`` (jobs are the 2-space-indented keys under ``jobs:``)."""
+    body = text.split("\njobs:\n", 1)[1]
+    parts = re.split(r"^  ([A-Za-z0-9_-]+):\s*$", body, flags=re.M)
+    return dict(zip(parts[1::2], parts[2::2], strict=True))
+
+
+PROFILE_TEST = re.compile(r"^\s+REVENUEOS_ENV:\s*[\"']?test[\"']?\s*(#.*)?$", re.M)
+
+
+def test_p18_workflow_jobs_that_call_pytest_set_profile_test() -> None:
+    """SR-29 / O5 (Q-88 (BE-Q3)): every workflow job that starts pytest DIRECTLY (not through a make target,
+    which passes ``--profile test``) sets ``REVENUEOS_ENV: test`` in its env."""
+    files = sorted((ROOT / ".github" / "workflows").glob("*.y*ml"))
+    checked = []
+    for f in files:
+        for job, text in _workflow_jobs(f.read_text()).items():
+            run_lines = [ln for ln in text.splitlines() if "pytest" in ln and not ln.lstrip().startswith("#")]
+            if run_lines:
+                checked.append(f"{f.name}:{job}")
+                assert PROFILE_TEST.search(text), f"{f.name} job {job!r} runs pytest without REVENUEOS_ENV: test"
+    assert "ci.yml:static" in checked, f"the static job no longer runs pytest? checked={checked}"
+
+
+def test_p18_workflow_job_detector_self_test() -> None:
+    wf = ("on: push\njobs:\n  a:\n    env:\n      REVENUEOS_ENV: test\n    steps:\n      - run: pytest x\n"
+          "  b:\n    steps:\n      - run: tests/.venv/bin/pytest y\n")
+    jobs = _workflow_jobs(wf)
+    assert set(jobs) == {"a", "b"}
+    assert PROFILE_TEST.search(jobs["a"]) and not PROFILE_TEST.search(jobs["b"])
+    for bad in ("      REVENUEOS_ENV: ci", "      REVENUEOS_ENV: testing", "      # REVENUEOS_ENV: test"):
+        assert not PROFILE_TEST.search(bad), bad

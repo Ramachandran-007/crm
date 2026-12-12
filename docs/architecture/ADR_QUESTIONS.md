@@ -302,3 +302,117 @@ Under rule 4 these are not questions. They are not renumbered and get no Q-ID.
 | QA `G1` (`S01_TEST_PLAN.md` §11) | A coverage gap ("not covered here"), not a question | Distinct from UX `G-1` (Q-33). |
 | `OPEN-01` … `OPEN-12` | Blueprint §22 open items | Owned by the master blueprint (`docs/specs/`), cited by its IDs; this file cannot renumber them. Questions they raise in this repository are recorded here under Q-IDs (e.g. Q-23 cites OPEN-03). |
 | `OD-01` … `OD-14` (`PRODUCT_CHARTER.md` §11) and UX `OD-1` … `OD-10` (`UX_CONTRACT.md` §15.1) | "OWNER DECISION REQUIRED" decision handles, like `D-xx` | Not assigned in this pass (safest reading: decision handles, not question IDs; the charter's ODs were consolidated into D-13 … D-25 by `S00_REVIEW.md` §3). **Open for ORC / OWN:** UX `OD-1` … `OD-10` still collide with charter `OD-01` … `OD-10` (REV-20). If the owner wants these under SR-20, they take the next free IDs (Q-102 onward); nothing above is renumbered. |
+
+---
+
+## Owner-decision labels (OD-), permanent IDs
+
+Appended 2026-12-12 at HEAD `d283e6e`, under owner ruling `docs/decisions/S01-ratified.md` §8.6 (row "`OD-` labels"): `OD-` labels get permanent IDs under the SR-20 rule, added through this mapping table only. This replaces the "Not assigned in this pass" note on the `OD-` row of "Label families that are not question IDs" above; that row and every row above are left as written.
+
+**How the IDs were assigned.** Same method as "Later questions (S01), permanent IDs":
+
+- **Order:** first appearance (`git log -S` / `-G`, oldest first). The charter's `OD-01` … `OD-14` first appear in `a2e8fb7` (`PRODUCT_CHARTER.md`); the UX contract's `OD-1` … `OD-10` first appear in `22b4557` (`UX_CONTRACT.md` §15.1). Within one commit, register row order (charter §11 order; UX §15.1 order).
+- **Same question (rule 5):** an `OD-` label that asks the same question, with the same scope, as an existing ID becomes an alias of that ID and gets no new ID: charter `OD-06` → **Q-27**, charter `OD-14` → **Q-30**. An `OD-` label that asks only part of an existing question, or overlaps it, gets its own ID and a "Related" note (charter `OD-01`, `OD-02`, `OD-05`, `OD-10`, `OD-13`).
+- **REV-20 collision (UX `OD-n` vs charter `OD-nn`):** the ten number pairs were compared by text (table below). **No pair names the same decision; each UX label gets its own ID, separate from the charter label with the same number.**
+- **Status:** "Resolved §2 D-nn" cites `docs/decisions/S01-ratified.md` §2 (owner decisions D-13 … D-25, ratified 2026-12-12), with the S00 proposal in `docs/evidence/S00_GATE.md` §3 and the owner sign-off in `S00_GATE.md` §5. "Open" means no owner ruling is recorded; the restrictive default of the source document applies.
+- **Owner** uses the decider codes above; "raised FE / decides OWN" where the two differ.
+
+### Register
+
+| ID | Alias(es) and file scope (full list in the mapping table) | First seen | Decision question | Status / ruling | Owner |
+|---|---|---|---|---|---|
+| Q-102 | charter `OD-01` — `PRODUCT_CHARTER.md` §2, §11; `S00_REVIEW.md` §3 (D-13); this file, Q-12 row | `a2e8fb7` | Is the first pilot vertical B2B technology services (OPEN-01), and does the pilot stay synthetic-data-only until G5? | Resolved §2 D-13 (`S00_GATE.md` §3 D-13, approved §5): B2B technology services, synthetic only until G5; no ingestion adapter for real sources until G5. Related: Q-12 (overlaps). | OWN |
+| Q-103 | charter `OD-02` — `PRODUCT_CHARTER.md` §3, §11; `S00_REVIEW.md` §2 security checklist, §3 (D-17); this file, Q-29 row | `a2e8fb7` | Who are the policy-approving roles/people for R2 and R3, and is a second approver mandatory for R3 (OPEN-08)? | Resolved in rule §2 D-17 (`S00_GATE.md` §3 D-17, approved §5): `requester ≠ approver_1 ≠ approver_2` by human identity; R3 blocked while only one named approver exists. Naming the approvers is still an owner action (before any R3 work ahead of G5). Related: Q-29 (overlaps). | OWN |
+| Q-104 | charter `OD-03` — `PRODUCT_CHARTER.md` §4.2, §11; `S00_REVIEW.md` §3 (D-16) | `a2e8fb7` | Is the excluded-actions list in charter §4.2 confirmed as written? | Resolved: `S00_GATE.md` §3 D-16 ("excluded actions as listed in charter"), approved §5; ratified §2 D-16. The ratified D-16 text addresses channels and does not restate or amend the list, so the charter §4.2 list stands as written. | OWN |
+| Q-105 | charter `OD-04` — `PRODUCT_CHARTER.md` §5, §11; `S00_REVIEW.md` §3 (D-23) | `a2e8fb7` | What is the conversation-history retention period (OPEN-07)? | Resolved with a placeholder, §2 D-23: conversations 30 days (placeholder); purge job built and tested in S01 or S02; **legal sets the real value before G5** (open until then). | OWN; legal |
+| Q-106 | charter `OD-05` — `PRODUCT_CHARTER.md` §5, §11; `S00_REVIEW.md` §3 (D-18); this file, Q-23 row | `a2e8fb7` | Which hosting/data region (OPEN-03)? | Deferred by ruling §2 D-18 (`S00_GATE.md` §3 D-18, approved with changes §5): decide before G5; until then design for an India region and build nothing region-specific. Related: Q-23 (`tenants.region` value; overlaps). | OWN |
+| Q-107 | charter `OD-07` — `PRODUCT_CHARTER.md` §8, §11; `S00_REVIEW.md` §3 (D-19) | `a2e8fb7` | Is the pack's release status `experimental`, and is the positioning pooled SaaS rather than enterprise silo (OPEN-09)? | Resolved: `S00_GATE.md` §3 D-19 ("Experimental; pooled design only"), approved §5; ratified §2 D-19 (pooled; keep silo cheap: `tenant_id` everywhere, UUIDv7, no cross-tenant joins outside the inspector role). | OWN |
+| Q-108 | charter `OD-08` — `PRODUCT_CHARTER.md` §9, §11; `S00_REVIEW.md` §3 (D-20) | `a2e8fb7` | Are the charter §9 security assumptions accepted for S00/S01? | Resolved with conditions §2 D-20: not rubber-stamped; ratified 2026-12-12 against the assumptions register (§5) with the binding conditions of §5.1. | OWN |
+| Q-109 | charter `OD-09` — `PRODUCT_CHARTER.md` §9, §11; `S00_REVIEW.md` §3 (D-16) | `a2e8fb7` | Do contact channels remain disabled by default (OPEN-02)? | Resolved §2 D-16 (`S00_GATE.md` §3 D-16, approved §5): deny-by-default in the policy engine, not a config flag; no channel adapters in S01; enabling a channel is an audited owner action; India DPDP + TRAI/DLT review before any channel goes live. | OWN |
+| Q-110 | charter `OD-10` — `PRODUCT_CHARTER.md` §11; `S00_REVIEW.md` §2 REV-12, §3 (D-14); this file, Q-12 row | `a2e8fb7` | Which goal types does S01 accept? | Resolved §2 D-14 (`S00_GATE.md` §3 D-14, approved §5): only `goal_type = research_accounts`, else 422 `unsupported_goal_type`; pack pinned to `b2b_technology_services@0.1.0`. Related: Q-12 (asks this and the pack question; overlaps). | OWN |
+| Q-111 | charter `OD-11` — `PRODUCT_CHARTER.md` §11; `S00_REVIEW.md` §3 (Deferred) | `a2e8fb7` | Which model provider, and are its data-use terms acceptable (OPEN-05)? | **Open.** Deferred, not S01-blocking (`S00_REVIEW.md` §3 "Deferred"); not on the S00 gate list. Default: mock adapter; no real PII to models. Related: assumption A-10 (accepted risk, expires no later than G5, S01-ratified §5, §5.1(4)); Q-13. | OWN; SEC; legal |
+| Q-112 | charter `OD-12` — `PRODUCT_CHARTER.md` §11; `S00_REVIEW.md` §3 (Deferred) | `a2e8fb7` | Temporal Cloud or self-hosted Temporal (OPEN-04)? | **Open.** Deferred, not S01-blocking (`S00_REVIEW.md` §3 "Deferred"); not on the S00 gate list. Default: local dev only; decide at S10. | OWN; SRE |
+| Q-113 | charter `OD-13` — `PRODUCT_CHARTER.md` §11; `S00_REVIEW.md` §3 (D-24); this file, Q-01 row | `a2e8fb7` | Is ADR numbering in this repo, which differs from the blueprint §5 table, accepted? | Resolved §2 D-24 (`S00_GATE.md` §3 D-24, approved with changes §5): repo numbering plus a mapping table to blueprint §5; S01 writes blueprint 009 and 014; 008 and 013 time-boxed to S02. Related: Q-01 (also covers the missing blueprint ADRs; overlaps). | OWN |
+| Q-114 | UX `OD-1` — `UX_CONTRACT.md` §15.1; `S00_REVIEW.md` §2 REV-20 (also as `UX-OD-1`), §3 (Deferred) | `22b4557` | Which minimum browser/OS versions are supported for WCH, WED, AND, IOS (OPEN-06)? | **Open (S06).** Deferred by `S00_REVIEW.md` §3 ("UX OD-1..10 … (S06)"); not on the S00 gate list; no ruling in S01-ratified. Default: current stable + previous major for Chrome/Edge; Android/iOS unspecified, so no support claim. | raised FE / decides OWN |
+| Q-115 | UX `OD-2` — `UX_CONTRACT.md` §15.1; `S00_REVIEW.md` §3 (Deferred, as range) | `22b4557` | Are screen readers beyond NVDA, TalkBack and VoiceOver iOS (JAWS, Narrator, macOS VoiceOver) in scope? | **Open (S06)**, as Q-114. Default: only the three listed. | raised FE / decides OWN |
+| Q-116 | UX `OD-3` — `UX_CONTRACT.md` §15.1; `S00_REVIEW.md` §3 (Deferred, as range) | `22b4557` | What support level do other browsers get (Firefox, macOS Safari, Samsung Internet)? | **Open (S06)**, as Q-114. Default: best-effort, non-blocking. | raised FE / decides OWN |
+| Q-117 | UX `OD-4` — `UX_CONTRACT.md` §15.1; `S00_REVIEW.md` §3 (Deferred, as range) | `22b4557` | Which UI and voice languages, and when does Tamil arrive? | **Open (S06)**, as Q-114. Default: English only. | raised FE / decides OWN |
+| Q-118 | UX `OD-5` — `UX_CONTRACT.md` §15.1; `S00_REVIEW.md` §3 (Deferred, as range) | `22b4557` | May voice transcripts be auto-sent at any risk level? | **Open (S06)**, as Q-114. Default: never auto-send. | raised FE / decides OWN |
+| Q-119 | UX `OD-6` — `UX_CONTRACT.md` §15.1; `S00_REVIEW.md` §3 (Deferred, as range) | `22b4557` | What are the push-to-talk maximum duration and the audio retention period? | **Open (S06)**, as Q-114. Default: 60 s proposal; retention per privacy officer (OPEN-07); voice off until decided. Related: Q-105 (conversation retention; different data class). | raised FE / decides OWN |
+| Q-120 | UX `OD-7` — `UX_CONTRACT.md` §15.1; `S00_REVIEW.md` §3 (Deferred, as range) | `22b4557` | May drafts persist beyond the tab session? | **Open (S06)**, as Q-114. Default: `sessionStorage` only. | raised FE / decides OWN |
+| Q-121 | UX `OD-8` — `UX_CONTRACT.md` §15.1; `S00_REVIEW.md` §3 (Deferred, as range) | `22b4557` | Is a "send pause when back online" opt-in offered? | **Open (S06)**, as Q-114. Default: not offered. | raised FE / decides OWN |
+| Q-122 | UX `OD-9` — `UX_CONTRACT.md` §15.1; `S00_REVIEW.md` §3 (Deferred, as range) | `22b4557` | Is Web Push enabled at all in S06? | **Open (S06)**, as Q-114. Default: off; in-app inbox only. | raised FE / decides OWN |
+| Q-123 | UX `OD-10` — `UX_CONTRACT.md` §15.1 only; `S00_REVIEW.md` §3 (Deferred, as range end) | `22b4557` | Does the Enterprise Supervisor audit-export request appear in this workspace before S09? | **Open (S06)**, as Q-114. Default: not in S06. Related: Q-28 (audit export only via the admin plane; overlaps). | raised FE / decides OWN |
+
+### `OD-` labels that name an existing question (no new ID)
+
+| Existing ID | Alias and where | First seen | Status (the S00 row above still reads "Open"; it is not edited) |
+|---|---|---|---|
+| Q-27 | charter `OD-06` — `PRODUCT_CHARTER.md` §6.1, §11; `S00_REVIEW.md` §3 (D-15); this file, Q-27 row | `a2e8fb7` | Resolved §2 D-15 with the amended definition in S01-ratified §3; signed off 2026-12-12 (S01-ratified status line; the §3 heading still reads "pending owner signature" and is frozen). Owner: OWN. |
+| Q-30 | charter `OD-14` — `PRODUCT_CHARTER.md` §11; `MIGRATION_FROM_V1_1.md` §4; `S00_REVIEW.md` §3 (D-25); this file, Q-30 row | `a2e8fb7` | Resolved §2 D-25: v1.1 superseded by v2; no v1.1 files exist in the repository; `MIGRATION_FROM_V1_1.md` goes from BLOCKED to CLOSED (superseded). Owner: OWN. |
+
+### REV-20: UX `OD-n` vs charter `OD-nn`, compared
+
+| UX label (`UX_CONTRACT.md` §15.1) | Charter label (`PRODUCT_CHARTER.md` §11) | Same decision? |
+|---|---|---|
+| `OD-1` browser/OS minimum versions → Q-114 | `OD-01` pilot vertical → Q-102 | No |
+| `OD-2` screen readers → Q-115 | `OD-02` R2/R3 approvers → Q-103 | No |
+| `OD-3` other browsers → Q-116 | `OD-03` excluded actions → Q-104 | No |
+| `OD-4` UI/voice languages → Q-117 | `OD-04` conversation retention → Q-105 | No |
+| `OD-5` voice auto-send → Q-118 | `OD-05` hosting region → Q-106 | No |
+| `OD-6` push-to-talk duration, audio retention → Q-119 | `OD-06` qualified meeting → Q-27 | No (Q-119 is related to charter `OD-04` / Q-105, but a different data class) |
+| `OD-7` draft persistence → Q-120 | `OD-07` release status, SaaS vs silo → Q-107 | No |
+| `OD-8` "send pause when back online" → Q-121 | `OD-08` security assumptions → Q-108 | No |
+| `OD-9` Web Push → Q-122 | `OD-09` contact channels → Q-109 | No (operator notifications, not outbound contact) |
+| `OD-10` supervisor audit export in workspace → Q-123 | `OD-10` S01 goal types → Q-110 | No |
+
+### Alias mapping table: `OD-` literal → file scope → ID
+
+**Frozen documents keep their original `OD-` labels.** `PRODUCT_CHARTER.md`, `UX_CONTRACT.md`, `MIGRATION_FROM_V1_1.md` (S00 deliverables), `S00_REVIEW.md`, `S00_GATE.md`, `S01-ratified.md`, `S01_GATE.md` and the rows above in this file are not edited; readers resolve an `OD-` label through this table (owner ruling §8.6). **No rewrite pass is to be run for `OD-` labels**; the "How to rewrite" steps of the alias table above do not apply to them. New text cites the Q-ID, optionally with the old label in parentheses (rule 3), e.g. `Q-110 (charter OD-10)`.
+
+Scope rules (they also cover files created later):
+
+1. A **two-digit** label (`OD-01` … `OD-14`) is the charter's, in every file, with one exception: `OD-10` in `UX_CONTRACT.md` is the UX label (rule 2).
+2. A **one-digit** label (`OD-1` … `OD-9`, including the form `UX-OD-1`) is the UX contract's, in every file; the charter never uses one-digit labels. In `UX_CONTRACT.md`, `OD-10` is also the UX label.
+3. A **range** takes its register from its first label: `OD-01..14`, `` `OD-01` … `OD-14` ``, `` `OD-01` … `OD-10` `` are charter ranges; `OD-1..10`, `` `OD-1` … `OD-10` `` are UX ranges (so the `OD-10` that ends a UX range is Q-123).
+4. A bare `` `OD-` `` with no number names the label family, not a label; it maps to no ID.
+
+Snapshot (file:line) = every occurrence at HEAD `d283e6e`, clean working tree; `docs/specs/`, `.venv`, `build/`, caches and this section excluded; lines 1–304 of this file included.
+
+| Literal | File scope (meaning) | Snapshot occurrences (file:line) | ID |
+|---|---|---|---|
+| `OD-01` | every file (charter) | `PRODUCT_CHARTER.md`:39, :187; `S00_REVIEW.md`:60 (`` charter `OD-01` ``), :102; `ADR_QUESTIONS.md`:32 | **Q-102** |
+| `OD-02` | every file (charter) | `PRODUCT_CHARTER.md`:52, :188; `S00_REVIEW.md`:70, :106; `ADR_QUESTIONS.md`:49 | **Q-103** |
+| `OD-03` | every file (charter) | `PRODUCT_CHARTER.md`:83, :189; `S00_REVIEW.md`:105 | **Q-104** |
+| `OD-04` | every file (charter) | `PRODUCT_CHARTER.md`:99, :190; `S00_REVIEW.md`:112 | **Q-105** |
+| `OD-05` | every file (charter) | `PRODUCT_CHARTER.md`:100, :191; `S00_REVIEW.md`:107; `ADR_QUESTIONS.md`:43 | **Q-106** |
+| `OD-06` | every file (charter) | `PRODUCT_CHARTER.md`:106, :192; `S00_REVIEW.md`:104; `ADR_QUESTIONS.md`:47 | **Q-27** (alias; no new ID) |
+| `OD-07` | every file (charter) | `PRODUCT_CHARTER.md`:166, :193; `S00_REVIEW.md`:108 | **Q-107** |
+| `OD-08` | every file (charter) | `PRODUCT_CHARTER.md`:176, :194; `S00_REVIEW.md`:109 | **Q-108** |
+| `OD-09` | every file (charter) | `PRODUCT_CHARTER.md`:177, :195; `S00_REVIEW.md`:105 | **Q-109** |
+| `OD-10` | every file **except** `UX_CONTRACT.md` and the end of a UX range (charter) | `PRODUCT_CHARTER.md`:196; `S00_REVIEW.md`:52 (×2), :103; `ADR_QUESTIONS.md`:32 | **Q-110** |
+| `OD-10` | `UX_CONTRACT.md` only, plus the end of a UX range (rule 3) (UX) | `UX_CONTRACT.md`:469 | **Q-123** |
+| `OD-11` | every file (charter) | `PRODUCT_CHARTER.md`:197; `S00_REVIEW.md`:116 (`OD-11/OPEN-05`) | **Q-111** |
+| `OD-12` | every file (charter) | `PRODUCT_CHARTER.md`:198; `S00_REVIEW.md`:116 (`OD-12/OPEN-04`) | **Q-112** |
+| `OD-13` | every file (charter) | `PRODUCT_CHARTER.md`:199; `S00_REVIEW.md`:113; `ADR_QUESTIONS.md`:21 | **Q-113** |
+| `OD-14` | every file (charter) | `PRODUCT_CHARTER.md`:200; `MIGRATION_FROM_V1_1.md`:57; `S00_REVIEW.md`:114; `ADR_QUESTIONS.md`:50 | **Q-30** (alias; no new ID) |
+| `OD-1` | every file (UX) | `UX_CONTRACT.md`:460; `S00_REVIEW.md`:60 (`` UX `OD-1` ``) | **Q-114** |
+| `UX-OD-1` | every file (UX; the prefix REV-20 proposed, never adopted) | `S00_REVIEW.md`:60 | **Q-114** |
+| `OD-2` | every file (UX) | `UX_CONTRACT.md`:461 | **Q-115** |
+| `OD-3` | every file (UX) | `UX_CONTRACT.md`:462 | **Q-116** |
+| `OD-4` | every file (UX) | `UX_CONTRACT.md`:463 | **Q-117** |
+| `OD-5` | every file (UX) | `UX_CONTRACT.md`:464 | **Q-118** |
+| `OD-6` | every file (UX) | `UX_CONTRACT.md`:465 | **Q-119** |
+| `OD-7` | every file (UX) | `UX_CONTRACT.md`:466 | **Q-120** |
+| `OD-8` | every file (UX) | `UX_CONTRACT.md`:467 | **Q-121** |
+| `OD-9` | every file (UX) | `UX_CONTRACT.md`:468 | **Q-122** |
+| `OD-01..14` | every file (charter range) | `S00_REVIEW.md`:60 (REV-20); `ADR_QUESTIONS.md`:277 (special case S1) | **Q-102 … Q-113, Q-27, Q-30** (charter `OD-06` → Q-27, `OD-14` → Q-30, the rest in order) |
+| `` `OD-01` … `OD-14` `` | every file (charter range) | `ADR_QUESTIONS.md`:304 | as `OD-01..14` |
+| `` `OD-01` … `OD-10` `` | every file (charter range) | `ADR_QUESTIONS.md`:304 (`` charter `OD-01` … `OD-10` ``) | **Q-102 … Q-110, Q-27** (charter `OD-06` → Q-27) |
+| `OD-1..10` | every file (UX range) | `S00_REVIEW.md`:60 (REV-20, `OD-1..10/G-1..7`), :116 (`UX OD-1..10`); `ADR_QUESTIONS.md`:277 (special case S1) | **Q-114 … Q-123** |
+| `` `OD-1` … `OD-10` `` | every file (UX range) | `ADR_QUESTIONS.md`:304 (×2) | **Q-114 … Q-123** |
+| `` `OD-` `` (no number) | every file (family name) | `S01-ratified.md`:245; `S01_GATE.md`:75 | none (not a label) |
+
+Not covered: `S00_REVIEW.md` §3 "Deferred" also lists two unnumbered owner decisions marked "SEC OD" (break-glass and admin MFA; Business Owner audit export). They carry no `OD-` literal and get no ID in this pass; if the owner wants them registered, they take the next free IDs.
+
+**Next free ID.** As of 2026-12-12 (§8.6): next free ID is **Q-124**. (Rule 1 above still reads "next free: Q-102"; it is left as written and is superseded by this note.)

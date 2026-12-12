@@ -79,7 +79,7 @@ define opwin_bind
 	fi
 endef
 
-.PHONY: help bootstrap tools up down migrate seed inspector api test test-security gate-a07 gate-down \
+.PHONY: help bootstrap tools up down migrate seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-down \
         lint typecheck sbom scan scan-pins scan-secrets scan-deps audit-superuser rotate-local-passwords \
         test-rotation
 
@@ -199,6 +199,21 @@ gate-a07: ## A-07 GATE on a fresh ephemeral DB: migrate from blank -> seed -> in
 	$(need_venv)
 	$(need_testvenv)
 	infra/local/gate-a07.sh
+
+gate-s01: ## S01 gate G1-G3 on the GATE stack (blank tmpfs DB): migrate, seed, inspector, API, full QA suite in gate mode, audit; EXCLUDED == gate_exclusions.toml
+	$(need_envfile)
+	$(need_docker)
+	$(need_venv)
+	$(need_testvenv)
+	test -x infra/local/gate-s01.sh || { echo "make: infra/local/gate-s01.sh missing or not executable" >&2; exit 2; }
+	infra/local/gate-s01.sh
+
+gate-fi: ## S01 gate G4: failure injection 5/5 + Q-100 (SRQ-3) on the THROWAWAY stack (fi_stack.sh up/run/down; always torn down)
+	$(need_docker)
+	$(need_venv)
+	$(need_testvenv)
+	test -x infra/local/gate-fi.sh || { echo "make: infra/local/gate-fi.sh missing or not executable" >&2; exit 2; }
+	infra/local/gate-fi.sh
 
 rotate-local-passwords: ## Rotate stale role passwords in infra/local/.env and the running LOCAL cluster (Q-83 (ADR 1); ALL=1: every one)
 	$(need_docker)

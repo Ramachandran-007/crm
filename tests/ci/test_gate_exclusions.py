@@ -156,6 +156,40 @@ def test_repository_context_is_local_today() -> None:
     assert rg.context_problems({"REVENUEOS_ENV": "test", "REVENUEOS_API_URL": "http://127.0.0.1:8000"}, REPO) == []
 
 
+GITHUB_HOSTED = {"CI": "true", "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted"}
+LOOPBACK_DSN = "postgresql" + "://example-user:example-pw@127.0.0.1:55433/revenueos_test"
+
+
+def test_github_hosted_ci_run_on_loopback_is_a_local_run() -> None:
+    """S01-ratified §8.6: CI uses the SAME gate configuration. A GitHub-hosted CI run (``make gate-s01``:
+    test profile, API and DSNs on 127.0.0.1) is a local run for the exclusion file: the CI variables are not
+    an invalidation reason (the ephemeral runner VM is not a deployment)."""
+    env = {**GITHUB_HOSTED, "REVENUEOS_ENV": "test", "REVENUEOS_API_URL": "http://127.0.0.1:58000",
+           "REVENUEOS_APP_DATABASE_URL": LOOPBACK_DSN, "REVENUEOS_INSPECTOR_DATABASE_URL": LOOPBACK_DSN,
+           "REVENUEOS_MIGRATION_DATABASE_URL": LOOPBACK_DSN}
+    assert rg.context_problems(env, REPO) == []
+
+
+@pytest.mark.parametrize(
+    "over,why",
+    [({"REVENUEOS_ENV": None}, "non-local profile"),
+     ({"REVENUEOS_API_URL": "https://api.example.com"}, "non-local deployment target"),
+     ({"REVENUEOS_APP_DATABASE_URL": "postgresql" + "://u:p@db.example.com/x"}, "non-local deployment target"),
+     ({"REVENUEOS_DEPLOYMENT_TARGET": "staging"}, "non-local deployment marker")],
+    ids=["profile-unset", "api-remote", "dsn-remote", "deployment-marker"],
+)
+def test_github_hosted_ci_does_not_relax_the_invalidation(over: dict, why: str) -> None:
+    """Negative control: being in CI changes nothing else; every non-local signal still invalidates the file."""
+    env = {**GITHUB_HOSTED, "REVENUEOS_ENV": "test", "REVENUEOS_API_URL": "http://127.0.0.1:58000"}
+    for k, v in over.items():
+        if v is None:
+            env.pop(k, None)
+        else:
+            env[k] = v
+    problems = rg.context_problems(env, REPO)
+    assert any(why in p for p in problems), problems
+
+
 # ---------------------------------------------------------------------------
 # Behaviour in a gate run
 # ---------------------------------------------------------------------------
@@ -171,6 +205,15 @@ def test_excluded_reported_excluded_never_passed(tmp_path: Path) -> None:
     for nid in N5_IDS:
         assert f"EXCLUDED {nid}" in out, out[-3000:]
     assert "compensating control: S01-SEC-79" in out and "expires: first non-local deployment or G5" in out
+
+
+def test_excluded_reported_excluded_in_github_hosted_ci(tmp_path: Path) -> None:
+    """The same child gate run with the GitHub-hosted CI variables set: still ``3 excluded``, exit 0, never
+    passed (CI and the local gate use one configuration, S01-ratified §8.6)."""
+    r, out = _child(tmp_path, env=GITHUB_HOSTED)
+    summary = _summary(out)
+    assert r.returncode == 0 and summary.startswith("3 excluded"), out[-3000:]
+    assert "passed" not in summary and "EXCLUDED: 3" in out and "INVALID" not in out, out[-3000:]
 
 
 def test_unlisted_blocked_still_fails(tmp_path: Path) -> None:

@@ -36,6 +36,12 @@
 #   tests/fixtures/create_probe_roles.sh --drop          # drop + verify 0 probe_ roles remain
 #   tests/fixtures/create_probe_roles.sh --run -- CMD... # create, run CMD, ALWAYS drop + verify;
 #                                                        # exit = CMD's status, or 1 if teardown failed
+#
+# SR-12 operator windows (optional): when REVENUEOS_OPERATOR_WINDOWS_FILE names a file, each create and
+# each drop appends one line `probe-create|probe-drop START END` (ISO-8601 UTC from the postgres
+# CONTAINER's clock) to it, so a later superuser-use audit (infra/local/audit_pg_connections.py
+# --operator-windows) accepts exactly these [local] operator sessions and nothing in between. The
+# variable is not passed on to CMD. Used by infra/local/gate-s01.sh (`make gate-s01`).
 set -euo pipefail
 
 : "${REVENUEOS_INSPECTOR_PASSWORD:?set REVENUEOS_INSPECTOR_PASSWORD (local placeholder value only)}"
@@ -68,6 +74,28 @@ if [[ ! "$REVENUEOS_INSPECTOR_PASSWORD" =~ ^[A-Za-z0-9._-]{12,128}$ ]]; then
 fi
 
 compose() { docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"; }
+
+OPWIN_FILE="${REVENUEOS_OPERATOR_WINDOWS_FILE:-}"
+unset REVENUEOS_OPERATOR_WINDOWS_FILE
+container_now() { compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ; }
+# $1 = label, $2 = start (container clock). Appends the window when OPWIN_FILE is set.
+record_window() {
+  [[ -n "$OPWIN_FILE" ]] || return 0
+  local end
+  end="$(container_now)" || { echo "probe roles: cannot read the container clock for the operator window" >&2; return 1; }
+  printf '%s %s %s\n' "$1" "$2" "$end" >>"$OPWIN_FILE"
+}
+# $1 = create | drop. Like in_container, plus the SR-12 operator window around it.
+operator_step() {
+  local t0=""
+  if [[ -n "$OPWIN_FILE" ]]; then
+    t0="$(container_now)" || { echo "probe roles: cannot read the container clock for the operator window" >&2; return 1; }
+  fi
+  local rc=0
+  in_container "$1" || rc=$?
+  record_window "probe-$1" "$t0" || rc=1
+  return "$rc"
+}
 
 # $1 = create | drop. Runs inside the postgres container as the bootstrap superuser over the socket.
 in_container() {
@@ -125,7 +153,7 @@ IN_CONTAINER
 # Drop and verify. Prints the remaining count; returns non-zero unless it is exactly 0.
 drop_and_verify() {
   local out remaining
-  out="$(in_container drop)" || { echo "probe-role teardown FAILED (drop step)" >&2; return 1; }
+  out="$(operator_step drop)" || { echo "probe-role teardown FAILED (drop step)" >&2; return 1; }
   remaining="$(sed -n 's/^probe_roles_remaining=\([0-9]*\)$/\1/p' <<<"$out" | tail -n1)"
   echo "probe-role teardown: probe_roles_remaining=${remaining:-unknown}"
   [[ "$remaining" == "0" ]] || { echo "probe-role teardown FAILED: probe_ roles remain" >&2; return 1; }
@@ -133,7 +161,7 @@ drop_and_verify() {
 
 case "$ACTION" in
   create)
-    in_container create
+    operator_step create
     echo "probe roles provisioned (transitive member of a BYPASSRLS role; no attributes; no table grants)."
     ;;
   --drop)
@@ -149,7 +177,7 @@ case "$ACTION" in
       exit "$cmd_rc"
     }
     trap teardown EXIT
-    in_container create
+    operator_step create
     echo "probe roles provisioned for this run; they are dropped when it ends."
     set +e
     "$@"

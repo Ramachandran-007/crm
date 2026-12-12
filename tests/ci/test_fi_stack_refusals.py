@@ -5,9 +5,11 @@ The script must refuse (exit 2) BEFORE it calls Docker when it would touch the s
 ``revenueos-local`` / ``revenueos-gate`` projects (or any project not matching
 ``^revenueos-fi(-[a-z0-9]+)*$``), the dev/gate PostgreSQL ports (55432, 55433, and the port keys in
 ``infra/local/.env``), the dev/gate API ports (8000, 8001, 58000), equal ports, a profile other than
-local/test, or CI without the explicit opt-in. A fake ``docker`` first on PATH records every call; a
-refusal must leave that record empty. Positive controls: a valid throwaway configuration DOES reach
-Docker (the fake then fails ``docker info``, so nothing is created).
+local/test, or CI outside the narrow allowance (S01-ratified §8.6 hosted CI run): in CI (``CI`` or
+``GITHUB_ACTIONS`` non-empty) only ``GITHUB_ACTIONS=true`` + ``RUNNER_ENVIRONMENT=github-hosted`` +
+``REVENUEOS_FI_ALLOW_CI=1`` + project exactly ``revenueos-fi`` proceeds. A fake ``docker`` first on PATH
+records every call; a refusal must leave that record empty. Positive controls: a valid throwaway
+configuration DOES reach Docker (the fake then fails ``docker info``, so nothing is created).
 
 No real Docker command runs here; the fake records and exits 1.
 """
@@ -23,6 +25,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "tests" / "fixtures" / "fi_stack.sh"
 OK = ["--project", "revenueos-fi-ci", "--pg-port", "55491", "--api-port", "58191", "--faulty-port", "58192"]
+DEFAULT: list[str] = []  # the default project revenueos-fi and ports 55441 / 58101 / 58102
+# A GitHub-hosted Actions run with the explicit opt-in: the ONLY CI context fi_stack.sh accepts.
+GHA = {"CI": "true", "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted", "REVENUEOS_FI_ALLOW_CI": "1"}
 
 
 def _local_env_ports() -> list[str]:
@@ -37,7 +42,7 @@ def _local_env_ports() -> list[str]:
     return ports
 
 
-def _run(tmp_path: Path, args: list[str], env_extra: dict[str, str] | None = None) -> tuple[int, str, list[str]]:
+def _run(tmp_path: Path, args: list[str], env_extra: dict[str, str | None] | None = None) -> tuple[int, str, list[str]]:
     bindir = tmp_path / "bin"
     bindir.mkdir(exist_ok=True)
     record = tmp_path / "docker_calls"
@@ -45,7 +50,11 @@ def _run(tmp_path: Path, args: list[str], env_extra: dict[str, str] | None = Non
     fake.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{record}"\nexit 1\n')
     fake.chmod(0o755)
     env = {"PATH": f"{bindir}:/usr/bin:/bin", "HOME": str(tmp_path), "LANG": "C.UTF-8", "REVENUEOS_ENV": "test"}
-    env.update(env_extra or {})
+    for k, v in (env_extra or {}).items():
+        if v is None:
+            env.pop(k, None)
+        else:
+            env[k] = v
     p = subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=60, cwd=tmp_path)
     calls = record.read_text().splitlines() if record.exists() else []
     return p.returncode, p.stderr, calls
@@ -78,6 +87,27 @@ REFUSALS = [
     ("profile-production", OK, {"REVENUEOS_ENV": "production"}, "REVENUEOS_ENV must be local or test"),
     ("profile-staging", OK, {"REVENUEOS_ENV": "staging"}, "REVENUEOS_ENV must be local or test"),
     ("ci-without-opt-in", OK, {"CI": "true"}, "refusing in CI"),
+] + [
+    # CI allowance (fi_stack.sh header; S01-ratified §8.6). DEFAULT = the default project and ports.
+    (f"ci-allowance-{case}", args, env, expect)
+    for case, args, env, expect in [
+        ("other-ci-opt-in", DEFAULT, {"CI": "true", "REVENUEOS_FI_ALLOW_CI": "1"}, "only an ephemeral GitHub-hosted runner"),
+        ("ci-1-opt-in", DEFAULT, {"CI": "1", "REVENUEOS_FI_ALLOW_CI": "1"}, "only an ephemeral GitHub-hosted runner"),
+        ("gha-no-runner-env", DEFAULT, {**GHA, "RUNNER_ENVIRONMENT": None}, "only an ephemeral GitHub-hosted runner"),
+        ("gha-self-hosted", DEFAULT, {**GHA, "RUNNER_ENVIRONMENT": "self-hosted"}, "only an ephemeral GitHub-hosted runner"),
+        ("gha-runner-env-miscased", DEFAULT, {**GHA, "RUNNER_ENVIRONMENT": "GitHub-Hosted"}, "only an ephemeral GitHub-hosted runner"),
+        ("gha-not-true", DEFAULT, {**GHA, "GITHUB_ACTIONS": "1"}, "only an ephemeral GitHub-hosted runner"),
+        ("gha-only-no-ci-var", DEFAULT, {**GHA, "CI": None, "REVENUEOS_FI_ALLOW_CI": None}, "without REVENUEOS_FI_ALLOW_CI=1"),
+        ("gha-hosted-no-opt-in", DEFAULT, {**GHA, "REVENUEOS_FI_ALLOW_CI": None}, "without REVENUEOS_FI_ALLOW_CI=1"),
+        ("gha-hosted-opt-in-not-1", DEFAULT, {**GHA, "REVENUEOS_FI_ALLOW_CI": "true"}, "without REVENUEOS_FI_ALLOW_CI=1"),
+        ("gha-hosted-variant-project", OK, GHA, "project must be exactly revenueos-fi"),
+        ("gha-hosted-variant-project-env", DEFAULT, {**GHA, "REVENUEOS_FI_PROJECT": "revenueos-fi-x"}, "project must be exactly revenueos-fi"),
+        ("gha-hosted-project-gate", ["--project", "revenueos-gate"], GHA, "shared stack"),
+        ("gha-hosted-port-gate", ["--pg-port", "55433"], GHA, "refusing port 55433"),
+        ("gha-hosted-api-port-58000", ["--api-port", "58000"], GHA, "refusing port 58000"),
+        ("gha-hosted-profile-production", DEFAULT, {**GHA, "REVENUEOS_ENV": "production"}, "REVENUEOS_ENV must be local or test"),
+    ]
+] + [
     ("unknown-option", [*OK, "--volume", "x"], {}, "unknown option"),
 ] + [(f"infra-env-port-{p}", _opts(pg_port=p), {}, f"refusing port {p}") for p in _local_env_ports()]
 
@@ -98,12 +128,18 @@ def test_fi_stack_unknown_command_refused(tmp_path) -> None:
     assert rc == 2 and "usage" in err and calls == []
 
 
-@pytest.mark.parametrize("env", [{}, {"CI": "true", "REVENUEOS_FI_ALLOW_CI": "1"}, {"REVENUEOS_ENV": "local"}],
-                         ids=["plain", "ci-opt-in", "profile-local"])
-def test_fi_stack_valid_config_reaches_docker(tmp_path, env) -> None:
+@pytest.mark.parametrize(
+    "args,env",
+    [(OK, {}), (OK, {"REVENUEOS_ENV": "local"}), (DEFAULT, {}), (DEFAULT, GHA),
+     (["--project", "revenueos-fi"], GHA), (DEFAULT, {**GHA, "REVENUEOS_FI_PROJECT": "revenueos-fi"})],
+    ids=["plain", "profile-local", "default-project", "github-hosted-ci-opt-in", "github-hosted-ci-explicit-project",
+         "github-hosted-ci-project-env"],
+)
+def test_fi_stack_valid_config_reaches_docker(tmp_path, args, env) -> None:
     """Positive control (non-vacuity): a valid throwaway configuration passes every refusal and calls
-    Docker (the fake fails ``docker info``, so the script stops with 'docker daemon not reachable')."""
-    rc, err, calls = _run(tmp_path, [*OK, "up"], env)
+    Docker (the fake fails ``docker info``, so the script stops with 'docker daemon not reachable'). In CI
+    that is only the GitHub-hosted runner with the opt-in and the default project."""
+    rc, err, calls = _run(tmp_path, [*args, "up"], env)
     assert rc == 2 and "docker daemon not reachable" in err, err[-300:]
     assert calls == ["info"], calls
 

@@ -25,7 +25,18 @@
 # Refusals (exit 2, before Docker is called): a project other than ^revenueos-fi(-[a-z0-9]+)*$ (so never
 # revenueos-local or revenueos-gate); the dev (55432) or gate (55433) PostgreSQL ports, or the ports set
 # in infra/local/.env (only the two port keys are read); the dev/gate API ports 8000, 8001, 58000; equal
-# ports; REVENUEOS_ENV other than local/test; CI=true without REVENUEOS_FI_ALLOW_CI=1.
+# ports; REVENUEOS_ENV other than local/test; and any CI run outside the one narrow CI allowance below.
+#
+# CI ALLOWANCE (owner ruling S01-ratified §8.6: a hosted CI run is required for S01; SECURITY REVIEW: this
+# is a relaxation of the earlier "CI=true needs REVENUEOS_FI_ALLOW_CI=1" rule, narrowed). A run counts as
+# CI when CI or GITHUB_ACTIONS is set to any non-empty value. In CI the script proceeds ONLY when ALL hold:
+#   * GITHUB_ACTIONS=true and RUNNER_ENVIRONMENT=github-hosted   (an ephemeral GitHub-hosted VM; a
+#     self-hosted runner, an unset RUNNER_ENVIRONMENT or any other CI system is refused);
+#   * REVENUEOS_FI_ALLOW_CI=1                                      (explicit opt-in, set by the workflow job);
+#   * the project is exactly revenueos-fi                         (the default; no revenueos-fi-* variants).
+# Every other refusal above applies unchanged in CI (shared project names and ports, profile local/test),
+# and `down` still never runs `compose down -v`. infra/local/rotate_local_passwords.py keeps its own CI
+# refusal (SR-22: rotation stays local-only); nothing here touches it.
 #
 # The superuser is used only by the container's own init and by the operator steps here, over the
 # container's Unix socket (`compose exec ... psql`, host [local]); never by the API or the tests.
@@ -70,7 +81,12 @@ for p in "$PG_PORT" "$API_PORT" "$FAULTY_PORT"; do
 done
 [[ "$PG_PORT" != "$API_PORT" && "$PG_PORT" != "$FAULTY_PORT" && "$API_PORT" != "$FAULTY_PORT" ]] || die "ports must differ"
 case "${REVENUEOS_ENV:-test}" in local|test) ;; *) die "REVENUEOS_ENV must be local or test" ;; esac
-if [[ "${CI:-}" == true && "${REVENUEOS_FI_ALLOW_CI:-}" != 1 ]]; then die "refusing in CI without REVENUEOS_FI_ALLOW_CI=1"; fi
+if [[ -n "${CI:-}" || -n "${GITHUB_ACTIONS:-}" ]]; then  # CI allowance (see the header): all four must hold
+  [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] \
+    || die "refusing in CI: only an ephemeral GitHub-hosted runner is allowed (GITHUB_ACTIONS=true, RUNNER_ENVIRONMENT=github-hosted; got GITHUB_ACTIONS='${GITHUB_ACTIONS:-}', RUNNER_ENVIRONMENT='${RUNNER_ENVIRONMENT:-}')"
+  [[ "${REVENUEOS_FI_ALLOW_CI:-}" == 1 ]] || die "refusing in CI without REVENUEOS_FI_ALLOW_CI=1"
+  [[ "$PROJECT" == revenueos-fi ]] || die "refusing in CI: project must be exactly revenueos-fi (got '$PROJECT')"
+fi
 
 STATE="$ROOT/build/fi/$PROJECT"
 ENVF="$STATE/compose.env"

@@ -1,0 +1,129 @@
+# S01 Ratified Decision Record (D-01 … D-25)
+
+- **Source:** owner review of `docs/evidence/S00_GATE.md` and `docs/evidence/S00_REVIEW.md`, 2026-12-12 (via session chat).
+- **Status:** D-01…D-14, D-16…D-19, D-21, D-22, D-24, D-25 **RATIFIED with amendments**. D-15, D-20, D-23 **RATIFIED IN PART**; open items are marked ⚠ below.
+- **Binding for:** every agent working on S01. Where this record and an earlier artifact disagree, this record wins until the artifact is amended. Conflicts with the master blueprint are recorded here as explicit overrides.
+
+---
+
+## 1. Technical decisions (D-01 … D-12)
+
+| ID | Ratified rule (amendments included) |
+|---|---|
+| **D-01** Idempotency | UNIQUE `(tenant_id, idempotency_key)`. Each record stores `principal_id` and a **request fingerprint** = method + route + SHA-256 of the canonical body (D-08). A different principal **or** a different fingerprint gets one **identical** 409 body, code `idempotency_key_conflict`, so the response cannot be used to test whether a key exists. Retention follows **D-23 (7 days)**, which supersedes the 24 h first proposed, and is enforced by a purge job. |
+| **D-02** Envelope names | Blueprint §9.3 field names become canonical **now**, before any S01 migration. `packages/contracts` `EventEnvelopeV1` is amended to match. One contract test asserts that the outbox columns map 1:1 to the envelope fields. |
+| **D-03** Error codes | `ErrorV1.code` set: `unauthenticated` 401, `forbidden` 403, `not_found` 404, `idempotency_key_conflict` 409 (renames `idempotency_conflict`), `payload_too_large` 413, `unsupported_media_type` 415, `validation_failed` 422, `unsupported_goal_type` 422 (D-14), `rate_limited` 429, `internal_error` 500, `dependency_unavailable` 503. 429 and 503 carry `Retry-After`. Contract rule: clients treat an unknown `code` as a generic failure for its HTTP status, so adding codes does not require v2. |
+| **D-04** Tenant status | Unknown tenant and bad signature return the **same** 401 body; the reason is logged server-side only. A suspended tenant gets 403. Check order: **authn → tenant status → capability → body limit/parse → validation → idempotency lookup → resource**, so a suspended tenant can never replay a cached 202. |
+| **D-05** RLS | The tenant is set only with `set_config('app.tenant_id', $1, true)` (transaction-local). Policies use `NULLIF(current_setting('app.tenant_id', true), '')::uuid` with **both** `USING` and `WITH CHECK`; ENABLE + FORCE RLS on every tenant table. The app role is not the table owner and has no BYPASSRLS. Required test: with no setting, reads return 0 rows and inserts fail. |
+| **D-06** Inspector role | Created by **test fixtures only**, never by the migration set. SELECT-only, `default_transaction_read_only=on`, `BYPASSRLS`, scoped to `revenueos_test`. Env var `REVENUEOS_INSPECTOR_DATABASE_URL`. A CI check fails if any migration contains `BYPASSRLS`. |
+| **D-07** Security tests | The security reviewer writes the S01 security **test list** (acceptance criteria) **before** S01 implementation starts; the QA agent implements it in `tests/security/`; the reviewer verifies. The feature implementer never writes its own security tests. |
+| **D-08** Canonical JSON | **RFC 8785 (JCS)**. Duplicate keys, lone surrogates, NaN/±Inf → 422 before hashing. No Unicode normalization. Max nesting depth **32**; max body size per D-21, giving 413. Money: see §4. |
+| **D-09** Concurrent requests | Goal creation is one DB transaction with no external side effect before commit: `INSERT … ON CONFLICT DO NOTHING` on `goal_requests`, then SELECT, so losers wait and return the winner's 202. `lock_timeout` is set (proposed 5 s); on timeout the response is 503 `dependency_unavailable` with `Retry-After`. All identical concurrent requests return 202 with one goal_id. |
+| **D-10** 202 body | `{"goal_id", "status": "accepted", "event_id", "outbound_enabled": false, "next": {"action": "poll", "href": "/v1/goals/{id}"}}`. No free-text `next`. |
+| **D-11** Synthetic token | EdDSA only; `none` and all HS* rejected. `iss`, `aud`, `kid` pinned; `exp`, `iat`, `nbf` required; lifetime ≤ 15 min; skew ≤ 60 s. At startup, **outside local/test the process refuses to boot if the loaded verification key's fingerprint equals the committed test key**, whatever the profile says. |
+| **D-12** Fault injection | Fail closed: an unset `REVENUEOS_ENV` is treated as `production`. The hook is honoured only when `REVENUEOS_ENV=test`, and the process refuses to start if `REVENUEOS_FAULT_INJECT` is set in any other mode. Python has no build-time exclusion, so the runtime guard stays, plus a test that the hook module is not imported outside test. |
+
+### 1.1 Structural rule: one startup guard
+D-06, D-11 and D-12 share one rule: **a test-only capability fails closed outside local/test.** Implement a single `assert_profile_safety()` called before the app accepts traffic. It checks:
+1. the inspector URL is absent outside local/test;
+2. the synthetic key fingerprint is not loaded outside local/test;
+3. `REVENUEOS_FAULT_INJECT` is unset outside test;
+4. an unset `REVENUEOS_ENV` means production.
+
+One test suite (`tests/security/test_profile_safety.py`) boots the process under each profile and asserts each refusal.
+
+### 1.2 Priority if time is short
+**D-05 → D-01 → D-08 → D-11** (cross-tenant leak, duplicate records, silent money rounding, forged identity).
+
+---
+
+## 2. Owner decisions (D-13 … D-25)
+
+| ID | Ratified rule |
+|---|---|
+| **D-13** Pilot | B2B technology services, synthetic only until G5. Enforced technically: data sources come from an allowlist, and **no ingestion adapter for real sources exists until G5**. |
+| **D-14** S01 scope | Only `goal_type = research_accounts`; anything else → 422 `unsupported_goal_type`. Pack pinned to exactly `b2b_technology_services@0.1.0`, no ranges. |
+| **D-15** Qualified meeting | ⚠ **Amended definition below (§3); owner signature pending.** Does not change S01 code. |
+| **D-16** Channels | Deny-by-default in the policy engine, not a config flag. No channel adapters in S01. Enabling a channel is an audited owner action. India DPDP + TRAI/DLT review is required before any channel goes live. |
+| **D-17** Approvers | `requester ≠ approver_1 ≠ approver_2`, compared by **human identity**, not principal. R3 stays blocked while only one named approver exists. Name a second approver before any R3 work is planned ahead of G5. |
+| **D-18** Hosting | Decide before G5. Until then design for an **India region** and build nothing region-specific. |
+| **D-19** Pooled | Keep silo cheap: `tenant_id` on every table, no global cross-tenant sequences (UUIDv7 IDs), no cross-tenant joins outside the inspector role. |
+| **D-20** Security assumptions | ⚠ **Not rubber-stamped.** Ratified only once every assumption in the register (§5) has an owner, a validating control/test and a status. Unvalidated assumptions are logged risks with an expiry. |
+| **D-21** Body limit | 64 KiB default, enforced at the edge **before JSON parsing** (413 `payload_too_large`). Per-route limits allowed later. |
+| **D-22** Currency | ISO 4217 `currency` column next to every amount, `CHECK (currency = 'INR')` for now. Amounts are integer minor units (paise), never floats. Adding a currency later is a constraint change only. |
+| **D-23** Retention | Idempotency records: **7 days**, storing only fingerprint + response summary, never the request body. Conversations: **30-day placeholder**; purge job built and tested in S01 or S02; legal sets the real value before G5. Audit logs: separate retention class. ⚠ Audit retention value is set by legal before G5; until then audit records are never purged. |
+| **D-24** ADRs | Repo numbering plus a mapping table to blueprint §5. In S01, write only the missing ADRs that S01 code depends on (blueprint 009 sandbox-only outbound, 014 PII-safe observability). Time-box 008 (packs) and 013 (HITL) to S02. |
+| **D-25** v1.1 | Superseded by v2. **No v1.1 files exist in this repository**, so there is nothing to archive. If they are ever added, they go to `/archive` with a superseded banner, excluded from agent context, plus a carried-over/dropped list. `MIGRATION_FROM_V1_1.md` changes from BLOCKED to CLOSED (superseded). |
+
+---
+
+## 3. D-15: amended definition of a verified qualified meeting (pending owner signature)
+
+A meeting counts as **one verified qualified meeting** when all of the following hold:
+
+1. **Booking receipt:** the calendar provider returned a `provider_event_id`, recorded by the gateway as an external receipt.
+2. **Confirmation at start time:** at the meeting's scheduled start, a provider read or signed webhook shows the event still exists and is not cancelled.
+3. **Right attendee:** at the start-time check, at least one non-declined attendee is **external** and belongs to the qualified account:
+   - their domain is not the tenant's domain, not the vendor's domain, and not a free-mail domain (unless that free-mail contact is verified against the account); and
+   - their domain matches a verified domain of the qualified account.
+4. **Prior qualification:** the account was qualified with evidence before booking. An immutable `evidence_snapshot_id` is frozen at booking time.
+5. **Authorized path:** every outbound action that led to the booking was policy-authorized (receipt chain present).
+6. **Counted once:** the dedupe key is `(tenant_id, provider, provider_event_id)`; a reschedule is the same meeting. Cancelling after the meeting was counted writes a **reversal event**; nothing is deleted.
+7. In sandbox stages the metric is labelled *simulated*. Attendance is a separate metric.
+
+**Data model reservations (no S01 code):** `provider`, `provider_event_id`, `evidence_snapshot_id`, `confirmed_at_start_at`, reversal events.
+
+Owner: ☐ ratify ☐ change.
+
+---
+
+## 4. Resolutions made by the orchestrator (flag if you disagree)
+
+| Topic | Conflict | Resolution |
+|---|---|---|
+| Money under JCS (D-08 vs D-22) | D-08 says monetary fields are decimal strings; D-22 allows integer paise. | **Integer minor units, bounded to `0 … 2^53−1`.** JCS serialises such integers exactly, so precision is not lost. Any *fractional* monetary value (rates, prices with sub-paise precision) must be a decimal string. |
+| Idempotency retention (D-01 vs D-23) | 24 h vs 7 days. | 7 days (D-23 states it supersedes). |
+| Error code name | Existing contract `idempotency_conflict` vs D-01 `idempotency_key_conflict`. | Rename to `idempotency_key_conflict` in the contract amendment. |
+| D-14 code vs `validation_failed` | New 422 code. | Added `unsupported_goal_type` to the D-03 set. |
+
+---
+
+## 5. D-20: security assumptions register (for owner ratification)
+
+Status values: **VERIFIED** (executed evidence exists), **SPECIFIED** (control/test designed, not run), **OPEN** (no control yet), **ACCEPTED-RISK** (logged risk with expiry).
+
+| ID | Assumption | Owner | Validating control / test | Status | Expiry / due |
+|---|---|---|---|---|---|
+| A-01 | tenant_id comes only from the authenticated principal | Backend; verified by Security reviewer | Contract rejects `tenant_id` (contract tests); SEC-007/008, ACC tenant tests | Contract level **VERIFIED** (337 + 64 tests run); API **SPECIFIED** | S01 exit |
+| A-02 | The synthetic token cannot be used outside local/test | Platform SRE + Backend | D-11 fingerprint guard, `assert_profile_safety()`, SEC-001…006/050 | **SPECIFIED** | S01 exit |
+| A-03 | Outbound is disabled | Owner + Backend | `outbound_enabled` const false in contract (contract tests); no adapters exist (D-16) | **VERIFIED** at contract level; policy engine **OPEN** (S04/S07) | S04 |
+| A-04 | No secrets or real PII in repo, logs, prompts | Platform SRE | Regex scan by reviewer (run); gitleaks/trufflehog in CI (ROS-009) | Partial: regex **VERIFIED**; scanner **BLOCKED** (not installed) | S01 exit |
+| A-05 | The PWA is an untrusted client | Frontend + Security | UX contract §9 rules; server-side authz tests (S01 API tests) | **SPECIFIED** | S06 |
+| A-06 | App DB role is not owner and has no BYPASSRLS | Platform SRE | Observed in local compose (role attributes printed); SEC-021 automated | Local **VERIFIED**; automated test **SPECIFIED** | S01 exit |
+| A-07 | RLS fails closed with missing tenant context | Backend + Security | D-05 NULLIF policy + 0-rows/insert-fails test | **OPEN**: the bug in the blueprint form was reproduced; fix not implemented | S01 exit |
+| A-08 | One canonical hash implementation | Domain | Shared canonicalizer + golden vectors; JCS migration (D-08) | **SPECIFIED** (current hash verified, JCS not yet) | S01 start (ROS-002) |
+| A-09 | Operators won't type real personal data into `intent` | Owner | Not technically enforceable; intent kept out of logs/outbox (contract verified) | **ACCEPTED-RISK** (RR-05) | G3 |
+| A-10 | Model provider terms are acceptable | Security + Legal | Mock adapter only; no real data to models | **ACCEPTED-RISK** (RR-10) | S04 |
+| A-11 | Dependencies are not compromised | Platform SRE | Pinned lockfiles, pip-audit/OSV, SBOM in CI (ROS-001/009) | **OPEN** | S01 exit |
+| A-12 | Container images are authentic | Platform SRE | Digest pinning (ROS-001) | **OPEN** (tags pinned, digests not) | S01 exit |
+| A-13 | Local insider with DB superuser is acceptable | Owner | Synthetic data only (D-13) | **ACCEPTED-RISK** (RR-11) | S09 |
+| A-14 | Reviews are independent of implementers | Owner | AGENTS.md rule; reviewer recorded in gate evidence; D-07 | Process **SPECIFIED**; human H2 review **OPEN** | S01 exit |
+| A-15 | Fault-injection hook is inert outside test | Backend + Security | D-12 + `assert_profile_safety()` test | **SPECIFIED** | S01 exit |
+
+Owner: ☐ ratify register ☐ change.
+
+---
+
+## 6. Pre-S01 contract amendments triggered by this record
+
+These amend existing S00 artifacts. They're done as the first part of ROS-002, before any API or migration code:
+
+1. `ErrorCode`: D-03 set, with the rename to `idempotency_key_conflict`.
+2. `EventEnvelopeV1`: blueprint §9.3 field names (D-02), plus the outbox column map test.
+3. `canonical_request_hash`: JCS; reject duplicate keys, lone surrogates, depth > 32 (D-08); new golden vectors.
+4. `GoalAcceptedV1.next`: structured object (D-10).
+5. `GoalCreateV1`: `goal_type` limited to `research_accounts` with 422 `unsupported_goal_type`; pack pinned (D-14); currency `INR` only (D-22); money bound `≤ 2^53−1` (§4).
+6. Fix REV-08: 422 responses never include `input` from `errors()`.
+7. Fix REV-09: lone surrogate gives 422, not 500 (covered by item 3).
+8. QA suite: concurrency expects 202 only (D-09); inspector env var (D-06); 409 code rename; tamper test fix (REV-13).
+9. Security reviewer writes the `tests/security/` test list (D-07).

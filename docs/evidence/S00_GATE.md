@@ -1,6 +1,6 @@
 # Sprint S00 — Gate Evidence
 
-**Status: AWAITING HUMAN OWNER DECISION.** S01 must not start until the owner decision below is APPROVE.
+**Status: APPROVED WITH CHANGES (partial) — 2026-12-12.** Ratified decisions are recorded in `docs/decisions/S01-ratified.md`, which supersedes the defaults in §2–§3 below. **S01 remains blocked** until the owner ratifies the D-20 assumptions register (record §5). D-15 (record §3) is pending but does not block S01 code.
 
 - Branch / commit: `claude/loving-feynman-dqvv4d` (S00 artifacts: commits `…` through the commit adding this file)
 - Specs: `docs/specs/REVENUE_OS_AGENT_NATIVE_MASTER_BLUEPRINT_V2.md` (rev 2.0.0), `docs/specs/REVENUE_OS_LOCAL_AGENTS_KICKOFF.md`
@@ -65,6 +65,6 @@ Legal review items (DPDP IN-1..12, GDPR EU-1..11) are not gate decisions for S01
 
 - Human teach-back summary:
 - Independent reviewer decision: PASS (conditional) — AI reviewer; human security review pending (H2)
-- Owner decision: ☐ APPROVE ☐ APPROVE WITH CHANGES ☐ REJECT
-- Approval identity, date, version and linked evidence:
+- Owner decision: ☒ APPROVE WITH CHANGES for D-01…D-14, D-16…D-19, D-21, D-22, D-24, D-25 and D-23 (audit retention value deferred to legal before G5). ☐ D-15 amended definition pending. ☐ D-20 register pending (blocks S01 start).
+- Approval identity, date, version and linked evidence: repository owner via session chat, 2026-12-12; evidence `docs/decisions/S01-ratified.md`. ⚠ Chat approval is not an attributable signature. The owner should confirm by signing this line (name/date) in a commit they author.
 - Objections:

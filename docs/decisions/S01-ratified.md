@@ -172,8 +172,25 @@ These amend existing S00 artifacts. They're done as the first part of ROS-002, b
 
 ### 8.1 Consequences the orchestrator flagged for these rulings
 
-1. **Q-9 vs the D-08 hashing assumption.** Idempotency (409) now runs *before* schema validation. Under RFC 8785, `5` and `5.0` canonicalise identically, so a replay that changes an integer to `5.0` would match the stored fingerprint and return the original 202 instead of 422. **Restrictive default:** the 422 parse/canonical step rejects any JSON number token containing `.`, `e` or `E`. This is safe because the money rule (D-22) already forbids non-integer amounts, and rates and percentages are decimal strings. ⚠ Owner confirmation requested.
+1. **Q-9 vs the D-08 hashing assumption** (resolved by the number rule in §8.2).
 2. **Q-9 and unauthenticated callers.** 413 and 415 are now returned before authentication, so an unauthenticated caller can learn the size and content-type limits. Both are public anyway, so this is accepted.
 3. **Q-8 contract additions:** `ErrorCode.SPEND_CAP_REACHED` (429, needs `Retry-After`) and `GoalStatus.PAUSED_BUDGET`, plus its transitions. These are contract v0.3.0 changes and need a migration update to the `goals.status` CHECK.
-4. **DB URL rename** touches `infra/local/.env.example`, `packages/persistence`, `tests/`, and the uncommitted ROS-001 and API work.
+4. **DB URL rename** touches `infra/local/.env.example`, `packages/persistence`, `tests/`, and the stopped ROS-001 and API work (see §8.2 for the corrected rule).
 5. **Secret scan:** `docs/security/S01_SECURITY_TEST_LIST.md` and any other doc quoting a superuser DSN must switch to `example-*` placeholders.
+
+### 8.2 Owner rulings, 2026-12-12 (second set)
+
+| ID | Ruling |
+|---|---|
+| **Number rule (contract-wide)** | JSON numbers are **integers only**, within **±(2^53−1)**. Every fractional value is a **decimal string**. `-0` is rejected. Any number token with `.`, `e` or `E` is rejected. All of this is enforced at parse time (`parse_json_strict`) with the **422 parse/canonical** code, before any idempotency lookup. |
+| **D-04 amended by Q-9** | D-04's check order is **replaced** by the Q-9 order: 413 → 415 → 401 → 403 → 429 → 422 (parse/canonical) → 409 → 422 (validation). The rule from D-04 that still holds: tenant status (403) is always checked before any idempotency lookup, so a suspended tenant can never replay a cached 202. |
+| **DSN naming (corrects §8)** | The migration URL is **not** retired. There are exactly three role-named URLs: `REVENUEOS_APP_DATABASE_URL` (runtime app role), `REVENUEOS_MIGRATION_DATABASE_URL` (the table-owning role, used **only** by the migrate command, and by seed under A07-Q5), and `REVENUEOS_INSPECTOR_DATABASE_URL` (test-only read role). Retired: `REVENUEOS_TEST_DATABASE_URL`, `REVENUEOS_TEST_MIGRATION_DATABASE_URL`. `assert_profile_safety()` also refuses to start if the APP URL resolves to the migration role. |
+| **Stopped agents' work** | Saved unreviewed on branch `claude/wip-stopped-agents-s01` (commit `7ac2c2f`) for reference. Fresh agents may reuse it only where it matches this record. If it conflicts in more than trivial ways, **rebuild from this record rather than patching**. |
+
+### 8.3 Execution sequence (owner, supersedes §7 from this point)
+
+0. ✅ Save the stopped work on a WIP branch.
+1. **Domain:** contracts **v0.3.0**: number rule, `spend_cap_reached` (429), `paused_budget`, Q-9 order in `ErrorV1` / `HTTP_ERRORS.md`, D-04 amendment.
+2. **Platform:** roles, the three role-named URLs, RLS / migration update for `paused_budget`, the startup check (ADR-Q6 + membership/ownership + APP≠migration role), `example-*` doc placeholders, full-repo secret scan, then **immediately run the A-07 e2e gate**.
+3. **Backend** works in parallel with (2) but **merges only after A-07 passes**. **QA** updates tests against v0.3.0 (Q-9 adjacent-pair tests, number rule, renamed URLs).
+4. **Security reviewer** re-checks everything before commit.

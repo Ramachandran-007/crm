@@ -1,6 +1,6 @@
-"""Tenant status and check order. S01_SECURITY_TEST_LIST §4.7 (S01-SEC-36, 37, 38).
+"""Tenant status and check order. S01_SECURITY_TEST_LIST §4.7 (S01-SEC-36, 37, 77; v1 row 38 retired).
 
-S01-SEC-38 is implemented with the **Q-9 order** (S01-ratified §8, §8.2), which REPLACES the D-04
+S01-SEC-77 (re-tagged from the retired v1 row S01-SEC-38) is implemented with the **Q-9 order** (S01-ratified §8, §8.2), which REPLACES the D-04
 order the list was written against: 413 and 415 now come before authentication, and the
 idempotency lookup (409) before body validation. Every case whose expectation changed is marked
 ``Q-9`` below with the old D-04 value; the D-04 property that survives (tenant status before any
@@ -80,13 +80,13 @@ def test_suspended_cannot_replay(env, db: Db, principals) -> None:
 
 
 # ---------------------------------------------------------------------------
-# S01-SEC-38 (Q-9 order)
+# S01-SEC-77 (Q-9 order; replaces the retired S01-SEC-38)
 # ---------------------------------------------------------------------------
 BIG = b'{"a":"' + b"x" * (70_000 - 6)  # 70,000 bytes of malformed JSON (unterminated)
 BAD = b'{"intent":'  # truncated
 
 
-@sec(38)
+@sec(77)
 @pytest.mark.parametrize(
     "case,who,payload,expected",
     [
@@ -103,7 +103,7 @@ BAD = b'{"intent":'  # truncated
     ],
 )
 def test_check_order_matrix_q9(env, db: Db, principals, case, who, payload, expected) -> None:
-    """S01-SEC-38, re-based on Q-9: POST cases (a)-(j). (j): key K already used by P_A1 with G0;
+    """S01-SEC-77 (was v1 S01-SEC-38), Q-9: POST cases (a)-(j). (j): key K already used by P_A1 with G0;
     G0 with outbound_enabled:true is valid I-JSON, so the read-only lookup (step 7: same principal,
     other fingerprint) answers 409 before validation (step 8) would answer 422."""
     tokens = {
@@ -144,7 +144,7 @@ def test_check_order_matrix_q9(env, db: Db, principals, case, who, payload, expe
     assert_no_write(db, before, marker=marker, key=key)
 
 
-@sec(38)
+@sec(77)
 @pytest.mark.parametrize(
     "who,path,expected",
     [
@@ -155,7 +155,7 @@ def test_check_order_matrix_q9(env, db: Db, principals, case, who, payload, expe
     ],
 )
 def test_check_order_get(env, principals, who, path, expected) -> None:
-    """S01-SEC-38 (k), (l) (HTTP_ERRORS §2.3): GET order 401 -> 403 -> 429 -> 422 (id) -> 404.
+    """S01-SEC-77 (k), (l) (HTTP_ERRORS §2.3): GET order 401 -> 403 -> 429 -> 422 (id) -> 404.
     A T_A platform_sre token (no goal.read) gets 403 for both a random and a malformed id; P_A1 gets
     422 for id ``x`` and 404 for a random id."""
     token = principals.mint(principals.tenant_a, "qa-sre", ["platform_sre"]) if who == "platform_sre" else principals.p_a1

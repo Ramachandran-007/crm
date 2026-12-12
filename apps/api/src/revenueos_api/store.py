@@ -19,7 +19,8 @@ Methods, by step of ``ERROR_CHECK_ORDER`` (docs/contracts/HTTP_ERRORS.md §2.2):
      the winner commits or rolls back (``lock_timeout`` bounds the wait -> 503);
   3. if nothing was inserted: ``SELECT`` the winner's row and re-apply the step-7 comparison:
      same principal AND same fingerprint -> the winner's stored 202; otherwise one identical 409;
-  4. otherwise: ``INSERT INTO goals``; [test-only fault point ``after_goal_insert``];
+  4. otherwise: ``INSERT INTO goals``; [test-only fault point ``after_goal_insert``: raises a
+     ``DependencyUnavailable`` inside the transaction -> rollback -> 503, SR-05];
      ``INSERT INTO outbox_events`` (the ``goal.created`` ``EventEnvelopeV1`` mapped through
      ``OUTBOX_COLUMN_MAP``); COMMIT. The deferred FK ``goal_requests -> goals`` is checked at COMMIT.
 
@@ -401,7 +402,8 @@ class GoalStore:
                     "policy_version": POLICY_VERSION,
                 },
             )
-            if self._fault_hook is not None:  # test profile only (D-12); raises inside the transaction
+            if self._fault_hook is not None:  # test profile only (D-12); a simulated DB fault, raised
+                # INSIDE the transaction so tenant_transaction rolls everything back (SR-05).
                 self._fault_hook.at(FAULT_POINT_AFTER_GOAL_INSERT)
 
             payload = GoalCreatedPayloadV1(

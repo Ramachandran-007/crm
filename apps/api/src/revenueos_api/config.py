@@ -33,17 +33,23 @@ from .dev.synthetic_key import (
 __all__ = [
     "APP_DSN_ENV",
     "APPLICATION_NAME",
+    "AUDIENCE_ENV",
     "FAULT_INJECT_ENV",
     "INSPECTOR_DSN_ENV",
+    "ISSUER_ENV",
+    "KID_ENV",
     "KNOWN_PROFILES",
     "LOCAL_TEST_PROFILES",
     "MAX_LIFETIME_SECONDS",
     "MAX_SKEW_SECONDS",
     "MIGRATION_DSN_ENV",
     "SUPPORTED_FAULT_POINTS",
+    "SYNTHETIC_TOKEN_IDENTITY",
+    "TOKEN_IDENTITY_ENV",
     "ConfigError",
     "Settings",
     "resolve_profile",
+    "token_identity",
 ]
 
 APPLICATION_NAME: Final = "revenueos-api"  # H-SEC-3: pg_stat_activity.application_name
@@ -53,9 +59,22 @@ MIGRATION_DSN_ENV: Final = "REVENUEOS_MIGRATION_DATABASE_URL"  # guard: parse us
 INSPECTOR_DSN_ENV: Final = "REVENUEOS_INSPECTOR_DATABASE_URL"  # guard: presence only, never read
 FAULT_INJECT_ENV: Final = "REVENUEOS_FAULT_INJECT"
 
+# Pinned token identifiers (D-11). Outside local/test each must be set explicitly and must not be a
+# synthetic/dev value (SR-08, S01-ratified §8.4): see ``profile_safety`` check ``token_config``.
+ISSUER_ENV: Final = "REVENUEOS_TOKEN_ISSUER"
+AUDIENCE_ENV: Final = "REVENUEOS_TOKEN_AUDIENCE"
+KID_ENV: Final = "REVENUEOS_TOKEN_KID"
+TOKEN_IDENTITY_ENV: Final = (ISSUER_ENV, AUDIENCE_ENV, KID_ENV)
+SYNTHETIC_TOKEN_IDENTITY: Final[Mapping[str, str]] = {
+    ISSUER_ENV: SYNTHETIC_TOKEN_ISSUER,
+    AUDIENCE_ENV: SYNTHETIC_TOKEN_AUDIENCE,
+    KID_ENV: SYNTHETIC_TOKEN_KID,
+}
+
 # D-12 fault points honoured by revenueos_api.fault_inject (test profile only). Kept here so the
 # startup guard can validate the value WITHOUT importing the fault module (S01-SEC-69).
-#   after_goal_insert  raise inside the goal transaction, before the outbox insert (FI-001/002)
+#   after_goal_insert  simulated DB fault inside the goal transaction, before the outbox insert:
+#                      rollback, then 503 dependency_unavailable + Retry-After (FI-001/002, SR-05)
 #   rate_limited       force step 5 (429 rate_limited) on every request (HTTP_ERRORS §2.5 rows 4a/4b/5a)
 #   spend_cap_reached  force step 5 (429 spend_cap_reached) on POST /v1/goals (row 5b)
 SUPPORTED_FAULT_POINTS: Final = frozenset({"after_goal_insert", "rate_limited", "spend_cap_reached"})
@@ -88,6 +107,18 @@ def resolve_profile(env: Mapping[str, str]) -> str:
     """
     raw = env.get("REVENUEOS_ENV")
     return "production" if raw is None or raw == "" else raw
+
+
+def token_identity(env: Mapping[str, str], var: str) -> str:
+    """Pinned token identifier (``iss`` / ``aud`` / ``kid``) for ``var``.
+
+    In ``local`` / ``test`` an unset or empty value means the synthetic default. In every other
+    profile there is NO default: an unset or empty value is returned as ``""`` and the startup
+    guard (``profile_safety.assert_token_config_check``) refuses, as it does for a synthetic value.
+    """
+    if resolve_profile(env) in LOCAL_TEST_PROFILES:
+        return _str(env, var, SYNTHETIC_TOKEN_IDENTITY[var])
+    return _str(env, var, "")
 
 
 def _int(env: Mapping[str, str], var: str, default: int, lo: int, hi: int) -> int:
@@ -156,9 +187,12 @@ class Settings:
             # Unset -> the committed synthetic public key. Outside local/test the startup guard then
             # refuses to boot (fail closed): every other profile must configure its own key.
             token_public_key_file=Path(key_file) if key_file else SYNTHETIC_PUBLIC_KEY_PATH,
-            token_issuer=_str(env, "REVENUEOS_TOKEN_ISSUER", SYNTHETIC_TOKEN_ISSUER),
-            token_audience=_str(env, "REVENUEOS_TOKEN_AUDIENCE", SYNTHETIC_TOKEN_AUDIENCE),
-            token_kid=_str(env, "REVENUEOS_TOKEN_KID", SYNTHETIC_TOKEN_KID),
+            # SR-08: the synthetic identifiers are defaults ONLY in local/test. Elsewhere an unset
+            # value stays empty (no silent fallback) and assert_profile_safety() refuses to boot
+            # (check ``token_config``) before any verifier is built.
+            token_issuer=token_identity(env, ISSUER_ENV),
+            token_audience=token_identity(env, AUDIENCE_ENV),
+            token_kid=token_identity(env, KID_ENV),
             token_skew_seconds=_int(env, "REVENUEOS_TOKEN_SKEW_SECONDS", DEFAULT_SKEW_SECONDS, 0, MAX_SKEW_SECONDS),
             token_max_lifetime_seconds=_int(
                 env, "REVENUEOS_TOKEN_MAX_LIFETIME_SECONDS", MAX_LIFETIME_SECONDS, 1, MAX_LIFETIME_SECONDS

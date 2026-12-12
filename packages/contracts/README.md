@@ -7,6 +7,15 @@ FastAPI, SQLAlchemy, Temporal, OpenAI or any I/O library (enforced by a test).
 Human-facing documentation, the contract index and versioning rules live in
 [`docs/contracts/README.md`](../../docs/contracts/README.md).
 
+Version 0.3.1 applies the third owner ruling set (`docs/decisions/S01-ratified.md` §8.4):
+`method_not_allowed` (405, sent with `Allow`; ADR-Q7, replaces the interim `not_found`) and the
+`route` / `method` steps at the head of `ERROR_CHECK_ORDER` (ADR question Q-14); Q-12
+`paused_budget` exits (`resume_target`, `can_exit_paused_budget`, 7-day auto-cancel, no
+auto-resume); Q-11 `remaining_budget_minor` / `reservation_allowed` (no clamping); Q-13 calendar
+windows in `Asia/Kolkata` (`SPEND_WINDOW_TZ`, `window_reset_utc`, `retry_after_seconds`, using
+stdlib `zoneinfo`; the runtime needs the IANA tz database). Changelog:
+[`docs/contracts/README.md` §7](../../docs/contracts/README.md).
+
 Version 0.3.0 applies the later owner rulings (`docs/decisions/S01-ratified.md` §8, §8.2): the
 contract-wide integer-only number rule in `parse_json_strict` (and float refusal in every hash
 path), `spend_cap_reached` (429), `ERROR_CHECK_ORDER` (Q-9 precedence, amends D-04),

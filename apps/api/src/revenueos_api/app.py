@@ -1,12 +1,15 @@
 """FastAPI application (HTTP edge only). Business rules live in framework-free modules.
 
 Routes: ``POST /v1/goals``, ``GET /v1/goals/{goal_id}``, ``GET /health/live``, ``GET /health/ready``.
-Any other path: 404 ``not_found``. A known path with another method: 405 with ``Allow`` and an
-ErrorV1 body (code per ADR-Q7, see ``errors``). No docs/OpenAPI routes, no slash redirects.
+No docs/OpenAPI routes, no slash redirects.
 
-``POST /v1/goals`` runs ``revenueos_contracts.ERROR_CHECK_ORDER`` (Q-9) exactly; the first failing
-step wins and the response carries one code (docs/contracts/HTTP_ERRORS.md §2.2):
+``POST /v1/goals`` runs ``revenueos_contracts.ERROR_CHECK_ORDER`` (routing + Q-9) exactly; the first
+failing step wins and the response carries one code (docs/contracts/HTTP_ERRORS.md §2.2):
 
+  - route          404  no route matches the path (any method): ``not_found``
+  - method         405  the path matches, the method is not served: ``method_not_allowed`` + ``Allow``
+                        (both decided by the router from the request line only: no body byte is
+                        read, no auth, no tenant state; contracts 0.3.1, ADR-Q7)
   1 body_size      413  streaming byte count (and a declared Content-Length fast path)
   2 content_type   415  application/json, no content coding
   3 authn          401  EdDSA token (D-11); unknown tenant -> the same 401 (reason in logs only)
@@ -44,13 +47,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from revenueos_contracts import ErrorCode, GoalCreateV1, GoalReadV1, request_fingerprint
 
 from .capabilities import GOAL_CREATE, GOAL_READ, has_capability
-from .errors import (
-    METHOD_NOT_ALLOWED_CODE,
-    METHOD_NOT_ALLOWED_MESSAGE,
-    ApiError,
-    error_body,
-    error_headers,
-)
+from .errors import ApiError, error_body, error_headers
 from .http_checks import (
     check_declared_length,
     check_media_type,
@@ -257,18 +254,13 @@ def create_app(runtime: Runtime) -> FastAPI:
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(request: Request, exc: StarletteHTTPException) -> Response:
         log = _state_log(request)
-        if exc.status_code == 405:
-            allow = (exc.headers or {}).get("Allow")
-            err = ApiError(
-                METHOD_NOT_ALLOWED_CODE,
-                reason="method_not_allowed",
-                status=405,
-                message=METHOD_NOT_ALLOWED_MESSAGE,
-                headers={"Allow": allow} if allow else None,
-            )
+        allow = (exc.headers or {}).get("Allow") or (exc.headers or {}).get("allow")
+        if exc.status_code == 405 and allow:
+            # Raised by the router (Match.PARTIAL) before the endpoint runs: no body byte read.
+            err = ApiError(ErrorCode.METHOD_NOT_ALLOWED, reason="method_not_allowed", headers={"Allow": allow})
         elif exc.status_code == 404:
             err = ApiError(ErrorCode.NOT_FOUND, reason="route_not_found")
-        else:  # nothing else is raised by the router; fail closed without detail
+        else:  # nothing else is raised by the router (a 405 without Allow included): fail closed
             err = ApiError(ErrorCode.INTERNAL_ERROR, reason=f"http_{exc.status_code}")
         log["error_code"] = err.code.value
         log["reason"] = err.reason

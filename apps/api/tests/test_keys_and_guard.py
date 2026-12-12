@@ -1,4 +1,6 @@
-"""Key loading/fingerprint (D-11) and assert_profile_safety checks 1-4 (§1.1)."""
+"""Key loading/fingerprint (D-11) and assert_profile_safety checks 1-5 and 6 pre-connect (§1.1).
+
+SR-08 (check 5, ``token_config``) and SR-09 (one guard sequence) are in ``test_token_config_guard``."""
 
 from __future__ import annotations
 
@@ -68,7 +70,7 @@ def test_private_keys_and_garbage_are_refused() -> None:
             parse_verification_key(data)
 
 
-# -- assert_profile_safety (checks 1-4; check 5 needs a DB and is covered by the run-command test) --
+# -- assert_profile_safety (checks 1-5; check 6 connected needs a DB: QA boot matrix) -----------------
 
 
 def _fresh():
@@ -84,6 +86,13 @@ def _syn():
 
 
 FAULT = {"REVENUEOS_FAULT_INJECT": "after_goal_insert"}
+# Non-synthetic token identifiers (example-* placeholders, never real values): required outside
+# local/test since SR-08, so cases that test OTHER checks there must carry them.
+TOKENS = {
+    "REVENUEOS_TOKEN_ISSUER": "example-issuer",
+    "REVENUEOS_TOKEN_AUDIENCE": "example-audience",
+    "REVENUEOS_TOKEN_KID": "example-kid",
+}
 
 
 @pytest.mark.parametrize(
@@ -123,7 +132,7 @@ def test_refusals(env: dict[str, str], key: str, check: str) -> None:
     "env,key",
     [
         ({"REVENUEOS_ENV": "test", **FAULT}, "syn"),  # P07
-        ({"REVENUEOS_ENV": "production"}, "fresh"),  # P12
+        ({"REVENUEOS_ENV": "production", **TOKENS}, "fresh"),  # P12 (+ SR-08 token identifiers)
         ({"REVENUEOS_ENV": "local", "REVENUEOS_INSPECTOR_DATABASE_URL": "postgresql://x@h/d"}, "syn"),  # P13
         ({"REVENUEOS_ENV": "test", "REVENUEOS_INSPECTOR_DATABASE_URL": "postgresql://x@h/d"}, "syn"),
     ],
@@ -134,7 +143,7 @@ def test_boots(env: dict[str, str], key: str) -> None:
     assert assert_profile_safety(env, verification_key=k, engine=None) == env["REVENUEOS_ENV"]
 
 
-# -- check 5, pre-connect part (§8.2: APP URL must never resolve to the migration role) --------
+# -- check 6, pre-connect part (§8.2: APP URL must never resolve to the migration role) --------
 APP = "postgresql://example_app@127.0.0.1:5432/example_db"
 
 
@@ -152,7 +161,7 @@ APP = "postgresql://example_app@127.0.0.1:5432/example_db"
     ],
 )
 def test_db_role_refused_before_connect_in_every_profile(profile: str, extra: dict[str, str]) -> None:
-    env = {"REVENUEOS_ENV": profile, **extra}
+    env = {"REVENUEOS_ENV": profile, **TOKENS, **extra}
     with pytest.raises(ProfileSafetyError) as info:
         assert_profile_safety(env, verification_key=_fresh(), engine=None)
     assert info.value.check == "db_role"

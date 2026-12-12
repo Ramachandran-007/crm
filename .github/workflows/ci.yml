@@ -70,7 +70,7 @@ jobs:
         run: tests/.venv/bin/pytest tests/ci tests/security/test_superuser_guard.py -rA -p no:cacheprovider
 
   secret-scan:
-    name: secret-scan (gitleaks; working tree incl. docs/** + full history)
+    name: secret-scan (gitleaks; working tree incl. docs/** + full history vs ADR 1 baseline)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -80,7 +80,10 @@ jobs:
           persist-credentials: false
       - name: Install gitleaks 8.30.1 (SHA-256 verified)
         run: .github/scripts/install_tool.sh gitleaks "$RUNNER_TEMP/bin"
-      - name: gitleaks working tree + all history + self-test (S01-SEC-73)
+      # History findings are compared by fingerprint against .gitleaks-baseline.json (exactly the 12
+      # known ones, owner ruling ADR 1, S01-ratified §8.4); any other finding, tree or history, fails.
+      # fetch-depth: 0 above is required: the baseline is keyed on commit SHAs from all refs.
+      - name: gitleaks working tree + all history (ADR 1 baseline) + self-tests (S01-SEC-73)
         run: make scan-secrets GITLEAKS="$RUNNER_TEMP/bin/gitleaks"
 
   dependency-audit:

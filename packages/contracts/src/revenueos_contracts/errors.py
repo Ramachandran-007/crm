@@ -1,10 +1,12 @@
-"""Structured domain errors (blueprint §10.2; ratified D-03, D-21, Q-8, Q-9).
+"""Structured domain errors (blueprint §10.2; ratified D-03, D-21, Q-8, Q-9, ADR-Q7).
 
-``ErrorCode`` is the D-03 set plus ``spend_cap_reached`` (Q-8, 429). Clients
-MUST treat an unknown ``code`` as a generic failure for its HTTP status, so
-adding a code is a MINOR change (docs/contracts/HTTP_ERRORS.md).
+``ErrorCode`` is the D-03 set plus ``spend_cap_reached`` (Q-8, 429) and
+``method_not_allowed`` (ADR-Q7 owner override, 405, sent with ``Allow``).
+Clients MUST treat an unknown ``code`` as a generic failure for its HTTP
+status, so adding a code is a MINOR change (docs/contracts/HTTP_ERRORS.md).
 
-``ERROR_CHECK_ORDER`` is the Q-9 error precedence (supersedes the D-04 order).
+``ERROR_CHECK_ORDER`` is the Q-9 error precedence (supersedes the D-04 order),
+preceded by the routing steps (404 / 405; contract 0.3.1, ADR question Q-14).
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from pydantic import Field
 from ._base import ContractModel, IntegerOnlyJsonObject, OpaqueId, ShortText
 
 __all__ = [
+    "ALLOW_HEADER_ERROR_CODES",
     "DEFAULT_MAX_BODY_BYTES",
     "ERROR_CHECK_ORDER",
     "HTTP_STATUS_BY_ERROR_CODE",
@@ -28,6 +31,7 @@ __all__ = [
     "ErrorCode",
     "ErrorV1",
     "http_status_for",
+    "requires_allow_header",
     "requires_retry_after",
 ]
 
@@ -44,6 +48,7 @@ class ErrorCode(StrEnum):
     UNAUTHENTICATED = "unauthenticated"
     FORBIDDEN = "forbidden"
     NOT_FOUND = "not_found"
+    METHOD_NOT_ALLOWED = "method_not_allowed"  # ADR-Q7 owner override (0.3.1): 405 + Allow
     IDEMPOTENCY_KEY_CONFLICT = "idempotency_key_conflict"
     PAYLOAD_TOO_LARGE = "payload_too_large"
     UNSUPPORTED_MEDIA_TYPE = "unsupported_media_type"
@@ -60,6 +65,7 @@ HTTP_STATUS_BY_ERROR_CODE: Mapping[ErrorCode, int] = MappingProxyType(
         ErrorCode.UNAUTHENTICATED: 401,
         ErrorCode.FORBIDDEN: 403,
         ErrorCode.NOT_FOUND: 404,
+        ErrorCode.METHOD_NOT_ALLOWED: 405,
         ErrorCode.IDEMPOTENCY_KEY_CONFLICT: 409,
         ErrorCode.PAYLOAD_TOO_LARGE: 413,
         ErrorCode.UNSUPPORTED_MEDIA_TYPE: 415,
@@ -78,6 +84,11 @@ RETRY_AFTER_ERROR_CODES: frozenset[ErrorCode] = frozenset(
 )
 
 
+# Responses with these codes MUST carry an ``Allow`` header listing exactly the
+# methods the matched route serves (RFC 9110 §15.5.6, §10.2.1). ADR-Q7.
+ALLOW_HEADER_ERROR_CODES: frozenset[ErrorCode] = frozenset({ErrorCode.METHOD_NOT_ALLOWED})
+
+
 class ErrorCheck(NamedTuple):
     """One step of the request check order (``ERROR_CHECK_ORDER``)."""
 
@@ -86,7 +97,8 @@ class ErrorCheck(NamedTuple):
     codes: tuple[ErrorCode, ...]
 
 
-# Q-9 error precedence (owner 2026-12-12; supersedes the D-04 order, S01-ratified §8.2).
+# Q-9 error precedence (owner 2026-12-12; supersedes the D-04 order, S01-ratified §8.2),
+# preceded by routing (contract 0.3.1; ADR-Q7 405 code; placement is ADR question Q-14).
 #
 # The API runs these checks in this order. The FIRST failing check wins and the
 # response carries exactly ONE code. Later checks are not run, so a response
@@ -99,7 +111,18 @@ class ErrorCheck(NamedTuple):
 # lookup, so a suspended tenant can never replay a cached 202. 413 and 415 now
 # come before authentication (accepted in §8.1(2): both limits are public).
 #
+# Routing (0.3.1, restrictive default, ADR question Q-14): the route and the
+# method are resolved from the request line ONLY, before any body byte is read.
+# An unknown path or an unserved method is refused without reading, buffering or
+# parsing the body, without authentication and without touching tenant state.
+# The route set and each route's methods are public (this contract), like the
+# 413/415 limits in §8.1(2). A path that matches no route is 404 for every method
+# (never 405). ``not_found`` is ALSO the resource outcome after ``validation``
+# (missing or other tenant's object), with the same body.
+#
 # Step contents (docs/contracts/HTTP_ERRORS.md §2):
+#   route                        no route template matches the path (any method) -> 404
+#   method                       the path matches but the method is not served -> 405 + Allow
 #   body_size                    body > DEFAULT_MAX_BODY_BYTES, counted while streaming (D-21, Q-10)
 #   content_type                 Content-Type is not application/json
 #   authn                        missing/invalid/expired token, bad signature, unknown tenant (one body)
@@ -110,6 +133,8 @@ class ErrorCheck(NamedTuple):
 #                                same principal + same fingerprint -> replay the stored 202
 #   validation                   GoalCreateV1 / path ids / deadline window; all errors listed
 ERROR_CHECK_ORDER: tuple[ErrorCheck, ...] = (
+    ErrorCheck("route", 404, (ErrorCode.NOT_FOUND,)),
+    ErrorCheck("method", 405, (ErrorCode.METHOD_NOT_ALLOWED,)),
     ErrorCheck("body_size", 413, (ErrorCode.PAYLOAD_TOO_LARGE,)),
     ErrorCheck("content_type", 415, (ErrorCode.UNSUPPORTED_MEDIA_TYPE,)),
     ErrorCheck("authn", 401, (ErrorCode.UNAUTHENTICATED,)),
@@ -133,6 +158,11 @@ def requires_retry_after(code: ErrorCode | str) -> bool:
     return ErrorCode(code) in RETRY_AFTER_ERROR_CODES
 
 
+def requires_allow_header(code: ErrorCode | str) -> bool:
+    """``True`` iff a response with ``code`` MUST carry an ``Allow`` header (405)."""
+    return ErrorCode(code) in ALLOW_HEADER_ERROR_CODES
+
+
 class ErrorV1(ContractModel):
     """Error body for every non-2xx response.
 
@@ -147,6 +177,8 @@ class ErrorV1(ContractModel):
     contract-wide number rule (no fractional numbers anywhere inside).
 
     The same shape is returned by the edge proxy for its own 413 (Q-10).
+    A 405 ``method_not_allowed`` body is sent with an ``Allow`` header
+    (``requires_allow_header``) and ``details: null``.
     Precedence when several checks fail: ``ERROR_CHECK_ORDER``.
     """
 

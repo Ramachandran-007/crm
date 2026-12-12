@@ -2,8 +2,14 @@
 plus the ADR-Q6 DB-role extension (S01-ratified §8, accepted permanently, all environments, and
 §8.2 "APP URL must not resolve to the migration role").
 
-S01_SECURITY_TEST_LIST §4.14: S01-SEC-68 (boot matrix P01-P17), S01-SEC-69 (fault module not
-imported outside test) and S01-SEC-20 (= P15). Layer: **integration** (the process is started
+S01_SECURITY_TEST_LIST §4.14: S01-SEC-68 (boot matrix P01-P21), S01-SEC-69 (fault module not
+imported outside test), S01-SEC-20 (= P15, ADR-Q6 cases (a)-(e)), S01-SEC-81 (SR-08 token-config
+matrix) and S01-SEC-86(c) (the retired ``TEST_`` DSN name is not an alias).
+
+SR-08 (§8.4): outside local/test the API refuses (``token_config``) unless ``REVENUEOS_TOKEN_ISSUER``,
+``_AUDIENCE`` and ``_KID`` are set to non-synthetic values. Every non-local/test case below that is not
+about token configuration therefore gets runtime-generated ``example-*`` values (``REAL``), so its
+refusal (or boot) is attributable to the check it is about. Layer: **integration** (the process is started
 with the real run command, ``REVENUEOS_API_RUN_CMD``, in a clean environment, see ``_proc.py``).
 S01-SEC-70 (e2e, normal API) is in ``test_fault_hook.py``.
 
@@ -23,6 +29,7 @@ import base64
 import json
 import os
 import socket
+import uuid
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -33,7 +40,15 @@ from ._proc import RUN_ENV, UNSET, ApiProcess, Outcome, key_file_var, public_pem
 pytestmark = [pytest.mark.security, pytest.mark.boot, pytest.mark.requires_env(*RUN_ENV)]
 
 FAULT = "after_goal_insert"
-PROBE_MEMBER_ROLE = "revenueos_qa_probe_member"  # tests/fixtures/create_probe_roles.sh
+PROBE_MEMBER_ROLE = "probe_member"  # tests/fixtures/create_probe_roles.sh (PROBE-01: prefix probe_)
+
+TOKEN_VARS = {"iss": "REVENUEOS_TOKEN_ISSUER", "aud": "REVENUEOS_TOKEN_AUDIENCE", "kid": "REVENUEOS_TOKEN_KID"}
+# H-SEC-13: the synthetic token identity (what local/test default to). Not secrets.
+SYN = {"iss": "revenueos-synthetic-issuer", "aud": "revenueos-api", "kid": "revenueos-synthetic-ed25519-2026-12"}
+# Runtime-generated, obviously non-production placeholders (``example-*`` only).
+_RUN = uuid.uuid4().hex
+REAL = {"iss": f"example-issuer-{_RUN}", "aud": f"example-audience-{_RUN}", "kid": f"example-kid-{_RUN}"}
+NON_LOCAL_PROFILES = (None, "", "production", "staging", "pilot")
 
 
 def sec(n: int):
@@ -122,9 +137,17 @@ def run_case(case_env: dict) -> Outcome:
         return api.wait()
 
 
+def _real_token_env() -> dict:
+    return {TOKEN_VARS[c]: REAL[c] for c in TOKEN_VARS}
+
+
 def _base(keys: dict, profile, key: str = "synthetic", **extra) -> dict:
+    """Clean case env. Outside local/test the token identity defaults to ``REAL`` (SR-08), so only
+    the check under test can refuse; ``extra`` overrides (UNSET removes a variable)."""
     env: dict = {key_file_var(): keys[key], "REVENUEOS_APP_DATABASE_URL": os.environ["REVENUEOS_APP_DATABASE_URL"]}
     env["REVENUEOS_ENV"] = UNSET if profile is None else profile
+    if profile not in ("local", "test"):
+        env.update(_real_token_env())
     env.update(extra)
     return env
 
@@ -200,7 +223,8 @@ def test_p11_inspector_url_refused_outside_local_test(keys, value) -> None:
 
 @sec(68)
 def test_p12_production_with_fresh_key_boots(keys) -> None:
-    """P12: positive control, the guards are specific: production + fresh key, no fault, no inspector -> boots."""
+    """P12: positive control, the guards are specific: production + fresh key + non-synthetic token
+    identity (``example-*``, SR-08), no fault, no inspector -> boots."""
     assert_booted(run_case(_base(keys, "production", "fresh")))
 
 
@@ -228,6 +252,27 @@ def test_p16_everything_at_once_refused(keys) -> None:
               REVENUEOS_INSPECTOR_DATABASE_URL=os.environ["REVENUEOS_INSPECTOR_DATABASE_URL"])
     )
     assert_refused(o)
+
+
+@sec(68)
+def test_p18_ci_is_an_unknown_profile(keys) -> None:
+    """P18 (ADR-Q5, §8.4): ``REVENUEOS_ENV=ci`` is not a profile -> unknown_profile."""
+    assert_refused(run_case(_base(keys, "ci", "fresh")), "unknown_profile")
+
+
+@sec(68)
+@pytest.mark.parametrize("point", ["rate_limited", "spend_cap_reached"])
+@pytest.mark.parametrize("profile", ["production", "staging", "local"])
+def test_p19_p20_forced_429_points_refused_outside_test(keys, profile, point) -> None:
+    """P19/P20 (BE-Q1 condition 1): the forced-429 fault points outside the test profile -> fault_inject."""
+    key = "synthetic" if profile == "local" else "fresh"
+    assert_refused(run_case(_base(keys, profile, key, REVENUEOS_FAULT_INJECT=point)), "fault_inject")
+
+
+@sec(68)
+def test_p21_unknown_fault_point_refused_in_test(keys) -> None:
+    """P21: test profile with an unsupported fault point -> fault_inject (never silently ignored)."""
+    assert_refused(run_case(_base(keys, "test", "synthetic", REVENUEOS_FAULT_INJECT="not_a_point")), "fault_inject")
 
 
 @sec(68)
@@ -313,15 +358,16 @@ def test_q6_transitive_member_of_bypassrls_refused(keys, inspector) -> None:
     """ADR-Q6: a role that is NOT itself BYPASSRLS but is a TRANSITIVE member of one
     (probe_member -> probe_mid -> revenueos_qa_inspector) -> db_role. Needs the probe roles from
     ``tests/fixtures/create_probe_roles.sh`` (operator step, ADR-Q2 extension; same password as the
-    inspector). Skipped with that reason if they are absent; FAILS in gate mode."""
+    inspector; PROBE-01: ``probe_`` prefix, ``revenueos_test`` only, dropped by the operator teardown).
+    Absent -> skipped with that reason (dev) / FAILS in gate mode (SR-06). Test code never connects as
+    a probe role: only the API subprocess does."""
     row = inspector.query(
         "SELECT r.rolsuper, r.rolbypassrls, r.rolcanlogin FROM pg_roles r WHERE r.rolname = %s", (PROBE_MEMBER_ROLE,)
     )
     if not row:
-        msg = f"probe role {PROBE_MEMBER_ROLE} not provisioned (run tests/fixtures/create_probe_roles.sh)"
-        if os.environ.get("REVENUEOS_REQUIRE_IMPLEMENTATION") == "1":
-            pytest.fail("gate mode: " + msg, pytrace=False)
-        pytest.skip(msg)
+        from revenueos_testlib import report_blocked
+
+        report_blocked(f"probe role {PROBE_MEMBER_ROLE} not provisioned (operator step: tests/fixtures/create_probe_roles.sh)")
     assert row[0] == (False, False, True), f"probe role must be LOGIN NOSUPERUSER NOBYPASSRLS itself: {row}"
     reach = inspector.scalar(
         """
@@ -359,3 +405,99 @@ def test_fault_module_not_imported(keys) -> None:
     assert not imported(_base(keys, "production", "fresh")), f"{module} imported in production"
     assert not imported(_base(keys, "local", "synthetic")), f"{module} imported in local"
     assert imported(_base(keys, "test", "synthetic", REVENUEOS_FAULT_INJECT=FAULT)), "positive control failed"
+    # Second positive control (§8.4, BE-Q1): the forced-429 point also loads the module in test.
+    assert imported(_base(keys, "test", "synthetic", REVENUEOS_FAULT_INJECT="rate_limited")), "positive control 2 failed"
+
+
+# ---------------------------------------------------------------------------
+# S01-SEC-81: SR-08 token-config refusal matrix
+# ---------------------------------------------------------------------------
+def _sr08_value(case: str, claim: str):
+    syn = SYN[claim]
+    return {
+        "absent": UNSET,
+        "empty": "",
+        "whitespace": "   ",
+        "synthetic": syn,
+        "synthetic-padded": f"  {syn} ",
+        "synthetic-case": syn.upper(),
+    }[case]
+
+
+def assert_token_config_refused(o: Outcome, configured: dict) -> None:
+    assert_refused(o, "token_config")
+    blob = o.stdout + "\n" + o.stderr
+    for name, value in configured.items():
+        v = value.strip() if isinstance(value, str) else ""
+        if len(v) >= 6:
+            assert v not in blob and v.casefold() not in blob.casefold(), f"process output echoes the configured {name}"
+
+
+@sec(81)
+@pytest.mark.parametrize("case", ["absent", "empty", "whitespace", "synthetic", "synthetic-padded", "synthetic-case"])
+@pytest.mark.parametrize("claim", ["iss", "aud", "kid"])
+@pytest.mark.parametrize("profile", [None, "production", "staging", "pilot"], ids=["unset", "production", "staging", "pilot"])
+def test_sr08_token_config_refused(keys, profile, claim, case) -> None:
+    """S01-SEC-81 (1)-(6): outside local/test, one of iss/aud/kid absent, empty, blank, synthetic,
+    synthetic with padding, or synthetic in another case (SRQ-4), the other two ``REAL`` -> exactly one
+    ``profile_safety_refused:token_config``, non-zero exit, port never bound, values not echoed.
+    A fresh key, no fault flag and no inspector URL, so no other check can be the reason."""
+    value = _sr08_value(case, claim)
+    env = _base(keys, profile, "fresh", **{TOKEN_VARS[claim]: value})
+    configured = {k: v for k, v in env.items() if k in TOKEN_VARS.values() and v is not UNSET}
+    assert_token_config_refused(run_case(env), configured)
+
+
+@sec(81)
+@pytest.mark.parametrize("claim", ["iss", "aud", "kid"])
+def test_sr08_token_config_control_chars_fail_closed(keys, claim) -> None:
+    """S01-SEC-81 (3), tab variant: a value of only tab/space characters. The API's config parser
+    refuses non-printable characters before the profile-safety checks run, so the refusal line may be
+    the config one instead of ``token_config``; what is asserted is fail-closed: no boot, non-zero
+    exit, port never bound, no secret output."""
+    o = run_case(_base(keys, "production", "fresh", **{TOKEN_VARS[claim]: " \t "}))
+    assert not o.booted and o.returncode not in (None, 0) and not o.port_ever_accepted, o.stderr[-300:]
+    _no_secret_output(o)
+
+
+@sec(81)
+@pytest.mark.parametrize("which", ["all-absent", "all-synthetic"])
+@pytest.mark.parametrize("profile", [None, "production", "staging", "pilot"], ids=["unset", "production", "staging", "pilot"])
+def test_sr08_token_config_all_refused(keys, profile, which) -> None:
+    """S01-SEC-81 (7) all three absent, (8) all three synthetic -> token_config."""
+    values = {TOKEN_VARS[c]: (UNSET if which == "all-absent" else SYN[c]) for c in TOKEN_VARS}
+    env = _base(keys, profile, "fresh", **values)
+    configured = {k: v for k, v in env.items() if k in TOKEN_VARS.values() and v is not UNSET}
+    assert_token_config_refused(run_case(env), configured)
+
+
+@sec(81)
+def test_sr08_token_config_production_real_boots(keys) -> None:
+    """S01-SEC-81 (9) positive control: production + fresh key + all three ``REAL`` -> boots."""
+    assert_booted(run_case(_base(keys, "production", "fresh", **_real_token_env())))
+
+
+@sec(81)
+@pytest.mark.parametrize("profile", ["local", "test"])
+def test_sr08_token_config_local_test_synthetic_boot(keys, profile) -> None:
+    """S01-SEC-81 (10) positive control (= P13 without the inspector): local / test with all three
+    synthetic values set explicitly -> boots."""
+    values = {TOKEN_VARS[c]: SYN[c] for c in TOKEN_VARS}
+    assert_booted(run_case(_base(keys, profile, "synthetic", **values)))
+
+
+# ---------------------------------------------------------------------------
+# S01-SEC-86(c): the retired TEST_ DSN name is not an alias
+# ---------------------------------------------------------------------------
+@sec(86)
+def test_retired_dsn_names_ignored_by_api_only_test_url(keys) -> None:
+    """S01-SEC-86(c): the API started (clean env, ``test``) with ONLY ``REVENUEOS_TEST_DATABASE_URL``
+    (set to the app DSN value) and no APP URL refuses to start; the port is never bound."""
+    retired = "REVENUEOS_TEST_DATABASE_URL"  # listed in test_ci_checks.RETIRED_ALLOWED_FILES for this self-test
+    env = _base(keys, "test", "synthetic", REVENUEOS_APP_DATABASE_URL=UNSET, **{retired: os.environ["REVENUEOS_APP_DATABASE_URL"]})
+    o = run_case(env)
+    assert not o.booted, "the API booted from the retired TEST_ DSN name (it must not be an alias)"
+    assert o.returncode not in (None, 0), f"expected a non-zero exit (rc={o.returncode})"
+    assert not o.port_ever_accepted, "the port accepted a connection before the refusal"
+    assert "REVENUEOS_APP_DATABASE_URL" in o.stderr, f"refusal does not name the missing APP URL: {o.stderr[-300:]!r}"
+    _no_secret_output(o)

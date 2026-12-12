@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+from revenueos_testlib import report_blocked
+
 pytestmark = [pytest.mark.ci_check, pytest.mark.security]
 
 HERE = Path(__file__).resolve().parent
@@ -166,6 +168,8 @@ RETIRED_ALLOWED_FILES = {
     "tests/conftest.py",
     # the self-tests of that refusal
     "tests/security/test_superuser_guard.py",
+    # S01-SEC-86(c): the API-side self-test (the API must not treat the retired name as an alias)
+    "tests/security/test_profile_safety.py",
     # this check
     "tests/ci/test_ci_checks.py",
 }
@@ -277,3 +281,256 @@ def test_sr07_imperative_xfail_is_a_failure(tmp_path: Path) -> None:
     r = child(tmp_path / "marked" / "test_marked.py")
     out = r.stdout + r.stderr
     assert r.returncode == 4 and "xfail is forbidden" in out, out[-2000:]
+
+
+# ---------------------------------------------------------------------------
+# S01-SEC-87 (SR-06): a test that reports BLOCKED FAILS in gate mode (never skipped, never PASS)
+# ---------------------------------------------------------------------------
+SR06_CASES = {
+    "a_marker": (
+        "import pytest\n\n"
+        "@pytest.fixture\n"
+        "def side_effect(tmp_path_factory):\n"
+        "    (tmp_path_factory.getbasetemp().parent / 'FIXTURE_WAS_SET_UP').write_text('x')\n\n"
+        "@pytest.mark.blocked('x')\n"
+        "def test_a(side_effect):\n"
+        "    pass\n"
+    ),
+    "b_skip_call": "import pytest\n\ndef test_b():\n    pytest.skip('BLOCKED: x')\n",
+    "c_print_and_return": "def test_c():\n    assert 1 + 1 == 2\n    print('S01-SEC-xx partial check BLOCKED: VAR unset')\n",
+    "d_requires_env": (
+        "import pytest\n\n@pytest.mark.requires_env('QA_SR06_SURELY_UNSET_VARIABLE')\ndef test_d():\n    pass\n"
+    ),
+    "f_fixture_skip": (
+        "import pytest\n\n@pytest.fixture\ndef fx():\n    pytest.skip('BLOCKED: fixture-level')\n\n"
+        "def test_f(fx):\n    pass\n"
+    ),
+}
+
+
+def _sr06_child(tmp_path: Path, name: str, gate: bool) -> tuple[subprocess.CompletedProcess, str]:
+    d = tmp_path / ("gate" if gate else "dev") / name
+    d.mkdir(parents=True)
+    (d / f"test_{name}.py").write_text(SR06_CASES[name])
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.endswith("DATABASE_URL")
+        and not k.startswith("PYTEST_")
+        and not k.startswith("REVENUEOS_")
+        and k != "QA_SR06_SURELY_UNSET_VARIABLE"
+    }
+    env["PYTHONPATH"] = str(REPO / "tests")
+    if gate:
+        # Gate mode demands the REQUIRED_ENV set; dummy values that are never contacted.
+        # DSNs assembled at run time; ``example-*`` placeholders only, port 1, no server.
+        dsn = "postgresql" + "://example-user:example-pw@127.0.0.1:1/example_db"
+        env.update(
+            REVENUEOS_REQUIRE_IMPLEMENTATION="1",
+            REVENUEOS_API_URL="http://127.0.0.1:1",
+            REVENUEOS_INSPECTOR_DATABASE_URL=dsn,
+            REVENUEOS_APP_DATABASE_URL=dsn,
+            REVENUEOS_TOKEN_TENANT_A="example-token-a",
+            REVENUEOS_TOKEN_TENANT_B="example-token-b",
+        )
+    r = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-rA", "-p", "no:cacheprovider", "-p", "conftest",
+         "--basetemp", str(d / "bt"), "--rootdir", str(d), str(d)],
+        cwd=d,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    return r, r.stdout + r.stderr
+
+
+def _summary(out: str) -> str:
+    """The final pytest summary line, e.g. ``1 failed in 0.01s`` (with or without ``=`` padding)."""
+    import re
+
+    rx = re.compile(r"^=*\s*(\d+ [a-z]+(, \d+ [a-z]+)*) in [\d.]+s\b")
+    lines = [m.group(1) for ln in out.splitlines() if (m := rx.match(ln.strip()))]
+    return lines[-1] if lines else out[-500:]
+
+
+@pytest.mark.S01_SEC_87
+@pytest.mark.parametrize("name", sorted(SR06_CASES))
+def test_sr06_blocked_fails_in_gate_mode(tmp_path: Path, name: str) -> None:
+    """S01-SEC-87 (a)-(d) (+ (f) a fixture that skips): gate mode -> exit 1 and the summary shows
+    ``1 failed`` with no skipped/passed/error; the failure text names BLOCKED or the unset variable.
+    (a) additionally proves no fixture of a blocked test is set up in gate mode."""
+    r, out = _sr06_child(tmp_path, name, gate=True)
+    summary = _summary(out)
+    assert r.returncode == 1, out[-2000:]
+    assert "1 failed" in summary and "skipped" not in summary and "passed" not in summary and "error" not in summary, summary
+    assert "BLOCKED" in out or "QA_SR06_SURELY_UNSET_VARIABLE" in out, out[-2000:]
+    if name == "a_marker":
+        assert not (tmp_path / "gate" / name / "FIXTURE_WAS_SET_UP").exists(), "a blocked test's fixture was set up"
+
+
+@pytest.mark.S01_SEC_87
+@pytest.mark.parametrize("name", sorted(SR06_CASES))
+def test_sr06_blocked_skips_in_dev_mode(tmp_path: Path, name: str) -> None:
+    """S01-SEC-87 dev mode: (a)-(d), (f) SKIP with a reason starting ``BLOCKED`` or ``S01 implementation
+    not available``; never PASS."""
+    r, out = _sr06_child(tmp_path, name, gate=False)
+    summary = _summary(out)
+    assert r.returncode == 0, out[-2000:]
+    assert "1 skipped" in summary and "passed" not in summary and "failed" not in summary, summary
+    skip_lines = [ln for ln in out.splitlines() if ln.startswith("SKIPPED")]
+    assert skip_lines and all(
+        ("BLOCKED" in ln) or ("S01 implementation not available" in ln) for ln in skip_lines
+    ), skip_lines
+
+
+# ---------------------------------------------------------------------------
+# S01-SEC-83 (PROBE-01): `probe_` in any production migration fails CI
+# ---------------------------------------------------------------------------
+PROBE_SCAN = HERE / "check_probe_roles.py"
+PROBE_MIGRATIONS = REPO / "tests" / "security" / "fixtures" / "probe_migrations"
+
+
+@pytest.mark.S01_SEC_83
+def test_sec83_production_migrations_have_no_probe_roles() -> None:
+    """S01-SEC-83: the repository's migrations (packages/persistence) contain no ``probe_``."""
+    r = _run(PROBE_SCAN)
+    assert r.returncode == 0, f"probe-role-scan failed (rc={r.returncode}):\n{r.stdout}{r.stderr}"
+    assert "0 finding(s)" in r.stdout and " 0 file(s)" not in r.stdout
+
+
+@pytest.mark.S01_SEC_83
+def test_sec83_self_test_every_fixture_is_named() -> None:
+    """S01-SEC-83 self-test: ``CREATE ROLE probe_x``, ``"PROBE_" "x"`` and a word split across string
+    literals each make the scan exit 1 and are named; an empty directory exits 2 (never vacuous)."""
+    files = sorted(p.name for p in PROBE_MIGRATIONS.iterdir() if p.is_file())
+    assert len(files) >= 3, files
+    r = _run(PROBE_SCAN, "--migrations-dir", str(PROBE_MIGRATIONS))
+    assert r.returncode == 1, r.stdout + r.stderr
+    for name in files:
+        assert name in r.stdout, f"{name} not reported\n{r.stdout}"
+    assert "probe_ (split)" in r.stdout, "pass 2 (quotes/whitespace removed) never fired"
+
+
+@pytest.mark.S01_SEC_83
+def test_sec83_scan_of_nothing_fails(tmp_path: Path) -> None:
+    (tmp_path / "migrations").mkdir()
+    r = _run(PROBE_SCAN, "--migrations-dir", str(tmp_path / "migrations"))
+    assert r.returncode == 2, r.stdout + r.stderr
+
+
+# ---------------------------------------------------------------------------
+# S01-SEC-86(d): DSN variable names outside tests/ are the three role-named ones
+# ---------------------------------------------------------------------------
+ROLE_DSN_NAMES = {"REVENUEOS_APP_DATABASE_URL", "REVENUEOS_MIGRATION_DATABASE_URL", "REVENUEOS_INSPECTOR_DATABASE_URL"}
+# A line that names another DSN variable only to say it is refused, retired or ignored is allowed.
+DSN_CONTEXT_OK = ("ignored", "retired", "refus", "not an alias", "no alias", "rejected")
+
+
+def scan_dsn_names(root: Path, rels: list[str]) -> list[str]:
+    import re
+
+    rx = re.compile(r"\bREVENUEOS_[A-Z0-9_]*DATABASE_URL\b")
+    offenders = []
+    for rel in rels:
+        path = root / rel
+        if not path.is_file() or "__pycache__" in rel or "/.mypy_cache/" in f"/{rel}":
+            continue
+        for lineno, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
+            for name in set(rx.findall(line)) - ROLE_DSN_NAMES:
+                if not any(w in line.lower() for w in DSN_CONTEXT_OK):
+                    offenders.append(f"{rel}:{lineno}: {name}")
+    return offenders
+
+
+@pytest.mark.S01_SEC_86
+def test_sec86d_only_role_named_dsn_variables_outside_tests() -> None:
+    """S01-SEC-86(d): apps/, packages/, infra/, .github/ and the Makefile name no DSN variable other than
+    the three role-named ones, except on a line that documents it as ignored/retired/refused."""
+    out = subprocess.run(
+        ["git", "-C", str(REPO), "ls-files", "-z", "--cached", "--others", "--exclude-standard",
+         "apps", "packages", "infra", ".github", "Makefile"],
+        check=True,
+        capture_output=True,
+    ).stdout.decode()
+    rels = sorted({p for p in out.split("\0") if p})
+    assert rels, "nothing to scan"
+    offenders = scan_dsn_names(REPO, rels)
+    assert not offenders, "non-role-named DSN variables: " + "; ".join(offenders)
+
+
+@pytest.mark.S01_SEC_86
+def test_sec86d_self_test(tmp_path: Path) -> None:
+    """Self-test: a retired name and an invented ``*DATABASE_URL`` are reported; documentation that a
+    name is ignored, and the three role names, are not. Names assembled at run time."""
+    retired = "REVENUEOS_" + "TEST_DATABASE_URL"
+    invented = "REVENUEOS_" + "READONLY_DATABASE_URL"
+    (tmp_path / "bad.py").write_text(f'url = os.environ["{retired}"]\nother = os.environ.get("{invented}")\n')
+    (tmp_path / "ok.py").write_text(
+        f'# {retired} is ignored (retired, no alias)\nurl = os.environ["REVENUEOS_APP_DATABASE_URL"]\n'
+    )
+    got = scan_dsn_names(tmp_path, ["bad.py", "ok.py"])
+    assert got == [f"bad.py:1: {retired}", f"bad.py:2: {invented}"], got
+
+
+# ---------------------------------------------------------------------------
+# S01-SEC-85 (ADR 1): history-secret baseline lint (read-only; Platform owns the baseline and the scan)
+# ---------------------------------------------------------------------------
+@pytest.mark.S01_SEC_85
+def test_sec85_history_baseline_is_exactly_12_fingerprints() -> None:
+    """S01-SEC-85 (static part): ``.gitleaks-baseline.json`` holds exactly the 12 known findings, each
+    identified by a unique fingerprint ``<commit>:<file>:<rule>:<line>`` that matches its own fields, with
+    no secret values stored. The "any NEW finding fails" part needs gitleaks on full history
+    (``make scan-secrets``, Platform, CI job ``secret-scan``); it is not run here."""
+    import json
+
+    path = REPO / ".gitleaks-baseline.json"
+    if not path.is_file():
+        report_blocked("no .gitleaks-baseline.json in the working tree (Platform deliverable, S01-SEC-85)")
+    entries = json.loads(path.read_text())
+    assert isinstance(entries, list) and len(entries) == 12, f"expected 12 baseline findings, got {len(entries)}"
+    fps = [e.get("Fingerprint") for e in entries]
+    assert len(set(fps)) == 12, "duplicate fingerprints"
+    for e in entries:
+        assert e["Fingerprint"] == f"{e['Commit']}:{e['File']}:{e['RuleID']}:{e['StartLine']}", e["Fingerprint"]
+        for k in ("Secret", "Match"):
+            assert not e.get(k), f"baseline entry stores a {k} value: {e['Fingerprint']}"
+
+
+# ---------------------------------------------------------------------------
+# S01-SEC-22 (A-07, D-05): tenant context only via set_config('app.tenant_id', <bind>, true)
+# ---------------------------------------------------------------------------
+TENANT_SCAN = HERE / "check_tenant_context.py"
+TENANT_BAD = REPO / "tests" / "security" / "fixtures" / "tenant_context_bad"
+TENANT_GOOD = REPO / "tests" / "security" / "fixtures" / "tenant_context_good"
+
+
+@pytest.mark.S01_SEC_22
+def test_sec22_application_sets_tenant_context_safely() -> None:
+    """S01-SEC-22: every app.tenant_id write in apps/ and packages/ (tests excluded) is
+    set_config('app.tenant_id', <bind parameter>, true); reads use current_setting(..., true)."""
+    r = _run(TENANT_SCAN)
+    assert r.returncode == 0, f"tenant-context-scan failed (rc={r.returncode}):\n{r.stdout}{r.stderr}"
+    assert "0 finding(s)" in r.stdout
+
+
+@pytest.mark.S01_SEC_22
+def test_sec22_self_test_every_fixture_is_named() -> None:
+    """S01-SEC-22 self-test: SET, SET SESSION, SET LOCAL with an f-string, set_config(..., false), and
+    %-/f-string/.format()-interpolated tenant ids each make the scan exit 1 and are named; the good
+    fixture (bind parameter + true, current_setting read) passes; an empty tree exits 2."""
+    files = sorted(p.name for p in TENANT_BAD.iterdir() if p.is_file())
+    assert len(files) >= 7, files
+    r = _run(TENANT_SCAN, str(TENANT_BAD))
+    assert r.returncode == 1, r.stdout + r.stderr
+    for name in files:
+        assert name in r.stdout, f"{name} not reported\n{r.stdout}"
+    r = _run(TENANT_SCAN, str(TENANT_GOOD))
+    assert r.returncode == 0 and "0 finding(s)" in r.stdout, r.stdout + r.stderr
+
+
+@pytest.mark.S01_SEC_22
+def test_sec22_scan_of_nothing_fails(tmp_path: Path) -> None:
+    (tmp_path / "mod.py").write_text("x = 1\n")
+    r = _run(TENANT_SCAN, str(tmp_path))
+    assert r.returncode == 2, r.stdout + r.stderr

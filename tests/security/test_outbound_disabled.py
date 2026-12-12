@@ -25,7 +25,7 @@ from urllib.parse import urlsplit
 import pytest
 
 from revenueos_e2e import MINT_ENV, TENANT_A_B_ENV
-from revenueos_testlib import Api, Db, assert_no_write, body_json, new_key, valid_goal_body
+from revenueos_testlib import Api, Db, assert_no_write, body_json, new_key, report_blocked, valid_goal_body
 
 from ._assertions import ERR, NOLEAK
 from ._proc import RUN_ENV, ApiProcess, key_file_var, process_sockets, public_pem, synthetic_public_key
@@ -117,7 +117,7 @@ def test_outbound_true_rejected_and_no_egress_e2e(db: Db, principals, tmp_path: 
     (4) the proxy sink received 0 connections; every remote endpoint of the API's sockets is loopback
         and is the PostgreSQL port or a client of the API's own port."""
     if not Path("/proc/self/net/tcp").exists():
-        pytest.skip("BLOCKED: /proc/<pid>/net not available on this platform (socket sampling needs Linux)")
+        report_blocked("/proc/<pid>/net not available on this platform (socket sampling needs Linux)")
     sink = Sink()
     proxy = f"http://127.0.0.1:{sink.port}"
     pub = Path(os.environ.get("REVENUEOS_SYNTHETIC_PUBLIC_KEY_FILE") or "")

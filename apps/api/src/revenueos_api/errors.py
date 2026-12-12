@@ -3,22 +3,19 @@
 Every message is a fixed sentence per code (never built from input). ``reason`` is a short
 machine word for SERVER LOGS only; it is never put in a response (D-04).
 
-Every code emitted comes from ``revenueos_contracts.ErrorCode``; the HTTP status comes from
-``http_status_for`` (D-03). The single exception is 405 (ADR-Q7, open): D-03 has no code for
-it, and the contract forbids inventing one, so a 405 carries ``not_found`` (the requested
-method does not exist on this resource) plus an ``Allow`` header. If ADR-Q7 is decided
-differently only ``METHOD_NOT_ALLOWED_CODE`` changes.
+Every code emitted comes from ``revenueos_contracts.ErrorCode`` and every HTTP status from
+``http_status_for`` (D-03), with no exception. 405 is ``method_not_allowed`` (ADR-Q7 owner
+override, contracts 0.3.1); it always carries an ``Allow`` header listing the methods the matched
+route serves (``requires_allow_header``). The interim ``not_found`` mapping is retired.
 """
 
 from __future__ import annotations
 
 from typing import Any, Final
 
-from revenueos_contracts import ErrorCode, ErrorV1, http_status_for, requires_retry_after
+from revenueos_contracts import ErrorCode, ErrorV1, http_status_for, requires_allow_header, requires_retry_after
 
 __all__ = [
-    "METHOD_NOT_ALLOWED_CODE",
-    "METHOD_NOT_ALLOWED_MESSAGE",
     "RETRY_AFTER_SECONDS",
     "WWW_AUTHENTICATE",
     "ApiError",
@@ -33,6 +30,7 @@ MESSAGES: Final[dict[ErrorCode, str]] = {
     ErrorCode.UNAUTHENTICATED: "Authentication required.",
     ErrorCode.FORBIDDEN: "The request is not permitted.",
     ErrorCode.NOT_FOUND: "Resource not found.",
+    ErrorCode.METHOD_NOT_ALLOWED: "Method not allowed for this resource.",
     ErrorCode.IDEMPOTENCY_KEY_CONFLICT: "The Idempotency-Key was already used for a different request.",
     ErrorCode.PAYLOAD_TOO_LARGE: "The request body is too large.",
     ErrorCode.UNSUPPORTED_MEDIA_TYPE: "Content-Type must be application/json without content encoding.",
@@ -44,14 +42,11 @@ MESSAGES: Final[dict[ErrorCode, str]] = {
     ErrorCode.DEPENDENCY_UNAVAILABLE: "A dependency is temporarily unavailable. Retry later.",
 }
 
-METHOD_NOT_ALLOWED_CODE: Final = ErrorCode.NOT_FOUND  # ADR-Q7 (open); see module docstring
-METHOD_NOT_ALLOWED_MESSAGE: Final = "Method not allowed for this resource."
-
-
 class ApiError(Exception):
     """A request ends with an ``ErrorV1`` response.
 
-    ``status`` defaults to the D-03 mapping of ``code``; it differs only for 405 (ADR-Q7).
+    The HTTP status is always the contract mapping of ``code`` (``http_status_for``). A code that
+    requires an ``Allow`` header (405) without one is a programming error: refused here.
     """
 
     def __init__(
@@ -60,16 +55,16 @@ class ApiError(Exception):
         *,
         reason: str,
         details: dict[str, Any] | None = None,
-        status: int | None = None,
-        message: str | None = None,
         headers: dict[str, str] | None = None,
     ) -> None:
         self.code = ErrorCode(code)
         self.reason = reason
         self.details = details
-        self.status = status if status is not None else http_status_for(self.code)
-        self.message = message or MESSAGES[self.code]
+        self.status = http_status_for(self.code)
+        self.message = MESSAGES[self.code]
         self.headers = dict(headers or {})
+        if requires_allow_header(self.code) and not self.headers.get("Allow"):
+            raise ValueError("a method_not_allowed error needs a non-empty Allow header")
         super().__init__(f"{self.code.value}:{reason}")
 
 

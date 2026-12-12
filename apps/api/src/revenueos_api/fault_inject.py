@@ -10,9 +10,12 @@ configuration only: no header, query parameter or body field can trigger it (FI-
 
 Points (``config.SUPPORTED_FAULT_POINTS``):
 
-* ``after_goal_insert``: raise inside the goal transaction after the ``goal_requests`` and
-  ``goals`` inserts and before the ``outbox_events`` insert; the transaction rolls back and the
-  request ends with 500 ``internal_error``.
+* ``after_goal_insert``: a simulated **database fault** inside the goal transaction, after the
+  ``goal_requests`` and ``goals`` inserts and before the ``outbox_events`` insert. The hook raises
+  ``InjectedFault``, a ``store.DependencyUnavailable`` (reason ``injected_db_fault``), so the
+  transaction context rolls back (nothing is committed: no goal, request or outbox row) and the
+  request ends with exactly **503** ``dependency_unavailable`` + ``Retry-After`` (SR-05, §8.4),
+  the same response as a real DB outage at that point.
 * ``rate_limited`` / ``spend_cap_reached``: the reserved step 5 of ``ERROR_CHECK_ORDER`` reports
   that limit for every request that reaches it (429 + ``Retry-After``). S01 has no limiter and
   no spend enforcement (Q-8 ships in S04); this exists only so QA can exercise the 429 rows of
@@ -25,12 +28,18 @@ import os
 from dataclasses import dataclass
 
 from .config import SUPPORTED_FAULT_POINTS
+from .store import DependencyUnavailable
 
-__all__ = ["FaultHook", "InjectedFault", "build_fault_hook"]
+__all__ = ["INJECTED_DB_FAULT_REASON", "FaultHook", "InjectedFault", "build_fault_hook"]
+
+INJECTED_DB_FAULT_REASON = "injected_db_fault"  # access-log ``reason``: marks the 503 as forced
 
 
-class InjectedFault(RuntimeError):
-    """Deliberate test failure. Carries no request data."""
+class InjectedFault(DependencyUnavailable):
+    """Deliberate test-only database fault (-> rollback, 503). Carries no request data."""
+
+    def __init__(self) -> None:
+        super().__init__(INJECTED_DB_FAULT_REASON)
 
 
 @dataclass(frozen=True)
@@ -40,7 +49,7 @@ class FaultHook:
     def at(self, current: str) -> None:
         """Raise ``InjectedFault`` when execution reaches the configured raising point."""
         if current == self.point == "after_goal_insert":
-            raise InjectedFault("injected fault")
+            raise InjectedFault()
 
     def forced_limit(self) -> str | None:
         """``"rate_limited"`` / ``"spend_cap_reached"`` if step 5 is forced, else ``None``."""

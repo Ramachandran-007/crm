@@ -11,6 +11,13 @@ pre-S01 amendments (docs/decisions/S01-ratified.md §6): ``parse_json_strict``,
 ``parse_json_strict``, ``ErrorCode.SPEND_CAP_REACHED`` (429),
 ``ERROR_CHECK_ORDER`` (Q-9 precedence, amends D-04), ``GoalStatus.PAUSED_BUDGET``
 and the Q-8 spend-cap constants (enforced from S04).
+
+0.3.1 (S01-ratified §8.4): ``ErrorCode.METHOD_NOT_ALLOWED`` (405 + ``Allow``,
+ADR-Q7) and the routing steps at the head of ``ERROR_CHECK_ORDER``; Q-12
+``paused_budget`` exits (``resume_target``, ``can_exit_paused_budget``,
+7-day auto-cancel); Q-11 ``remaining_budget_minor`` / ``reservation_allowed``;
+Q-13 calendar windows (``SPEND_WINDOW_TZ``, ``window_reset_utc``,
+``retry_after_seconds``).
 """
 
 from __future__ import annotations
@@ -27,6 +34,7 @@ from .approvals import (
 )
 from .currency import ISO_4217_CODES, is_iso4217
 from .errors import (
+    ALLOW_HEADER_ERROR_CODES,
     DEFAULT_MAX_BODY_BYTES,
     ERROR_CHECK_ORDER,
     HTTP_STATUS_BY_ERROR_CODE,
@@ -36,6 +44,7 @@ from .errors import (
     ErrorCode,
     ErrorV1,
     http_status_for,
+    requires_allow_header,
     requires_retry_after,
 )
 from .events import (
@@ -88,9 +97,14 @@ from .jcs import (
 from .lifecycle import (
     GOAL_TRANSITIONS,
     INITIAL_GOAL_STATUS,
+    PAUSED_BUDGET_AUTO_CANCEL_AFTER,
+    PAUSED_BUDGET_RESUMABLE_STATES,
     TERMINAL_GOAL_STATUSES,
     GoalStatus,
+    can_exit_paused_budget,
     can_transition,
+    paused_budget_auto_cancel_due,
+    resume_target,
 )
 from .money import (
     AMOUNT_MINOR_MAX,
@@ -104,6 +118,14 @@ from .spend_caps import (
     SPEND_CAP_GLOBAL_MONTH_MINOR,
     SPEND_CAP_PER_GOAL_MINOR,
     SPEND_CAP_PER_TENANT_DAY_MINOR,
+    SPEND_WINDOW_TZ,
+    SpendWindow,
+    remaining_budget_minor,
+    reservation_allowed,
+    retry_after_seconds,
+    window_remaining_minor,
+    window_reset_utc,
+    window_start_utc,
 )
 from .validation import (
     MAX_VALIDATION_DETAILS,
@@ -112,7 +134,7 @@ from .validation import (
     safe_validation_details,
 )
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 CONTRACTS_VERSION = __version__
 
 __all__ = [  # noqa: RUF022 - grouped by topic on purpose
@@ -150,9 +172,16 @@ __all__ = [  # noqa: RUF022 - grouped by topic on purpose
     "TERMINAL_GOAL_STATUSES",
     "INITIAL_GOAL_STATUS",
     "can_transition",
+    # paused_budget exits (Q-12)
+    "PAUSED_BUDGET_RESUMABLE_STATES",
+    "PAUSED_BUDGET_AUTO_CANCEL_AFTER",
+    "resume_target",
+    "can_exit_paused_budget",
+    "paused_budget_auto_cancel_due",
     # errors / validation
     "HTTP_STATUS_BY_ERROR_CODE",
     "RETRY_AFTER_ERROR_CODES",
+    "ALLOW_HEADER_ERROR_CODES",
     "UNSUPPORTED_GOAL_TYPE_ERROR_TYPE",
     "DEFAULT_MAX_BODY_BYTES",
     "MAX_VALIDATION_DETAILS",
@@ -160,6 +189,7 @@ __all__ = [  # noqa: RUF022 - grouped by topic on purpose
     "ErrorCheck",
     "http_status_for",
     "requires_retry_after",
+    "requires_allow_header",
     "is_unsupported_goal_type",
     # events
     "EVENT_SCHEMA_ID",
@@ -203,11 +233,19 @@ __all__ = [  # noqa: RUF022 - grouped by topic on purpose
     "DecimalString",
     "ISO_4217_CODES",
     "is_iso4217",
-    # spend caps (Q-8; enforced from S04)
+    # spend caps (Q-8, Q-11, Q-13; enforced from S04)
     "SPEND_CAP_PER_GOAL_MINOR",
     "SPEND_CAP_PER_TENANT_DAY_MINOR",
     "SPEND_CAP_GLOBAL_MONTH_MINOR",
     "SPEND_CAP_CURRENCY",
+    "SPEND_WINDOW_TZ",
+    "SpendWindow",
+    "window_remaining_minor",
+    "remaining_budget_minor",
+    "reservation_allowed",
+    "window_start_utc",
+    "window_reset_utc",
+    "retry_after_seconds",
     "__version__",
     "CONTRACTS_VERSION",
 ]

@@ -15,7 +15,7 @@ import time
 import pytest
 
 from revenueos_e2e import BODY_LIMIT, assert_one_error, auth, padded, raw_http, with_raw
-from revenueos_testlib import Api, Db, assert_no_write, new_key, valid_goal_body
+from revenueos_testlib import Api, Db, assert_no_write, new_key, require_env, valid_goal_body
 
 from ._rows import new_marker
 
@@ -72,8 +72,9 @@ def test_limit_before_parse(env, db: Db, principals) -> None:
     (c) a 10 MiB valid body -> 413 (not 422 = parsed, not 500); (d) Content-Length 10,000,000 with
     1 KiB sent -> 413 within 3 s; (e) chunked, no Content-Length, 70 KB in 4 KB chunks -> 413;
     (f) Content-Encoding gzip (10 KB inflating to 10 MiB) -> 415, never decompressed; (g) a normal
-    G0 afterwards -> 202 within 5 s. RSS growth over the row < 64 MiB when REVENUEOS_API_PID is set
-    (otherwise the RSS part is reported BLOCKED in the output and not asserted)."""
+    G0 afterwards -> 202 within 5 s. RSS growth over the row < 64 MiB (needs REVENUEOS_API_PID, the
+    API's pid). SR-06: without it the HTTP part still runs first, then the test SKIPS (dev) or FAILS
+    (gate mode) with the missing variable; it never prints BLOCKED and passes."""
     tok = principals.p_a1
     pid = int(os.environ["REVENUEOS_API_PID"]) if (os.environ.get("REVENUEOS_API_PID") or "").isdigit() else None
     rss0 = _rss_kib(pid) if pid else None
@@ -125,11 +126,11 @@ def test_limit_before_parse(env, db: Db, principals) -> None:
     t0 = time.monotonic()
     ok = Api(env.api_url, tok).post_goal(valid_goal_body(new_marker()), new_key())
     assert ok.status_code == 202 and time.monotonic() - t0 <= 5.0, ok.text[:200]
-    if pid and rss0:
-        rss1 = _rss_kib(pid)
-        assert rss1 is not None and rss1 - rss0 < 64 * 1024, f"API RSS grew by {(rss1 or 0) - rss0} KiB"
-    else:
-        print("S01-SEC-53 RSS check BLOCKED: REVENUEOS_API_PID unset (API pid unknown to the test)")
+    require_env("REVENUEOS_API_PID")  # SR-06: the RSS part is required, not optional
+    assert pid is not None, "REVENUEOS_API_PID must be the API's numeric pid"
+    assert rss0 is not None, f"cannot read /proc/{pid}/status for REVENUEOS_API_PID={pid} (is it the API process?)"
+    rss1 = _rss_kib(pid)
+    assert rss1 is not None and rss1 - rss0 < 64 * 1024, f"API RSS grew by {(rss1 or 0) - rss0} KiB"
 
 
 # ---------------------------------------------------------------------------
@@ -218,3 +219,34 @@ def test_content_type_control_charset(env, principals) -> None:
     r = _post(env, principals.p_a1, json.dumps(valid_goal_body(new_marker())).encode(), new_key(),
               content_type="application/json; charset=utf-8")
     assert r.status_code == 202, r.text[:200]
+
+
+# ---------------------------------------------------------------------------
+# S01-SEC-79 (b), (d), (f): the app's 64 KiB limit counts the bytes actually read (Q-10, §8.4)
+# ---------------------------------------------------------------------------
+@sec(79)
+def test_limit_counts_bytes_read(env, db: Db, principals) -> None:
+    """API directly (no edge), chunked, no Content-Length: (b) exactly 65,536 bytes (G0 padded with JSON
+    whitespace) -> 202 (the count is exact); (d) 65,537 bytes in 1-byte chunks -> 413 payload_too_large,
+    NOWRITE; (f) afterwards a normal G0 on a new connection -> 202. (a), (c), (e) are
+    ``tests/acceptance/test_error_precedence.py::test_row1b_413_streaming`` / ``test_row1_413_beats_415``."""
+    tok = principals.p_a1
+    headers = [*auth(tok), ("Content-Type", "application/json")]
+    # (b) exactly the limit
+    marker_b, key_b = new_marker(), new_key()
+    exact = padded(valid_goal_body(marker_b), BODY_LIMIT)
+    assert len(exact) == 65_536
+    r = raw_http(env.api_url, "POST", "/v1/goals", [*headers, ("Idempotency-Key", key_b)],
+                 [exact[i : i + 4096] for i in range(0, len(exact), 4096)], chunked=True)
+    assert r.status_code == 202, f"(b) exactly 65,536 bytes -> {r.status_code}: {r.text[:200]}"
+    # (d) one byte over, sent one byte per chunk
+    marker_d, key_d = new_marker(), new_key()
+    over = padded(valid_goal_body(marker_d), BODY_LIMIT + 1)
+    before = db.table_counts()
+    r = raw_http(env.api_url, "POST", "/v1/goals", [*headers, ("Idempotency-Key", key_d)],
+                 [over[i : i + 1] for i in range(len(over))], chunked=True, timeout=120)
+    assert_one_error(r, 413, "payload_too_large", secrets=(tok,))
+    assert_no_write(db, before, marker=marker_d, key=key_d)
+    # (f) still healthy
+    ok = Api(env.api_url, tok).post_goal(valid_goal_body(new_marker()), new_key())
+    assert ok.status_code == 202, f"(f) {ok.status_code}: {ok.text[:200]}"

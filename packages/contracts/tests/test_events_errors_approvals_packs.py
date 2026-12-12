@@ -8,6 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from revenueos_contracts import (
+    ALLOW_HEADER_ERROR_CODES,
     DEFAULT_MAX_BODY_BYTES,
     ERROR_CHECK_ORDER,
     HTTP_STATUS_BY_ERROR_CODE,
@@ -27,6 +28,7 @@ from revenueos_contracts import (
     IndustryPackManifestV1,
     approval_scope_hash,
     http_status_for,
+    requires_allow_header,
     requires_retry_after,
 )
 
@@ -205,12 +207,14 @@ D03 = {
     "dependency_unavailable": 503,
 }
 # Contract 0.3.0: D-03 set + Q-8 ``spend_cap_reached`` (429, Retry-After).
-CODES = {**D03, "spend_cap_reached": 429}
+# Contract 0.3.1: + ADR-Q7 ``method_not_allowed`` (405, Allow).
+CODES = {**D03, "spend_cap_reached": 429, "method_not_allowed": 405}
 RETRY_AFTER = {"rate_limited", "spend_cap_reached", "dependency_unavailable"}
 
 
-def test_error_codes_exact_d03_set_plus_q8() -> None:
+def test_error_codes_exact_d03_set_plus_q8_and_adr_q7() -> None:
     assert {c.value for c in ErrorCode} == set(CODES)
+    assert len(ErrorCode) == 13
     assert set(D03) < {c.value for c in ErrorCode}  # nothing from D-03 dropped
     assert "idempotency_conflict" not in {c.value for c in ErrorCode}  # renamed (D-01/D-03)
 
@@ -241,6 +245,27 @@ def test_retry_after_codes() -> None:
     assert {c.value for c in ErrorCode if http_status_for(c) in (429, 503)} == RETRY_AFTER
 
 
+def test_method_not_allowed_is_405_with_allow_header() -> None:
+    assert ErrorCode.METHOD_NOT_ALLOWED.value == "method_not_allowed"
+    assert http_status_for("method_not_allowed") == 405
+    assert requires_allow_header(ErrorCode.METHOD_NOT_ALLOWED)
+    assert not requires_retry_after(ErrorCode.METHOD_NOT_ALLOWED)
+    # Allow is sent with 405 and with nothing else; 405 has exactly one code.
+    assert ALLOW_HEADER_ERROR_CODES == frozenset({ErrorCode.METHOD_NOT_ALLOWED})
+    assert not any(requires_allow_header(c) for c in set(CODES) - {"method_not_allowed"})
+    assert [c for c in ErrorCode if http_status_for(c) == 405] == [ErrorCode.METHOD_NOT_ALLOWED]
+    # ADR-Q7 replaces the interim not_found-on-405: not_found stays 404 only.
+    assert http_status_for(ErrorCode.NOT_FOUND) == 404
+
+
+@pytest.mark.parametrize("code", ["METHOD_NOT_ALLOWED", "method-not-allowed", "method_not_allowed ", "405"])
+def test_method_not_allowed_spelling_is_exact(code: str) -> None:
+    with pytest.raises(ValueError):
+        requires_allow_header(code)
+    with pytest.raises(ValidationError):
+        ErrorV1.model_validate({"code": code, "message": "x", "request_id": "req-1"})
+
+
 def test_spend_cap_reached_is_429_with_retry_after() -> None:
     assert ErrorCode.SPEND_CAP_REACHED.value == "spend_cap_reached"
     assert http_status_for(ErrorCode.SPEND_CAP_REACHED) == 429
@@ -250,6 +275,8 @@ def test_spend_cap_reached_is_429_with_retry_after() -> None:
 # ---- Q-9 error precedence (amends D-04) ---------------------------------------
 
 Q9_ORDER = [
+    ("route", 404, {"not_found"}),  # 0.3.1 routing steps (ADR-Q7; placement ADR Q-14)
+    ("method", 405, {"method_not_allowed"}),
     ("body_size", 413, {"payload_too_large"}),
     ("content_type", 415, {"unsupported_media_type"}),
     ("authn", 401, {"unauthenticated"}),
@@ -264,7 +291,9 @@ Q9_ORDER = [
 def test_error_check_order_is_the_q9_order() -> None:
     got = [(c.step, c.http_status, {code.value for code in c.codes}) for c in ERROR_CHECK_ORDER]
     assert got == Q9_ORDER
-    assert [c.http_status for c in ERROR_CHECK_ORDER] == [413, 415, 401, 403, 429, 422, 409, 422]
+    assert [c.http_status for c in ERROR_CHECK_ORDER] == [404, 405, 413, 415, 401, 403, 429, 422, 409, 422]
+    # The owner's Q-9 order is unchanged after the routing prefix.
+    assert [c.http_status for c in ERROR_CHECK_ORDER[2:]] == [413, 415, 401, 403, 429, 422, 409, 422]
 
 
 def test_error_check_order_is_consistent_with_status_map() -> None:
@@ -286,16 +315,20 @@ def test_error_check_order_keeps_the_d04_property() -> None:
     # never be compared by fingerprint.
     assert steps.index("parse_canonical") < steps.index("idempotency") < steps.index("validation")
     # Q-9: body size and content type are checked before authentication.
-    assert steps[:3] == ["body_size", "content_type", "authn"]
+    assert steps[2:5] == ["body_size", "content_type", "authn"]
+    # 0.3.1: routing (path, then method) before any body or auth check, so an
+    # unserved route or method never reads the body. Unknown path -> 404, never 405.
+    assert steps[:2] == ["route", "method"]
 
 
 def test_every_client_error_code_has_a_check_step() -> None:
     covered = {code for c in ERROR_CHECK_ORDER for code in c.codes}
-    # Not request-precedence checks: not_found is a resource outcome after all
-    # checks pass; 5xx codes are server-side failures at any point.
-    outside = {ErrorCode.NOT_FOUND, ErrorCode.INTERNAL_ERROR, ErrorCode.DEPENDENCY_UNAVAILABLE}
+    # 5xx codes are server-side failures at any point, not precedence steps.
+    # not_found is the ``route`` step AND the resource outcome after validation.
+    outside = {ErrorCode.INTERNAL_ERROR, ErrorCode.DEPENDENCY_UNAVAILABLE}
     assert covered | outside == set(ErrorCode)
     assert not covered & outside
+    assert ErrorCode.NOT_FOUND in covered
 
 
 def test_error_check_order_is_immutable() -> None:

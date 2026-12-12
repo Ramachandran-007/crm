@@ -1,0 +1,86 @@
+[
+  {
+    "Fingerprint": "33ed92e1e96af45329aa78a31b69044de9024f8c:infra/local/.env.example:revenueos-password-assignment:21",
+    "Commit": "33ed92e1e96af45329aa78a31b69044de9024f8c",
+    "File": "infra/local/.env.example",
+    "RuleID": "revenueos-password-assignment",
+    "StartLine": 21
+  },
+  {
+    "Fingerprint": "33ed92e1e96af45329aa78a31b69044de9024f8c:infra/local/.env.example:revenueos-password-assignment:25",
+    "Commit": "33ed92e1e96af45329aa78a31b69044de9024f8c",
+    "File": "infra/local/.env.example",
+    "RuleID": "revenueos-password-assignment",
+    "StartLine": 25
+  },
+  {
+    "Fingerprint": "33ed92e1e96af45329aa78a31b69044de9024f8c:infra/local/.env.example:revenueos-password-assignment:30",
+    "Commit": "33ed92e1e96af45329aa78a31b69044de9024f8c",
+    "File": "infra/local/.env.example",
+    "RuleID": "revenueos-password-assignment",
+    "StartLine": 30
+  },
+  {
+    "Fingerprint": "33ed92e1e96af45329aa78a31b69044de9024f8c:infra/local/.env.example:revenueos-password-assignment:50",
+    "Commit": "33ed92e1e96af45329aa78a31b69044de9024f8c",
+    "File": "infra/local/.env.example",
+    "RuleID": "revenueos-password-assignment",
+    "StartLine": 50
+  },
+  {
+    "Fingerprint": "33ed92e1e96af45329aa78a31b69044de9024f8c:infra/local/.env.example:revenueos-postgres-url-password:37",
+    "Commit": "33ed92e1e96af45329aa78a31b69044de9024f8c",
+    "File": "infra/local/.env.example",
+    "RuleID": "revenueos-postgres-url-password",
+    "StartLine": 37
+  },
+  {
+    "Fingerprint": "33ed92e1e96af45329aa78a31b69044de9024f8c:infra/local/.env.example:revenueos-postgres-url-password:38",
+    "Commit": "33ed92e1e96af45329aa78a31b69044de9024f8c",
+    "File": "infra/local/.env.example",
+    "RuleID": "revenueos-postgres-url-password",
+    "StartLine": 38
+  },
+  {
+    "Fingerprint": "33ed92e1e96af45329aa78a31b69044de9024f8c:infra/local/.env.example:revenueos-postgres-url-password:39",
+    "Commit": "33ed92e1e96af45329aa78a31b69044de9024f8c",
+    "File": "infra/local/.env.example",
+    "RuleID": "revenueos-postgres-url-password",
+    "StartLine": 39
+  },
+  {
+    "Fingerprint": "33ed92e1e96af45329aa78a31b69044de9024f8c:infra/local/.env.example:revenueos-postgres-url-password:40",
+    "Commit": "33ed92e1e96af45329aa78a31b69044de9024f8c",
+    "File": "infra/local/.env.example",
+    "RuleID": "revenueos-postgres-url-password",
+    "StartLine": 40
+  },
+  {
+    "Fingerprint": "7ac2c2f892f46134bd447d231c21a4da1df61676:infra/local/.env.example:revenueos-password-assignment:38",
+    "Commit": "7ac2c2f892f46134bd447d231c21a4da1df61676",
+    "File": "infra/local/.env.example",
+    "RuleID": "revenueos-password-assignment",
+    "StartLine": 38
+  },
+  {
+    "Fingerprint": "acbfb6a9233267cffbc8b193dcb74cffbc661a9f:docs/evidence/S01_TEST_PLAN.md:revenueos-password-assignment:185",
+    "Commit": "acbfb6a9233267cffbc8b193dcb74cffbc661a9f",
+    "File": "docs/evidence/S01_TEST_PLAN.md",
+    "RuleID": "revenueos-password-assignment",
+    "StartLine": 185
+  },
+  {
+    "Fingerprint": "acbfb6a9233267cffbc8b193dcb74cffbc661a9f:tests/fixtures/create_inspector_role.sh:revenueos-password-assignment:22",
+    "Commit": "acbfb6a9233267cffbc8b193dcb74cffbc661a9f",
+    "File": "tests/fixtures/create_inspector_role.sh",
+    "RuleID": "revenueos-password-assignment",
+    "StartLine": 22
+  },
+  {
+    "Fingerprint": "b81718203f0774aea4b54214d78b0ff7e8966ae2:packages/persistence/tests/test_migrations_db.py:revenueos-postgres-url-password:209",
+    "Commit": "b81718203f0774aea4b54214d78b0ff7e8966ae2",
+    "File": "packages/persistence/tests/test_migrations_db.py",
+    "RuleID": "revenueos-postgres-url-password",
+    "StartLine": 209
+  }
+]

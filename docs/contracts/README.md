@@ -1,8 +1,9 @@
-# Revenue OS Contracts (package 0.3.0)
+# Revenue OS Contracts (package 0.3.1)
 
 **Status:** S00 baseline amended by the ratified pre-S01 contract amendments
 (`docs/decisions/S01-ratified.md` §6, items 1–7, package 0.2.0) and by the later owner rulings
-(§8, §8.2; execution step §8.3(1), package **0.3.0**, see §7 changelog). These are contracts only: no API, database or
+(§8, §8.2; execution step §8.3(1), package 0.3.0) and the third owner ruling set (§8.4: ADR-Q7,
+Q-11, Q-12, Q-13; package **0.3.1**, see §7 changelog). These are contracts only: no API, database or
 service implementation exists yet. Source of truth: `packages/contracts/src/revenueos_contracts`
 (Pydantic v2). Everything in `schemas/` is **generated** by
 `packages/contracts/scripts/export_schemas.py`, so do not edit those files by hand.
@@ -18,11 +19,13 @@ amended by `docs/decisions/S01-ratified.md` (D-01…D-25), which wins where the 
 | Goal accepted (`202`, also replayed verbatim) | `GoalAcceptedV1`, `GoalNextV1`, `goal_href` | `schemas/goal_accepted.v1.json` | API → client | S01 |
 | Goal read (`GET /v1/goals/{id}`) | `GoalReadV1` | `schemas/goal_read.v1.json` | API → client | S01 |
 | Error body (all non-2xx) | `ErrorV1`, `ErrorCode` | `schemas/error.v1.json` | API → client | S01 |
+| `Allow` on 405 (ADR-Q7) | `ALLOW_HEADER_ERROR_CODES`, `requires_allow_header` | see [`HTTP_ERRORS.md`](HTTP_ERRORS.md) §1 | API | S01 |
 | Safe 422 details / 422 code choice | `safe_validation_details`, `error_code_for_validation`, `is_unsupported_goal_type` | see [`HTTP_ERRORS.md`](HTTP_ERRORS.md) §4 | API | S01 |
 | Event envelope `revenueos.event.v1` | `EventEnvelopeV1` | `schemas/event_envelope.v1.json` | outbox → consumers | S01 (write), S02 (relay) |
 | Envelope ↔ `outbox_events` columns | `OUTBOX_COLUMN_MAP`, `OUTBOX_COLUMNS`, `OUTBOX_RELAY_COLUMNS` | §5 below | persistence | S01 |
 | `goal.created` payload | `GoalCreatedPayloadV1` | `schemas/event_payload.goal_created.v1.json` | outbox → consumers | S01 |
 | Goal lifecycle | `GoalStatus`, `GOAL_TRANSITIONS`, `can_transition` | see [`STATE_MACHINES.md`](STATE_MACHINES.md) | domain | S01 (`accepted` only), S02+ |
+| `paused_budget` exits (Q-12) | `resume_target`, `can_exit_paused_budget`, `paused_budget_auto_cancel_due`, `PAUSED_BUDGET_AUTO_CANCEL_AFTER`, `PAUSED_BUDGET_RESUMABLE_STATES` | see [`STATE_MACHINES.md`](STATE_MACHINES.md) | domain | S04 |
 | Approval request (server-authored card) | `ApprovalRequestV1`, `ApprovalScopeV1` | `schemas/approval_request.v1.json` | API → client | later (outbound disabled) |
 | Approval decision (`POST /v1/approvals/{id}/decision`) | `ApprovalDecisionV1` | `schemas/approval_decision.v1.json` | client → API | later |
 | Industry pack manifest (`pack.yaml`) | `IndustryPackManifestV1` | `schemas/industry_pack_manifest.v1.json` | repo config → kernel | later |
@@ -31,9 +34,11 @@ amended by `docs/decisions/S01-ratified.md` (D-01…D-25), which wins where the 
 | Request hash / fingerprint | `canonical_request_hash`, `request_fingerprint` | n/a | API | S01 |
 | `Idempotency-Key` header | `validate_idempotency_key` | pattern `^[A-Za-z0-9_-]{8,128}$` | client → API | S01 |
 | HTTP status ↔ error code | `HTTP_STATUS_BY_ERROR_CODE`, `RETRY_AFTER_ERROR_CODES` | see [`HTTP_ERRORS.md`](HTTP_ERRORS.md) | API | S01 |
-| Error precedence (Q-9) | `ERROR_CHECK_ORDER`, `ErrorCheck` | see [`HTTP_ERRORS.md`](HTTP_ERRORS.md) §2 | API, QA | S01 |
+| Error precedence (routing + Q-9) | `ERROR_CHECK_ORDER`, `ErrorCheck` | see [`HTTP_ERRORS.md`](HTTP_ERRORS.md) §2 | API, QA | S01 |
 | Money | `AmountMinor`, `Currency`, `DecimalString` | in each schema | all | S01 |
 | Spend caps (Q-8) | `SPEND_CAP_PER_GOAL_MINOR`, `SPEND_CAP_PER_TENANT_DAY_MINOR`, `SPEND_CAP_GLOBAL_MONTH_MINOR`, `SPEND_CAP_CURRENCY` | n/a | budget layer | constants now; enforced S04 |
+| Remaining budget / reservation (Q-11) | `window_remaining_minor`, `remaining_budget_minor`, `reservation_allowed` | n/a | budget layer | pure functions now; enforced S04 |
+| Cap windows / `Retry-After` (Q-13) | `SPEND_WINDOW_TZ`, `SpendWindow`, `window_start_utc`, `window_reset_utc`, `retry_after_seconds` | n/a | budget layer, API | pure functions now; enforced S04 |
 
 Stable S01 import surface (QA, API and persistence agents rely on these names):
 
@@ -47,6 +52,12 @@ from revenueos_contracts import (
     # added in 0.3.0
     ERROR_CHECK_ORDER, ErrorCheck,
     SPEND_CAP_PER_GOAL_MINOR, SPEND_CAP_PER_TENANT_DAY_MINOR, SPEND_CAP_GLOBAL_MONTH_MINOR,
+    # added in 0.3.1
+    requires_allow_header, ALLOW_HEADER_ERROR_CODES,
+    resume_target, can_exit_paused_budget, paused_budget_auto_cancel_due,
+    PAUSED_BUDGET_AUTO_CANCEL_AFTER,
+    remaining_budget_minor, reservation_allowed, window_remaining_minor,
+    SPEND_WINDOW_TZ, SpendWindow, window_start_utc, window_reset_utc, retry_after_seconds,
 )
 ```
 
@@ -155,7 +166,7 @@ These rules are enforced by `packages/contracts/tests/test_public_surface_and_ar
 - **Names carry the major version** (`GoalCreateV1`, `goal_create.v1.json`,
   `revenueos.event.v1`). The package version (`revenueos_contracts.__version__`, also
   `x-revenueos-contracts-version` in every schema) follows SemVer. **0.2.0** carried the breaking
-  pre-S01 amendments; **0.3.0** carries the §8/§8.2 owner rulings (§7 changelog). Breaking changes are allowed in 0.x before any S01 migration exists. From
+  pre-S01 amendments; **0.3.0** carries the §8/§8.2 owner rulings; **0.3.1** the §8.4 rulings (§7 changelog). Breaking changes are allowed in 0.x before any S01 migration exists. From
   the first S01 migration on, the rules below apply strictly.
 - **Request contracts are closed** (`additionalProperties: false`), so every change is visible:
   - *Additive, compatible (MINOR):* a new **optional** request field, a new response field
@@ -174,12 +185,12 @@ These rules are enforced by `packages/contracts/tests/test_public_surface_and_ar
   and V1 is never rewritten in place.
 - **Drift gate:** `python scripts/export_schemas.py --check` exits `1` when committed schemas do
   not match the code (also enforced by a unit test). CI should run it.
-- **Error codes:** the `ErrorCode` set is exactly the D-03 set plus Q-8: `unauthenticated` 401,
-  `forbidden` 403, `not_found` 404, `idempotency_key_conflict` 409, `payload_too_large` 413,
-  `unsupported_media_type` 415, `validation_failed` 422, `unsupported_goal_type` 422,
-  `rate_limited` 429, **`spend_cap_reached` 429**, `internal_error` 500, `dependency_unavailable`
-  503. `Retry-After` on all three 429/503 codes. Precedence: `ERROR_CHECK_ORDER` (Q-9). See
-  `HTTP_ERRORS.md`.
+- **Error codes:** the `ErrorCode` set is exactly the D-03 set plus Q-8 and ADR-Q7 (13 codes):
+  `unauthenticated` 401, `forbidden` 403, `not_found` 404, **`method_not_allowed` 405** (with
+  `Allow`), `idempotency_key_conflict` 409, `payload_too_large` 413, `unsupported_media_type` 415,
+  `validation_failed` 422, `unsupported_goal_type` 422, `rate_limited` 429, **`spend_cap_reached`
+  429**, `internal_error` 500, `dependency_unavailable` 503. `Retry-After` on all three 429/503
+  codes. Precedence: `ERROR_CHECK_ORDER` (routing, then Q-9). See `HTTP_ERRORS.md`.
 
 ## 4. Event envelope (D-02)
 
@@ -245,17 +256,45 @@ Per `AGENTS.md`, the blueprint wins when it conflicts with other inputs. The rat
 | Q-2 | Envelope field names | **RESOLVED by D-02** | Blueprint §9.3 names, plus `aggregate_type` and `aggregate_version` (now present). Column map in §5. |
 | Q-3 | Unknown fields in events | OPEN | Producer models stay `extra="forbid"`. §9.3 says consumers ignore unknown additive fields. Should a tolerant consumer model exist for the S02 relay? |
 | Q-4 | Goal transitions | OPEN | See `STATE_MACHINES.md`. Not touched by the ratified record. |
-| Q-5 | Error codes | **RESOLVED by D-03, extended by Q-8** | The D-03 set (11 codes) plus `spend_cap_reached` (429) = 12 codes, see §3 and `HTTP_ERRORS.md`. |
+| Q-5 | Error codes | **RESOLVED by D-03, extended by Q-8 and ADR-Q7** | The D-03 set (11 codes) plus `spend_cap_reached` (429) and `method_not_allowed` (405 + `Allow`, owner override of the interim `not_found`) = 13 codes, see §3 and `HTTP_ERRORS.md`. |
 | Q-6 | Deadline horizon | OPEN | Absolute bounds `[2025-01-01, 2100-01-01)`. API helper defaults: ≥ now+5 min, ≤ now+366 days. |
 | Q-7 | Currency list | **RESOLVED by D-22** | `INR` only in contracts and DB. `ISO_4217_CODES` remains available for future widening. |
 | Q-8 | Model-spend ceiling | **RESOLVED by owner Q-8 (2026-12-12)** | Hard caps, fail closed: ₹500 per goal, ₹2,000 per tenant per day, ₹25,000 per month global (`spend_caps.py`, integer paise). Reserve before each provider call, reconcile after. On breach the goal goes to `paused_budget` and new goals get `429 spend_cap_reached` + `Retry-After`. Cap changes are audited owner actions. Enforcement ships with S04; 0.3.0 adds only the contract surface. |
 | Q-9 | Error precedence | **RESOLVED by owner Q-9 (2026-12-12); amends D-04** | First failing check wins, one code per response: 413 → 415 → 401 → 403 → 429 → 422 (parse/canonical) → 409 → 422 (validation, all field errors listed). `ERROR_CHECK_ORDER`; `HTTP_ERRORS.md` §2 with the adjacent-pair test matrix. Inside step 8, `unsupported_goal_type` still wins over `validation_failed`. |
 | Q-10 | Edge 413 before authn | **RESOLVED by owner Q-10 (2026-12-12)** | Yes. The edge returns the `ErrorV1` shape and counts bytes as they stream, not from `Content-Length`. The app keeps its own 64 KiB check (`HTTP_ERRORS.md` §2.4). |
-| Q-11 | Request budget vs per-goal cap | **NEW, for the owner** | `execution.max_model_spend_minor` is still accepted up to 2^53−1. Options: (a) keep, and S04 uses `min(request, SPEND_CAP_PER_GOAL_MINOR)` as the effective budget (current contract, no enforcement in the contract); (b) 422 at intake when it exceeds the per-goal cap (would tie a changeable owner cap to a contract release). Recommendation: (a). |
-| Q-12 | Exits from `paused_budget` | **NEW, applied restrictively** | Only `planning` / `running` (resume) or `cancelled`. Should deadline expiry go to `failed`, and should `paused` / `blocked` be reachable? See `STATE_MACHINES.md`. |
-| Q-13 | Spend-cap windows | **NEW, for S04** | "Per day" / "per month": which time zone (UTC or IST) and calendar vs rolling window? Needed before enforcement. |
+| Q-11 | Budget above cap | **RESOLVED by owner Q-11 (2026-12-12, §8.4)** | **No clamping.** Remaining = lowest of goal, tenant-day and global-month remaining (`remaining_budget_minor`); an estimate above it is refused (`reservation_allowed` is `False`) and the goal goes to `paused_budget`. `execution.max_model_spend_minor` is still accepted up to 2^53−1 at intake (no 422 tied to a changeable cap); S04 decides whether it is a fourth input to the minimum. Enforcement S04. |
+| Q-11a | Zero-cost estimate | **NEW, restrictive default applied** | `reservation_allowed` raises `ValueError` for an estimate of 0, because `0 ≤ 0` would let a call through an exhausted cap. Every provider call must reserve at least 1 paisa. Flag if mock/free calls need a different rule. |
+| Q-12 | Exits from `paused_budget` | **RESOLVED by owner Q-12 (2026-12-12, §8.4)** | Explicit only: audited human resume to the **persisted previous state** (`resume_target`, `can_exit_paused_budget`) or cancel; no auto-resume; system auto-cancel after 7 days (`PAUSED_BUDGET_AUTO_CANCEL_AFTER`). Defaults where silent (7 days = elapsed UTC time; agents never cancel): see `STATE_MACHINES.md`. |
+| Q-13 | Spend-cap windows | **RESOLVED by owner Q-13 (2026-12-12, §8.4)** | Calendar windows in `Asia/Kolkata` (`SPEND_WINDOW_TZ`; configured per deployment), reset at local midnight / on the 1st, instants stored in UTC. `Retry-After` = seconds to the reset, rounded up (`retry_after_seconds`); the larger value when both windowed caps are breached. Runtime needs the IANA tz database (system tzdata or the `tzdata` package; not a package dependency). |
+| Q-14 | Routing position (404/405 vs 413/415/401) | **NEW, restrictive default applied** | `route` (404) → `method` (405) precede the Q-9 order: an unserved route or method never reads the body or authenticates. The route set is public. Through the edge an oversized body may get the edge's 413 first (Q-10). See `HTTP_ERRORS.md` §2.6. |
 
 ## 7. Changelog
+
+### 0.3.1 (S01-ratified §8.4, third owner ruling set)
+
+Breaking for consumers that pin the 0.3.0 surface (allowed in 0.x; see "BREAKING CHANGES FOR QA AND
+BACKEND" in the Domain status report):
+
+- **`ErrorCode.METHOD_NOT_ALLOWED`** (`method_not_allowed`, 405), returned with an `Allow` header
+  (`ALLOW_HEADER_ERROR_CODES`, `requires_allow_header`). ADR-Q7 owner override: **replaces the
+  interim `not_found` on 405**. 13 codes now. Example `examples/error.method_not_allowed.json`.
+- **`ERROR_CHECK_ORDER`** gains two leading steps, `route` (404 `not_found`) and `method` (405
+  `method_not_allowed`), before `body_size`. The owner's Q-9 order (413 → … → 422) is unchanged
+  after them. `not_found` is now both a precedence step and the resource outcome. ADR question
+  Q-14 (restrictive default). `HTTP_ERRORS.md` §1, §2, §2.4, §2.5 (rows R-a…R-d), §2.6, §3.
+- **Q-12 `paused_budget` exits:** `resume_target(previous_state)` (only `planning` / `running`),
+  `can_exit_paused_budget(previous_state, to_status, actor_type=, entered_at=, now=)` (human resume
+  to the previous state only, human cancel, system auto-cancel after 7 days; no auto-resume),
+  `paused_budget_auto_cancel_due`, `PAUSED_BUDGET_AUTO_CANCEL_AFTER = timedelta(days=7)`,
+  `PAUSED_BUDGET_RESUMABLE_STATES`. `GOAL_TRANSITIONS` is unchanged (it already had only
+  `planning | running | cancelled` out of `paused_budget`). **Persistence (S04):** the previous state
+  and the entry time must be stored with the goal.
+- **Q-11:** `window_remaining_minor`, `remaining_budget_minor`, `reservation_allowed` (strict `int`,
+  money rule, no clamping; zero estimate refused, Q-11a).
+- **Q-13:** `SPEND_WINDOW_TZ = "Asia/Kolkata"`, `SpendWindow` (`day`, `month`),
+  `window_start_utc`, `window_reset_utc`, `retry_after_seconds` (aware-UTC `now` only; IANA zone
+  names only, `localtime` refused).
+- Schemas regenerated (`x-revenueos-contracts-version: 0.3.1`; `error.v1` code enum widened).
 
 ### 0.3.0 (S01-ratified §8.3 step 1)
 

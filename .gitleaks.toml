@@ -11,6 +11,18 @@
 #   (b) placeholders explicitly marked `example-*`.
 # Any new allowlist entry needs Security Reviewer approval and must be as narrow as these.
 #
+# HISTORY ONLY (owner ruling ADR 1, S01-ratified §8.4: "baseline file; no history squash"):
+#   (c) .gitleaks-baseline.json lists exactly the 12 known history findings (11 old-convention
+#       `local-*-not-a-secret` placeholders + 1 fake literal in a negative-test DSN to port 1), keyed by
+#       gitleaks FINGERPRINT `<commit>:<file>:<rule>:<line>`. It is NOT an allowlist in this file and
+#       never applies to the working-tree scan. secret_scan.sh applies it with
+#       .github/scripts/gitleaks_baseline.py (gitleaks' own --baseline-path does not key on the
+#       fingerprint), pins the entry count (12) and the SHA-256 of the sorted fingerprint set below,
+#       and fails on every finding whose fingerprint is not listed (a new commit, even one touching
+#       the same file/line, has a new fingerprint).
+# history-baseline-path: .gitleaks-baseline.json
+# history-baseline-sha256: 034b6fe853f953082bbb2f7b708693ae8a285e5296f34ab7944e08613b968535
+#
 # synthetic-key-path: apps/api/src/revenueos_api/dev/SYNTHETIC_TEST_ONLY_ed25519_PRIVATE_key.pem
 # synthetic-key-fingerprint-sha256: 083c1a2cd84567929b31df5182ff8bdf0eba67dd79702a634c42cd27c056d679
 #   (= SHA-256 of the raw 32-byte Ed25519 public key derived from that private key:

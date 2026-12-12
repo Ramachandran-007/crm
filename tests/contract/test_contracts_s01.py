@@ -1,10 +1,12 @@
-"""CT-001..CT-031: independent contract tests for ``revenueos_contracts`` (v0.3.0).
+"""CT-001..CT-036: independent contract tests for ``revenueos_contracts`` (v0.3.1).
 
 Written by QA against the S00 shared conventions and the ratified S01 decisions
 (docs/decisions/S01-ratified.md: D-02 envelope names, D-03 error codes, D-10
 structured ``next``; §8 Q-8 ``spend_cap_reached`` / ``paused_budget``, Q-9
-``ERROR_CHECK_ORDER``; §8.2 contract-wide number rule), not against the
-package's own tests. Skipped if the package is not importable, unless
+``ERROR_CHECK_ORDER``; §8.2 contract-wide number rule; §8.4 ADR-Q7 405
+``method_not_allowed`` + routing steps, Q-11 remaining budget, Q-12
+``paused_budget`` exits, Q-13 calendar windows), not against the package's own
+tests. Skipped if the package is not importable, unless
 REVENUEOS_REQUIRE_IMPLEMENTATION=1 (then a missing package is an error).
 
 Only the agreed S01 surface is relied on: GoalCreateV1, GoalAcceptedV1,
@@ -225,11 +227,13 @@ def test_ct016_invalid_keys_rejected(key) -> None:
 
 
 # --- errors -----------------------------------------------------------------
-# D-03 set + Q-8 ``spend_cap_reached`` (S01-ratified §8): exactly 12 codes and their HTTP statuses.
+# D-03 set + Q-8 ``spend_cap_reached`` (S01-ratified §8) + ADR-Q7 ``method_not_allowed`` (§8.4,
+# contract 0.3.1): exactly 13 codes and their HTTP statuses.
 V1_CODES = {
     "unauthenticated": 401,
     "forbidden": 403,
     "not_found": 404,
+    "method_not_allowed": 405,
     "idempotency_key_conflict": 409,
     "payload_too_large": 413,
     "unsupported_media_type": 415,
@@ -242,12 +246,12 @@ V1_CODES = {
 }
 
 
-def test_ct017_error_codes_match_d03_plus_q8() -> None:
-    """CT-017: ErrorCode is exactly the D-03 set plus Q-8 ``spend_cap_reached`` (12 codes);
-    the pre-D-03 name is gone."""
+def test_ct017_error_codes_match_d03_plus_q8_plus_q7() -> None:
+    """CT-017 (0.3.1): ErrorCode is exactly the D-03 set plus Q-8 ``spend_cap_reached`` plus
+    ADR-Q7 ``method_not_allowed`` (13 codes); the pre-D-03 name is gone."""
     values = {getattr(c, "value", c) for c in rc.ErrorCode}
-    assert len(V1_CODES) == 12
-    assert values == set(V1_CODES), f"ErrorCode differs from D-03 + Q-8: {sorted(values ^ set(V1_CODES))}"
+    assert len(V1_CODES) == 13
+    assert values == set(V1_CODES), f"ErrorCode differs from D-03 + Q-8 + Q-7: {sorted(values ^ set(V1_CODES))}"
     assert "idempotency_conflict" not in values, "pre-D-03 code name still present"
 
 
@@ -276,6 +280,27 @@ def test_ct017e_spend_cap_error_body_is_valid_error_v1() -> None:
     assert m.code == rc.ErrorCode.SPEND_CAP_REACHED
     with pytest.raises(ValueError):
         rc.http_status_for("spend_cap")
+
+
+def test_ct017f_allow_header_codes() -> None:
+    """CT-017f (ADR-Q7, 0.3.1): exactly 405 method_not_allowed requires an ``Allow`` header;
+    no other code does, and 405 does not require Retry-After."""
+    assert {getattr(c, "value", c) for c in rc.ALLOW_HEADER_ERROR_CODES} == {"method_not_allowed"}
+    for code in V1_CODES:
+        assert rc.requires_allow_header(code) is (code == "method_not_allowed"), code
+    assert rc.requires_retry_after("method_not_allowed") is False
+    with pytest.raises(ValueError):
+        rc.requires_allow_header("method_not_alowed")
+
+
+def test_ct017g_method_not_allowed_example_validates() -> None:
+    """CT-017g (HTTP_ERRORS §3, 0.3.1): the published 405 example is a valid ErrorV1 with
+    details null and the fixed message; ErrorV1 for 405 refuses non-null details."""
+    raw = json.loads((EXAMPLES / "error.method_not_allowed.json").read_text())
+    m = rc.ErrorV1.model_validate(raw)
+    assert m.code == rc.ErrorCode.METHOD_NOT_ALLOWED
+    assert m.details is None
+    assert rc.http_status_for(m.code) == 405
 
 
 def test_ct017c_old_conflict_code_is_not_a_valid_error_v1() -> None:
@@ -595,6 +620,8 @@ def test_ct027e_documented_number_examples(name: str, reason: str) -> None:
 
 # --- Q-9 error precedence ------------------------------------------------------
 Q9_ORDER = [
+    ("route", 404, {"not_found"}),
+    ("method", 405, {"method_not_allowed"}),
     ("body_size", 413, {"payload_too_large"}),
     ("content_type", 415, {"unsupported_media_type"}),
     ("authn", 401, {"unauthenticated"}),
@@ -607,35 +634,40 @@ Q9_ORDER = [
 
 
 def test_ct028_error_check_order_is_q9() -> None:
-    """CT-028 (Q-9, replaces the D-04 order): ERROR_CHECK_ORDER is importable from the
-    package root and is exactly 413 -> 415 -> 401 -> 403 -> 429 -> 422 parse -> 409 -> 422."""
+    """CT-028 (Q-9 + 0.3.1 routing steps): ERROR_CHECK_ORDER is importable from the package
+    root and is exactly 404 route -> 405 method -> 413 -> 415 -> 401 -> 403 -> 429 ->
+    422 parse -> 409 -> 422."""
     from revenueos_contracts import ERROR_CHECK_ORDER, ErrorCheck  # root import is part of the contract
 
     assert isinstance(ERROR_CHECK_ORDER, tuple)
     assert all(isinstance(c, ErrorCheck) for c in ERROR_CHECK_ORDER)
     got = [(c.step, c.http_status, {getattr(x, "value", x) for x in c.codes}) for c in ERROR_CHECK_ORDER]
     assert got == Q9_ORDER
-    assert [c.http_status for c in ERROR_CHECK_ORDER] == [413, 415, 401, 403, 429, 422, 409, 422]
+    assert [c.http_status for c in ERROR_CHECK_ORDER] == [404, 405, 413, 415, 401, 403, 429, 422, 409, 422]
     for c in ERROR_CHECK_ORDER:
         assert isinstance(c.codes, tuple) and c.codes, c
         for code in c.codes:
             assert rc.http_status_for(code) == c.http_status, (c.step, code)
     # Order inside a step is part of the rule: rate limit before spend cap; unsupported_goal_type is chosen
     # by error_code_for_validation, not by tuple order, but both must be listed.
-    assert [getattr(x, "value", x) for x in ERROR_CHECK_ORDER[4].codes] == ["rate_limited", "spend_cap_reached"]
+    rate = next(c for c in ERROR_CHECK_ORDER if c.step == "rate_and_spend")
+    assert [getattr(x, "value", x) for x in rate.codes] == ["rate_limited", "spend_cap_reached"]
 
 
 def test_ct028b_error_check_order_properties() -> None:
-    """CT-028b: the D-04 property survives (403 before any idempotency lookup); the number rule
-    runs before the lookup; every client-facing 4xx code except 404 appears in the order;
-    404/500/503 are not precedence steps."""
+    """CT-028b: routing comes first (route < method < body_size, so an unknown path is 404 and an
+    unserved method is 405 before any body byte is read); the D-04 property survives (403 before any
+    idempotency lookup); the number rule runs before the lookup; every client-facing 4xx code
+    appears in the order; only 500/503 are not precedence steps."""
     steps = [c.step for c in rc.ERROR_CHECK_ORDER]
+    assert steps[:2] == ["route", "method"]
+    assert steps.index("route") < steps.index("method") < steps.index("body_size")
     assert steps.index("tenant_status_and_capability") < steps.index("idempotency")
     assert steps.index("parse_canonical") < steps.index("idempotency") < steps.index("validation")
     assert steps.index("body_size") < steps.index("content_type") < steps.index("authn")
     listed = {getattr(x, "value", x) for c in rc.ERROR_CHECK_ORDER for x in c.codes}
     all_codes = {getattr(c, "value", c) for c in rc.ErrorCode}
-    assert all_codes - listed == {"not_found", "internal_error", "dependency_unavailable"}
+    assert all_codes - listed == {"internal_error", "dependency_unavailable"}
     assert len(steps) == len(set(steps))
 
 
@@ -699,3 +731,182 @@ def test_ct031b_unsupported_goal_type_wins_and_all_errors_listed() -> None:
     assert rc.error_code_for_validation(exc.value) == "unsupported_goal_type"
     locs = [tuple(d["loc"]) for d in rc.safe_validation_details(exc.value)]
     assert ("body", "goal_type") in locs and ("body", "intent") in locs, locs
+
+
+# --- paused_budget exits (Q-12, 0.3.1) ---------------------------------------------------
+def _aware(days: float = 0.0, seconds: float = 0.0):
+    from datetime import UTC, datetime, timedelta
+
+    return datetime(2026, 12, 1, 6, 0, tzinfo=UTC) + timedelta(days=days, seconds=seconds)
+
+
+def test_ct032_resume_target_is_persisted_previous_state_only() -> None:
+    """CT-032 (Q-12): resume_target returns planning/running unchanged; anything else raises."""
+    S = rc.GoalStatus
+    assert rc.PAUSED_BUDGET_RESUMABLE_STATES == {S.PLANNING, S.RUNNING}
+    assert rc.resume_target("planning") is S.PLANNING
+    assert rc.resume_target(S.RUNNING) is S.RUNNING
+    for bad in ("accepted", "paused", "paused_budget", "blocked", "awaiting_approval", "completed",
+                "cancelled", "failed", "PLANNING", "Running", "", None, 1, b"running"):
+        with pytest.raises(ValueError):
+            rc.resume_target(bad)
+
+
+def test_ct033_can_exit_paused_budget_matrix() -> None:
+    """CT-033 (Q-12): human resumes only to the persisted phase or cancels; system only cancels
+    and only after >= 7 days; agent never exits; unknown actors/states deny; naive datetimes raise."""
+    from datetime import timedelta
+
+    assert rc.PAUSED_BUDGET_AUTO_CANCEL_AFTER == timedelta(days=7)
+    t0 = _aware()
+    early, due = _aware(days=6, seconds=86_399), _aware(days=7)
+
+    def ok(prev, dst, actor, now):
+        return rc.can_exit_paused_budget(prev, dst, actor_type=actor, entered_at=t0, now=now)
+
+    for prev in ("planning", "running"):
+        other = "running" if prev == "planning" else "planning"
+        for now in (early, due):
+            assert ok(prev, prev, "human", now) is True
+            assert ok(prev, "cancelled", "human", now) is True
+            assert ok(prev, other, "human", now) is False, "resume to the other phase"
+            assert ok(prev, prev, "system", now) is False, "no auto-resume"
+            assert ok(prev, prev, "agent", now) is False
+            assert ok(prev, "cancelled", "agent", now) is False
+            for dst in ("completed", "failed", "paused", "blocked", "awaiting_approval", "accepted",
+                        "paused_budget", "CANCELLED", "nope"):
+                assert ok(prev, dst, "human", now) is False, dst
+        assert ok(prev, "cancelled", "system", early) is False
+        assert ok(prev, "cancelled", "system", due) is True
+        for actor in ("Human", "HUMAN", "System", "", "owner", None):
+            assert ok(prev, "cancelled", actor, due) is False, actor
+    for prev in ("accepted", "paused", "blocked", "paused_budget", "Planning", None):
+        assert ok(prev, "cancelled", "human", due) is False, prev
+        assert ok(prev, "planning", "human", due) is False, prev
+    from datetime import datetime
+
+    naive = datetime(2026, 12, 1, 6, 0)
+    with pytest.raises(ValueError):
+        rc.can_exit_paused_budget("planning", "cancelled", actor_type="human", entered_at=naive, now=due)
+    with pytest.raises(ValueError):
+        rc.can_exit_paused_budget("planning", "cancelled", actor_type="human", entered_at=t0, now=naive)
+
+
+def test_ct033b_paused_budget_auto_cancel_due() -> None:
+    """CT-033b (Q-12): due iff elapsed >= 7 days on UTC instants; a clock behind entered_at is never due."""
+    from datetime import datetime, timedelta, timezone
+
+    t0 = _aware()
+    assert rc.paused_budget_auto_cancel_due(t0, _aware(days=7)) is True
+    assert rc.paused_budget_auto_cancel_due(t0, _aware(days=7, seconds=-0.001)) is False
+    assert rc.paused_budget_auto_cancel_due(t0, _aware(days=-1)) is False
+    ist = timezone(timedelta(hours=5, minutes=30))
+    assert rc.paused_budget_auto_cancel_due(t0, _aware(days=7).astimezone(ist)) is True
+    with pytest.raises(ValueError):
+        rc.paused_budget_auto_cancel_due(datetime(2026, 12, 1), _aware(days=8))
+
+
+# --- spend caps: Q-11 remaining budget / reservation, Q-13 calendar windows -------------------
+_BAD_AMOUNTS = [(True, TypeError), (1.0, TypeError), ("1", TypeError), (None, TypeError),
+                (-1, ValueError), (2**53, ValueError)]
+
+
+def test_ct034_remaining_budget_is_lowest_of_three() -> None:
+    """CT-034 (Q-11): remaining_budget_minor = min(goal, tenant-day, global-month); D-22 money rule."""
+    assert rc.remaining_budget_minor(50_000, 200_000, 2_500_000) == 50_000
+    assert rc.remaining_budget_minor(50_000, 10, 2_500_000) == 10
+    assert rc.remaining_budget_minor(50_000, 200_000, 0) == 0
+    assert rc.remaining_budget_minor(2**53 - 1, 2**53 - 1, 2**53 - 1) == 2**53 - 1
+    for bad, exc in _BAD_AMOUNTS:
+        for pos in range(3):
+            args = [1, 1, 1]
+            args[pos] = bad
+            with pytest.raises(exc):
+                rc.remaining_budget_minor(*args)
+    assert rc.window_remaining_minor(200_000, 150_000) == 50_000
+    assert rc.window_remaining_minor(200_000, 250_000) == 0, "never negative after reconciliation"
+    with pytest.raises(TypeError):
+        rc.window_remaining_minor(200_000, 1.5)
+
+
+def test_ct034b_reservation_allowed_never_clamps() -> None:
+    """CT-034b (Q-11, Q-11a): estimate <= remaining is allowed, above is refused (no clamping);
+    an estimate < 1 paisa raises (an exhausted cap never passes)."""
+    assert rc.reservation_allowed(1, 1) is True
+    assert rc.reservation_allowed(10, 10) is True
+    assert rc.reservation_allowed(11, 10) is False
+    assert rc.reservation_allowed(1, 0) is False
+    with pytest.raises(ValueError):
+        rc.reservation_allowed(0, 0)
+    with pytest.raises(ValueError):
+        rc.reservation_allowed(0, 100)
+    for bad, exc in _BAD_AMOUNTS:
+        with pytest.raises(exc):
+            rc.reservation_allowed(bad, 100)
+        with pytest.raises(exc):
+            rc.reservation_allowed(1, bad)
+
+
+def test_ct035_calendar_windows_ist() -> None:
+    """CT-035 (Q-13): calendar windows in Asia/Kolkata (UTC+05:30): the day resets at IST midnight
+    (18:30 UTC), the month on the 1st at IST midnight; at exactly midnight the new window has started."""
+    from datetime import UTC, datetime
+
+    assert rc.SPEND_WINDOW_TZ == "Asia/Kolkata"
+    tz = rc.SPEND_WINDOW_TZ
+    now = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)  # 15:30 IST on 12 Dec
+    assert rc.window_start_utc(now, tz, "day") == datetime(2026, 12, 11, 18, 30, tzinfo=UTC)
+    assert rc.window_reset_utc(now, tz, "day") == datetime(2026, 12, 12, 18, 30, tzinfo=UTC)
+    assert rc.window_start_utc(now, tz, "month") == datetime(2026, 11, 30, 18, 30, tzinfo=UTC)
+    assert rc.window_reset_utc(now, tz, "month") == datetime(2026, 12, 31, 18, 30, tzinfo=UTC)
+    late = datetime(2026, 12, 12, 19, 0, tzinfo=UTC)  # 00:30 IST on 13 Dec: next local day already
+    assert rc.window_start_utc(late, tz, rc.SpendWindow.DAY) == datetime(2026, 12, 12, 18, 30, tzinfo=UTC)
+    midnight = datetime(2026, 12, 12, 18, 30, tzinfo=UTC)
+    assert rc.window_start_utc(midnight, tz, "day") == midnight
+    assert rc.window_reset_utc(midnight, tz, "day") == datetime(2026, 12, 13, 18, 30, tzinfo=UTC)
+    dec31 = datetime(2026, 12, 31, 20, 0, tzinfo=UTC)  # 01:30 IST on 1 Jan 2027
+    assert rc.window_reset_utc(dec31, tz, "month") == datetime(2027, 1, 31, 18, 30, tzinfo=UTC)
+
+
+def test_ct036_retry_after_seconds_rounds_up_and_is_positive() -> None:
+    """CT-036 (Q-13): Retry-After = whole seconds to the reset, rounded up, >= 1."""
+    from datetime import UTC, datetime
+
+    tz = "Asia/Kolkata"
+    assert rc.retry_after_seconds(datetime(2026, 12, 12, 18, 29, 59, tzinfo=UTC), tz, "day") == 1
+    assert rc.retry_after_seconds(datetime(2026, 12, 12, 18, 29, 59, 1, tzinfo=UTC), tz, "day") == 1
+    assert rc.retry_after_seconds(datetime(2026, 12, 12, 18, 29, 58, 500_000, tzinfo=UTC), tz, "day") == 2
+    assert rc.retry_after_seconds(datetime(2026, 12, 12, 18, 30, tzinfo=UTC), tz, "day") == 86_400
+    assert rc.retry_after_seconds(datetime(2026, 12, 12, 10, 0, tzinfo=UTC), tz, "day") == 8 * 3600 + 30 * 60
+    v = rc.retry_after_seconds(datetime(2026, 12, 12, 10, 0, tzinfo=UTC), tz, "month")
+    assert type(v) is int and v == (datetime(2026, 12, 31, 18, 30, tzinfo=UTC)
+                                    - datetime(2026, 12, 12, 10, 0, tzinfo=UTC)).total_seconds()
+
+
+@pytest.mark.parametrize(
+    "now,tz,period",
+    [
+        ("naive", "Asia/Kolkata", "day"),
+        ("ist", "Asia/Kolkata", "day"),
+        ("utc", "localtime", "day"),
+        ("utc", "Not/AZone", "day"),
+        ("utc", "", "day"),
+        ("utc", None, "day"),
+        ("utc", "Asia/Kolkata", "week"),
+        ("utc", "Asia/Kolkata", "DAY"),
+        ("utc", "Asia/Kolkata", None),
+    ],
+)
+def test_ct036b_window_inputs_fail_closed(now: str, tz, period) -> None:
+    """CT-036b (Q-13): naive or non-UTC now_utc, a non-IANA tz (incl. ``localtime``) or an unknown
+    period raises ValueError in every window function (callers treat it as a refused reservation)."""
+    from datetime import UTC, datetime, timedelta, timezone
+
+    instants = {
+        "naive": datetime(2026, 12, 12, 10, 0),
+        "ist": datetime(2026, 12, 12, 15, 30, tzinfo=timezone(timedelta(hours=5, minutes=30))),
+        "utc": datetime(2026, 12, 12, 10, 0, tzinfo=UTC),
+    }
+    for fn in (rc.window_start_utc, rc.window_reset_utc, rc.retry_after_seconds):
+        with pytest.raises(ValueError):
+            fn(instants[now], tz, period)

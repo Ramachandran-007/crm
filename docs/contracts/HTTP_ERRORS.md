@@ -1,8 +1,10 @@
-# HTTP Status ↔ Error Code Mapping (contract v1, package 0.3.0)
+# HTTP Status ↔ Error Code Mapping (contract v1, package 0.3.1)
 
 Binding source: `docs/decisions/S01-ratified.md` D-01, D-03, D-08, D-09, D-14, D-21, and the later
 owner rulings in §8 / §8.2: **Q-8** (spend caps, `spend_cap_reached`), **Q-9** (error precedence,
-which **replaces the D-04 check order**), **Q-10** (edge 413) and the **contract-wide number rule**.
+which **replaces the D-04 check order**), **Q-10** (edge 413) and the **contract-wide number rule**;
+and in §8.4: **ADR-Q7** (405 `method_not_allowed`, owner override), **Q-11** (no clamping) and
+**Q-13** (calendar windows, `Retry-After`).
 
 Every non-2xx response body is an `ErrorV1` (`schemas/error.v1.json`):
 
@@ -15,13 +17,14 @@ The mapping is in `revenueos_contracts.errors.HTTP_STATUS_BY_ERROR_CODE` and
 ratified error format for v1. It is not RFC 9457 Problem Details, and its correlation field is
 `request_id` (REV-19).
 
-## 1. v1 codes (D-03 set + Q-8 `spend_cap_reached`, exactly this set)
+## 1. v1 codes (D-03 set + Q-8 `spend_cap_reached` + ADR-Q7 `method_not_allowed`, exactly this set, 13 codes)
 
 | HTTP | `code` | When | Notes / negative cases |
 |---|---|---|---|
 | 401 | `unauthenticated` | Missing, expired, malformed or unverifiable credentials, a bad signature, **or an unknown tenant** | **One identical body** for unknown tenant and bad signature. The reason is logged server-side only (D-04). Never fall back to a default tenant. |
 | 403 | `forbidden` | Known but **suspended/closed tenant** (D-04), or the principal lacks the capability (e.g. `goal.create`) **within its own tenant** | Never used for another tenant's object, which is 404. |
-| 404 | `not_found` | Object does not exist, **or** belongs to another tenant, **or** is not visible to the principal | Same body and timing class for "missing" and "cross-tenant", so the response cannot be used to enumerate objects. |
+| 404 | `not_found` | No route matches the path (step `route`, any method), **or** the object does not exist, **or** belongs to another tenant, **or** is not visible to the principal | Same body and timing class for "missing" and "cross-tenant", so the response cannot be used to enumerate objects. An unknown path is 404 for **every** method, never 405. |
+| 405 | `method_not_allowed` | The path matches a route but the route does not serve the method (step `method`), e.g. `PUT /v1/goals`, `DELETE /v1/goals/{id}`, `POST /health/live`, `TRACE /v1/goals` | **`Allow` header required** (`requires_allow_header(code)`): exactly the methods the matched route serves, comma-separated (RFC 9110 §10.2.1, §15.5.6). Fixed message, `details: null`, no `Retry-After`. The body is never read. ADR-Q7 owner override (0.3.1): **replaces the interim `not_found` on 405**. |
 | 409 | `idempotency_key_conflict` | `Idempotency-Key` already used in this tenant by a **different principal** **or** with a **different request fingerprint** (D-01) | **One identical body** for both causes, so it cannot be used to test whether a key exists. Same principal + same fingerprint is **not** an error: return `202` with the original `GoalAcceptedV1`. Renamed from S00 `idempotency_conflict`. |
 | 413 | `payload_too_large` | Body larger than the limit: 64 KiB default (`DEFAULT_MAX_BODY_BYTES`, D-21) | Checked **before** JSON parsing. `details: null`. |
 | 415 | `unsupported_media_type` | `Content-Type` is not `application/json` on a request with a body | `details: null`. |
@@ -38,6 +41,21 @@ Responses with a code in `RETRY_AFTER_ERROR_CODES` (`rate_limited`, `spend_cap_r
 `dependency_unavailable`; see `requires_retry_after(code)`) MUST carry `Retry-After` as **delta-seconds**, an integer ≥ 1.
 Do not use the HTTP-date form. Other codes do not send it.
 
+For `spend_cap_reached` (Q-13, enforced from S04) the value is the number of seconds until the
+breached cap's **calendar window resets**, rounded up: `retry_after_seconds(now_utc, tz, period)`
+with `tz` = the deployment's configured zone (default `SPEND_WINDOW_TZ = "Asia/Kolkata"`) and
+`period` = `day` (tenant-day cap, resets at local midnight) or `month` (global cap, resets on the
+1st at local midnight). If both windowed caps are breached, send the **larger** value. The per-goal
+cap has no window and never blocks a new goal.
+
+### `Allow` (405)
+
+A response with a code in `ALLOW_HEADER_ERROR_CODES` (`method_not_allowed`; see
+`requires_allow_header(code)`) MUST carry `Allow` listing exactly the methods the matched route
+serves (for example `Allow: POST` for `/v1/goals`). If the server answers `HEAD` for a `GET`
+route (Starlette does), `HEAD` is listed too; the header must match what the server actually
+serves. No other code sends `Allow`.
+
 ### Client rule for unknown codes (forward compatibility)
 
 A client MUST treat an unknown `code` as a **generic failure for its HTTP status**: 4xx means
@@ -45,15 +63,21 @@ the request was not accepted, and 5xx means retry with backoff (honouring `Retry
 present). Because of this rule, **adding a code is a MINOR contract change**, not a v2. A server
 MUST NOT emit a code outside `ErrorCode`. `http_status_for` raises on an unknown code.
 
-## 2. Check order (Q-9, binding; replaces the D-04 order)
+## 2. Check order (Q-9, binding; replaces the D-04 order; routing prefix 0.3.1)
 
 **First failing check wins. One code per response.** Machine-readable form:
 `revenueos_contracts.ERROR_CHECK_ORDER` (a tuple of `ErrorCheck(step, http_status, codes)`).
 
-**413 → 415 → 401 → 403 → 429 → 422 (parse/canonical) → 409 (idempotency) → 422 (validation)**
+**404 (route) → 405 (method) → 413 → 415 → 401 → 403 → 429 → 422 (parse/canonical) → 409 (idempotency) → 422 (validation)**
+
+Steps 1–8 below are the owner's Q-9 order, unchanged. Steps R1–R2 (routing) are placed in front of
+it by contract 0.3.1 as a **restrictive default**; the record does not settle their position, so it
+is ADR question **Q-14** (§2.6).
 
 | # | `ERROR_CHECK_ORDER` step | HTTP | Code(s) | What is checked |
 |---|---|---|---|---|
+| R1 | `route` | 404 | `not_found` | No route template matches the request path (for any method). Decided from the request line only. |
+| R2 | `method` | 405 | `method_not_allowed` | The path matches a route, but the route does not serve the method. `Allow` header required. Decided from the request line only. |
 | 1 | `body_size` | 413 | `payload_too_large` | Body > 64 KiB (`DEFAULT_MAX_BODY_BYTES`, D-21), counted **while streaming**, never from `Content-Length` alone. Never buffered unbounded. |
 | 2 | `content_type` | 415 | `unsupported_media_type` | `Content-Type` is not `application/json` on a request with a body. |
 | 3 | `authn` | 401 | `unauthenticated` | Missing/expired/malformed token, bad signature, unknown tenant (one identical body; reason logged server-side only). |
@@ -63,7 +87,8 @@ MUST NOT emit a code outside `ErrorCode`. `http_status_for` raises on an unknown
 | 7 | `idempotency` | 409 | `idempotency_key_conflict` | **Read-only** lookup of `(tenant_id, idempotency_key)`: other principal **or** other `request_fingerprint` → 409 (one identical body). Same principal + same fingerprint → replay the stored `202` (not an error; stop here). |
 | 8 | `validation` | 422 | `validation_failed`, `unsupported_goal_type` | `GoalCreateV1.model_validate(body)`, path ids, `check_deadline_window`. **All** field errors are listed in `details.errors[]` (`safe_validation_details`); the code is `error_code_for_validation(exc)` (`unsupported_goal_type` wins over `validation_failed`). |
 
-After step 8 the resource step runs: `404 not_found` (missing or other tenant), or the write.
+After step 8 the resource step runs: `404 not_found` (missing or other tenant, the same body as an
+unknown route), or the write.
 `500 internal_error` / `503 dependency_unavailable` can occur at any step that touches a
 dependency and are not part of the precedence order.
 
@@ -117,9 +142,11 @@ that Pydantic fills in are not part of the fingerprint.
 
 ### 2.3 `GET /v1/goals/{id}`
 
-No body, so steps 1–2 and 6–7 do not apply: `401` → `403` (tenant status, capability) → `429` →
-malformed id `422` → `404` (missing or other tenant) → `200 GoalReadV1`. A goal owned by another
-tenant is `404`, never `403`.
+Routing first (`GET` and, where served, `HEAD`; any other method → `405` + `Allow`). No body, so
+steps 1–2 and 6–7 do not apply: `401` → `403` (tenant status, capability) → `429` → malformed id
+`422` → `404` (missing or other tenant) → `200 GoalReadV1`. A goal owned by another tenant is `404`,
+never `403`. The route template matches any single path segment, so a malformed id is the `422` of
+the validation step, not a routing `404`.
 
 ### 2.4 Edge 413 (Q-10)
 
@@ -129,8 +156,14 @@ tenant is `404`, never `403`.
 - The edge counts bytes **as they stream** (chunked or not). It never trusts `Content-Length`
   alone: a short `Content-Length` with a longer body, or no `Content-Length`, must still be cut at
   64 KiB + 1.
-- The app **keeps its own 64 KiB check** (step 1), with the same streaming rule. Removing either
-  layer is a security-review item.
+- The app **keeps its own 64 KiB check** (step 1), with the same streaming rule, counting the bytes
+  **actually read**, never the `Content-Length` value (§8.4). Removing either layer is a
+  security-review item.
+- **Interaction with routing (Q-14).** The edge limit applies to every path, before the app routes.
+  Through the edge, an oversized body sent to an unknown path or an unserved method may therefore get
+  the edge's `413` instead of the app's `404` / `405`. Both refuse without the app reading the body,
+  so both are acceptable at the edge. Tests that target the **app directly** assert `404` / `405`
+  (rows R-a…R-d below); tests through the edge accept `413` or the routing code.
 
 ### 2.5 Adjacent-pair test matrix (QA implements; one test per row)
 
@@ -143,6 +176,10 @@ asserts the response is a valid `ErrorV1` with exactly that one code.
 
 | # | Pair | Concrete request (fails both checks) | Expected |
 |---|---|---|---|
+| R-a | 404 vs 405 | `DELETE /v1/nope` (unknown path, any method), no `Authorization` | `404 not_found`, no `Allow` header |
+| R-b | 405 vs 413 | `POST /v1/goals/{any uuid}` (GET-only route), no `Authorization`, `Content-Type: text/plain`, body of 65,537 bytes (also chunked with no `Content-Length`) | `405 method_not_allowed`, `Allow` lists the served methods; the app reads no body bytes |
+| R-c | 404 vs 413 | `POST /v1/unknown`, 65,537-byte body, no `Authorization` | `404 not_found` |
+| R-d | 405 vs 401 / 403 | `PUT /v1/goals` with (i) no `Authorization`, (ii) a token for suspended tenant `S` | `405 method_not_allowed` + `Allow: POST` in both cases |
 | 1 | 413 vs 415 | `POST /v1/goals`, valid token for `P_A1`, `Content-Type: text/plain`, body of 65,537 bytes | `413 payload_too_large` |
 | 1b | 413 vs 415 (streaming) | as row 1, but chunked transfer with **no** `Content-Length` (and a variant with `Content-Length: 10`) | `413 payload_too_large` |
 | 2 | 415 vs 401 | `POST /v1/goals`, **no** `Authorization`, `Content-Type: text/plain`, body `G` (small) | `415 unsupported_media_type` |
@@ -156,6 +193,10 @@ asserts the response is a valid `ErrorV1` with exactly that one code.
 | 6c | 422 parse vs 409 | after 6a's first request, `P_A2` sends key `K` with `{"intent":"a","intent":"b"}` (duplicate key) / with `-0` in any number | `422 validation_failed` (`json_duplicate_key` / `json_negative_zero`) |
 | 7a | 409 vs 422 validation (fingerprint) | `P_A1` sends `G` with `K` → `202`. Then `P_A1` sends key `K` with `G` plus `"tenant_id": "<B's id>"` (strict I-JSON, fails `GoalCreateV1`) | `409 idempotency_key_conflict` |
 | 7b | 409 vs 422 validation (principal) | after 7a's first request, `P_A2` sends key `K` with `G` but `"goal_type": "arrange_meetings"` | `409 idempotency_key_conflict`, body identical to 7a (only `request_id` differs) |
+
+Rows R-a…R-d test the 0.3.1 routing prefix **against the app directly** (not through the edge; see
+§2.4). Each 405 test also asserts the `Allow` header and that the body is a valid `ErrorV1` with
+`details: null`.
 
 Required non-adjacent properties (keep or add):
 
@@ -172,13 +213,33 @@ with S04). Until a **test-only** way to force the limit exists (for example a D-
 switch honoured only with `REVENUEOS_ENV=test`), QA keeps these rows as `xfail(strict=True)` /
 BLOCKED with that reason. They must never be reported as PASS.
 
+### 2.6 ADR question Q-14: where routing sits (restrictive default applied)
+
+The record's Q-9 order starts at 413 and says nothing about routing; ADR-Q7 adds the 405 code but no
+position. Contract 0.3.1 applies the restrictive default: **route (404) → method (405) → the Q-9
+order**. Reasons:
+
+- an unknown path or an unserved method is refused **without reading, buffering or parsing any body
+  byte**, without authenticating and without touching tenant state, which is the smallest amount of
+  work for a request no handler will serve (every ASGI router behaves this way, so the app cannot
+  cheaply do otherwise);
+- the route set and each route's methods are public (this contract), like the 413/415 limits that
+  §8.1(2) already exposes to unauthenticated callers; the 404 body is identical for every unknown
+  path, so nothing tenant-related leaks.
+
+Open for the owner: (a) confirm routing before 413/415 and 401 (the alternative, authentication
+before 404/405, hides the route set but makes the router depend on authentication); (b) accept that
+through the edge an oversized request to an unknown route may be `413` rather than `404`/`405`
+(§2.4). Changing the position later is a change to `ERROR_CHECK_ORDER` and its tests only.
+
 ## 3. Fixed bodies that must be identical
 
 | Situation | Body rule |
 |---|---|
 | Unknown tenant vs bad signature vs expired token | Same `code`, `message` and `details: null`. Only `request_id` differs. |
 | 409 for principal mismatch vs fingerprint mismatch | Same `code`, `message` and `details: null`. Only `request_id` differs. |
-| 404 for missing vs cross-tenant | Same `code`, `message` and `details: null`. Only `request_id` differs. |
+| 404 for missing vs cross-tenant vs unknown route | Same `code`, `message` and `details: null`. Only `request_id` differs. |
+| 405 for every route and method | Same `code`, `message` and `details: null`. Only `request_id` and `Allow` differ. |
 
 ## 4. 422 `details` (REV-08)
 

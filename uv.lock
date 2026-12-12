@@ -1401,7 +1401,7 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "revenueos-contracts"
-version = "0.3.0"
+version = "0.3.1"
 source = { editable = "packages/contracts" }
 dependencies = [
     { name = "pydantic" },

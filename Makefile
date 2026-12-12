@@ -66,7 +66,7 @@ define need_postgres
 endef
 
 .PHONY: help bootstrap tools up down migrate seed inspector api test test-security gate-a07 gate-down \
-        lint typecheck sbom scan scan-pins scan-secrets scan-deps audit-superuser
+        lint typecheck sbom scan scan-pins scan-secrets scan-deps audit-superuser rotate-local-passwords
 
 help: ## List targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -121,7 +121,11 @@ inspector: ## Provision the D-06 read-only inspector on revenueos_test (ADR-Q2; 
 	$(need_docker)
 	$(need_postgres)
 	test -x tests/fixtures/create_inspector_role.sh || { echo "make: tests/fixtures/create_inspector_role.sh missing" >&2; exit 2; }
+	# SR-12: record the operator window from the container's clock for `make audit-superuser`.
+	mkdir -p $(ART)
+	t0="$$($(RUN) compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
 	$(RUN) --db test --dsns inspector tests/fixtures/create_inspector_role.sh
+	echo "inspector $$t0 $$($(RUN) compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> $(ART)/operator-windows-$(STACK).txt
 
 api: ## Run the API (`revenueos-api` console script) as the app role against DB=dev|test; app URL only
 	$(need_envfile)
@@ -179,6 +183,14 @@ gate-a07: ## A-07 GATE on a fresh ephemeral DB: migrate from blank -> seed -> in
 	$(need_testvenv)
 	infra/local/gate-a07.sh
 
+rotate-local-passwords: ## Rotate stale role passwords in infra/local/.env and the running LOCAL cluster (ADR 1; ALL=1: every one)
+	$(need_docker)
+	$(need_envfile)
+	$(need_venv)
+	test "$(STACK)" = local || { echo "make: rotate-local-passwords targets the local stack only (STACK=local)" >&2; exit 2; }
+	$(need_postgres)
+	infra/local/rotate-local-passwords.sh $(if $(filter 1,$(ALL)),--all,)
+
 gate-down: ## Stop the gate stack (tmpfs data is discarded; no volume is ever removed)
 	$(need_docker)
 	$(need_envfile)
@@ -212,7 +224,7 @@ scan-pins: ## S01-SEC-75 digest/SHA pin check + no `down -v`; plus the superuser
 	echo "== scan-pins: superuser-use audit tool self-test (S01-SEC-19)"
 	python3 -I infra/local/audit_pg_connections.py --self-test
 
-scan-secrets: ## S01-SEC-73 gitleaks (pinned 8.30.1): working tree incl. docs/** + all history + self-test
+scan-secrets: ## S01-SEC-73 gitleaks 8.30.1: working tree incl. docs/** + all history (ADR 1 baseline by fingerprint) + self-tests
 	GITLEAKS=$(GITLEAKS) .github/scripts/secret_scan.sh
 
 scan-deps: ## S01-SEC-74 lock freshness + pip-audit (hash-pinned uv.lock; QA requirements) + self-test
@@ -232,10 +244,13 @@ scan-deps: ## S01-SEC-74 lock freshness + pip-audit (hash-pinned uv.lock; QA req
 	fi
 	echo "dependency-audit self-test: ok ($$(grep -c '^jinja2' $(BUILD)/audit/selftest.out) jinja2 advisory line(s) reported)"
 
-audit-superuser: ## S01-SEC-19: fail if the superuser had any TCP session on the STACK=gate DB (needs connection logging)
+audit-superuser: ## S01-SEC-19 + SR-12: no TCP superuser session; [local] operator sessions only at init / in recorded windows
 	$(need_docker)
 	$(need_envfile)
 	test "$(STACK)" = gate || { echo "make: audit-superuser needs STACK=gate (connection logging is on only there)" >&2; exit 2; }
 	mkdir -p $(ART)
 	$(RUN) compose logs --no-color --no-log-prefix postgres > $(ART)/postgres-connections.log
-	python3 -I infra/local/audit_pg_connections.py $(ART)/postgres-connections.log
+	# SR-12: [local] superuser (operator) sessions are counted; outside container init they must fall in a
+	# window recorded by `make inspector` ($(ART)/operator-windows-$(STACK).txt), else the audit fails.
+	python3 -I infra/local/audit_pg_connections.py $(ART)/postgres-connections.log --operator-app-names psql \
+	  $(if $(wildcard $(ART)/operator-windows-$(STACK).txt),--operator-windows $(ART)/operator-windows-$(STACK).txt,)

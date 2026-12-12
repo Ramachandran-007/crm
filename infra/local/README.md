@@ -17,7 +17,8 @@ provisions cloud resources, and nothing here may be pointed at staging, pilot or
 | `db/init/10-roles-and-databases.sh` | One-time bootstrap on an empty volume: owner role, app role, `revenueos` + `revenueos_test` DBs |
 | `run-with-env.sh` | Runs one command with the stack's environment; derives the three role-named DB URLs and exports only those requested (`--dsns`) |
 | `gate-a07.sh` | The A-07 gate harness (`make gate-a07`; run order in `docs/architecture/A07_RLS_DESIGN.md` §8.2) |
-| `audit_pg_connections.py` | S01-SEC-19 superuser-use audit of a gate/CI connection log (with `--self-test`) |
+| `audit_pg_connections.py` | S01-SEC-19 superuser-use audit of a gate/CI connection log (with `--self-test`); SR-12 operator-session counts and windows |
+| `rotate-local-passwords.sh` (+ `rotate_local_passwords.py`) | `make rotate-local-passwords`: replace stale local role passwords in `.env` and apply them to the running local cluster (ADR 1) |
 | `gate_preload.py` | Gate step: one accepted `POST /v1/goals` per tenant through the real API (non-vacuity rows) |
 
 | Service | Image (exact tag) | Host address | Profile | First needed |
@@ -82,6 +83,27 @@ code path that serves requests.
 
 **DELETE is not granted by default.** Audit and outbox tables must be append-only for the app role. A migration
 that needs DELETE on a particular table grants it explicitly, so a reviewer sees it.
+
+## Rotating local passwords (ADR 1, S01-ratified §8.4)
+
+Older checkouts used `local-*-not-a-secret` placeholders that are now public in git history. Run
+`make rotate-local-passwords` (add `ALL=1` to rotate every password) with the local stack up. It:
+
+1. refuses any target but the `revenueos-local` project (named volume `revenueos_local_pgdata`, `127.0.0.1` port,
+   pinned image), and refuses in CI;
+2. replaces each password in `infra/local/.env` that is a placeholder form (`example-*`, `*not-a-secret*`), shorter
+   than 24 characters, or present anywhere in this repository's history with `secrets.token_hex(24)`, and re-derives
+   the three `*_DATABASE_URL` lines (file stays mode 600; values are never printed);
+3. applies them with `ALTER ROLE` in one transaction as the superuser over the container's Unix socket (the ADR-Q2
+   operator path). Only SCRAM verifiers computed on the host are sent, via `docker compose exec -e NAME` and psql
+   `\getenv`, so no plaintext password reaches argv, the server log or `pg_stat_activity`;
+4. checks over TCP that the owner, app and (if provisioned) inspector roles log in with the new values and are refused
+   with the old ones. The superuser is never tried over TCP (A-13); its stored verifier is compared instead.
+
+Re-running is safe: fresh values are kept and the roles are re-converged to the file. An interrupted run leaves
+`infra/local/.env.rotate-pending` (git-ignored, mode 600), which the next run applies. The gate stack needs nothing:
+it initialises a fresh tmpfs cluster from `.env` on every `make gate-a07`. The script also accepts
+`--disposable revenueos-rotatetest-<id> --env-file FILE` for tests against a throwaway tmpfs project.
 
 ## How data persists
 

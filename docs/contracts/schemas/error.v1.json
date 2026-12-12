@@ -5,6 +5,7 @@
         "unauthenticated",
         "forbidden",
         "not_found",
+        "method_not_allowed",
         "idempotency_key_conflict",
         "payload_too_large",
         "unsupported_media_type",
@@ -22,7 +23,7 @@
   "$id": "urn:revenueos:contracts:error.v1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Error body for every non-2xx response.\n\n``message`` is a fixed, human-safe sentence chosen by the server; it must\nnever contain stack traces, SQL, secrets, tokens, raw request bodies,\ntenant identifiers or other tenants' object existence.\n\n``details`` is optional structured, non-sensitive context. For 422 codes\nit is ``{\"errors\": safe_validation_details(exc)}``: a list of\n``{\"loc\", \"type\", \"msg\"}`` objects with no input values, no ``ctx`` and no\n``url`` (REV-08). For every other code it is ``null``. It obeys the\ncontract-wide number rule (no fractional numbers anywhere inside).\n\nThe same shape is returned by the edge proxy for its own 413 (Q-10).\nPrecedence when several checks fail: ``ERROR_CHECK_ORDER``.",
+  "description": "Error body for every non-2xx response.\n\n``message`` is a fixed, human-safe sentence chosen by the server; it must\nnever contain stack traces, SQL, secrets, tokens, raw request bodies,\ntenant identifiers or other tenants' object existence.\n\n``details`` is optional structured, non-sensitive context. For 422 codes\nit is ``{\"errors\": safe_validation_details(exc)}``: a list of\n``{\"loc\", \"type\", \"msg\"}`` objects with no input values, no ``ctx`` and no\n``url`` (REV-08). For every other code it is ``null``. It obeys the\ncontract-wide number rule (no fractional numbers anywhere inside).\n\nThe same shape is returned by the edge proxy for its own 413 (Q-10).\nA 405 ``method_not_allowed`` body is sent with an ``Allow`` header\n(``requires_allow_header``) and ``details: null``.\nPrecedence when several checks fail: ``ERROR_CHECK_ORDER``.",
   "properties": {
     "code": {
       "$ref": "#/$defs/ErrorCode"
@@ -59,5 +60,5 @@
   ],
   "title": "ErrorV1",
   "type": "object",
-  "x-revenueos-contracts-version": "0.3.0"
+  "x-revenueos-contracts-version": "0.3.1"
 }

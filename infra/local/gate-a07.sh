@@ -20,7 +20,9 @@
 #      ONLY the app URL, REVENUEOS_DB_POOL_SIZE=1; preload one accepted POST per tenant
 #  10  tests/security/test_rls.py -m a07_gate (S01-SEC-01..08); gate mode when the API runs
 #  11  stop the API
-#  12  S01-SEC-19 superuser-use audit of the gate connection log
+#  12  S01-SEC-19 superuser-use audit of the gate connection log, incl. SR-12: every [local] superuser
+#      (operator) session must fall in container init or the step-6 window recorded from the container
+#      clock in build/gate-a07/operator-windows.txt, with application_name psql
 #
 # Every command gets only the URLs it needs (infra/local/run-with-env.sh --dsns): migrate/seed get
 # the migration URL, the API only the app URL, the QA suite the app + inspector URLs.
@@ -43,9 +45,14 @@ API_URL="http://127.0.0.1:${API_PORT}"
 mkdir -p "$ART" "$STATE"
 chmod 700 "$STATE"
 
+OPWIN="$ART/operator-windows.txt"
+printf '' >"$OPWIN"   # fresh per run
+
 die() { echo "gate-a07: FAIL: $*" >&2; exit 1; }
 step() { printf '\n== gate-a07 [%s] %s\n' "$(date -u +%H:%M:%SZ)" "$*"; }
 compose() { $RUN compose "$@"; }
+# The postgres CONTAINER's UTC clock (the clock its log uses), so SR-12 windows cannot be skewed.
+container_now() { compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ; }
 
 # ---- prerequisites (fail loudly) ----------------------------------------------------------------
 step "0. prerequisites"
@@ -114,7 +121,10 @@ echo "seed ids: $STATE/gate-seed.env (A=$REVENUEOS_TENANT_A_ID B=$REVENUEOS_TENA
 
 # ---- 6. inspector (ADR-Q2) ----------------------------------------------------------------------
 step "6. provision the D-06 inspector (ADR-Q2 operator step; after the last migration)"
+op_start="$(container_now)"
 $RUN --dsns inspector tests/fixtures/create_inspector_role.sh
+echo "inspector $op_start $(container_now)" >>"$OPWIN"
+echo "SR-12 operator window recorded (container clock): $(tail -n 1 "$OPWIN")"
 
 step "7. S01-SEC-16 (3): exactly the inspector has BYPASSRLS"
 roles_check 1 "revenueos_qa_inspector" "after inspector provisioning"
@@ -186,7 +196,8 @@ fi
 # ---- 12. superuser-use audit (S01-SEC-19) -------------------------------------------------------
 step "12. S01-SEC-19 superuser-use audit of the gate connection log"
 compose logs --no-color --no-log-prefix postgres >"$ART/postgres.log" 2>&1
-python3 -I infra/local/audit_pg_connections.py "$ART/postgres.log" --app-user revenueos_app || rc=1
+python3 -I infra/local/audit_pg_connections.py "$ART/postgres.log" --app-user revenueos_app \
+  --operator-windows "$OPWIN" --operator-app-names psql || rc=1
 
 if ((rc)); then step "RESULT: FAIL (see $ART/)"; exit 1; fi
 if [[ "$api_state" != present ]]; then

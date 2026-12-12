@@ -171,6 +171,17 @@ def require_env(*names: str) -> None:
     pytest.skip(msg)
 
 
+def report_blocked(reason: str) -> None:
+    """SR-06: a check that cannot run in S01. Dev mode: skip with ``BLOCKED: <reason>``. Gate mode
+    (REVENUEOS_REQUIRE_IMPLEMENTATION=1): FAIL with the same text. Never prints and passes."""
+    import pytest
+
+    msg = f"BLOCKED: {reason}"
+    if os.environ.get("REVENUEOS_REQUIRE_IMPLEMENTATION") == "1":
+        pytest.fail(msg, pytrace=False)
+    pytest.skip(msg)
+
+
 @dataclass(frozen=True)
 class Env:
     api_url: str | None = None

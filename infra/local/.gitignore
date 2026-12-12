@@ -1,2 +1,4 @@
 # Real local env file is never committed; only .env.example is.
 .env
+# Interrupted-rotation scratch (rotate-local-passwords.sh); holds new passwords.
+.env.rotate-pending

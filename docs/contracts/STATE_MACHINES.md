@@ -1,8 +1,10 @@
 # Goal Lifecycle State Machine (contract v1)
 
-Source: blueprint §9.5, plus `paused_budget` from owner ruling Q-8 (contract 0.3.0). The code lives
-in `revenueos_contracts.lifecycle` (`GoalStatus`, `GOAL_TRANSITIONS`, `can_transition`). The states
-match the `goals.status` CHECK constraint one for one.
+Source: blueprint §9.5, plus `paused_budget` from owner ruling Q-8 (contract 0.3.0) with its exits
+ruled by owner Q-12 (contract 0.3.1). The code lives in `revenueos_contracts.lifecycle`
+(`GoalStatus`, `GOAL_TRANSITIONS`, `can_transition`, and for `paused_budget` exits `resume_target`,
+`can_exit_paused_budget`, `paused_budget_auto_cancel_due`, `PAUSED_BUDGET_AUTO_CANCEL_AFTER`). The
+states match the `goals.status` CHECK constraint one for one.
 
 > **Breaking change in 0.3.0 for persistence:** `GoalStatus` gained `paused_budget`. The
 > `goals.status` CHECK constraint (blueprint §9.2 / migration `0001_a07_tenant_tables_rls.py`) must
@@ -61,9 +63,9 @@ stateDiagram-v2
     blocked --> failed
     blocked --> cancelled
 
-    paused_budget --> planning: cap allows reservation (was planning)
-    paused_budget --> running: cap allows reservation (was running)
-    paused_budget --> cancelled
+    paused_budget --> planning: audited human resume (previous state was planning)
+    paused_budget --> running: audited human resume (previous state was running)
+    paused_budget --> cancelled: human cancel, or system auto-cancel after 7 days
 
     completed --> [*]
     failed --> [*]
@@ -89,25 +91,46 @@ stateDiagram-v2
 for any transition out of a terminal state, and for unknown or mis-cased state strings
 (deny by default). The unit tests check all 100 pairs.
 
-## `paused_budget` (Q-8, contract 0.3.0)
+**`paused_budget` row:** the static table cannot see the previous state, so it lists both
+`planning` and `running`. For any exit from `paused_budget`, `can_transition` is necessary but
+**not sufficient**: callers MUST use `can_exit_paused_budget` (below), which allows only the
+persisted previous state.
+
+## `paused_budget` (Q-8, contract 0.3.0; exits Q-12, contract 0.3.1)
 
 A hard spend cap (₹500 per goal, ₹2,000 per tenant per day, ₹25,000 per month global; see
 `revenueos_contracts.spend_caps`) would be exceeded by the next provider call. Cost is reserved
-**before** each provider call and reconciled after; a refused reservation moves the goal here.
-Fail closed: no provider call is made while a goal is in `paused_budget`. Written from **S04** (first
-provider call); S01 only defines the state.
+**before** each provider call and reconciled after; a refused reservation (Q-11:
+`reservation_allowed(estimate, remaining_budget_minor(...))` is `False`, no clamping) moves the goal
+here. Fail closed: no provider call is made while a goal is in `paused_budget`. Written from **S04**
+(first provider call); S01 only defines the state.
 
-Restrictive transition rules:
+**In:** only from `planning` and `running`, the phases that reserve spend. Not from `accepted`
+(no provider call yet), `awaiting_approval` (waiting for a human, no call), `paused` or `blocked`.
+The state the goal was in (`planning` / `running`) is **persisted** on entry, with the entry time.
 
-- **In:** only from `planning` and `running`, the phases that reserve spend. Not from `accepted`
-  (no provider call yet), `awaiting_approval` (waiting for a human, no call), `paused` or `blocked`.
-- **Out:** only back to the interrupted phase (`planning` / `running`, persisted, not inferred),
-  when a new reservation succeeds (for example the next day for the tenant-day cap, or after an
-  **audited owner** cap change), or to `cancelled`.
-- **Never** directly to `completed`. Also not to `failed`, `paused`, `blocked` or
-  `awaiting_approval` (ADR question Q-12 below).
-- While a goal is in `paused_budget`, the only human action the table allows is `cancelled`
-  (see Q-12). Resuming always re-checks the caps first.
+**Out (owner Q-12): explicit only.** Exactly three exits, checked by
+`can_exit_paused_budget(previous_state, to_status, actor_type=…, entered_at=…, now=…)`:
+
+| Exit | Actor | To | Contract check | Caller (S04) must also |
+|---|---|---|---|---|
+| Audited resume | `human` | `resume_target(previous_state)`, i.e. the **persisted previous state** and nothing else | target = previous state; actor is human | check the human is an **authorised approver**; check budget is available (`reservation_allowed` for the next call); write the **audit** record and the transition event in one transaction |
+| Cancel | `human` | `cancelled` | actor is human | audit as for any cancel |
+| Auto-cancel | `system` | `cancelled` | `paused_budget_auto_cancel_due(entered_at, now)`: elapsed ≥ `PAUSED_BUDGET_AUTO_CANCEL_AFTER` (`timedelta(days=7)`, measured on UTC instants) | run as a scheduled job; one event per goal |
+
+Everything else is refused (deny by default):
+
+- **No auto-resume.** A `system` or `agent` actor never resumes a goal, whenever budget becomes
+  available (a new IST day, a new month, an audited cap change). Budget becoming available only makes
+  a human resume *possible*.
+- **Only the previous state.** A goal that was `planning` cannot be resumed to `running`, and the
+  reverse. `resume_target` raises `ValueError` for anything other than `planning` / `running`; an
+  impossible previous state makes `can_exit_paused_budget` deny every exit, even a cancel (corrupt
+  data must be investigated, not cancelled silently).
+- **An `agent` never cancels**, and a `system` actor cancels only once the 7 days have elapsed.
+- **Never** to `completed`, `failed`, `paused`, `blocked`, `awaiting_approval` or `accepted`. The
+  static table already excludes them (Q-12 removed nothing because 0.3.0 had already applied this
+  restrictive set).
 
 ## Rules for implementers (S02+)
 
@@ -121,7 +144,8 @@ Restrictive transition rules:
 4. `paused` may still have in-flight provider actions. The UI must disclose them (WF-10).
    `paused_budget` must not: the reservation is refused **before** the call, so no call starts.
 5. Resuming from `paused`, `paused_budget` or `blocked` returns to the phase that was
-   interrupted. The previous phase must be persisted. It must not be inferred.
+   interrupted. The previous phase must be persisted. It must not be inferred. For `paused_budget`
+   this is enforced by `resume_target` / `can_exit_paused_budget` (Q-12).
 
 ## ADR question Q-4: interpretation of §9.5
 
@@ -137,18 +161,19 @@ transitions, which the blueprint implies but does not draw:
 
 Both points need orchestrator or human confirmation.
 
-## ADR question Q-12: exits from `paused_budget`
+## Q-12: exits from `paused_budget` (RESOLVED by the owner, 2026-12-12, §8.4)
 
-The contract allows only `paused_budget → planning | running | cancelled` (task instruction,
-restrictive). Open points for the owner:
+The owner ruled: **explicit only** (audited resume by an authorised approver back to the previous
+state, when budget is available; or cancel), **no auto-resume**, **auto-cancel after 7 days**. This
+closes the 0.3.0 open points: a passing deadline does **not** move the goal to `failed`, and
+`paused_budget → paused | blocked` stays forbidden.
 
-- should a goal whose **deadline passes** while in `paused_budget` go to `failed` (truthful
-  outcome) instead of `cancelled` (which suggests a human decision)? Today the only exit is
-  `cancelled`;
-- should a human **pause** (`paused_budget → paused`) or a policy **block**
-  (`paused_budget → blocked`) be possible, or is cancelling enough while spend is stopped?
+Restrictive defaults applied where the ruling is silent (flag if wrong):
 
-Widening any of these is a contract change with a test update; narrowing later would be breaking.
+- the 7 days are elapsed time (7 × 24 h on UTC instants), not 7 IST calendar days;
+- an `agent` actor may not cancel; a `system` actor may cancel only through the auto-cancel;
+- whether a resume needs one or two approvers (D-17 compares human identities for R3) is for the
+  approval design in S04; the contract only requires a `human` actor.
 
 ## Related (not yet encoded): action lifecycle
 

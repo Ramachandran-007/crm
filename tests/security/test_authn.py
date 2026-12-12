@@ -29,7 +29,7 @@ import httpx
 import pytest
 
 from revenueos_e2e import raw_http
-from revenueos_testlib import Db, new_key, valid_goal_body
+from revenueos_testlib import Db, new_key, require_env, valid_goal_body
 
 from ._assertions import ERR, NOLEAK, SAME_BODY
 from ._rows import new_marker
@@ -444,7 +444,8 @@ def test_unknown_tenant_equals_bad_signature(env, principals, b401, nowrite) -> 
     """S01-SEC-35 (D-04): R1 correctly signed token for T_X (unknown tenant), R2 a T_A token with a
     tampered signature, R3 B401: all 401 with SAME_BODY pairwise, for POST and GET. The server-log part
     (different reasons per request_id) needs H-SEC-9 log capture: checked when REVENUEOS_API_LOG_FILE
-    names the API's JSON log, otherwise reported BLOCKED in the output."""
+    names the API's JSON log. SR-06: when it is unset the HTTP part still runs first, then the test
+    SKIPS (dev) or FAILS (gate mode) with the missing variable; it never prints BLOCKED and passes."""
     r1t, r2t = principals.unknown_tenant(), tamper_signature(principals.p_a1)
     r1, r2 = _post(env, _bearer(r1t)), _post(env, _bearer(r2t))
     for r, t in ((r1, r1t), (r2, r2t)):
@@ -456,10 +457,8 @@ def test_unknown_tenant_equals_bad_signature(env, principals, b401, nowrite) -> 
         ERR(g, 401, "unauthenticated")
     SAME_BODY(g1, g2)
     SAME_BODY(g1, g3)
-    log = (os.environ.get("REVENUEOS_API_LOG_FILE") or "").strip()
-    if not log:
-        print("S01-SEC-35 log-reason check BLOCKED: REVENUEOS_API_LOG_FILE unset (H-SEC-9 capture)")
-        return
+    require_env("REVENUEOS_API_LOG_FILE")  # SR-06: the log-reason part is required, not optional
+    log = os.environ["REVENUEOS_API_LOG_FILE"].strip()
     time.sleep(0.5)
     reasons = {}
     for line in open(log, errors="replace"):

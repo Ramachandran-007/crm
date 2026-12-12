@@ -160,7 +160,8 @@ def test_examples_cover_required_cases() -> None:
                      "goal_create.invalid.unsupported_goal_type.json", "goal_create.invalid.currency_not_inr.json",
                      "goal_create.invalid.amount_float.json", "goal_accepted.json",
                      "goal_accepted.invalid.free_text_next.json", "event.invalid.legacy_s00_nested_shape.json",
-                     "error.spend_cap_reached.json", "goal_create.invalid.number_negative_zero.json",
+                     "error.spend_cap_reached.json", "error.method_not_allowed.json",
+                     "goal_create.invalid.number_negative_zero.json",
                      "goal_create.invalid.number_exponent.json", "goal_create.invalid.number_fraction_zero.json"):
         assert required in names
     for code in ErrorCode:

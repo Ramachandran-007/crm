@@ -43,12 +43,7 @@ from cryptography.exceptions import InvalidSignature
 
 from . import config as _cfg
 from .config import MAX_LIFETIME_SECONDS, MAX_SKEW_SECONDS, Settings
-from .dev.synthetic_key import (
-    SYNTHETIC_PUBLIC_KEY_PATH,
-    SYNTHETIC_TOKEN_AUDIENCE,
-    SYNTHETIC_TOKEN_ISSUER,
-    SYNTHETIC_TOKEN_KID,
-)
+from .dev.synthetic_key import SYNTHETIC_PUBLIC_KEY_PATH
 from .keys import VerificationKey, load_verification_key
 
 __all__ = [
@@ -105,6 +100,9 @@ class TokenVerifierConfig:
     max_lifetime_seconds: int
 
     def __post_init__(self) -> None:
+        # Defence in depth for SR-08: the startup guard (check token_config) refuses first.
+        if not (self.issuer.strip() and self.audience.strip() and self.kid.strip()):
+            raise ValueError("issuer, audience and kid must be non-empty (D-11, SR-08)")
         if not (0 <= self.skew_seconds <= MAX_SKEW_SECONDS):
             raise ValueError("skew_seconds must be within 0..60 (D-11)")
         if not (1 <= self.max_lifetime_seconds <= MAX_LIFETIME_SECONDS):
@@ -128,9 +126,10 @@ class TokenVerifierConfig:
         key_file = env.get("REVENUEOS_TOKEN_PUBLIC_KEY_FILE") or ""
         return cls(
             key=load_verification_key(key_file or SYNTHETIC_PUBLIC_KEY_PATH),
-            issuer=_cfg._str(env, "REVENUEOS_TOKEN_ISSUER", SYNTHETIC_TOKEN_ISSUER),
-            audience=_cfg._str(env, "REVENUEOS_TOKEN_AUDIENCE", SYNTHETIC_TOKEN_AUDIENCE),
-            kid=_cfg._str(env, "REVENUEOS_TOKEN_KID", SYNTHETIC_TOKEN_KID),
+            # Synthetic defaults only in local/test (SR-08); elsewhere unset -> "" -> ValueError.
+            issuer=_cfg.token_identity(env, _cfg.ISSUER_ENV),
+            audience=_cfg.token_identity(env, _cfg.AUDIENCE_ENV),
+            kid=_cfg.token_identity(env, _cfg.KID_ENV),
             skew_seconds=_cfg._int(env, "REVENUEOS_TOKEN_SKEW_SECONDS", _cfg.DEFAULT_SKEW_SECONDS, 0, MAX_SKEW_SECONDS),
             max_lifetime_seconds=_cfg._int(
                 env, "REVENUEOS_TOKEN_MAX_LIFETIME_SECONDS", MAX_LIFETIME_SECONDS, 1, MAX_LIFETIME_SECONDS

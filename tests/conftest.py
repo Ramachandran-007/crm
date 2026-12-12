@@ -11,8 +11,20 @@ Skip policy (never xfail-as-pass):
     run command, signing key, tenant ids ...): unset -> skip with the names, or a
     FAILURE in gate mode (never a silent skip in a gate run).
   * ``@pytest.mark.blocked("reason")`` marks a row that cannot run in S01 by design
-    (e.g. the 429 rows: no S01 mechanism to force 429). It is always skipped with
-    "BLOCKED: <reason>", in gate mode too, and is reported as BLOCKED, never PASS.
+    (e.g. N5: no edge in S01). Dev mode: skipped with "BLOCKED: <reason>".
+    Gate mode: FAILED with "BLOCKED: <reason>" (SR-06), never skipped, never PASS.
+
+SR-06 (S01-ratified §8.4, S01-SEC-87): in gate mode (REVENUEOS_REQUIRE_IMPLEMENTATION=1)
+nothing can be green by skipping or by printing BLOCKED:
+  * a ``blocked`` marker, or a ``requires_env`` variable that is unset, FAILS the test
+    before any fixture is set up (the summary shows ``failed``, not ``error``/``skipped``);
+  * any skip in any phase (``pytest.skip``, a skip marker, a fixture that skips) is
+    turned into a FAILURE; a gate run shows 0 skipped (TEST_PLAN §10.1);
+  * a gate-mode ``require_env`` failure raised while a fixture is set up is reported as
+    ``failed`` (not ``error``);
+  * a passing test whose captured stdout/stderr contains ``BLOCKED`` is a FAILURE in gate
+    mode and a SKIP in dev mode (never PASS). Partial checks call
+    ``revenueos_testlib.report_blocked`` / ``require_env`` instead of printing.
 
 DSN variables are named by ROLE only (S01-ratified §8.2): REVENUEOS_APP_DATABASE_URL,
 REVENUEOS_MIGRATION_DATABASE_URL, REVENUEOS_INSPECTOR_DATABASE_URL. The retired
@@ -92,11 +104,11 @@ MARKERS = {
     "a07_gate": "A-07 GATE row (S01-SEC-01..08): blocks every tenant-data PR until it passes",
     "ci_check": "static repository check with a negative self-test (CI job)",
     "requires_env(*names)": "per-test hook variables; unset -> skip (gate mode: fail)",
-    "blocked(reason)": "cannot run in S01 by design; always skipped and reported BLOCKED, never PASS",
+    "blocked(reason)": "cannot run in S01 by design; dev: skipped BLOCKED; gate mode: FAILED BLOCKED (SR-06)",
     "q9": "Q-9 error-precedence adjacent-pair / N-property test (HTTP_ERRORS.md §2.5)",
     "number_rule": "contract-wide number rule over HTTP (S01-ratified §8.2)",
     "boot": "starts the API with REVENUEOS_API_RUN_CMD in a subprocess (integration)",
-    **{f"S01_SEC_{n:02d}": f"S01_SECURITY_TEST_LIST row S01-SEC-{n:02d}" for n in range(1, 76)},
+    **{f"S01_SEC_{n:02d}": f"S01_SECURITY_TEST_LIST row S01-SEC-{n:02d}" for n in range(1, 89)},
 }
 
 
@@ -118,11 +130,79 @@ def pytest_configure(config: pytest.Config) -> None:
         )
 
 
+GATE_FAIL_MARKERS = ("gate mode (REVENUEOS_REQUIRE_IMPLEMENTATION=1)", "BLOCKED:")
+
+
+def _blocked_reason(item: pytest.Item) -> str | None:
+    marker = item.get_closest_marker("blocked")
+    if marker is None:
+        return None
+    return marker.args[0] if marker.args else marker.kwargs.get("reason", "")
+
+
+def _gate_refusal(item: pytest.Item) -> str | None:
+    """SR-06: the reason a gate-mode run must fail this item without running it, or None."""
+    reason = _blocked_reason(item)
+    if reason is not None:
+        return f"BLOCKED: {reason}"
+    names = [n for m in item.iter_markers("requires_env") for n in m.args]
+    missing = missing_env(names)
+    if missing:
+        return (
+            f"{GATE_FAIL_MARKERS[0]}: S01 implementation not available: unset {', '.join(sorted(set(missing)))}"
+        )
+    return None
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None):
+    """SR-06 (gate mode only): a ``blocked`` row, or a row whose ``requires_env`` variables are
+    unset, is reported FAILED ("BLOCKED: <reason>") without setting up any fixture (no API
+    instance, no DB connection). Setup is logged as passed and the call as failed, so the
+    summary shows ``failed``, not ``error`` or ``skipped``. The setup stack is torn down
+    exactly as the default protocol would (``teardown_exact(nextitem)``)."""
+    if not ENV.require_implementation:
+        return None
+    refusal = _gate_refusal(item)
+    if refusal is None:
+        return None
+    from _pytest.outcomes import Exit
+    from _pytest.reports import TestReport
+    from _pytest.runner import CallInfo
+
+    ihook = item.ihook
+    ihook.pytest_runtest_logstart(nodeid=item.nodeid, location=item.location)
+
+    def _fail() -> None:
+        pytest.fail(refusal, pytrace=False)
+
+    for when, func in (
+        ("setup", lambda: None),
+        ("call", _fail),
+        ("teardown", lambda: item.session._setupstate.teardown_exact(nextitem)),
+    ):
+        call = CallInfo.from_call(func, when=when, reraise=(Exit, KeyboardInterrupt))
+        ihook.pytest_runtest_logreport(report=TestReport.from_item_and_call(item, call))
+    ihook.pytest_runtest_logfinish(nodeid=item.nodeid, location=item.location)
+    return True
+
+
+def _longrepr_text(rep: pytest.TestReport) -> str:
+    lr = rep.longrepr
+    if isinstance(lr, tuple) and len(lr) == 3:  # skip: (path, lineno, message)
+        return str(lr[2])
+    return str(lr) if lr is not None else ""
+
+
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
     """SR-07: the collection-time ban cannot see an imperative ``pytest.xfail()`` (or a marker added
     at run time). Any xfail outcome, in any phase, is turned into a FAILURE, so nothing in this
-    suite can ever be reported as xfailed or xpassed."""
+    suite can ever be reported as xfailed or xpassed.
+
+    SR-06 (see the module docstring): gate mode turns every skip into a failure, reports a gate-mode
+    env failure during setup as ``failed``, and turns a passing test that printed BLOCKED into a
+    failure (dev mode: a skip)."""
     outcome = yield
     rep = outcome.get_result()
     if hasattr(rep, "wasxfail"):
@@ -130,6 +210,28 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
         del rep.wasxfail
         rep.outcome = "failed"
         rep.longrepr = f"xfail is forbidden in the S01 suite (never xfail-as-pass); xfail reason was: {reason!r}"
+        return
+    gate = ENV.require_implementation
+    if gate and rep.skipped:
+        msg = _longrepr_text(rep)
+        rep.outcome = "failed"
+        rep.longrepr = f"gate mode (SR-06): a skip is a failure; skip reason was: {msg}"
+        if rep.when == "setup":
+            rep.when = "call"  # count as failed, not error: the test itself could not run
+        return
+    if gate and rep.when == "setup" and rep.failed and any(m in _longrepr_text(rep) for m in GATE_FAIL_MARKERS):
+        rep.when = "call"
+        return
+    if rep.when == "call" and rep.passed:
+        printed = "\n".join(content for name, content in rep.sections if "Captured std" in name)
+        if "BLOCKED" in printed:
+            line = next(ln for ln in printed.splitlines() if "BLOCKED" in ln)
+            if gate:
+                rep.outcome = "failed"
+                rep.longrepr = f"gate mode (SR-06): the test passed but reported BLOCKED: {line.strip()}"
+            else:
+                rep.outcome = "skipped"
+                rep.longrepr = (str(item.path), item.location[1] or 0, f"BLOCKED (reported by a passing test): {line.strip()}")
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -154,16 +256,18 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             missing = missing_env(names)
             if missing:
                 item.add_marker(pytest.mark.skip(reason=f"{SKIP_REASON}: unset {', '.join(sorted(set(missing)))}"))
-    for item in items:
-        blocked = item.get_closest_marker("blocked")
-        if blocked:
-            reason = blocked.args[0] if blocked.args else blocked.kwargs.get("reason", "")
-            item.add_marker(pytest.mark.skip(reason=f"BLOCKED: {reason}"))
+    if not ENV.require_implementation:
+        # Dev mode: a blocked row is skipped (BLOCKED). Gate mode: ``pytest_runtest_protocol`` FAILS it.
+        for item in items:
+            reason = _blocked_reason(item)
+            if reason is not None:
+                item.add_marker(pytest.mark.skip(reason=f"BLOCKED: {reason}"))
 
 
 @pytest.fixture(autouse=True)
 def _requires_env(request: pytest.FixtureRequest) -> None:
-    """``@pytest.mark.requires_env(...)``: skip with the names, or FAIL in gate mode."""
+    """``@pytest.mark.requires_env(...)``: skip with the names (dev mode). In gate mode the item is
+    already FAILED by ``pytest_runtest_protocol`` before this fixture could run; kept as a backstop."""
     names: list[str] = []
     for marker in request.node.iter_markers("requires_env"):
         names.extend(marker.args)

@@ -131,7 +131,9 @@ BAD_JSON = b'{"intent":'
 
 
 def test_contract_order_is_the_one_implemented() -> None:
-    assert [c.http_status for c in ERROR_CHECK_ORDER] == [413, 415, 401, 403, 429, 422, 409, 422]
+    # contracts 0.3.1: routing (404, 405) precedes the Q-9 order.
+    assert [c.http_status for c in ERROR_CHECK_ORDER] == [404, 405, 413, 415, 401, 403, 429, 422, 409, 422]
+    assert [c.step for c in ERROR_CHECK_ORDER][:3] == ["route", "method", "body_size"]
 
 
 def test_happy_path_replay_conflict(env) -> None:
@@ -301,15 +303,106 @@ def test_routes_methods_health(env) -> None:
     _, client, _, _ = env
     assert client.get("/health/live").json() == {"status": "live"}
     assert client.get("/health/ready").json() == {"status": "ready"}
-    r = client.post("/health/live")
-    err(r, 405, "not_found")
-    assert r.headers["allow"] == "GET"
-    err(client.put("/v1/goals"), 405, "not_found")
-    err(client.delete(f"/v1/goals/{uuid.uuid4()}"), 405, "not_found")
     err(client.get("/v1/admin"), 404, "not_found")
     err(client.post("/v1/goals/"), 404, "not_found")
     for path in ("/docs", "/openapi.json", "/redoc"):
         err(client.get(path), 404, "not_found")
+
+
+# -- 405 method_not_allowed (ADR-Q7 owner override, contracts 0.3.1) ------------------------------
+ALLOW = {
+    "/health/live": "GET",
+    "/health/ready": "GET",
+    "/v1/goals": "POST",
+    "/v1/goals/019b1a00-5eed-7000-8000-000000000001": "GET",
+}
+
+
+METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE", "BREW")
+UNSERVED = [(path, m) for path in sorted(ALLOW) for m in METHODS if m != ALLOW[path]]
+
+
+@pytest.mark.parametrize("path,method", UNSERVED)
+def test_405_method_not_allowed_with_allow(env, path: str, method: str) -> None:
+    store, client, _, _ = env
+    r = client.request(method, path)
+    assert r.status_code == 405, r.text
+    assert r.headers["allow"] == ALLOW[path]
+    if method != "HEAD":  # a HEAD response has no body on the wire
+        d = err(r, 405, "method_not_allowed")
+        assert d["details"] is None and d["message"] == "Method not allowed for this resource."
+    assert "retry-after" not in r.headers and "www-authenticate" not in r.headers
+    assert store.calls == []  # decided by the router: no tenant state, no DB
+
+
+def test_unknown_path_is_404_for_every_method_never_405(env) -> None:
+    _, client, _, _ = env
+    for method in ("GET", "POST", "PUT", "DELETE", "BREW"):
+        r = client.request(method, "/v1/unknown")
+        err(r, 404, "not_found")
+        assert "allow" not in r.headers
+
+
+def test_405_bodies_identical_and_leak_nothing(env) -> None:
+    _, client, token, _ = env
+    a = client.put("/v1/goals", headers={"Authorization": f"Bearer {token()}"}, content=b'{"intent":"CANARY-405"}')
+    b = client.delete(f"/v1/goals/{uuid.uuid4()}")
+    err(a, 405, "method_not_allowed")
+    err(b, 405, "method_not_allowed")
+    assert strip(a) == strip(b) and "CANARY" not in a.text
+
+
+def test_405_is_decided_before_any_body_check(env) -> None:
+    """Routing precedes body_size/content_type/authn: an oversized, wrongly typed, unauthenticated
+    PUT to /v1/goals is 405, not 413/415/401."""
+    store, client, _, _ = env
+    r = client.put("/v1/goals", content=BIG, headers={"Content-Type": "text/plain"})
+    err(r, 405, "method_not_allowed")
+    assert r.headers["allow"] == "POST" and store.calls == []
+
+
+def test_rows_r_b_and_r_d(env) -> None:
+    """HTTP_ERRORS §2.5 R-b (405 beats 413/415/401) and R-d (405 beats 401/403), app level."""
+    store, client, token, _ = env
+    r = client.post(f"/v1/goals/{uuid.uuid4()}", content=b"x" * 65_537, headers={"Content-Type": "text/plain"})
+    err(r, 405, "method_not_allowed")
+    assert r.headers["allow"] == "GET"
+    for headers in ({}, {"Authorization": f"Bearer {token(tenant_id=str(TENANT_S))}"}):
+        r = client.put("/v1/goals", json=goal_body(), headers=headers)
+        err(r, 405, "method_not_allowed")
+        assert r.headers["allow"] == "POST"
+    assert store.calls == []
+
+
+def test_405_reads_no_body_byte() -> None:
+    """ASGI level: the app answers 405 without calling ``receive`` for the request body."""
+    import asyncio
+
+    from revenueos_api.dev.synthetic_key import SYNTHETIC_PUBLIC_KEY_PATH
+    from revenueos_api.keys import load_verification_key
+    from revenueos_api.tokens import TokenVerifierConfig
+
+    verifier = TokenVerifierConfig(key=load_verification_key(SYNTHETIC_PUBLIC_KEY_PATH), issuer="example-iss",
+                                   audience="example-aud", kid="example-kid", skew_seconds=0,
+                                   max_lifetime_seconds=900)
+    app = create_app(Runtime(store=FakeStore(), verifier=verifier))
+    received: list[Any] = []
+    sent: list[Any] = []
+
+    async def receive() -> Any:
+        received.append(1)
+        return {"type": "http.request", "body": b"x" * 70_000, "more_body": False}
+
+    async def send(message: Any) -> None:
+        sent.append(message)
+
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "PUT",
+             "scheme": "http", "path": "/v1/goals", "raw_path": b"/v1/goals", "query_string": b"",
+             "root_path": "", "headers": [(b"content-length", b"70000")], "client": ("127.0.0.1", 1),
+             "server": ("127.0.0.1", 80)}
+    asyncio.run(app(scope, receive, send))
+    start = next(m for m in sent if m["type"] == "http.response.start")
+    assert start["status"] == 405 and received == []
 
 
 def test_unhandled_exception_is_500_without_leak(env, monkeypatch) -> None:
@@ -333,3 +426,116 @@ def test_logs_never_carry_intent_token_or_body(env, capsys) -> None:
     out = capsys.readouterr()
     text = out.out + out.err
     assert "LOGCANARY" not in text and tok not in text and "unit-key-log" not in text
+
+
+# -- SR-05: the injected DB fault (FI-001) is exactly 503 dependency_unavailable + Retry-After ----
+def test_injected_db_fault_is_exactly_503_with_retry_after(env, monkeypatch) -> None:
+    from revenueos_api.fault_inject import InjectedFault
+
+    store, client, token, _ = env
+
+    def fault(**_kw: Any) -> Any:
+        raise InjectedFault()
+
+    monkeypatch.setattr(store, "create_goal", fault)
+    r = post(client, token(), key="unit-key-fi001")
+    d = err(r, 503, "dependency_unavailable")
+    assert d["details"] is None
+    assert r.headers["retry-after"].isdigit() and 1 <= int(r.headers["retry-after"]) <= 60
+    assert "injected" not in r.text.lower() and "fault" not in r.text.lower()
+
+
+def test_injected_db_fault_access_log_marks_it_forced(env, monkeypatch, capsys) -> None:
+    from revenueos_api.fault_inject import InjectedFault
+    from revenueos_api.jsonlog import configure_logging
+
+    configure_logging("INFO")
+    store, client, token, _ = env
+    monkeypatch.setattr(store, "create_goal", lambda **_kw: (_ for _ in ()).throw(InjectedFault()))
+    capsys.readouterr()
+    post(client, token(), key="unit-key-fi001-log")
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    access = [r for r in records if r.get("event") == "request" and r.get("status") == 503]
+    assert access and access[-1]["reason"] == "injected_db_fault"
+    assert access[-1]["error_code"] == "dependency_unavailable"
+
+
+# -- Q-9 condition for the BE-Q2 deferral: the 64 KiB limit counts bytes ACTUALLY READ -------------
+def _asgi_post(chunks: list[bytes], headers: list[tuple[bytes, bytes]], verifier) -> tuple[int, int]:
+    """Drive the ASGI app directly so the declared Content-Length can lie. Returns
+    (status, number of body chunks the app pulled)."""
+    import asyncio
+
+    app = create_app(Runtime(store=FakeStore(), verifier=verifier))
+    pending = list(chunks)
+    pulled = [0]
+    sent: list[Any] = []
+
+    async def receive() -> Any:
+        if not pending:
+            return {"type": "http.disconnect"}
+        pulled[0] += 1
+        chunk = pending.pop(0)
+        return {"type": "http.request", "body": chunk, "more_body": bool(pending)}
+
+    async def send(message: Any) -> None:
+        sent.append(message)
+
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST",
+             "scheme": "http", "path": "/v1/goals", "raw_path": b"/v1/goals", "query_string": b"",
+             "root_path": "", "headers": headers, "client": ("127.0.0.1", 1), "server": ("127.0.0.1", 80)}
+    asyncio.run(app(scope, receive, send))
+    start = next(m for m in sent if m["type"] == "http.response.start")
+    return start["status"], pulled[0]
+
+
+@pytest.mark.parametrize("declared", [b"10", b"0", b"65536", None])
+def test_false_content_length_cannot_bypass_the_64kib_limit(verifier, declared: bytes | None) -> None:
+    """The declared Content-Length is only a fast path: the cap counts the bytes received."""
+    headers = [(b"content-type", b"text/plain")]  # would be 415 if the size step were skipped
+    if declared is not None:
+        headers.append((b"content-length", declared))
+    status, pulled = _asgi_post([b"x" * 16_384] * 5, headers, verifier)  # 81,920 bytes actually sent
+    assert status == 413
+    assert pulled == 5  # it stopped at the chunk that crossed 65,536, not before
+
+
+def test_exactly_64kib_streamed_with_lying_length_passes_the_size_step(verifier) -> None:
+    status, _ = _asgi_post([b"x" * 32_768, b"x" * 32_768], [(b"content-type", b"text/plain"),
+                                                              (b"content-length", b"1")], verifier)
+    assert status == 415  # 65,536 bytes: not over the limit, so the next step (415) answers
+
+
+def test_read_body_capped_counts_received_bytes() -> None:
+    import asyncio
+
+    from revenueos_api.errors import ApiError
+    from revenueos_api.http_checks import MAX_BODY_BYTES, read_body_capped
+
+    async def gen(sizes: list[int]):
+        for n in sizes:
+            yield b"y" * n
+
+    assert len(asyncio.run(read_body_capped(gen([MAX_BODY_BYTES])))) == MAX_BODY_BYTES
+    assert len(asyncio.run(read_body_capped(gen([1] * MAX_BODY_BYTES + [0])))) == MAX_BODY_BYTES
+    for sizes in ([MAX_BODY_BYTES + 1], [MAX_BODY_BYTES, 1], [1] * (MAX_BODY_BYTES + 1)):
+        with pytest.raises(ApiError) as info:
+            asyncio.run(read_body_capped(gen(sizes)))
+        assert info.value.status == 413 and info.value.reason == "body_over_limit"
+
+
+# -- BE-Q1 forced-429 hook: GET honours rate_limited only (spend caps apply to new goals) -----------
+def test_forced_limits_on_get(env) -> None:
+    _, client, token, limit = env
+    auth = {"Authorization": f"Bearer {token()}"}
+    limit.point = "rate_limited"
+    r = client.get(f"/v1/goals/{uuid.uuid4()}", headers=auth)
+    err(r, 429, "rate_limited")
+    assert r.headers["retry-after"].isdigit()
+    limit.point = "spend_cap_reached"
+    err(client.get(f"/v1/goals/{uuid.uuid4()}", headers=auth), 404, "not_found")
+    # 401 and 403 still win over a forced 429 (Q-9 order).
+    err(client.get(f"/v1/goals/{uuid.uuid4()}"), 401, "unauthenticated")
+    limit.point = "rate_limited"
+    err(client.get(f"/v1/goals/{uuid.uuid4()}", headers={"Authorization": f"Bearer {token(tenant_id=str(TENANT_S))}"}),
+        403, "forbidden")

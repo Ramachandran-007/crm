@@ -4,7 +4,7 @@ Every startup check runs before uvicorn binds the port. On refusal the process p
 ONE stderr line and exits non-zero without binding:
 
 * ``profile_safety_refused:<check>`` (check in unknown_profile, inspector_url, fault_inject,
-  synthetic_key, db_role) -> exit 3;
+  synthetic_key, token_config, db_role) -> exit 3;
 * ``startup_refused:config:<VAR>`` -> exit 2;
 * ``startup_refused:db_unavailable`` -> exit 4.
 
@@ -42,7 +42,9 @@ def main(argv: list[str] | None = None) -> int:
 
     env = dict(os.environ)
     try:
-        # Cheap environment checks first, so a refusal never configures logging or imports the app.
+        # Early exit only: checks 1-3 of assert_profile_safety (same functions, same order), so a
+        # refusal never configures logging or imports the app. build_runtime then runs the WHOLE
+        # guard, assert_profile_safety(), which repeats them (SR-09: one sequence).
         assert_env_profile_safety(env)
         level = Settings.from_env(env).log_level
         from .jsonlog import configure_logging

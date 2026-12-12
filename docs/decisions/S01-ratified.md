@@ -155,3 +155,11 @@ These amend existing S00 artifacts. They're done as the first part of ROS-002, b
 ## 7. S01 execution order (owner, 2026-12-12)
 
 **Contract amendments (§6) → A-07 → ROS-001 … ROS-010.**
+
+---
+
+## 8. Later owner rulings
+
+| Date | ID | Ruling |
+|---|---|---|
+| 2026-12-12 | ADR-Q2 (security test list §8) | **Approved.** The test-only inspector role (D-06) is created once by an operator step: `tests/fixtures/create_inspector_role.sh`, run as the PostgreSQL superuser over the container's Unix socket, outside the app and test processes, after the last migration. The app and tests still never connect as the superuser (§5.1(4)), and CI keeps enforcing that. |

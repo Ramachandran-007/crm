@@ -16,7 +16,6 @@ from revenueos_testlib import (
     Db,
     assert_error_v1,
     assert_no_write,
-    body_json,
     new_key,
     new_marker,
     valid_goal_body,
@@ -91,11 +90,13 @@ INVALID = {
 
 @pytest.mark.parametrize("case", list(INVALID))
 def test_acc041_invalid_input_is_422_error_v1(api_a: Api, db: Db, case: str) -> None:
-    """ACC-041: invalid field values -> 422 validation_failed, ErrorV1 shape, no write."""
+    """ACC-041: invalid field values -> 422 validation_failed (unsupported_goal_type per D-14), ErrorV1, no write."""
     marker = new_marker()
     body = valid_goal_body(marker)
     INVALID[case](body)
-    data = _reject(api_a, db, body, new_key(), marker)
+    # D-14: a goal_type STRING outside the S01 allowlist has its own 422 code.
+    code = "unsupported_goal_type" if case == "goal_type-unknown" else "validation_failed"
+    data = _reject(api_a, db, body, new_key(), marker, code=code)
     if case == "intent-100k-chars":
         assert len(json.dumps(data)) < 10_000, "error body must not echo huge input back"
 
@@ -114,14 +115,13 @@ def test_acc042_non_object_or_malformed_body_is_422(api_a: Api, db: Db, raw: byt
 
 
 def test_acc043_wrong_content_type_is_rejected(api_a: Api, db: Db) -> None:
-    """ACC-043: explicit content type required (blueprint §10.1) -> 415 or 422, ErrorV1, no write."""
+    """ACC-043: explicit content type required (blueprint §10.1) -> 415 unsupported_media_type (D-03), no write."""
     marker, key = new_marker(), new_key()
     before = db.table_counts()
     resp = api_a.post_goal(
         raw=json.dumps(valid_goal_body(marker)).encode(), key=key, headers={"Content-Type": "text/plain"}
     )
-    assert resp.status_code in (415, 422), resp.text[:300]
-    assert_error_v1(resp, resp.status_code, body_json(resp)["code"])
+    assert_error_v1(resp, 415, "unsupported_media_type")
     assert_no_write(db, before, marker=marker, key=key)
 
 

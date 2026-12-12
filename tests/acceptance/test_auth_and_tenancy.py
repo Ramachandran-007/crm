@@ -13,6 +13,7 @@ import uuid
 
 import pytest
 
+from security._tokens import tamper_signature
 from revenueos_testlib import (
     Api,
     Db,
@@ -28,8 +29,12 @@ pytestmark = [pytest.mark.needs_impl, pytest.mark.acceptance, pytest.mark.securi
 
 
 def _tamper(token: str) -> str:
-    last = token[-1]
-    return token[:-1] + ("A" if last != "A" else "B")
+    """REV-13 fix: deterministic signature tamper (S01_SECURITY_TEST_LIST §3.4).
+
+    Flips one bit of signature byte 32 after a strict, canonical decode, and
+    fails (never skips) unless the decoded signature bytes actually changed.
+    """
+    return tamper_signature(token)
 
 
 BAD_AUTH = {

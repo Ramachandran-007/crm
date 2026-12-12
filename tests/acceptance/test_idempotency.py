@@ -54,12 +54,12 @@ def test_acc011_replay_with_reordered_keys_is_same_request(api_a: Api, db: Db, g
     ],
 )
 def test_acc012_same_key_changed_body_is_409_without_mutation(api_a: Api, db: Db, goal_a, mutate) -> None:
-    """ACC-012: same key + different canonical body -> 409 idempotency_conflict, nothing changes."""
+    """ACC-012: same key + different canonical body -> 409 idempotency_key_conflict, nothing changes."""
     changed = copy.deepcopy(goal_a.body)
     mutate(changed)
     before = snapshot(db, goal_a.goal_id, goal_a.key)
     resp = api_a.post_goal(changed, goal_a.key)
-    assert_error_v1(resp, 409, "idempotency_conflict")
+    assert_error_v1(resp, 409, "idempotency_key_conflict")
     assert snapshot(db, goal_a.goal_id, goal_a.key) == before
 
 

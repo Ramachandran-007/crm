@@ -1,18 +1,29 @@
 """Root pytest configuration for the Revenue OS S01 acceptance suite.
 
 Skip policy (never xfail-as-pass):
-  * Tests marked ``needs_impl`` (acceptance, failure_injection, restart) need
-    REVENUEOS_API_URL, REVENUEOS_DATABASE_URL, REVENUEOS_TOKEN_TENANT_A and
-    REVENUEOS_TOKEN_TENANT_B. If any is unset they are SKIPPED with the reason
-    "S01 implementation not available".
+  * Tests marked ``needs_impl`` (acceptance, failure_injection, restart, HTTP
+    security rows) need REVENUEOS_API_URL, REVENUEOS_INSPECTOR_DATABASE_URL,
+    REVENUEOS_TOKEN_TENANT_A and REVENUEOS_TOKEN_TENANT_B. If any is unset they
+    are SKIPPED with the reason "S01 implementation not available".
+  * Tests marked ``needs_db`` (DB-level security rows, e.g. the A-07 gate) need
+    REVENUEOS_INSPECTOR_DATABASE_URL and an app-role DSN
+    (REVENUEOS_APP_DATABASE_URL or REVENUEOS_TEST_DATABASE_URL); same skip rule.
   * With REVENUEOS_REQUIRE_IMPLEMENTATION=1 (CI gate mode) a missing variable or
     a missing contracts package is a hard error instead of a skip, so a gate run
     can never be green by skipping.
   * Any use of ``pytest.mark.xfail`` in this suite is rejected at collection.
+
+Superuser guard (S01-SEC-18, A-13, S01-ratified §5.1(4)), cannot be skipped:
+  * At session start, before any connection, the user of every env var whose
+    name ends in DATABASE_URL is parsed; a user in REVENUEOS_FORBIDDEN_DB_USERS
+    (default revenueos_local_superuser,postgres) ends the run with exit code 3.
+  * Every connection the suite opens is identity-checked
+    (``revenueos_testlib.checked_connect``); a mismatch also exits with code 3.
 """
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -20,9 +31,41 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from revenueos_testlib import Api, Db, Env  # noqa: E402
+from revenueos_testlib import (  # noqa: E402
+    INSPECTOR_DSN_ENV,
+    SUPERUSER_GUARD_EXIT_CODE,
+    Api,
+    ConnectionRoleError,
+    Db,
+    Env,
+    database_url_env_users,
+    exit_on_role_error,
+    forbidden_db_users,
+)
 
-ENV = Env.load()
+
+def _superuser_guard() -> None:
+    """S01-SEC-18 step 1: runs on parsed DSNs only; no TCP connection is attempted."""
+    import getpass
+
+    forbidden = forbidden_db_users()
+    fallback = os.environ.get("PGUSER") or getpass.getuser()
+    offenders = sorted(
+        name for name, user in database_url_env_users().items() if (user or fallback) in forbidden
+    )
+    if offenders:
+        pytest.exit(
+            "A-13 superuser guard: these env vars name a forbidden DB user "
+            f"({', '.join(sorted(forbidden))}): {', '.join(offenders)}. The app and the tests must never "
+            "connect as the local superuser (S01-ratified §5.1(4)).",
+            returncode=SUPERUSER_GUARD_EXIT_CODE,
+        )
+
+
+try:
+    ENV = Env.load()
+except ValueError as _exc:  # both app DSN variables set and different
+    raise pytest.UsageError(str(_exc)) from None
 SKIP_REASON = "S01 implementation not available"
 
 MARKERS = {
@@ -33,15 +76,21 @@ MARKERS = {
     "failure_injection": "forced-failure transaction test (needs REVENUEOS_FAULTY_API_URL)",
     "restart": "restart-persistence test (needs REVENUEOS_RESTART_CMD)",
     "contract": "revenueos_contracts package unit/contract test",
+    "needs_db": "requires migrated PostgreSQL + inspector and app-role DSNs (skipped otherwise)",
+    "a07_gate": "A-07 GATE row (S01-SEC-01..08): blocks every tenant-data PR until it passes",
+    "ci_check": "static repository check with a negative self-test (CI job)",
+    **{f"S01_SEC_{n:02d}": f"S01_SECURITY_TEST_LIST row S01-SEC-{n:02d}" for n in range(1, 9)},
 }
 
 
 def pytest_configure(config: pytest.Config) -> None:
     for name, doc in MARKERS.items():
         config.addinivalue_line("markers", f"{name}: {doc}")
-    if ENV.require_implementation and ENV.missing:
+    _superuser_guard()
+    missing = ENV.missing + tuple(k for k in ENV.missing_db if k not in ENV.missing)
+    if ENV.require_implementation and missing:
         raise pytest.UsageError(
-            "REVENUEOS_REQUIRE_IMPLEMENTATION=1 but required env vars are unset: " + ", ".join(ENV.missing)
+            "REVENUEOS_REQUIRE_IMPLEMENTATION=1 but required env vars are unset: " + ", ".join(missing)
         )
 
 
@@ -54,6 +103,12 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         for item in items:
             if item.get_closest_marker("needs_impl"):
                 item.add_marker(skip)
+    if ENV.missing_db:
+        skip_db = pytest.mark.skip(reason=f"{SKIP_REASON}: unset {', '.join(ENV.missing_db)}")
+        for item in items:
+            if item.get_closest_marker("needs_db") and not item.get_closest_marker("needs_impl"):
+                item.add_marker(skip_db)
+
 
 
 # ---------------------------------------------------------------------------
@@ -82,12 +137,15 @@ def api_anon(env: Env) -> Api:
 @pytest.fixture(scope="session")
 def db(env: Env) -> Db:
     inspector = Db(env.database_url)
-    for table in ("tenants", "goals", "goal_requests", "outbox_events"):
-        assert inspector.table_exists(table), f"S01 table {table!r} not found via REVENUEOS_DATABASE_URL"
-    blind = inspector.rls_blind_tables()
+    try:
+        for table in ("tenants", "goals", "goal_requests", "outbox_events"):
+            assert inspector.table_exists(table), f"S01 table {table!r} not found via {INSPECTOR_DSN_ENV}"
+        blind = inspector.rls_blind_tables()
+    except ConnectionRoleError as exc:
+        exit_on_role_error(exc)
     if blind:
         pytest.fail(
-            "REVENUEOS_DATABASE_URL role is subject to row-level security on "
+            f"{INSPECTOR_DSN_ENV} role is subject to row-level security on "
             f"{blind}; row-count evidence would be blind to other tenants' rows. Use the "
             "local-only read-only inspection role (BYPASSRLS, SELECT only) described in "
             "docs/evidence/S01_TEST_PLAN.md section 4.",

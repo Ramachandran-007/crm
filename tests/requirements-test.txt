@@ -5,9 +5,14 @@
 pytest==9.2.0
 httpx==0.29.0
 psycopg[binary]==3.3.10
+# S01 security suite (tests/security): Ed25519/RSA/P-256 signing for the synthetic
+# token helper (S01_SECURITY_TEST_LIST §3.4) and the pooled-connection RLS case (S01-SEC-05).
+cryptography==51.0.1
+psycopg-pool==3.3.4
 
 # Transitive pins (kept explicit so a clean machine resolves the same set).
 anyio==4.16.0
+cffi==2.1.1
 certifi==2026.11.20
 h11==0.16.0
 httpcore==1.0.9
@@ -15,6 +20,7 @@ idna==3.22
 iniconfig==2.3.1
 packaging==26.4
 pluggy==1.7.0
+pycparser==3.12
 psycopg-binary==3.3.10
 pygments==2.21.0
 typing-extensions==4.16.0

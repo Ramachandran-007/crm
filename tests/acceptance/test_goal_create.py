@@ -23,7 +23,7 @@ pytestmark = [pytest.mark.needs_impl, pytest.mark.acceptance]
 
 
 def test_acc001_valid_post_returns_202_goal_accepted(api_a: Api, db: Db) -> None:
-    """ACC-001: valid POST /v1/goals -> 202 with GoalAcceptedV1 body."""
+    """ACC-001: valid POST /v1/goals -> 202 with the D-10 GoalAcceptedV1 body."""
     resp = api_a.post_goal(valid_goal_body(new_marker()), new_key())
     assert resp.status_code == 202, resp.text[:500]
     data = body_json(resp)
@@ -31,7 +31,9 @@ def test_acc001_valid_post_returns_202_goal_accepted(api_a: Api, db: Db) -> None
     assert data.get("status") == "accepted", data
     assert data.get("outbound_enabled") is False, data
     assert is_uuid(data.get("event_id")), data
-    assert "tenant_id" not in data or is_uuid(data["tenant_id"]), data
+    # D-10: exact 202 shape; ``next`` is the structured poll object, never free text.
+    assert set(data) == {"goal_id", "status", "event_id", "outbound_enabled", "next"}, sorted(data)
+    assert data["next"] == {"action": "poll", "href": f"/v1/goals/{data['goal_id']}"}, data["next"]
 
 
 def test_acc002_exactly_one_goal_request_and_outbox_row(api_a: Api, db: Db, env) -> None:

@@ -33,24 +33,35 @@ def _fire(api: Api, bodies: list[dict], key: str) -> list[httpx.Response]:
         return list(pool.map(one, bodies))
 
 
-def _check_statuses(responses: list[httpx.Response]) -> list[httpx.Response]:
+def _check_identical_202_only(responses: list[httpx.Response]) -> list[httpx.Response]:
+    """D-09: every identical concurrent request returns 202 (losers wait and replay the winner)."""
+    statuses = [r.status_code for r in responses]
+    assert all(s == 202 for s in statuses), f"D-09 requires 202 only for identical concurrent requests: {statuses}"
+    return responses
+
+
+def _check_conflicting(responses: list[httpx.Response]) -> list[httpx.Response]:
+    """Distinct bodies under one key: one 202, every other request 409 idempotency_key_conflict, never 5xx."""
     statuses = [r.status_code for r in responses]
     assert all(s in (202, 409) for s in statuses), f"unexpected statuses (5xx = race not handled): {statuses}"
-    for r in responses:
-        if r.status_code == 409:
-            assert body_json(r)["code"] == "idempotency_conflict", r.text[:300]
+    conflicts = [r for r in responses if r.status_code == 409]
+    for r in conflicts:
+        assert body_json(r)["code"] == "idempotency_key_conflict", r.text[:300]
+    bodies = [{k: v for k, v in body_json(r).items() if k != "request_id"} for r in conflicts]
+    assert all(b == bodies[0] for b in bodies), "409 bodies must be identical apart from request_id (D-01)"
     winners = [r for r in responses if r.status_code == 202]
     assert winners, f"no request succeeded: {statuses}"
     return winners
 
 
 def test_acc020_concurrent_identical_requests_create_exactly_one_goal(api_a: Api, db: Db) -> None:
-    """ACC-020: N parallel identical requests -> exactly one goal, one request row, one event."""
+    """ACC-020 (D-09): N parallel identical requests -> all 202, exactly one goal, one request row, one event."""
     marker, key = new_marker(), new_key()
     body = valid_goal_body(marker)
     before = db.table_counts()
-    winners = _check_statuses(_fire(api_a, [copy.deepcopy(body) for _ in range(N)], key))
+    winners = _check_identical_202_only(_fire(api_a, [copy.deepcopy(body) for _ in range(N)], key))
     goal_ids = {str(body_json(r)["goal_id"]) for r in winners}
+    assert len({str(body_json(r)["event_id"]) for r in winners}) == 1, "replays must return the winner's event_id"
     assert len(goal_ids) == 1, f"race produced several goals: {goal_ids}"
     (goal_id,) = goal_ids
     assert db.count_rows_containing("goals", marker) == 1
@@ -66,7 +77,7 @@ def test_acc021_concurrent_different_bodies_same_key_one_winner(api_a: Api, db: 
     markers = [new_marker() for _ in range(N)]
     before = db.table_counts()
     responses = _fire(api_a, [valid_goal_body(m) for m in markers], key)
-    winners = _check_statuses(responses)
+    winners = _check_conflicting(responses)
     assert len({str(body_json(r)["goal_id"]) for r in winners}) == 1
     assert len(winners) == 1, "distinct bodies must not all succeed under one key"
     assert sum(db.count_rows_containing("goals", m) for m in markers) == 1

@@ -19,7 +19,7 @@ dev = [
     "pytest==9.2.0",
     # Test-only: the schema constants are asserted equal to the contracts package.
     # Migrations never import it at runtime (a migration is a frozen snapshot).
-    "revenueos-contracts==0.2.0",
+    "revenueos-contracts==0.3.0",
 ]
 
 [project.scripts]
@@ -27,7 +27,8 @@ revenueos-migrate = "revenueos_persistence.cli:main"
 revenueos-seed = "revenueos_persistence.seed:main"
 
 [tool.uv.sources]
-revenueos-contracts = { path = "../contracts", editable = true }
+# Root uv workspace member (ROS-001): resolved from packages/contracts, locked in the root uv.lock.
+revenueos-contracts = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/revenueos_persistence"]

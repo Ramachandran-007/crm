@@ -2,11 +2,14 @@
 """S01-SEC-23 (CI job ``dsn-hygiene-scan``, A-13, S01-ratified §5.1(4)): no superuser DSN
 anywhere the app or the tests can read it.
 
-Scans every repository file git knows about (tracked plus untracked-not-ignored, so new
-files are caught before they are committed), except ``docs/**``: the specification
-documents quote the forbidden DSN shape as a negative example (for instance the S01-SEC-18
-self-test command) and are not configuration that the app or the tests read. Binary files
-are skipped.
+Scans EVERY repository file git knows about (tracked plus untracked-not-ignored, so new
+files are caught before they are committed). Owner ruling "Secret scan scope"
+(S01-ratified §8, 2026-12-12): **no ``docs/**`` exclusion; scan everything.** Docs that quote
+a DSN must use ``example-*`` placeholders. Binary files are skipped.
+
+Allowlist (the ruling's item (b), nothing else): a URL DSN whose password component is an
+explicit placeholder starting with ``example-`` (``postgresql://<user>:example-...@...``)
+is not a finding. It cannot authenticate, and it marks the text as a documentation example.
 
 Forbidden (case-insensitive):
   * URL DSNs whose user is a forbidden DB user:  postgres://<user>:  postgresql://<user>:  <user>@
@@ -30,7 +33,8 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-EXCLUDED_PREFIXES = ("docs/",)
+EXCLUDED_PREFIXES: tuple[str, ...] = ()  # §8 secret-scan-scope ruling: scan everything, docs included
+PLACEHOLDER_PASSWORD_PREFIX = "example-"
 CONFIG_SUFFIXES = {".ini", ".toml", ".cfg", ".yml", ".yaml", ".json", ".conf"}
 
 
@@ -41,7 +45,8 @@ def forbidden_users() -> list[str]:
 
 def patterns() -> tuple[re.Pattern[str], re.Pattern[str]]:
     users = "|".join(re.escape(u) for u in forbidden_users())
-    url = re.compile(rf"postgres(?:ql)?(?:\+[a-z0-9]+)?://(?:{users})(?::|@)", re.I)
+    # group 1 = the password component (if any), used only for the example-* allowlist; never printed
+    url = re.compile(rf"postgres(?:ql)?(?:\+[a-z0-9]+)?://(?:{users})(?::([^@\s/'\"]*)@|@|:)", re.I)
     kv = re.compile(rf"(?:^|[\s;'\"])user\s*=\s*['\"]?(?:{users})\b", re.I)
     return url, kv
 
@@ -53,7 +58,7 @@ def repo_files(root: Path) -> list[Path]:
         capture_output=True,
     ).stdout.decode()
     rels = sorted({p for p in out.split("\0") if p})
-    return [root / p for p in rels if not p.startswith(EXCLUDED_PREFIXES)]
+    return [root / p for p in rels if not (EXCLUDED_PREFIXES and p.startswith(EXCLUDED_PREFIXES))]
 
 
 def is_config(path: Path) -> bool:
@@ -69,7 +74,8 @@ def scan_file(path: Path, url: re.Pattern[str], kv: re.Pattern[str]) -> list[tup
         return []
     hits = []
     for n, line in enumerate(data.decode("utf-8", errors="replace").splitlines(), 1):
-        if url.search(line):
+        url_hits = [m for m in url.finditer(line) if not (m.group(1) or "").startswith(PLACEHOLDER_PASSWORD_PREFIX)]
+        if url_hits:
             hits.append((n, "superuser URL DSN"))
         elif is_config(path) and kv.search(line):
             hits.append((n, "superuser key=value DSN"))

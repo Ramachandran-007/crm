@@ -36,10 +36,10 @@ Numbers here (RPO, RTO, SLOs, retention) are **proposed targets, not measured or
 
 | Aspect | Rule |
 |---|---|
-| Components | PostgreSQL `17.12` (always on); Temporal dev server (`workflow` profile, S03+); MinIO (`storage` profile, optional); mock model and adapters |
+| Components | PostgreSQL `17.12` (always on; digest-pinned via `mirror.gcr.io`); Temporal dev server (`workflow` profile, S03+); MinIO removed in ROS-001 (unverifiable image, ADR-PLAT-02); mock model and adapters |
 | Network | All ports bound to `127.0.0.1`. No inbound exposure, no tunnels |
 | Identity | Local signed synthetic test principal (ROS-003). Not a substitute for OIDC/MFA |
-| Secrets | `infra/local/.env` (git-ignored) holding obviously-fake placeholders. No real API keys, including model keys (blueprint §15.4) |
+| Secrets | `infra/local/.env` (git-ignored) holding obviously-fake placeholders; the committed `.env.example` uses only `example-*` values (the one placeholder form the secret scan allowlists). Three role-named DB URLs: `REVENUEOS_APP_DATABASE_URL`, `REVENUEOS_MIGRATION_DATABASE_URL`, `REVENUEOS_INSPECTOR_DATABASE_URL` (local/test only); the profile selects values, never names. No real API keys, including model keys (blueprint §15.4) |
 | DB roles | Bootstrap superuser (entrypoint only), `revenueos_owner` (migrations), `revenueos_app` (runtime, not an owner, NOBYPASSRLS). The production role model starts here |
 | May access | Local containers and package registries for dependency installation |
 | May NOT access | Any AWS account, staging/pilot/production endpoints, real email/calendar/telephony, paid model APIs, customer data |
@@ -150,7 +150,7 @@ ROS-001, and S00 does not create it. Each target must be created, validated and 
 | Target | Contract | Implementing sprint / ticket | Notes |
 |---|---|---|---|
 | `make bootstrap` | Install pinned Python (uv) and JS (pnpm) dependencies from lockfiles | S01 / ROS-001 (JS part S06) | No `-U` upgrades |
-| `make up` | Start local stack: PostgreSQL. Temporal added via `workflow` profile from S03; MinIO via `storage` when needed | S01 / ROS-001 (wraps `infra/local/docker-compose.yml`) | Waits for `healthy` |
+| `make up` | Start local stack: PostgreSQL. Temporal added via `workflow` profile from S03. `STACK=gate`: dedicated ephemeral gate/CI DB (tmpfs, connection logging) | S01 / ROS-001 (wraps `infra/local/docker-compose.yml` [+ `docker-compose.gate.yml`]) | Waits for `healthy` |
 | `make migrate` | Apply Alembic migrations as `revenueos_owner` | S01 / ROS-004 | Never as superuser |
 | `make seed` | Synthetic tenants, test principal, mock provider fixtures | S01 / ROS-003 (fixtures grow S05–S08) | Synthetic only |
 | `make api` | Run FastAPI locally | S01 / ROS-005–006 | Connects as `revenueos_app` |
@@ -158,6 +158,9 @@ ROS-001, and S00 does not create it. Each target must be created, validated and 
 | `make worker` | Run local workers | S02 (outbox relay) / S03 (Temporal worker) | Needs `workflow` profile from S03 |
 | `make demo` | Deterministic demonstration | S01 / ROS-009 (goal intake); vertical slice at S08 | |
 | `make test` | Unit and integration tests against local PostgreSQL | S01 / ROS-008 | Uses `revenueos_test` DB |
+| `make inspector` | Provision the D-06 inspector (ADR-Q2 operator step, Unix socket) | S01 / ROS-001 | Local/test only, after the last migration |
+| `make gate-a07` | A-07 gate: blank ephemeral DB → migrate → seed → inspector → API → S01-SEC-01…08 → superuser-use audit | S01 / ROS-001 | Exit 0 PASS, 3 not e2e-complete, 1 FAIL |
+| `make scan` | Pin check (digests, action SHAs, no `down -v`), gitleaks (working tree incl. `docs/**` + history), pip-audit + self-tests | S01 / ROS-001, ROS-009 | Allowlist: synthetic key (path + fingerprint) and `example-*` only |
 | `make test-security` | Negative auth, cross-tenant, abuse tests | S01 (tenant denial, ROS-003/006/008); hardened S09 | |
 | `make test-e2e` | Playwright web and mobile viewport cases | S06 | |
 | `make lint` | Ruff, TS lint, formatting | S01 / ROS-001, ROS-009 (TS at S06) | |
@@ -181,4 +184,4 @@ must run only from CI with OIDC, never from a developer workstation with long-li
 | ADR-PLAT-01 (proposed) | PostgreSQL major for production (17 locally now; confirm the RDS-supported minor at S10) | 17.12 locally | SRE, S10 |
 | ADR-PLAT-02 (proposed) | Local S3 emulator (MinIO licensing and distribution vs alternative vs none) | `storage` profile unused | Platform + legal, before first object-storage ticket |
 | ADR-PLAT-03 (proposed) | Pilot in a separate account vs the production account with an isolated tenant | Separate account | SRE + security, S10/S11 |
-| ADR-PLAT-04 (proposed) | Digest pinning and an automated image update bot | Exact tags now; digests in ROS-001 | Platform, S01 |
+| ADR-PLAT-04 (proposed) | Automated image/action update bot | Digests and action SHAs pinned in ROS-001 (manual updates: tag and digest together) | Platform, S01 |

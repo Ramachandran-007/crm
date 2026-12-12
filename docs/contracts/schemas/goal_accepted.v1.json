@@ -62,5 +62,5 @@
   ],
   "title": "GoalAcceptedV1",
   "type": "object",
-  "x-revenueos-contracts-version": "0.2.0"
+  "x-revenueos-contracts-version": "0.3.0"
 }

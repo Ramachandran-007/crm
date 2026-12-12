@@ -3,8 +3,7 @@
 QA-owned; imports no implementation code. Two roles only:
   * inspector (D-06, ``REVENUEOS_INSPECTOR_DATABASE_URL``): every catalog query
     and every row-state assertion, read-only;
-  * app (``revenueos_app``; ``REVENUEOS_APP_DATABASE_URL`` or
-    ``REVENUEOS_TEST_DATABASE_URL``): only the rows whose purpose is to exercise
+  * app (``revenueos_app``; ``REVENUEOS_APP_DATABASE_URL``): only the rows whose purpose is to exercise
     the application role directly (A-06/A-07). Every write it attempts runs in a
     transaction that is rolled back, whatever the outcome.
 Every connection is identity-checked (A-13) by ``revenueos_testlib.checked_connect``.

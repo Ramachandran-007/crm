@@ -7,6 +7,7 @@
         "running",
         "awaiting_approval",
         "paused",
+        "paused_budget",
         "blocked",
         "completed",
         "failed",
@@ -81,5 +82,5 @@
   ],
   "title": "GoalReadV1",
   "type": "object",
-  "x-revenueos-contracts-version": "0.2.0"
+  "x-revenueos-contracts-version": "0.3.0"
 }

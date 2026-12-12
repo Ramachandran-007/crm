@@ -1,7 +1,8 @@
-# Revenue OS Contracts (package 0.2.0)
+# Revenue OS Contracts (package 0.3.0)
 
 **Status:** S00 baseline amended by the ratified pre-S01 contract amendments
-(`docs/decisions/S01-ratified.md` §6, items 1–7). These are contracts only: no API, database or
+(`docs/decisions/S01-ratified.md` §6, items 1–7, package 0.2.0) and by the later owner rulings
+(§8, §8.2; execution step §8.3(1), package **0.3.0**, see §7 changelog). These are contracts only: no API, database or
 service implementation exists yet. Source of truth: `packages/contracts/src/revenueos_contracts`
 (Pydantic v2). Everything in `schemas/` is **generated** by
 `packages/contracts/scripts/export_schemas.py`, so do not edit those files by hand.
@@ -30,7 +31,9 @@ amended by `docs/decisions/S01-ratified.md` (D-01…D-25), which wins where the 
 | Request hash / fingerprint | `canonical_request_hash`, `request_fingerprint` | n/a | API | S01 |
 | `Idempotency-Key` header | `validate_idempotency_key` | pattern `^[A-Za-z0-9_-]{8,128}$` | client → API | S01 |
 | HTTP status ↔ error code | `HTTP_STATUS_BY_ERROR_CODE`, `RETRY_AFTER_ERROR_CODES` | see [`HTTP_ERRORS.md`](HTTP_ERRORS.md) | API | S01 |
+| Error precedence (Q-9) | `ERROR_CHECK_ORDER`, `ErrorCheck` | see [`HTTP_ERRORS.md`](HTTP_ERRORS.md) §2 | API, QA | S01 |
 | Money | `AmountMinor`, `Currency`, `DecimalString` | in each schema | all | S01 |
+| Spend caps (Q-8) | `SPEND_CAP_PER_GOAL_MINOR`, `SPEND_CAP_PER_TENANT_DAY_MINOR`, `SPEND_CAP_GLOBAL_MONTH_MINOR`, `SPEND_CAP_CURRENCY` | n/a | budget layer | constants now; enforced S04 |
 
 Stable S01 import surface (QA, API and persistence agents rely on these names):
 
@@ -41,11 +44,17 @@ from revenueos_contracts import (
     # added by the pre-S01 amendments
     parse_json_strict, CanonicalJsonError, request_fingerprint,
     OUTBOX_COLUMN_MAP, safe_validation_details, error_code_for_validation,
+    # added in 0.3.0
+    ERROR_CHECK_ORDER, ErrorCheck,
+    SPEND_CAP_PER_GOAL_MINOR, SPEND_CAP_PER_TENANT_DAY_MINOR, SPEND_CAP_GLOBAL_MONTH_MINOR,
 )
 ```
 
-Examples in [`examples/`](examples/) are synthetic. Any file named `*.invalid.*.json` must fail
-validation, and every other file must pass. Each `ErrorCode` has an `error.<code>.json` example.
+Examples in [`examples/`](examples/) are synthetic. Every example is checked the way the API
+reads a body: `parse_json_strict(raw_bytes)` first, then the model. Any file named
+`*.invalid.*.json` must fail (the `goal_create.invalid.number_*` files, `amount_float` and
+`amount_above_2_53_minus_1` fail in the parser with a named `CanonicalJsonReason`), and every other
+file must pass. Each `ErrorCode` has an `error.<code>.json` example.
 These rules are enforced by `packages/contracts/tests/test_public_surface_and_artifacts.py`.
 
 ## 2. Invariants that every consumer must uphold
@@ -72,19 +81,33 @@ These rules are enforced by `packages/contracts/tests/test_public_surface_and_ar
    invalidates every stored fingerprint.
    - `body = parse_json_strict(raw_bytes)` accepts strict I-JSON only. It rejects invalid UTF-8,
      a BOM, duplicate member names, lone surrogates (raw or `\uD800`-style escaped), `NaN`/±`Infinity`,
-     numbers that overflow a double, integers outside ±(2^53−1), nesting depth > 32 and a
-     non-object top level. Each case raises `CanonicalJsonError` → `422 validation_failed`, and
-     the message never echoes input.
+     nesting depth > 32, a non-object top level, and anything that breaks the **number rule**
+     (below). Each case raises `CanonicalJsonError` → `422 validation_failed`, and the message never
+     echoes input.
+   - **Contract-wide number rule (owner, §8.2).** JSON numbers are **integers only**, within
+     ±(2^53−1). Any number token containing `.`, `e` or `E` is rejected (`json_non_integer_number`:
+     `1.0`, `0.0`, `-0.0`, `1e2`, `1E0`, `1e400` …), `-0` is rejected (`json_negative_zero`), and
+     larger integers are rejected (`json_integer_out_of_range`). The check reads the **raw token
+     text** (`json.loads` `parse_float` / `parse_int` hooks), never a parsed float, and runs in the
+     `parse_canonical` step, before any idempotency lookup. Every fractional value is a **decimal
+     string** field. Why: RFC 8785 serializes `5.0` and `5` identically, so accepting both would let
+     two different bodies share one fingerprint. Defence in depth: `canonical_request_hash`,
+     `request_fingerprint`, `jcs_canonicalize` and `canonical_json` refuse any `float` by default
+     (`allow_fractional=True` exists only for the RFC 8785 conformance vectors), and the free-form
+     fields `ErrorV1.details` / `EventEnvelopeV1.payload` reject floats anywhere inside.
    - `canonical_request_hash(body)` = lowercase SHA-256 hex of the **RFC 8785 (JCS)** UTF-8 bytes
      of `body`: keys sorted by UTF-16 code units, ECMAScript number formatting, minimal string
      escaping, no whitespace, and no Unicode normalization (`é` NFC ≠ `e◌́` NFD).
    - `request_fingerprint(method, route, body)` = SHA-256 hex of the JCS bytes of
      `{"body_hash": canonical_request_hash(body), "method": method, "route": route}`. `route` is
      the route **template** (`/v1/goals`), not the raw path.
-   - Compute both over the parsed body *as sent*, after validation succeeded, never over a
-     model dump with defaults filled in.
+   - Compute both over the body *as sent*, i.e. the output of `parse_json_strict`, never over a
+     model dump with defaults filled in. Under the Q-9 order the fingerprint is computed for the
+     idempotency lookup (step 7), after the strict parse and **before** model validation; the key
+     is reserved only after validation passes (`HTTP_ERRORS.md` §2.2).
    - Golden vectors (RFC 8785 §3.2.2, §3.2.3, Appendix B numbers, the S01 goal body and its
-     fingerprint) live in `packages/contracts/tests/vectors` and `tests/test_jcs_hashing.py`.
+     fingerprint; the fractional RFC vectors run with `allow_fractional=True`) live in
+     `packages/contracts/tests/vectors` and `tests/test_jcs_hashing.py`.
      They were verified independently against a Node.js JCS reference and `sha256sum`.
      S01 goal body → `b2c3fbcc…3d077840`, `POST /v1/goals` fingerprint → `d621d9a0…9980da43`.
 5. **Outbound disabled.** `execution.outbound_enabled` is required and must be `false`
@@ -110,6 +133,9 @@ These rules are enforced by `packages/contracts/tests/test_public_surface_and_ar
      separately named fields (`*_rate`, `*_price`, `*_percent`). None exist yet.
    - **No field accepts both an int and a string.** A package test checks every contract model:
      its JSON Schema never allows both a number and a string, and every int/bool field is strict.
+   - **No field accepts a JSON float** (number rule). Package tests check every contract model:
+     no schema node anywhere has `"type": "number"`, and validating `1.0`, `0.5`, `-0.0`, `1e2`,
+     `[1.0]` or `{"x": 1.0}` into any field fails at that field.
    - `currency` is ISO 4217 and **`INR` only** for now (DB `CHECK (currency = 'INR')`). Adding a
      currency later is a constraint change only.
    - Why: under RFC 8785 every number is an IEEE 754 double, so larger integers and decimal
@@ -128,8 +154,8 @@ These rules are enforced by `packages/contracts/tests/test_public_surface_and_ar
 
 - **Names carry the major version** (`GoalCreateV1`, `goal_create.v1.json`,
   `revenueos.event.v1`). The package version (`revenueos_contracts.__version__`, also
-  `x-revenueos-contracts-version` in every schema) follows SemVer. **0.2.0** carries the breaking
-  pre-S01 amendments. Breaking changes are allowed in 0.x before any S01 migration exists. From
+  `x-revenueos-contracts-version` in every schema) follows SemVer. **0.2.0** carried the breaking
+  pre-S01 amendments; **0.3.0** carries the §8/§8.2 owner rulings (§7 changelog). Breaking changes are allowed in 0.x before any S01 migration exists. From
   the first S01 migration on, the rules below apply strictly.
 - **Request contracts are closed** (`additionalProperties: false`), so every change is visible:
   - *Additive, compatible (MINOR):* a new **optional** request field, a new response field
@@ -148,10 +174,12 @@ These rules are enforced by `packages/contracts/tests/test_public_surface_and_ar
   and V1 is never rewritten in place.
 - **Drift gate:** `python scripts/export_schemas.py --check` exits `1` when committed schemas do
   not match the code (also enforced by a unit test). CI should run it.
-- **Error codes:** the `ErrorCode` set is exactly the D-03 set: `unauthenticated` 401,
+- **Error codes:** the `ErrorCode` set is exactly the D-03 set plus Q-8: `unauthenticated` 401,
   `forbidden` 403, `not_found` 404, `idempotency_key_conflict` 409, `payload_too_large` 413,
   `unsupported_media_type` 415, `validation_failed` 422, `unsupported_goal_type` 422,
-  `rate_limited` 429, `internal_error` 500, `dependency_unavailable` 503. See `HTTP_ERRORS.md`.
+  `rate_limited` 429, **`spend_cap_reached` 429**, `internal_error` 500, `dependency_unavailable`
+  503. `Retry-After` on all three 429/503 codes. Precedence: `ERROR_CHECK_ORDER` (Q-9). See
+  `HTTP_ERRORS.md`.
 
 ## 4. Event envelope (D-02)
 
@@ -217,9 +245,48 @@ Per `AGENTS.md`, the blueprint wins when it conflicts with other inputs. The rat
 | Q-2 | Envelope field names | **RESOLVED by D-02** | Blueprint §9.3 names, plus `aggregate_type` and `aggregate_version` (now present). Column map in §5. |
 | Q-3 | Unknown fields in events | OPEN | Producer models stay `extra="forbid"`. §9.3 says consumers ignore unknown additive fields. Should a tolerant consumer model exist for the S02 relay? |
 | Q-4 | Goal transitions | OPEN | See `STATE_MACHINES.md`. Not touched by the ratified record. |
-| Q-5 | Error codes | **RESOLVED by D-03** | Exactly the D-03 set (11 codes), see §3 and `HTTP_ERRORS.md`. |
+| Q-5 | Error codes | **RESOLVED by D-03, extended by Q-8** | The D-03 set (11 codes) plus `spend_cap_reached` (429) = 12 codes, see §3 and `HTTP_ERRORS.md`. |
 | Q-6 | Deadline horizon | OPEN | Absolute bounds `[2025-01-01, 2100-01-01)`. API helper defaults: ≥ now+5 min, ≤ now+366 days. |
 | Q-7 | Currency list | **RESOLVED by D-22** | `INR` only in contracts and DB. `ISO_4217_CODES` remains available for future widening. |
-| Q-8 | Model-spend ceiling | **NEW, for the owner** | S00 capped `max_model_spend_minor` at 100,000,000 paise. The D-22 money rule fixes amounts at `0…2^53−1`, so 0.2.0 removed that cap. Per-tenant budget ceilings belong in the policy/budget layer (no model spend exists in S01). Confirm, or reinstate a named per-field cap. |
-| Q-9 | `unsupported_goal_type` precedence | **NEW, applied restrictively** | When the body also has other errors, the code is `unsupported_goal_type` (all errors are still listed). Confirm. |
-| Q-10 | Edge 413 before authn | **NEW, documented** | A proxy may return 413 before authentication (`HTTP_ERRORS.md` §2, note on 4a). The app still follows the D-04 order. Confirm with the security reviewer. |
+| Q-8 | Model-spend ceiling | **RESOLVED by owner Q-8 (2026-12-12)** | Hard caps, fail closed: ₹500 per goal, ₹2,000 per tenant per day, ₹25,000 per month global (`spend_caps.py`, integer paise). Reserve before each provider call, reconcile after. On breach the goal goes to `paused_budget` and new goals get `429 spend_cap_reached` + `Retry-After`. Cap changes are audited owner actions. Enforcement ships with S04; 0.3.0 adds only the contract surface. |
+| Q-9 | Error precedence | **RESOLVED by owner Q-9 (2026-12-12); amends D-04** | First failing check wins, one code per response: 413 → 415 → 401 → 403 → 429 → 422 (parse/canonical) → 409 → 422 (validation, all field errors listed). `ERROR_CHECK_ORDER`; `HTTP_ERRORS.md` §2 with the adjacent-pair test matrix. Inside step 8, `unsupported_goal_type` still wins over `validation_failed`. |
+| Q-10 | Edge 413 before authn | **RESOLVED by owner Q-10 (2026-12-12)** | Yes. The edge returns the `ErrorV1` shape and counts bytes as they stream, not from `Content-Length`. The app keeps its own 64 KiB check (`HTTP_ERRORS.md` §2.4). |
+| Q-11 | Request budget vs per-goal cap | **NEW, for the owner** | `execution.max_model_spend_minor` is still accepted up to 2^53−1. Options: (a) keep, and S04 uses `min(request, SPEND_CAP_PER_GOAL_MINOR)` as the effective budget (current contract, no enforcement in the contract); (b) 422 at intake when it exceeds the per-goal cap (would tie a changeable owner cap to a contract release). Recommendation: (a). |
+| Q-12 | Exits from `paused_budget` | **NEW, applied restrictively** | Only `planning` / `running` (resume) or `cancelled`. Should deadline expiry go to `failed`, and should `paused` / `blocked` be reachable? See `STATE_MACHINES.md`. |
+| Q-13 | Spend-cap windows | **NEW, for S04** | "Per day" / "per month": which time zone (UTC or IST) and calendar vs rolling window? Needed before enforcement. |
+
+## 7. Changelog
+
+### 0.3.0 (S01-ratified §8.3 step 1)
+
+Breaking for consumers (allowed in 0.x before the first S01 API release; see the list in the
+Domain status report for QA, persistence and backend):
+
+- **Number rule (§8.2).** `parse_json_strict` rejects every number token with `.`, `e` or `E`
+  (`json_non_integer_number`), `-0` (`json_negative_zero`) and integers outside ±(2^53−1)
+  (`json_integer_out_of_range`, unchanged). `1e400` now reports `json_non_integer_number` instead of
+  `json_non_finite_number` (the lexical rule fires first). `canonical_request_hash`,
+  `request_fingerprint`, `jcs_canonicalize` and `canonical_json` refuse floats by default;
+  `jcs_canonicalize` / `canonical_json` take `allow_fractional=True` for RFC 8785 vectors only.
+  `ErrorV1.details` and `EventEnvelopeV1.payload` reject floats anywhere inside. The golden hashes
+  of the S01 goal body and fingerprint are unchanged (`b2c3fbcc…`, `d621d9a0…`).
+- **`ErrorCode.SPEND_CAP_REACHED`** (`spend_cap_reached`, 429) added to `RETRY_AFTER_ERROR_CODES`.
+  12 codes now. Example `examples/error.spend_cap_reached.json`.
+- **`ERROR_CHECK_ORDER`** / `ErrorCheck`: the Q-9 precedence as data; replaces the D-04 order.
+  `HTTP_ERRORS.md` §2 rewritten (D-04 amendment, Q-10 edge rule, adjacent-pair test matrix).
+- **`GoalStatus.PAUSED_BUDGET`** (`paused_budget`) with transitions `planning|running →
+  paused_budget → planning|running|cancelled`. **Persistence:** the `goals.status` CHECK must list
+  it (new migration).
+- **Spend-cap constants** `SPEND_CAP_PER_GOAL_MINOR = 50_000`,
+  `SPEND_CAP_PER_TENANT_DAY_MINOR = 200_000`, `SPEND_CAP_GLOBAL_MONTH_MINOR = 2_500_000`,
+  `SPEND_CAP_CURRENCY = "INR"`. Documentation only; enforcement ships with S04.
+- New examples: `goal_create.invalid.number_{fraction_zero,fraction,exponent,exponent_upper,
+  negative_zero}.json`. The example test now parses raw bytes with `parse_json_strict` first.
+- Schemas regenerated (`x-revenueos-contracts-version: 0.3.0`; `error.v1` code enum and
+  `goal_read.v1` status enum widened). No schema node anywhere is `"type": "number"`.
+
+### 0.2.0
+
+Pre-S01 amendments (S01-ratified §6 items 1–7): D-03 error codes, §9.3 envelope and
+`OUTBOX_COLUMN_MAP`, RFC 8785 canonicalization with `parse_json_strict` and `request_fingerprint`,
+structured 202 `next`, the S01 allowlist and money rule, `safe_validation_details`.

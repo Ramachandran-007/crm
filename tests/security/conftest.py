@@ -2,7 +2,7 @@
 
 Env (DB-level rows):
   REVENUEOS_INSPECTOR_DATABASE_URL   D-06 inspector (revenueos_qa_inspector), read-only, BYPASSRLS
-  REVENUEOS_APP_DATABASE_URL         app role (revenueos_app); REVENUEOS_TEST_DATABASE_URL also accepted
+  REVENUEOS_APP_DATABASE_URL         app role (revenueos_app); the only app DSN name (S01-ratified §8.2)
   REVENUEOS_TENANT_A_ID / _B_ID      seeded synthetic tenants T_A / T_B (from REVENUEOS_SEED_CMD)
 """
 

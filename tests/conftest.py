@@ -6,12 +6,23 @@ Skip policy (never xfail-as-pass):
     REVENUEOS_TOKEN_TENANT_A and REVENUEOS_TOKEN_TENANT_B. If any is unset they
     are SKIPPED with the reason "S01 implementation not available".
   * Tests marked ``needs_db`` (DB-level security rows, e.g. the A-07 gate) need
-    REVENUEOS_INSPECTOR_DATABASE_URL and an app-role DSN
-    (REVENUEOS_APP_DATABASE_URL or REVENUEOS_TEST_DATABASE_URL); same skip rule.
+    REVENUEOS_INSPECTOR_DATABASE_URL and REVENUEOS_APP_DATABASE_URL; same skip rule.
+  * ``@pytest.mark.requires_env("VAR", ...)`` adds per-test hooks (seed command,
+    run command, signing key, tenant ids ...): unset -> skip with the names, or a
+    FAILURE in gate mode (never a silent skip in a gate run).
+  * ``@pytest.mark.blocked("reason")`` marks a row that cannot run in S01 by design
+    (e.g. the 429 rows: no S01 mechanism to force 429). It is always skipped with
+    "BLOCKED: <reason>", in gate mode too, and is reported as BLOCKED, never PASS.
+
+DSN variables are named by ROLE only (S01-ratified §8.2): REVENUEOS_APP_DATABASE_URL,
+REVENUEOS_MIGRATION_DATABASE_URL, REVENUEOS_INSPECTOR_DATABASE_URL. The retired
+REVENUEOS_TEST_DATABASE_URL / REVENUEOS_TEST_MIGRATION_DATABASE_URL are a usage
+error (after the superuser guard has run), not aliases.
   * With REVENUEOS_REQUIRE_IMPLEMENTATION=1 (CI gate mode) a missing variable or
     a missing contracts package is a hard error instead of a skip, so a gate run
     can never be green by skipping.
-  * Any use of ``pytest.mark.xfail`` in this suite is rejected at collection.
+  * Any use of ``pytest.mark.xfail`` in this suite is rejected at collection, and any xfail outcome
+    at run time (imperative ``pytest.xfail()``, a marker added late) is reported as a FAILURE.
 
 Superuser guard (S01-SEC-18, A-13, S01-ratified §5.1(4)), cannot be skipped:
   * At session start, before any connection, the user of every env var whose
@@ -33,6 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from revenueos_testlib import (  # noqa: E402
     INSPECTOR_DSN_ENV,
+    RETIRED_DSN_ENVS,
     SUPERUSER_GUARD_EXIT_CODE,
     Api,
     ConnectionRoleError,
@@ -41,6 +53,9 @@ from revenueos_testlib import (  # noqa: E402
     database_url_env_users,
     exit_on_role_error,
     forbidden_db_users,
+    missing_env,
+    require_env,
+    retired_dsn_envs_set,
 )
 
 
@@ -62,10 +77,7 @@ def _superuser_guard() -> None:
         )
 
 
-try:
-    ENV = Env.load()
-except ValueError as _exc:  # both app DSN variables set and different
-    raise pytest.UsageError(str(_exc)) from None
+ENV = Env.load()
 SKIP_REASON = "S01 implementation not available"
 
 MARKERS = {
@@ -79,7 +91,12 @@ MARKERS = {
     "needs_db": "requires migrated PostgreSQL + inspector and app-role DSNs (skipped otherwise)",
     "a07_gate": "A-07 GATE row (S01-SEC-01..08): blocks every tenant-data PR until it passes",
     "ci_check": "static repository check with a negative self-test (CI job)",
-    **{f"S01_SEC_{n:02d}": f"S01_SECURITY_TEST_LIST row S01-SEC-{n:02d}" for n in range(1, 9)},
+    "requires_env(*names)": "per-test hook variables; unset -> skip (gate mode: fail)",
+    "blocked(reason)": "cannot run in S01 by design; always skipped and reported BLOCKED, never PASS",
+    "q9": "Q-9 error-precedence adjacent-pair / N-property test (HTTP_ERRORS.md §2.5)",
+    "number_rule": "contract-wide number rule over HTTP (S01-ratified §8.2)",
+    "boot": "starts the API with REVENUEOS_API_RUN_CMD in a subprocess (integration)",
+    **{f"S01_SEC_{n:02d}": f"S01_SECURITY_TEST_LIST row S01-SEC-{n:02d}" for n in range(1, 76)},
 }
 
 
@@ -87,11 +104,32 @@ def pytest_configure(config: pytest.Config) -> None:
     for name, doc in MARKERS.items():
         config.addinivalue_line("markers", f"{name}: {doc}")
     _superuser_guard()
+    retired = retired_dsn_envs_set()
+    if retired:
+        raise pytest.UsageError(
+            f"retired DSN variable(s) set: {', '.join(retired)}. S01-ratified §8.2: DSN variables are named by "
+            "role only (REVENUEOS_APP_DATABASE_URL, REVENUEOS_MIGRATION_DATABASE_URL, "
+            f"REVENUEOS_INSPECTOR_DATABASE_URL); {', '.join(RETIRED_DSN_ENVS)} are retired, not aliases. Unset them."
+        )
     missing = ENV.missing + tuple(k for k in ENV.missing_db if k not in ENV.missing)
     if ENV.require_implementation and missing:
         raise pytest.UsageError(
             "REVENUEOS_REQUIRE_IMPLEMENTATION=1 but required env vars are unset: " + ", ".join(missing)
         )
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
+    """SR-07: the collection-time ban cannot see an imperative ``pytest.xfail()`` (or a marker added
+    at run time). Any xfail outcome, in any phase, is turned into a FAILURE, so nothing in this
+    suite can ever be reported as xfailed or xpassed."""
+    outcome = yield
+    rep = outcome.get_result()
+    if hasattr(rep, "wasxfail"):
+        reason = rep.wasxfail
+        del rep.wasxfail
+        rep.outcome = "failed"
+        rep.longrepr = f"xfail is forbidden in the S01 suite (never xfail-as-pass); xfail reason was: {reason!r}"
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -108,7 +146,28 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         for item in items:
             if item.get_closest_marker("needs_db") and not item.get_closest_marker("needs_impl"):
                 item.add_marker(skip_db)
+    if not ENV.require_implementation:
+        # Skip at COLLECTION time, so no (session-scoped) fixture is set up for a test whose hook
+        # variables are unset. In gate mode the autouse ``_requires_env`` fixture FAILS instead.
+        for item in items:
+            names = [n for m in item.iter_markers("requires_env") for n in m.args]
+            missing = missing_env(names)
+            if missing:
+                item.add_marker(pytest.mark.skip(reason=f"{SKIP_REASON}: unset {', '.join(sorted(set(missing)))}"))
+    for item in items:
+        blocked = item.get_closest_marker("blocked")
+        if blocked:
+            reason = blocked.args[0] if blocked.args else blocked.kwargs.get("reason", "")
+            item.add_marker(pytest.mark.skip(reason=f"BLOCKED: {reason}"))
 
+
+@pytest.fixture(autouse=True)
+def _requires_env(request: pytest.FixtureRequest) -> None:
+    """``@pytest.mark.requires_env(...)``: skip with the names, or FAIL in gate mode."""
+    names: list[str] = []
+    for marker in request.node.iter_markers("requires_env"):
+        names.extend(marker.args)
+    require_env(*names)
 
 
 # ---------------------------------------------------------------------------
@@ -162,3 +221,13 @@ def make_api(env: Env):
         return Api(base_url or env.api_url, token)
 
     return _make
+
+
+@pytest.fixture
+def principals():
+    """Synthetic principals minted at test time (S01_SECURITY_TEST_LIST §3.2); function-scoped so
+    the env check below runs (skip, or fail in gate mode) before the key file is read."""
+    from revenueos_e2e import MINT_ENV, TENANT_A_B_ENV, Principals
+
+    require_env(*MINT_ENV, *TENANT_A_B_ENV)
+    return Principals.load()

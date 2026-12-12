@@ -1,8 +1,10 @@
-"""CT-001..CT-026: independent contract tests for ``revenueos_contracts`` (v0.2.0).
+"""CT-001..CT-031: independent contract tests for ``revenueos_contracts`` (v0.3.0).
 
 Written by QA against the S00 shared conventions and the ratified S01 decisions
 (docs/decisions/S01-ratified.md: D-02 envelope names, D-03 error codes, D-10
-structured ``next``), not against the package's own tests. Skipped if the package is not importable, unless
+structured ``next``; §8 Q-8 ``spend_cap_reached`` / ``paused_budget``, Q-9
+``ERROR_CHECK_ORDER``; §8.2 contract-wide number rule), not against the
+package's own tests. Skipped if the package is not importable, unless
 REVENUEOS_REQUIRE_IMPLEMENTATION=1 (then a missing package is an error).
 
 Only the agreed S01 surface is relied on: GoalCreateV1, GoalAcceptedV1,
@@ -17,6 +19,7 @@ import copy
 import json
 import os
 import uuid
+from pathlib import Path
 
 import pytest
 
@@ -184,9 +187,26 @@ def test_ct013_hash_is_stable_string() -> None:
 
 
 def test_ct014_hash_distinguishes_types() -> None:
-    """CT-014: 1 vs "1" vs 1.5 and false vs 0 must not collide."""
-    hashes = {rc.canonical_request_hash({"v": v}) for v in (1, "1", 1.5, False, 0, None)}
+    """CT-014: 1 vs "1" vs the decimal string "1.5" and false vs 0 must not collide.
+
+    Number rule (S01-ratified §8.2): fractional values travel as decimal STRINGS,
+    so the fractional case is ``"1.5"``; a float is rejected (CT-014b)."""
+    hashes = {rc.canonical_request_hash({"v": v}) for v in (1, "1", "1.5", False, 0, None)}
     assert len(hashes) == 6
+
+
+@pytest.mark.parametrize("value", [1.5, 5.0, 0.0, -0.0, 1e2, 2.0**53], ids=["1.5", "5.0", "0.0", "-0.0", "1e2", "2^53-float"])
+def test_ct014b_hash_and_fingerprint_reject_floats(value: float) -> None:
+    """CT-014b (number rule): a float never reaches the hash, even if a caller skipped
+    parse_json_strict; RFC 8785 would otherwise serialise 5.0 and 5 identically."""
+    for fn in (
+        lambda: rc.canonical_request_hash({"v": value}),
+        lambda: rc.request_fingerprint("POST", "/v1/goals", {"v": value}),
+        lambda: rc.canonical_request_hash({"nested": {"list": [1, value]}}),
+    ):
+        with pytest.raises(rc.CanonicalJsonError) as exc:
+            fn()
+        assert exc.value.reason == rc.CanonicalJsonReason.NON_INTEGER_NUMBER
 
 
 # --- validate_idempotency_key ---------------------------------------------
@@ -205,8 +225,8 @@ def test_ct016_invalid_keys_rejected(key) -> None:
 
 
 # --- errors -----------------------------------------------------------------
-# D-03: the exact ratified set and HTTP status of each code.
-D03_CODES = {
+# D-03 set + Q-8 ``spend_cap_reached`` (S01-ratified §8): exactly 12 codes and their HTTP statuses.
+V1_CODES = {
     "unauthenticated": 401,
     "forbidden": 403,
     "not_found": 404,
@@ -216,22 +236,46 @@ D03_CODES = {
     "validation_failed": 422,
     "unsupported_goal_type": 422,
     "rate_limited": 429,
+    "spend_cap_reached": 429,
     "internal_error": 500,
     "dependency_unavailable": 503,
 }
 
 
-def test_ct017_error_codes_match_d03() -> None:
-    """CT-017: ErrorCode is exactly the D-03 set; the pre-D-03 name is gone."""
+def test_ct017_error_codes_match_d03_plus_q8() -> None:
+    """CT-017: ErrorCode is exactly the D-03 set plus Q-8 ``spend_cap_reached`` (12 codes);
+    the pre-D-03 name is gone."""
     values = {getattr(c, "value", c) for c in rc.ErrorCode}
-    assert values == set(D03_CODES), f"ErrorCode differs from D-03: {sorted(values ^ set(D03_CODES))}"
+    assert len(V1_CODES) == 12
+    assert values == set(V1_CODES), f"ErrorCode differs from D-03 + Q-8: {sorted(values ^ set(V1_CODES))}"
     assert "idempotency_conflict" not in values, "pre-D-03 code name still present"
 
 
-@pytest.mark.parametrize("code,status", sorted(D03_CODES.items()))
+@pytest.mark.parametrize("code,status", sorted(V1_CODES.items()))
 def test_ct017b_error_code_http_status(code: str, status: int) -> None:
-    """CT-017b: each D-03 code maps to its ratified HTTP status."""
+    """CT-017b: each code maps to its ratified HTTP status (spend_cap_reached -> 429, Q-8)."""
     assert rc.http_status_for(code) == status
+    assert rc.HTTP_STATUS_BY_ERROR_CODE[rc.ErrorCode(code)] == status
+
+
+def test_ct017d_retry_after_codes() -> None:
+    """CT-017d (D-03, Q-8): exactly 429 rate_limited, 429 spend_cap_reached and 503
+    dependency_unavailable require Retry-After; no other code does."""
+    expected = {"rate_limited", "spend_cap_reached", "dependency_unavailable"}
+    assert {getattr(c, "value", c) for c in rc.RETRY_AFTER_ERROR_CODES} == expected
+    for code in V1_CODES:
+        assert rc.requires_retry_after(code) is (code in expected), code
+
+
+def test_ct017e_spend_cap_error_body_is_valid_error_v1() -> None:
+    """CT-017e (Q-8): a spend_cap_reached ErrorV1 validates with details null; an unknown
+    code still raises (the server must never emit a code outside ErrorCode)."""
+    m = rc.ErrorV1.model_validate(
+        {"code": "spend_cap_reached", "message": "Spend cap reached.", "request_id": "req-1", "details": None}
+    )
+    assert m.code == rc.ErrorCode.SPEND_CAP_REACHED
+    with pytest.raises(ValueError):
+        rc.http_status_for("spend_cap")
 
 
 def test_ct017c_old_conflict_code_is_not_a_valid_error_v1() -> None:
@@ -438,3 +482,220 @@ def test_ct026_money_is_integer_paise(value) -> None:
         rc.GoalCreateV1.model_validate(body)
     body["execution"]["max_model_spend_minor"] = 2**53 - 1
     rc.GoalCreateV1.model_validate(body)
+
+
+# --- number rule (S01-ratified §8.2) -----------------------------------------
+def _reason(name: str):
+    return getattr(rc.CanonicalJsonReason, name)
+
+
+NUMBER_RULE_CASES = [
+    # (raw token, expected CanonicalJsonReason member)
+    ("1.0", "NON_INTEGER_NUMBER"),
+    ("0.0", "NON_INTEGER_NUMBER"),
+    ("5.0", "NON_INTEGER_NUMBER"),
+    ("100.5", "NON_INTEGER_NUMBER"),
+    ("-1.5", "NON_INTEGER_NUMBER"),
+    ("-0.0", "NON_INTEGER_NUMBER"),
+    ("1e2", "NON_INTEGER_NUMBER"),
+    ("1E2", "NON_INTEGER_NUMBER"),
+    ("1e-2", "NON_INTEGER_NUMBER"),
+    ("1E+2", "NON_INTEGER_NUMBER"),
+    ("2e4", "NON_INTEGER_NUMBER"),
+    ("1e400", "NON_INTEGER_NUMBER"),
+    ("-0", "NEGATIVE_ZERO"),
+    ("9007199254740992", "INTEGER_OUT_OF_RANGE"),
+    ("-9007199254740992", "INTEGER_OUT_OF_RANGE"),
+    ("9007199254740993", "INTEGER_OUT_OF_RANGE"),
+    ("123456789012345678901234567890", "INTEGER_OUT_OF_RANGE"),
+]
+NUMBER_POSITIONS = {
+    "top": '{{"v": {tok}}}',
+    "nested": '{{"a": {{"b": {{"c": {tok}}}}}}}',
+    "array": '{{"a": [1, "x", {tok}]}}',
+}
+
+
+@pytest.mark.parametrize("position", sorted(NUMBER_POSITIONS))
+@pytest.mark.parametrize("token,reason", NUMBER_RULE_CASES, ids=[c[0] for c in NUMBER_RULE_CASES])
+def test_ct027_number_rule_reasons(token: str, reason: str, position: str) -> None:
+    """CT-027 (§8.2 number rule): every number token with '.', 'e' or 'E' ->
+    json_non_integer_number; -0 -> json_negative_zero; |n| > 2^53-1 ->
+    json_integer_out_of_range. Raised by parse_json_strict at any depth, with
+    error_code validation_failed (422 parse/canonical step), and the safe
+    422 details carry exactly that reason without echoing the token."""
+    raw = NUMBER_POSITIONS[position].format(tok=token).encode()
+    with pytest.raises(rc.CanonicalJsonError) as exc:
+        rc.parse_json_strict(raw)
+    assert exc.value.reason == _reason(reason), (token, exc.value.reason)
+    assert getattr(exc.value.error_code, "value", exc.value.error_code) == "validation_failed"
+    assert rc.error_code_for_validation(exc.value) == "validation_failed"
+    details = rc.safe_validation_details(exc.value)
+    assert details == [{"loc": ["body"], "type": _reason(reason).value, "msg": str(exc.value)}]
+    if len(token) >= 3:
+        assert token not in json.dumps(details), "422 details echo the rejected number"
+
+
+def test_ct027_reason_values_are_the_documented_strings() -> None:
+    """CT-027b: the reason strings named in HTTP_ERRORS.md §2.5 / §4 are stable."""
+    assert _reason("NON_INTEGER_NUMBER").value == "json_non_integer_number"
+    assert _reason("NEGATIVE_ZERO").value == "json_negative_zero"
+    assert _reason("INTEGER_OUT_OF_RANGE").value == "json_integer_out_of_range"
+    assert _reason("DUPLICATE_KEY").value == "json_duplicate_key"
+    assert rc.MAX_SAFE_INTEGER == 2**53 - 1
+
+
+@pytest.mark.parametrize(
+    "token", ["0", "1", "-1", "9007199254740991", "-9007199254740991", '"1.5"', '"-0"', '"1e2"', '"9007199254740992"']
+)
+def test_ct027c_number_rule_controls_accepted(token: str) -> None:
+    """CT-027c positive controls: integers within ±(2^53-1) and decimal STRINGS parse unchanged."""
+    out = rc.parse_json_strict(f'{{"v": {token}}}'.encode())
+    assert out == {"v": json.loads(token)}
+    assert not isinstance(out["v"], float)
+    rc.canonical_request_hash(out)
+
+
+def test_ct027d_five_vs_five_point_zero_never_share_a_fingerprint() -> None:
+    """CT-027d (HTTP_ERRORS §2.1, row 6b): ``5`` is accepted and fingerprinted; ``5.0`` is a
+    parse-time 422 and is never fingerprinted, so a client cannot replay a 202 with ``5.0``
+    (and cannot get a 409 that reveals the key either: the 422 comes first)."""
+    ok = rc.parse_json_strict(b'{"v": 5}')
+    fp = rc.request_fingerprint("POST", "/v1/goals", ok)
+    assert len(fp) == 64 and fp == fp.lower()
+    with pytest.raises(rc.CanonicalJsonError) as exc:
+        rc.parse_json_strict(b'{"v": 5.0}')
+    assert exc.value.reason == _reason("NON_INTEGER_NUMBER")
+    with pytest.raises(rc.CanonicalJsonError):
+        rc.request_fingerprint("POST", "/v1/goals", {"v": 5.0})
+    with pytest.raises(rc.CanonicalJsonError):
+        rc.jcs_canonicalize({"v": 5.0})
+    # RFC 8785 itself WOULD collapse them; the conformance-only escape hatch proves why the rule exists.
+    assert rc.jcs_canonicalize({"v": 5.0}, allow_fractional=True) == rc.jcs_canonicalize({"v": 5})
+
+
+EXAMPLES = Path(__file__).resolve().parents[2] / "docs" / "contracts" / "examples"
+NUMBER_EXAMPLES = {
+    "goal_create.invalid.number_exponent.json": "NON_INTEGER_NUMBER",
+    "goal_create.invalid.number_exponent_upper.json": "NON_INTEGER_NUMBER",
+    "goal_create.invalid.number_fraction.json": "NON_INTEGER_NUMBER",
+    "goal_create.invalid.number_fraction_zero.json": "NON_INTEGER_NUMBER",
+    "goal_create.invalid.number_negative_zero.json": "NEGATIVE_ZERO",
+}
+
+
+@pytest.mark.parametrize("name,reason", sorted(NUMBER_EXAMPLES.items()))
+def test_ct027e_documented_number_examples(name: str, reason: str) -> None:
+    """CT-027e: the published invalid-number examples fail at parse time with the stated reason."""
+    raw = (EXAMPLES / name).read_bytes()
+    with pytest.raises(rc.CanonicalJsonError) as exc:
+        rc.parse_json_strict(raw)
+    assert exc.value.reason == _reason(reason)
+
+
+# --- Q-9 error precedence ------------------------------------------------------
+Q9_ORDER = [
+    ("body_size", 413, {"payload_too_large"}),
+    ("content_type", 415, {"unsupported_media_type"}),
+    ("authn", 401, {"unauthenticated"}),
+    ("tenant_status_and_capability", 403, {"forbidden"}),
+    ("rate_and_spend", 429, {"rate_limited", "spend_cap_reached"}),
+    ("parse_canonical", 422, {"validation_failed"}),
+    ("idempotency", 409, {"idempotency_key_conflict"}),
+    ("validation", 422, {"validation_failed", "unsupported_goal_type"}),
+]
+
+
+def test_ct028_error_check_order_is_q9() -> None:
+    """CT-028 (Q-9, replaces the D-04 order): ERROR_CHECK_ORDER is importable from the
+    package root and is exactly 413 -> 415 -> 401 -> 403 -> 429 -> 422 parse -> 409 -> 422."""
+    from revenueos_contracts import ERROR_CHECK_ORDER, ErrorCheck  # root import is part of the contract
+
+    assert isinstance(ERROR_CHECK_ORDER, tuple)
+    assert all(isinstance(c, ErrorCheck) for c in ERROR_CHECK_ORDER)
+    got = [(c.step, c.http_status, {getattr(x, "value", x) for x in c.codes}) for c in ERROR_CHECK_ORDER]
+    assert got == Q9_ORDER
+    assert [c.http_status for c in ERROR_CHECK_ORDER] == [413, 415, 401, 403, 429, 422, 409, 422]
+    for c in ERROR_CHECK_ORDER:
+        assert isinstance(c.codes, tuple) and c.codes, c
+        for code in c.codes:
+            assert rc.http_status_for(code) == c.http_status, (c.step, code)
+    # Order inside a step is part of the rule: rate limit before spend cap; unsupported_goal_type is chosen
+    # by error_code_for_validation, not by tuple order, but both must be listed.
+    assert [getattr(x, "value", x) for x in ERROR_CHECK_ORDER[4].codes] == ["rate_limited", "spend_cap_reached"]
+
+
+def test_ct028b_error_check_order_properties() -> None:
+    """CT-028b: the D-04 property survives (403 before any idempotency lookup); the number rule
+    runs before the lookup; every client-facing 4xx code except 404 appears in the order;
+    404/500/503 are not precedence steps."""
+    steps = [c.step for c in rc.ERROR_CHECK_ORDER]
+    assert steps.index("tenant_status_and_capability") < steps.index("idempotency")
+    assert steps.index("parse_canonical") < steps.index("idempotency") < steps.index("validation")
+    assert steps.index("body_size") < steps.index("content_type") < steps.index("authn")
+    listed = {getattr(x, "value", x) for c in rc.ERROR_CHECK_ORDER for x in c.codes}
+    all_codes = {getattr(c, "value", c) for c in rc.ErrorCode}
+    assert all_codes - listed == {"not_found", "internal_error", "dependency_unavailable"}
+    assert len(steps) == len(set(steps))
+
+
+# --- paused_budget (Q-8) -------------------------------------------------------
+def test_ct029_paused_budget_status_and_transitions() -> None:
+    """CT-029 (Q-8): paused_budget exists; entered only from planning/running; leaves only to
+    planning/running/cancelled; never to completed; not terminal; not initial."""
+    S = rc.GoalStatus
+    assert S("paused_budget") is S.PAUSED_BUDGET
+    assert S.PAUSED_BUDGET not in rc.TERMINAL_GOAL_STATUSES
+    assert rc.INITIAL_GOAL_STATUS == S.ACCEPTED
+    assert set(rc.GOAL_TRANSITIONS) == set(S), "every status has a transition row"
+    assert rc.GOAL_TRANSITIONS[S.PAUSED_BUDGET] == {S.PLANNING, S.RUNNING, S.CANCELLED}
+    into = {src for src, dsts in rc.GOAL_TRANSITIONS.items() if S.PAUSED_BUDGET in dsts}
+    assert into == {S.PLANNING, S.RUNNING}
+    assert rc.can_transition("planning", "paused_budget") and rc.can_transition("running", "paused_budget")
+    for dst in ("planning", "running", "cancelled"):
+        assert rc.can_transition("paused_budget", dst), dst
+    for dst in ("completed", "failed", "paused", "blocked", "awaiting_approval", "accepted", "paused_budget"):
+        assert not rc.can_transition("paused_budget", dst), dst
+    for src in ("accepted", "awaiting_approval", "paused", "blocked", "completed", "failed", "cancelled"):
+        assert not rc.can_transition(src, "paused_budget"), src
+    assert not rc.can_transition("paused_budget", "PAUSED_BUDGET") and not rc.can_transition(None, "running")
+
+
+def test_ct030_spend_cap_constants() -> None:
+    """CT-030 (Q-8): hard caps in integer paise under the D-22 money rule."""
+    assert rc.SPEND_CAP_PER_GOAL_MINOR == 50_000
+    assert rc.SPEND_CAP_PER_TENANT_DAY_MINOR == 200_000
+    assert rc.SPEND_CAP_GLOBAL_MONTH_MINOR == 2_500_000
+    assert rc.SPEND_CAP_CURRENCY == "INR"
+    for v in (rc.SPEND_CAP_PER_GOAL_MINOR, rc.SPEND_CAP_PER_TENANT_DAY_MINOR, rc.SPEND_CAP_GLOBAL_MONTH_MINOR):
+        assert type(v) is int and 0 <= v <= rc.MAX_SAFE_INTEGER
+
+
+# --- step 8 lists every field error (Q-9, N3/N4 at contract level) ------------
+def test_ct031_validation_lists_all_field_errors() -> None:
+    """CT-031 (Q-9 step 8, HTTP_ERRORS N3): every field error is listed in details."""
+    body = valid_goal_body("contract")
+    body["tenant_id"] = str(uuid.uuid4())
+    body["success"]["qualified_accounts"] = -1
+    body["execution"]["currency"] = "USD"
+    with pytest.raises(ValidationError) as exc:
+        rc.GoalCreateV1.model_validate(body)
+    details = rc.safe_validation_details(exc.value)
+    locs = [tuple(d["loc"]) for d in details]
+    assert len(details) >= 3, details
+    assert ("body", "tenant_id") in locs
+    assert ("body", "success", "qualified_accounts") in locs
+    assert ("body", "execution", "currency") in locs
+    assert rc.error_code_for_validation(exc.value) == "validation_failed"
+
+
+def test_ct031b_unsupported_goal_type_wins_and_all_errors_listed() -> None:
+    """CT-031b (D-14, HTTP_ERRORS N4): unsupported_goal_type wins within step 8; both errors listed."""
+    body = valid_goal_body("contract")
+    body["goal_type"] = "arrange_meetings"
+    body["intent"] = ""
+    with pytest.raises(ValidationError) as exc:
+        rc.GoalCreateV1.model_validate(body)
+    assert rc.error_code_for_validation(exc.value) == "unsupported_goal_type"
+    locs = [tuple(d["loc"]) for d in rc.safe_validation_details(exc.value)]
+    assert ("body", "goal_type") in locs and ("body", "intent") in locs, locs

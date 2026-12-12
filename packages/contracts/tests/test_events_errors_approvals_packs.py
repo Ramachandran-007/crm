@@ -8,6 +8,8 @@ import pytest
 from pydantic import ValidationError
 
 from revenueos_contracts import (
+    DEFAULT_MAX_BODY_BYTES,
+    ERROR_CHECK_ORDER,
     HTTP_STATUS_BY_ERROR_CODE,
     OUTBOX_BLUEPRINT_DDL_COLUMNS,
     OUTBOX_COLUMN_MAP,
@@ -17,6 +19,7 @@ from revenueos_contracts import (
     ApprovalDecisionV1,
     ApprovalRequestV1,
     ApprovalScopeV1,
+    ErrorCheck,
     ErrorCode,
     ErrorV1,
     EventEnvelopeV1,
@@ -201,14 +204,18 @@ D03 = {
     "internal_error": 500,
     "dependency_unavailable": 503,
 }
+# Contract 0.3.0: D-03 set + Q-8 ``spend_cap_reached`` (429, Retry-After).
+CODES = {**D03, "spend_cap_reached": 429}
+RETRY_AFTER = {"rate_limited", "spend_cap_reached", "dependency_unavailable"}
 
 
-def test_error_codes_exact_d03_set() -> None:
-    assert {c.value for c in ErrorCode} == set(D03)
+def test_error_codes_exact_d03_set_plus_q8() -> None:
+    assert {c.value for c in ErrorCode} == set(CODES)
+    assert set(D03) < {c.value for c in ErrorCode}  # nothing from D-03 dropped
     assert "idempotency_conflict" not in {c.value for c in ErrorCode}  # renamed (D-01/D-03)
 
 
-@pytest.mark.parametrize(("code", "status"), sorted(D03.items()))
+@pytest.mark.parametrize(("code", "status"), sorted(CODES.items()))
 def test_error_http_mapping(code: str, status: int) -> None:
     assert http_status_for(code) == status
     assert HTTP_STATUS_BY_ERROR_CODE[ErrorCode(code)] == status
@@ -227,15 +234,81 @@ def test_http_status_for_unknown_code_raises(code: str) -> None:
 
 
 def test_retry_after_codes() -> None:
-    assert {c.value for c in RETRY_AFTER_ERROR_CODES} == {"rate_limited", "dependency_unavailable"}
-    assert requires_retry_after("rate_limited") and requires_retry_after("dependency_unavailable")
-    assert not any(requires_retry_after(c) for c in set(D03) - {"rate_limited", "dependency_unavailable"})
+    assert {c.value for c in RETRY_AFTER_ERROR_CODES} == RETRY_AFTER
+    assert all(requires_retry_after(c) for c in RETRY_AFTER)
+    assert not any(requires_retry_after(c) for c in set(CODES) - RETRY_AFTER)
+    # every 429 and 503 code carries Retry-After
+    assert {c.value for c in ErrorCode if http_status_for(c) in (429, 503)} == RETRY_AFTER
+
+
+def test_spend_cap_reached_is_429_with_retry_after() -> None:
+    assert ErrorCode.SPEND_CAP_REACHED.value == "spend_cap_reached"
+    assert http_status_for(ErrorCode.SPEND_CAP_REACHED) == 429
+    assert requires_retry_after(ErrorCode.SPEND_CAP_REACHED)
+
+
+# ---- Q-9 error precedence (amends D-04) ---------------------------------------
+
+Q9_ORDER = [
+    ("body_size", 413, {"payload_too_large"}),
+    ("content_type", 415, {"unsupported_media_type"}),
+    ("authn", 401, {"unauthenticated"}),
+    ("tenant_status_and_capability", 403, {"forbidden"}),
+    ("rate_and_spend", 429, {"rate_limited", "spend_cap_reached"}),
+    ("parse_canonical", 422, {"validation_failed"}),
+    ("idempotency", 409, {"idempotency_key_conflict"}),
+    ("validation", 422, {"validation_failed", "unsupported_goal_type"}),
+]
+
+
+def test_error_check_order_is_the_q9_order() -> None:
+    got = [(c.step, c.http_status, {code.value for code in c.codes}) for c in ERROR_CHECK_ORDER]
+    assert got == Q9_ORDER
+    assert [c.http_status for c in ERROR_CHECK_ORDER] == [413, 415, 401, 403, 429, 422, 409, 422]
+
+
+def test_error_check_order_is_consistent_with_status_map() -> None:
+    for check in ERROR_CHECK_ORDER:
+        assert isinstance(check, ErrorCheck)
+        assert check.codes, check.step
+        for code in check.codes:
+            assert http_status_for(code) == check.http_status, (check.step, code)
+    assert len({c.step for c in ERROR_CHECK_ORDER}) == len(ERROR_CHECK_ORDER)
+
+
+def test_error_check_order_keeps_the_d04_property() -> None:
+    # A suspended tenant (403) is always refused before any idempotency lookup,
+    # so it can never replay a cached 202.
+    steps = [c.step for c in ERROR_CHECK_ORDER]
+    assert steps.index("tenant_status_and_capability") < steps.index("idempotency")
+    assert steps.index("authn") < steps.index("idempotency")
+    # The number rule (parse_canonical) runs before the lookup, so 5.0 vs 5 can
+    # never be compared by fingerprint.
+    assert steps.index("parse_canonical") < steps.index("idempotency") < steps.index("validation")
+    # Q-9: body size and content type are checked before authentication.
+    assert steps[:3] == ["body_size", "content_type", "authn"]
+
+
+def test_every_client_error_code_has_a_check_step() -> None:
+    covered = {code for c in ERROR_CHECK_ORDER for code in c.codes}
+    # Not request-precedence checks: not_found is a resource outcome after all
+    # checks pass; 5xx codes are server-side failures at any point.
+    outside = {ErrorCode.NOT_FOUND, ErrorCode.INTERNAL_ERROR, ErrorCode.DEPENDENCY_UNAVAILABLE}
+    assert covered | outside == set(ErrorCode)
+    assert not covered & outside
+
+
+def test_error_check_order_is_immutable() -> None:
+    assert isinstance(ERROR_CHECK_ORDER, tuple)
+    with pytest.raises(AttributeError):
+        ERROR_CHECK_ORDER[0].http_status = 200  # type: ignore[misc]
+    assert DEFAULT_MAX_BODY_BYTES == 64 * 1024  # Q-10: app keeps its own 64 KiB check
 
 
 def test_error_valid_and_invalid() -> None:
     ok = ErrorV1.model_validate({"code": "not_found", "message": "Goal not found.", "request_id": "req-1"})
     assert ok.details is None
-    for code in D03:
+    for code in CODES:
         ErrorV1.model_validate({"code": code, "message": "Fixed text.", "request_id": "req-1"})
     for bad in (
         {"code": "teapot", "message": "x", "request_id": "req-1"},
@@ -247,6 +320,39 @@ def test_error_valid_and_invalid() -> None:
     ):
         with pytest.raises(ValidationError):
             ErrorV1.model_validate(bad)
+
+
+@pytest.mark.parametrize(
+    "details",
+    [{"x": 1.0}, {"x": 0.5}, {"x": -0.0}, {"errors": [{"loc": ["body", 1.0]}]}, {"a": {"b": [2**53]}},
+     {"a": -(2**53)}],
+)
+def test_error_details_obey_number_rule(details: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        ErrorV1.model_validate({"code": "validation_failed", "message": "x", "request_id": "r", "details": details})
+
+
+def test_error_details_accept_integers_strings_and_structures() -> None:
+    details = {"errors": [{"loc": ["body", "execution", 0], "type": "json_non_integer_number", "msg": "m"}],
+               "n": 2**53 - 1, "flag": True, "none": None}
+    ErrorV1.model_validate({"code": "validation_failed", "message": "x", "request_id": "r", "details": details})
+
+
+def test_error_details_depth_is_bounded() -> None:
+    deep: dict[str, Any] = {}
+    for _ in range(40):
+        deep = {"a": deep}
+    with pytest.raises(ValidationError):
+        ErrorV1.model_validate({"code": "internal_error", "message": "x", "request_id": "r", "details": deep})
+
+
+@pytest.mark.parametrize("value", [1.0, 0.5, -0.0, [1, 2.5], 2**53])
+def test_event_payload_obeys_number_rule(value: Any) -> None:
+    event = _event()
+    event["payload"]["extra"] = value  # would also be extra_forbidden; number rule fires first
+    with pytest.raises(ValidationError) as exc:
+        EventEnvelopeV1.model_validate(event)
+    assert exc.value.errors()[0]["loc"] == ("payload",)
 
 
 # ---- approvals ---------------------------------------------------------------

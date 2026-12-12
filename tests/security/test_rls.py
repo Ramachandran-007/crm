@@ -18,10 +18,14 @@ Gate command (repository root):
 from __future__ import annotations
 
 import os
+import time
 import uuid
 
+import httpx
 import pytest
 from psycopg import sql
+
+from revenueos_testlib import checked_connect
 
 from ._db import (
     NULLIF_TEXT,
@@ -34,7 +38,6 @@ from ._db import (
     first_non_key_column,
     in_savepoint,
     insert_sql,
-    public_tables,
     run,
     set_tenant,
     table_columns,
@@ -334,7 +337,7 @@ def _tx1(conn, tenants, ending: str) -> None:
 @sec(5)
 @DB
 @pytest.mark.parametrize("ending", ["commit", "rollback", "error"])
-def test_context_does_not_survive_transaction(app_conn, inspector, tenant_tables, tenants, non_vacuity, ending) -> None:
+def test_context_does_not_survive_transaction(env, app_conn, inspector, tenant_tables, tenants, non_vacuity, ending) -> None:
     """S01-SEC-05 (SEC-022c, A-07, D-05): after set_config(..., true) the next transaction on the
     SAME connection is fail-closed. (i) one raw psycopg connection; (ii) a ConnectionPool(1, 1)."""
     from psycopg_pool import ConnectionPool
@@ -352,7 +355,7 @@ def test_context_does_not_survive_transaction(app_conn, inspector, tenant_tables
     assert backend_pid(conn) == pid
 
     # (ii) pooled connection, min_size = max_size = 1, no reset/DISCARD between checkouts
-    dsn = os.environ.get("REVENUEOS_APP_DATABASE_URL") or os.environ.get("REVENUEOS_TEST_DATABASE_URL")
+    dsn = env.app_database_url
     user = guard_dsn(dsn)
     assert user == app_role_name()
     with ConnectionPool(dsn, min_size=1, max_size=1, kwargs={"autocommit": True}, open=True) as pool:
@@ -453,12 +456,85 @@ def test_with_check_cross_tenant(app_conn, inspector, tenant_tables, tenants, no
 # ---------------------------------------------------------------------------
 # S01-SEC-08 (HTTP e2e)
 # ---------------------------------------------------------------------------
+API_APPLICATION_NAME = "revenueos-api"  # H-SEC-3
+# SR-01: the inspector has no pg_read_all_stats, so for other roles' sessions pg_stat_activity
+# shows usename / application_name / datname / pid but NULL backend_type, state, query, ... .
+# Filter only on the columns that stay visible (verified against revenueos_test as the inspector).
+API_BACKENDS_SQL = (
+    "SELECT count(*) FROM pg_stat_activity "
+    "WHERE application_name = %s AND usename = %s AND datname = current_database()"
+)
+
+
+def _api_backends(inspector) -> int:
+    return int(inspector.scalar(API_BACKENDS_SQL, (API_APPLICATION_NAME, app_role_name())))
+
+
+def _wait_api_backends(inspector, expected: int, timeout: float = 5.0) -> int:
+    deadline = time.monotonic() + timeout
+    n = _api_backends(inspector)
+    while n != expected and time.monotonic() < deadline:
+        time.sleep(0.1)
+        n = _api_backends(inspector)
+    return n
+
+
+@pytest.fixture
+def sec08_single_api_instance(env, inspector) -> None:
+    """SETUP precondition of S01-SEC-08 (reported as ERROR, never as a FAIL of the row): exactly
+    one API process may use this database. Every API instance connects with
+    ``application_name=revenueos-api`` (H-SEC-3), so a second instance, typically the faulty API of
+    FI-001/002, is indistinguishable in ``pg_stat_activity`` and would make the one-backend check
+    meaningless. Run SEC-08 (and ``make gate-a07``) WITHOUT the faulty instance.
+
+    Self-check (SR-01): a probe app-role session named ``revenueos-api`` is opened and must raise
+    the inspector's count by exactly 1, proving the count can see another role's API-named
+    sessions (so a second instance WOULD be detected); the probe is closed before the row runs."""
+    faulty = (os.environ.get("REVENUEOS_FAULTY_API_URL") or "").strip()
+    if faulty:
+        try:
+            with httpx.Client(timeout=2) as c:
+                c.get(f"{faulty}/health/live")
+            pytest.fail(
+                f"S01-SEC-08 SETUP ERROR: the faulty API instance ({faulty}) is running against the same "
+                "database; SEC-08 must run without it (stop it, or unset REVENUEOS_FAULTY_API_URL and run "
+                "the FI-xxx tests separately)",
+                pytrace=False,
+            )
+        except httpx.TransportError:
+            pass  # configured but not running: fine
+    base = _api_backends(inspector)
+    if base > 1:
+        pytest.fail(
+            f"S01-SEC-08 SETUP ERROR: {base} revenueos-api backends on this database BEFORE the test; with "
+            "REVENUEOS_DB_POOL_SIZE=1 one API holds at most 1, so another API instance (e.g. the faulty "
+            "API of FI-001/002) shares the database. Run SEC-08 with exactly one API instance.",
+            pytrace=False,
+        )
+    probe = checked_connect(env.app_database_url, kind="app", autocommit=True, application_name=API_APPLICATION_NAME)
+    try:
+        seen = _wait_api_backends(inspector, base + 1)
+    finally:
+        probe.close()
+    if seen != base + 1:
+        pytest.fail(
+            f"S01-SEC-08 SETUP ERROR (self-check): a probe {API_APPLICATION_NAME!r} session as "
+            f"{app_role_name()!r} was not counted by the inspector ({base} -> {seen}); the single-instance "
+            "guard and the one-backend assertion would be blind",
+            pytrace=False,
+        )
+    after = _wait_api_backends(inspector, base)
+    if after != base:
+        pytest.fail(f"S01-SEC-08 SETUP ERROR: probe session still counted after close ({after} != {base})", pytrace=False)
+
+
 @sec(8)
 @pytest.mark.needs_impl
-def test_pool_interleaving_e2e(env, inspector, tenant_tables, tenants) -> None:
+def test_pool_interleaving_e2e(env, inspector, tenant_tables, tenants, sec08_single_api_instance) -> None:
     """S01-SEC-08 (SEC-022b, A-07, A-01): over HTTP with a DB pool of ONE connection,
     interleaved tenants never see each other's data. Needs the S01 API started by
-    REVENUEOS_API_RUN_CMD with REVENUEOS_DB_POOL_SIZE=1 (H-SEC-5) and H-SEC-3."""
+    REVENUEOS_API_RUN_CMD with REVENUEOS_DB_POOL_SIZE=1 (H-SEC-5) and H-SEC-3, and NO other API
+    instance (in particular not the faulty API) on the same database: see the setup fixture."""
     import json
 
     from revenueos_testlib import Api, valid_goal_body
@@ -487,6 +563,7 @@ def test_pool_interleaving_e2e(env, inspector, tenant_tables, tenants) -> None:
         return str(r.json()["goal_id"])
 
     markers: dict[str, uuid.UUID] = {}
+    seen_backends: list[int] = []
     for _ in range(20):
         ma, mb = new_marker(), new_marker()
         ka, kb = key(), key()
@@ -510,11 +587,17 @@ def test_pool_interleaving_e2e(env, inspector, tenant_tables, tenants) -> None:
         assert pa.get_goal(g_a).status_code == 200
         assert inspector.scalar("SELECT tenant_id FROM goals WHERE id = %s", (uuid.UUID(g_a),)) == tenants.a
         assert inspector.scalar("SELECT tenant_id FROM goals WHERE id = %s", (uuid.UUID(g_b),)) == tenants.b
+        seen_backends.append(_api_backends(inspector))
 
-    backends = inspector.scalar(
-        "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'revenueos-api' AND datname = current_database()"
+    # The setup fixture excluded a second API instance, so more than one concurrent backend here
+    # means the API itself holds more than one connection (pool size not honoured).
+    assert max(seen_backends) >= 1, (
+        f"the API's own backend ({API_APPLICATION_NAME!r} as {app_role_name()!r}) was never observed in "
+        f"pg_stat_activity (H-SEC-3 not met, or the count is blind): {seen_backends}"
     )
-    assert backends == 1, f"expected exactly 1 API backend (pool size 1, H-SEC-3), observed {backends}"
+    assert max(seen_backends) == 1, (
+        f"expected exactly 1 concurrent API backend (pool size 1, H-SEC-3); observed per iteration {seen_backends}"
+    )
     for t in tenant_tables:
         if t.key != "tenant_id":
             continue

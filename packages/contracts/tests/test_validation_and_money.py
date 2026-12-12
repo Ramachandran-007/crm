@@ -1,4 +1,5 @@
-"""REV-08 safe 422 details, and the D-22 money rule over every contract model."""
+"""REV-08 safe 422 details, the D-22 money rule and the contract-wide number rule
+(S01-ratified §8.2) over every contract model, and the Q-8 spend-cap constants."""
 
 from __future__ import annotations
 
@@ -15,6 +16,11 @@ import revenueos_contracts
 from revenueos_contracts import (
     AMOUNT_MINOR_MAX,
     MAX_VALIDATION_DETAILS,
+    SPEND_CAP_CURRENCY,
+    SPEND_CAP_GLOBAL_MONTH_MINOR,
+    SPEND_CAP_PER_GOAL_MINOR,
+    SPEND_CAP_PER_TENANT_DAY_MINOR,
+    SUPPORTED_CURRENCIES,
     CanonicalJsonError,
     ErrorCode,
     ErrorV1,
@@ -254,3 +260,80 @@ def test_amount_and_rate_fields_follow_money_rule(model: type[BaseModel]) -> Non
 def test_amount_fields_exist_and_are_covered() -> None:
     hits = [(m.__name__, n) for m in MODELS for n in m.model_fields if AMOUNT_NAME.search(n)]
     assert ("GoalExecutionV1", "max_model_spend_minor") in hits
+
+
+# ---- contract-wide number rule over every model (S01-ratified §8.2) -------------
+
+def _walk_schema(node: Any) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    stack = [node]
+    while stack:
+        cur = stack.pop()
+        if isinstance(cur, dict):
+            out.append(cur)
+            stack.extend(cur.values())
+        elif isinstance(cur, list):
+            stack.extend(cur)
+    return out
+
+
+@pytest.mark.parametrize("model", MODELS, ids=lambda m: m.__name__)
+@pytest.mark.parametrize("mode", ["validation", "serialization"])
+def test_no_schema_node_is_a_json_number(model: type[BaseModel], mode: str) -> None:
+    # "integer" is allowed; "number" (which admits fractions) is not, anywhere.
+    for node in _walk_schema(model.model_json_schema(mode=mode)):  # type: ignore[arg-type]
+        t = node.get("type")
+        types = set(t) if isinstance(t, list) else {t}
+        assert "number" not in types, f"{model.__name__}: schema allows a JSON float: {node}"
+        if "const" in node:
+            assert not isinstance(node["const"], float)
+
+
+FLOAT_PROBES = ["1.0", "0.5", "-0.0", "1e2", "[1.0]", '{"x":1.0}', '{"x":[{"y":2.5}]}']
+
+
+@pytest.mark.parametrize("model", MODELS, ids=lambda m: m.__name__)
+@pytest.mark.parametrize("probe", FLOAT_PROBES)
+def test_no_model_field_accepts_a_json_float(model: type[BaseModel], probe: str) -> None:
+    """Behavioural: for every field of every contract model, a JSON float (bare,
+    in a list, or inside a free-form object) produces an error at that field."""
+    for name, field in model.model_fields.items():
+        key = field.alias or name
+        with pytest.raises(ValidationError) as exc:
+            model.model_validate_json('{"' + key + '":' + probe + "}")
+        locs = [e["loc"] for e in exc.value.errors(include_input=False)]
+        assert any(loc and loc[0] == key for loc in locs), f"{model.__name__}.{name} accepted {probe}"
+
+
+def test_free_form_fields_are_integer_only() -> None:
+    # The only ``Any`` containers in the contracts; they carry the number-rule validator.
+    free_form = sorted(
+        (m.__name__, n) for m in MODELS for n, f in m.model_fields.items() if Any in _flatten(f.annotation)
+    )
+    assert free_form == [("ErrorV1", "details"), ("EventEnvelopeV1", "payload")]
+    with pytest.raises(ValidationError):
+        ErrorV1.model_validate({"code": "internal_error", "message": "x", "request_id": "r",
+                                "details": {"ratio": 0.5}})
+
+
+# ---- Q-8 spend caps (contract surface only; enforcement ships with S04) ---------
+
+def test_spend_cap_values_are_the_owner_ruling() -> None:
+    assert SPEND_CAP_PER_GOAL_MINOR == 50_000  # INR 500
+    assert SPEND_CAP_PER_TENANT_DAY_MINOR == 200_000  # INR 2,000
+    assert SPEND_CAP_GLOBAL_MONTH_MINOR == 2_500_000  # INR 25,000
+    assert SPEND_CAP_CURRENCY == "INR" and SPEND_CAP_CURRENCY in SUPPORTED_CURRENCIES
+
+
+def test_spend_caps_are_integer_paise_and_ordered() -> None:
+    caps = (SPEND_CAP_PER_GOAL_MINOR, SPEND_CAP_PER_TENANT_DAY_MINOR, SPEND_CAP_GLOBAL_MONTH_MINOR)
+    for cap in caps:
+        assert type(cap) is int and 0 < cap <= AMOUNT_MINOR_MAX
+    assert caps == tuple(sorted(caps))
+
+
+def test_spend_cap_not_enforced_by_goal_contract_yet(valid_goal: dict[str, Any]) -> None:
+    # Documents current behaviour (README ADR question Q-11): the request budget
+    # is not capped at intake; S04 enforces the hard caps by reservation.
+    valid_goal["execution"]["max_model_spend_minor"] = SPEND_CAP_PER_GOAL_MINOR + 1
+    GoalCreateV1.model_validate(valid_goal)

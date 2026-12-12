@@ -19,7 +19,7 @@
 #   GRANT USAGE ON SCHEMA public; GRANT SELECT ON ALL TABLES IN SCHEMA public
 #
 # Usage (repository root):
-#   export REVENUEOS_INSPECTOR_PASSWORD=local-only-inspector-not-a-secret   # local placeholder
+#   export REVENUEOS_INSPECTOR_PASSWORD=example-local-inspector-password   # local placeholder
 #   tests/fixtures/create_inspector_role.sh
 #   export REVENUEOS_INSPECTOR_DATABASE_URL="postgresql://revenueos_qa_inspector:${REVENUEOS_INSPECTOR_PASSWORD}@127.0.0.1:55432/revenueos_test"
 #

@@ -4,10 +4,10 @@
 |---|---|
 | Issue | A-07 (S01 first implementation slice; `docs/decisions/S01-ratified.md` §5.1(1), §7) |
 | Owner / implementer | Persistence/Backend agent |
-| Code | `packages/persistence/` (package `revenueos_persistence`, migration `0001_a07`, commands `revenueos-migrate` and `revenueos-seed`) |
-| Binding sources | S01-ratified D-01, D-02, D-05, D-06, D-19, D-22, D-23, §1.1, §5.1; `docs/security/S01_SECURITY_TEST_LIST.md` §2.1, §3, §4.1–4.5; blueprint §9.2, §15; `infra/local/*` |
+| Code | `packages/persistence/` (package `revenueos_persistence`, migrations `0001_a07` and `0002_paused_budget`, commands `revenueos-migrate` and `revenueos-seed`); gate harness `make gate-a07` (`infra/local/gate-a07.sh`) |
+| Binding sources | S01-ratified D-01, D-02, D-05, D-06, D-19, D-22, D-23, §1.1, §5.1, §8 (ADR-Q2, ADR-Q6, DB URL naming, secret scan scope, Q-8), §8.2 (three role-named URLs, APP ≠ migration role); `docs/security/S01_SECURITY_TEST_LIST.md` §2.1, §3, §4.1–4.5; blueprint §9.2, §15; `infra/local/*` |
 | Security tests | Written by QA in `tests/security/` (D-07). The implementer's own tests in `packages/persistence/tests/` cover migration mechanics only and do **not** count towards S01-SEC-xx. |
-| Status | Implemented and checked at the **integration** layer (compose PostgreSQL 17.12). **Not e2e-verified**: A-07 needs S01-SEC-01, 03–07 in the e2e harness plus S01-SEC-08 over HTTP (§2.1). |
+| Status | Implemented. The implementer's earlier 14/14 run was superseded: the security review (SR-01) found it predated a SEC-08 edit, and the gate then failed 13/1. After the SR-01 fix, the orchestrator ran `make gate-a07` on 2026-12-12 at 10:06Z on the **uncommitted, security-reviewed** tree: exit 0; `tests/security/test_rls.py -m a07_gate` in gate mode **14 passed / 0 skipped / 0 failed** in 6.05s, including S01-SEC-08 over HTTP against the API started by its console script; superuser-use audit: 1409 log lines, 320 connections, 21 `revenueos_app` TCP sessions, **0 violations**. This is not an S01 pass until a re-run on the committed SHA and the human gate record in `docs/evidence/S01_GATE.md`. |
 
 ---
 
@@ -22,7 +22,8 @@
 | P5 | The owner is bound too | `FORCE ROW LEVEL SECURITY` |
 | P6 | The runtime role cannot bypass or alter RLS | not owner, NOBYPASSRLS, NOSUPERUSER, no DDL, no DELETE/TRUNCATE, no memberships |
 | P7 | A row can only reference rows of its own tenant | composite FK `(tenant_id, goal_id) → goals(tenant_id, id)` |
-| P8 | Migrations never run as a superuser or BYPASSRLS role | `env.py` + `roles.assert_migration_role_safe` |
+| P8 | Migrations never run as a superuser or BYPASSRLS role, or a member of one | `env.py` + `roles.assert_migration_role_safe` |
+| P9 | The runtime role is not the migration role and cannot become it | `roles.assert_db_role_safe(conn, *, migration_role)` (§7) |
 
 **Negative cases designed before implementation** (each is exercised by a test or the demo in §9):
 no context → SELECT 0 / INSERT 42501; empty string `''` → 0 rows; unknown tenant UUID → 0 rows;
@@ -38,9 +39,14 @@ refused; downgrade outside `local`/`test` → refused; goal_request referencing 
 | Role | Attributes | Used by | Rights on S01 tables |
 |---|---|---|---|
 | `revenueos_local_superuser` | superuser (container init only) | never by app, migrations or tests (A-13) | — |
-| `revenueos_owner` | NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB | `revenueos-migrate` only (and the future seed command) | owner; **bound by FORCE RLS**, so it must set tenant context to read or write rows |
-| `revenueos_app` | NOSUPERUSER NOBYPASSRLS NOINHERIT, no memberships, owns nothing | API / workers | `tenants`: SELECT. `goals`, `goal_requests`, `outbox_events`: SELECT, INSERT. `alembic_version`: SELECT. Nothing else. |
-| `revenueos_qa_inspector` | BYPASSRLS, read-only | QA fixtures only (D-06); **never** created by a migration | SELECT |
+| `revenueos_owner` | NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB | `revenueos-migrate` and `revenueos-seed` only (`REVENUEOS_MIGRATION_DATABASE_URL`) | owner; **bound by FORCE RLS**, so it must set tenant context to read or write rows |
+| `revenueos_app` | NOSUPERUSER NOBYPASSRLS NOINHERIT, no memberships, owns nothing | API / workers (`REVENUEOS_APP_DATABASE_URL`) | `tenants`: SELECT. `goals`, `goal_requests`, `outbox_events`: SELECT, INSERT. `alembic_version`: SELECT. Nothing else. |
+| `revenueos_qa_inspector` | BYPASSRLS, read-only | QA fixtures only (D-06; `REVENUEOS_INSPECTOR_DATABASE_URL`); **never** created by a migration | SELECT |
+
+**Database URLs (S01-ratified §8.2).** Exactly three, named by role: `REVENUEOS_APP_DATABASE_URL`,
+`REVENUEOS_MIGRATION_DATABASE_URL`, `REVENUEOS_INSPECTOR_DATABASE_URL`. The environment selects the value (which
+database, which port); there are no `TEST_` variants. `infra/local/run-with-env.sh --db dev|test --dsns …` derives
+them from `infra/local/.env` and gives each command only the URLs it needs.
 
 Infra default privileges grant the app SELECT/INSERT/UPDATE on every new owner table. Migration 0001 revokes
 those and re-grants explicitly, so the effective privilege set is reviewable in one place.
@@ -54,7 +60,7 @@ All primary keys are `uuid`, generated by the application (`revenueos_persistenc
 | Table | Tenant key | Columns |
 |---|---|---|
 | `tenants` | `id` | `id`, `legal_name` (1–200), `region` (2–64), `status` ∈ {`active`,`suspended`}, `created_at`, `updated_at` |
-| `goals` | `tenant_id` | `id`, `tenant_id`→tenants, `status` (default `accepted`, CHECK = contracts `GoalStatus`, 9 values), `goal_type` ∈ {`research_accounts`}, `industry_pack` = `b2b_technology_services@0.1.0`, `requested_by` (OpaqueId), `original_intent` (1–2000), `goal_spec` jsonb object, `outbound_enabled` boolean default false CHECK false, `max_model_spend_minor` bigint 0…2^53−1, `currency` CHECK `'INR'`, `deadline`, `policy_version` (1–128), `row_version` ≥1 default 1, `created_at`, `updated_at`. UNIQUE `(tenant_id, id)`. |
+| `goals` | `tenant_id` | `id`, `tenant_id`→tenants, `status` (default `accepted`, CHECK `goals_status_check` = contracts v0.3.0 `GoalStatus`, **10 values** incl. `paused_budget` since migration 0002; 0001 had 9), `goal_type` ∈ {`research_accounts`}, `industry_pack` = `b2b_technology_services@0.1.0`, `requested_by` (OpaqueId), `original_intent` (1–2000), `goal_spec` jsonb object, `outbound_enabled` boolean default false CHECK false, `max_model_spend_minor` bigint 0…2^53−1, `currency` CHECK `'INR'`, `deadline`, `policy_version` (1–128), `row_version` ≥1 default 1, `created_at`, `updated_at`. UNIQUE `(tenant_id, id)`. |
 | `goal_requests` | `tenant_id` | `id`, `tenant_id`→tenants, `idempotency_key` `^[A-Za-z0-9_-]{8,128}$`, `principal_id` (OpaqueId), `request_fingerprint` `^[0-9a-f]{64}$`, `goal_id`, `response_status` CHECK = 202, `response_summary` jsonb object ≤4096 bytes (never the request body), `created_at`, `expires_at` default `now()+7 days`, CHECK `expires_at = created_at + 7 days` (D-23). UNIQUE `(tenant_id, idempotency_key)`, UNIQUE `(tenant_id, id)`. FK `(tenant_id, goal_id) → goals(tenant_id, id)` **DEFERRABLE INITIALLY DEFERRED** so D-09's order (goal_requests `ON CONFLICT DO NOTHING` first, goal second) works in one transaction. |
 | `outbox_events` | `tenant_id` | exactly `revenueos_contracts.events.OUTBOX_COLUMNS`: `id`, `tenant_id`, `event_type`, `event_version` 1–1000, `aggregate_type`, `aggregate_id`, `aggregate_version` ≥1, `occurred_at`, `correlation_id`, `causation_id` (≠ id), `actor_type` ∈ {human, agent, system}, `actor_id` (OpaqueId), `trace_id` (OpaqueId or NULL), `payload` jsonb object, `published_at`, `attempts` ≥0. UNIQUE `(tenant_id, id)`. |
 | `alembic_version` | — | the only `NON_TENANT_TABLES` entry |
@@ -64,10 +70,15 @@ Indexes (all tenant-leading): `goals (tenant_id, created_at, id)`, `goals (tenan
 `outbox_events (tenant_id, aggregate_type, aggregate_id)`,
 `outbox_events (tenant_id, occurred_at, id) WHERE published_at IS NULL`.
 
-Frozen values in the migration (`GOAL_STATUSES`, `S01_GOAL_TYPES`, `S01_INDUSTRY_PACK`, `ACTOR_TYPES`,
+**Migration 0002 (`0002_paused_budget`, Q-8).** Replaces only `goals_status_check` (drop + add) so it lists the 10
+contract values. No table, policy, owner or grant changes; `test_0002_is_reversible_and_keeps_rls_and_grants` checks
+that the RLS catalog, owners and app grants are identical before and after. Downgrade restores the 0001 nine-value
+CHECK and **fails closed** (whole transaction rolled back) while any `paused_budget` row exists.
+
+Frozen values in the migrations (`GOAL_STATUSES`, `S01_GOAL_TYPES`, `S01_INDUSTRY_PACK`, `ACTOR_TYPES`,
 OpaqueId and idempotency-key patterns, 2^53−1, 7 days) are asserted equal to `packages/contracts` by
-`packages/persistence/tests/test_schema_contract.py`. The migration never imports the contracts package,
-so it stays a fixed snapshot.
+`packages/persistence/tests/test_schema_contract.py` (head = 0002 for `GOAL_STATUSES`). Migrations never import the
+contracts package, so each stays a fixed snapshot.
 
 ## 4. Policy SQL
 
@@ -118,25 +129,58 @@ non-empty value still raises 22P02, which is also closed: no row is returned.
   (S01-SEC-22). Package source writes the setting only through the bound-parameter `set_config(..., true)`
   above. `test_schema_contract.py` pre-checks this for the package.
 
-## 7. Startup check: `assert_db_role_safe(conn)` (ADR-Q6)
+## 7. Startup check: `assert_db_role_safe(conn, *, migration_role)` (ADR-Q6, §8.2)
 
-This reads `pg_roles`, `pg_auth_members`, `pg_class`, `pg_namespace` and `pg_database` for `current_user`. It raises
-`UnsafeDatabaseRoleError` (`.check == "db_role"`, `.problems`) if any of these hold: `superuser`, `bypassrls`,
-`set_role_in_effect`, `createrole`, `createdb`, `replication`, `role_membership`, `owns_relations`,
-`owns_schemas`, `owns_databases`. The API should call it once before binding its port and map the error to
-the single stderr line `profile_safety_refused:db_role` (H-SEC-1, S01-SEC-68 P15). With the inspector DSN
-it refuses with `bypassrls`. With the owner DSN it refuses with `owns_*`.
+**Interface the API's `assert_profile_safety()` must call** (once, before binding its port):
 
-`assert_migration_role_safe(conn)` refuses only `superuser`, `bypassrls` and `set_role_in_effect`, because
-the owner legitimately owns tables.
+```python
+from revenueos_persistence import UnsafeDatabaseRoleError, assert_db_role_safe, resolve_migration_role
+
+with engine.connect() as conn:                      # engine built from REVENUEOS_APP_DATABASE_URL
+    assert_db_role_safe(conn, migration_role=resolve_migration_role())
+# on UnsafeDatabaseRoleError: print exactly `profile_safety_refused:db_role` to stderr, exit non-zero
+```
+
+* `migration_role` is **required and keyword-only** (calling without it is a `TypeError`); it must be a safe
+  identifier (`^[a-z_][a-z0-9_]{0,62}$`) or the call refuses with `migration_role_invalid`.
+* `resolve_migration_role(environ=None)` resolves the name **without connecting**: `REVENUEOS_MIGRATION_DB_ROLE`
+  (a role name, not a secret; recommended, so the API never holds the migration password), else the user part
+  of `REVENUEOS_MIGRATION_DATABASE_URL` (parsed only), else `revenueos_owner`. Both set and different →
+  `migration_role_conflict`. `infra/local/run-with-env.sh` always exports `REVENUEOS_MIGRATION_DB_ROLE`.
+* `create_app_engine(dsn, …, migration_role=None)` runs the same check by default (resolving the name as above).
+
+It reads `pg_roles`, `pg_auth_members` (recursive walk upwards, any depth, whatever the INHERIT/SET options),
+`pg_class`, `pg_attribute`, `pg_namespace` and `pg_database` for `current_user`, and raises
+`UnsafeDatabaseRoleError` (`.check == "db_role"`, `.role`, `.problems`) on any of:
+
+| Problem token | Rule | Source |
+|---|---|---|
+| `superuser`, `bypassrls` | the role itself | ADR-Q6 |
+| `member_of_superuser`, `member_of_bypassrls` | member, directly or transitively, of any superuser / BYPASSRLS role | ADR-Q6 |
+| `owns_tenant_table` | owns any tenant table, discovered from the catalog (any non-system schema; a `tenant_id` column, or `tenants`) | ADR-Q6 |
+| `is_migration_role`, `member_of_migration_role` | `current_user` is the migration role, or is a member of it | §8.2 |
+| `set_role_in_effect`, `createrole`, `createdb`, `replication`, `role_membership` (any), `owns_relations`, `owns_schemas`, `owns_databases` | stricter role-model rules (P6) | this design |
+
+Unknown or NULL facts fail closed. With the owner URL it refuses with `is_migration_role`, `owns_tenant_table`,
+`owns_*`; with the inspector URL with `bypassrls`.
+
+`assert_migration_role_safe(conn)` (migrate, seed) refuses `superuser`, `bypassrls`, `member_of_superuser`,
+`member_of_bypassrls` and `set_role_in_effect`; the owner legitimately owns tables.
+
+**Tests.** Pure evaluators: `packages/persistence/tests/test_unit.py`. Real catalogs:
+`test_role_safety_db.py` starts a **throwaway** PostgreSQL container (same digest-pinned image, tmpfs, random
+loopback port, random password, `docker run --rm`) whose first-init hook creates the probe roles; the tests log
+in only as non-superuser roles, and superuser roles (NOLOGIN) are evaluated by name with
+`fetch_role_facts(conn, role=…)`. Nothing is created in the developer or gate database and the ADR-Q2 step is
+not used. `test_migrations_db.py` covers the app and owner roles of the compose database.
 
 ## 8. Hooks for QA (S01-SEC-01…08)
 
 | Hook / need | Provided |
 |---|---|
-| H-SEC-2 `REVENUEOS_MIGRATE_CMD` | `REVENUEOS_MIGRATION_DATABASE_URL="$REVENUEOS_TEST_MIGRATION_DATABASE_URL" packages/persistence/.venv/bin/revenueos-migrate upgrade head`. Equivalent: `uv run --project packages/persistence revenueos-migrate upgrade head`. Exit 0 on success. On refusal it exits 2 and prints one stderr line `migrate_refused:<dsn_missing\|dsn_user\|db_role\|profile> …`, with no password. `application_name=revenueos-migrate`. |
+| H-SEC-2 `REVENUEOS_MIGRATE_CMD` | `infra/local/run-with-env.sh --stack gate --db test --profile test --dsns migration .venv/bin/revenueos-migrate upgrade head` (the wrapper sets `REVENUEOS_MIGRATION_DATABASE_URL` to the owner on `revenueos_test`; `--stack local` for the dev stack). Exit 0 on success. On refusal it exits 2 and prints one stderr line `migrate_refused:<dsn_missing\|dsn_user\|db_role\|profile> …`, with no password. `application_name=revenueos-migrate`. |
 | From blank | `revenueos-migrate downgrade base` (needs `REVENUEOS_ENV` = `local` or `test`), then `upgrade head`. |
-| H-SEC-2 `REVENUEOS_SEED_CMD` | `REVENUEOS_ENV=test REVENUEOS_MIGRATION_DATABASE_URL="$REVENUEOS_TEST_MIGRATION_DATABASE_URL" packages/persistence/.venv/bin/revenueos-seed [--env-file packages/persistence/.state/seed.env]`. See §8.1. |
+| H-SEC-2 `REVENUEOS_SEED_CMD` | `infra/local/run-with-env.sh --stack gate --db test --profile test --dsns migration .venv/bin/revenueos-seed [--env-file infra/local/.state/gate-seed.env]`. See §8.1. |
 | H-SEC-4 | `… revenueos-seed set-tenant-status <tenant_id> <active\|suspended>`. Only the four seeded IDs are accepted. The change is committed before exit, so the next request sees it. |
 | H-SEC-3 `application_name` | `create_app_engine(..., application_name="revenueos-api")`. The API must pass it. |
 | H-SEC-5 pool size | `create_app_engine(..., pool_size=N)`. The API maps `REVENUEOS_DB_POOL_SIZE`. |
@@ -173,49 +217,53 @@ the owner legitimately owns tables.
 * **Refusal.** It exits 2 and prints one stderr line `seed_refused:<profile|dsn_missing|dsn_user|db_role|not_migrated|bad_tenant_id|unknown_tenant|bad_status> …`, with nothing on stdout and no password.
 * **Scope.** The seed creates **tenants only**. It does not write goals, goal_requests or outbox_events. S01-SEC-02 non-vacuity also needs rows in those tables for T_A and T_B, which come from accepted API POSTs (the list's precondition).
 
-### 8.2 Required run order for a gate run
+### 8.2 Required run order for a gate run (`make gate-a07`)
 
-1. **Migrate from blank.** Run `revenueos-migrate downgrade base`, then `upgrade head` (owner DSN).
-2. **Seed.** Run `revenueos-seed --env-file packages/persistence/.state/seed.env` (owner DSN), then load the file into the QA environment.
-3. **Provision the inspector.** Run `tests/fixtures/create_inspector_role.sh` (operator only, superuser over the container Unix socket, ADR-Q2). It grants SELECT on the tables that exist at that moment, so it must come **after** the last migration.
-4. **Start the API** with its run command (H-SEC-1). Then run QA: `tests/security/…`.
+`make gate-a07` (`infra/local/gate-a07.sh`) runs exactly this order on a **dedicated, ephemeral** database:
+compose project `revenueos-gate`, PGDATA on tmpfs (`infra/local/docker-compose.gate.yml`), port 55433,
+connection logging on. It runs `down` first, so every run starts from a blank cluster; it never touches the
+developer volume and never needs `down -v`.
 
-**The persistence package's own test suite recreates the tables.** It runs downgrade/upgrade at start and end, and leaves the database migrated with no tenants. That drops the inspector's table grants and the seed rows. Run it **before** step 1, or repeat steps 1–3 after it.
+1. **Fresh cluster**, then S01-SEC-16 (1)(2) role checks (as the app role).
+2. **Migrate from blank.** `revenueos-migrate downgrade base`, then `upgrade head` (migration URL only). Role checks again.
+3. **Seed.** `revenueos-seed --env-file infra/local/.state/gate-seed.env` (migration URL only).
+4. **Provision the inspector.** `tests/fixtures/create_inspector_role.sh` (ADR-Q2 operator step: superuser over the
+   container Unix socket, after the last migration). S01-SEC-16 (3)(4).
+5. **API** (if runnable): synthetic tokens (`revenueos-dev-token env`), start `revenueos-api` (console script,
+   H-SEC-1) with **only** the app URL and `REVENUEOS_DB_POOL_SIZE=1`, one accepted POST per tenant (non-vacuity rows).
+6. **QA rows** `tests/security/test_rls.py -m a07_gate` (app + inspector URLs; gate mode when the API runs).
+7. **S01-SEC-19** superuser-use audit of the gate connection log.
+
+Exit 0 = PASS (e2e complete). Exit 3 = **not e2e-complete** (API not runnable: steps 1–4, the DB-layer rows and the
+audit ran and are reported, never as a pass). Exit 1 = FAIL. Logs: `build/gate-a07/`.
+
+**The persistence package's own test suite recreates the tables** of the database it is pointed at. `make test`
+points it at `revenueos_test` of the chosen stack; the gate always starts from a blank cluster, so the two never mix.
 
 ## 9. Exact commands
 
 ```bash
 # from the repository root
-cp -n infra/local/.env.example infra/local/.env                       # once; git-ignored
-docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env up -d postgres
-(cd packages/persistence && uv sync --extra dev)                      # exact pins + uv.lock
-set -a; . infra/local/.env; set +a
+cp -n infra/local/.env.example infra/local/.env      # once; git-ignored; example-* placeholders
+make bootstrap                                       # root .venv from uv.lock + tests/.venv
+make up                                              # dev PostgreSQL (127.0.0.1:55432)
+make migrate DB=test                                 # owner, migration URL only
+make test                                            # contracts, persistence (+ throwaway role DB), api, QA (dev mode)
+make seed DB=test                                    # synthetic tenants -> infra/local/.state/seed-local-test.env
+make gate-a07                                        # the A-07 gate (dedicated ephemeral DB)
 
-# migrate revenueos_test as revenueos_owner
-REVENUEOS_MIGRATION_DATABASE_URL="$REVENUEOS_TEST_MIGRATION_DATABASE_URL" \
-  packages/persistence/.venv/bin/revenueos-migrate upgrade head
-
-# implementer's mechanical tests (they downgrade/upgrade revenueos_test and leave it migrated and empty;
-# run them BEFORE the gate sequence in §8.2)
-(cd packages/persistence && .venv/bin/pytest -v)
-
-# seed the synthetic tenants (owner DSN; local/test only) and load the IDs
-REVENUEOS_ENV=test REVENUEOS_MIGRATION_DATABASE_URL="$REVENUEOS_TEST_MIGRATION_DATABASE_URL" \
-  packages/persistence/.venv/bin/revenueos-seed --env-file packages/persistence/.state/seed.env
-set -a; . packages/persistence/.state/seed.env; set +a
-
-# S01-SEC-37 hook
-REVENUEOS_ENV=test REVENUEOS_MIGRATION_DATABASE_URL="$REVENUEOS_TEST_MIGRATION_DATABASE_URL" \
-  packages/persistence/.venv/bin/revenueos-seed set-tenant-status "$REVENUEOS_TENANT_R_ID" suspended
+# S01-SEC-37 hook on the gate DB (H-SEC-4)
+infra/local/run-with-env.sh --stack gate --db test --profile test --dsns migration \
+  .venv/bin/revenueos-seed set-tenant-status "$REVENUEOS_TENANT_R_ID" suspended
 
 # QA scanners
 python3 tests/ci/check_migrations.py
 python3 tests/ci/check_dsn_hygiene.py
 
 # manual check as revenueos_app over TCP inside the container (never the superuser)
-docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env exec -T \
-  -e PGPASSWORD="$REVENUEOS_APP_PASSWORD" postgres \
-  psql -h 127.0.0.1 -U revenueos_app -d revenueos_test -X
+infra/local/run-with-env.sh --dsns app bash -c 'pw="${REVENUEOS_APP_DATABASE_URL#postgresql://*:}"; \
+  PGPASSWORD="${pw%%@*}" docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env \
+  exec -T -e PGPASSWORD postgres psql -h 127.0.0.1 -U revenueos_app -d revenueos_test -X'
 ```
 
 ## 10. ADR questions (restrictive default applied)
@@ -232,16 +280,15 @@ docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env exe
 
 ## 11. Known gaps and risks
 
-* **No e2e evidence yet.** The A-07 gate needs the inspector (QA fixture, superuser over the Unix socket,
-  ADR-Q2 owner acknowledgement), provisioned after the last migration (§8.2), and the API (S01-SEC-02
-  non-vacuity rows and S01-SEC-08). The seed command now exists. Last run: S01-SEC-01 PASS at the
-  integration layer; 02–07 ERROR with `permission denied` (the inspector had no table grants after the
-  re-migration); 08 skipped (no API). These rows are BLOCKED.
+* **No e2e evidence yet.** The A-07 gate harness (`make gate-a07`) provisions everything in the §8.2 order;
+  it needs the API (S01-SEC-02 non-vacuity rows and S01-SEC-08) to be e2e-complete. Until the API is runnable
+  it exits 3 (not e2e-complete) and reports the DB-layer outcome only.
 * `goals.original_intent` stores operator free text (A-09, accepted risk until G5). It is never put in
   outbox payloads (contract).
 * UUIDv7 is generated by the application and not checked in the DB. IDs must never be client-supplied.
   Global PK uniqueness would otherwise become a cross-tenant existence oracle (23505).
 * `updated_at` is maintained by the application, because there are no triggers or functions by design.
+* Downgrade of 0002 refuses while a `paused_budget` goal exists (fail closed).
 * Downgrade of 0001 drops the four tables (with their policies and grants). The narrowed
   `alembic_version` privilege (app: SELECT only) stays, which is harmless.
 * Foreign-key checks bypass RLS (PostgreSQL RI semantics). This is intended. The composite FKs are what stop

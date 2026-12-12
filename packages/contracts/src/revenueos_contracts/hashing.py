@@ -12,6 +12,11 @@ is frozen for v1: changing it invalidates every stored fingerprint.
 
 ``body`` is the object returned by ``parse_json_strict(raw_body)``, i.e. the
 request exactly as sent, before Pydantic defaults are applied.
+
+Number rule (S01-ratified §8.2): both functions refuse any ``float`` in
+``body`` (``CanonicalJsonError`` ``json_non_integer_number``), even if the
+caller skipped ``parse_json_strict``. RFC 8785 would serialize ``5.0`` and
+``5`` identically, so a float must never reach the hash.
 """
 
 from __future__ import annotations
@@ -38,9 +43,13 @@ _METHOD_RE = re.compile(FINGERPRINT_METHOD_PATTERN)
 _ROUTE_RE = re.compile(FINGERPRINT_ROUTE_PATTERN)
 
 
-def canonical_json(value: Any) -> str:
-    """RFC 8785 canonical JSON text of ``value`` (see ``jcs.jcs_canonicalize``)."""
-    return jcs_canonicalize(value).decode("utf-8")
+def canonical_json(value: Any, *, allow_fractional: bool = False) -> str:
+    """RFC 8785 canonical JSON text of ``value`` (see ``jcs.jcs_canonicalize``).
+
+    Integer-only by default (contract-wide number rule); ``allow_fractional``
+    is for RFC 8785 conformance vectors only.
+    """
+    return jcs_canonicalize(value, allow_fractional=allow_fractional).decode("utf-8")
 
 
 def canonical_request_hash(body: dict[str, Any]) -> str:
@@ -48,7 +57,8 @@ def canonical_request_hash(body: dict[str, Any]) -> str:
 
     Raises ``TypeError`` if ``body`` is not a ``dict`` (a programming error:
     ``parse_json_strict`` already rejects non-object bodies) and
-    ``CanonicalJsonError`` (-> 422) if it is not valid I-JSON.
+    ``CanonicalJsonError`` (-> 422) if it is not valid I-JSON or contains a
+    ``float`` (number rule; never ``allow_fractional``).
     """
     if not isinstance(body, dict):
         raise TypeError("canonical_request_hash expects a JSON object (dict)")

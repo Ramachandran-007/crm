@@ -6,6 +6,11 @@ EventEnvelopeV1, canonical_request_hash, validate_idempotency_key`` plus the
 pre-S01 amendments (docs/decisions/S01-ratified.md §6): ``parse_json_strict``,
 ``CanonicalJsonError``, ``request_fingerprint``, ``OUTBOX_COLUMN_MAP``,
 ``safe_validation_details``, ``error_code_for_validation``.
+
+0.3.0 (S01-ratified §8, §8.2, §8.3 step 1): contract-wide number rule in
+``parse_json_strict``, ``ErrorCode.SPEND_CAP_REACHED`` (429),
+``ERROR_CHECK_ORDER`` (Q-9 precedence, amends D-04), ``GoalStatus.PAUSED_BUDGET``
+and the Q-8 spend-cap constants (enforced from S04).
 """
 
 from __future__ import annotations
@@ -23,9 +28,11 @@ from .approvals import (
 from .currency import ISO_4217_CODES, is_iso4217
 from .errors import (
     DEFAULT_MAX_BODY_BYTES,
+    ERROR_CHECK_ORDER,
     HTTP_STATUS_BY_ERROR_CODE,
     RETRY_AFTER_ERROR_CODES,
     UNSUPPORTED_GOAL_TYPE_ERROR_TYPE,
+    ErrorCheck,
     ErrorCode,
     ErrorV1,
     http_status_for,
@@ -92,6 +99,12 @@ from .money import (
     Currency,
     DecimalString,
 )
+from .spend_caps import (
+    SPEND_CAP_CURRENCY,
+    SPEND_CAP_GLOBAL_MONTH_MINOR,
+    SPEND_CAP_PER_GOAL_MINOR,
+    SPEND_CAP_PER_TENANT_DAY_MINOR,
+)
 from .validation import (
     MAX_VALIDATION_DETAILS,
     error_code_for_validation,
@@ -99,7 +112,7 @@ from .validation import (
     safe_validation_details,
 )
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 CONTRACTS_VERSION = __version__
 
 __all__ = [  # noqa: RUF022 - grouped by topic on purpose
@@ -143,6 +156,8 @@ __all__ = [  # noqa: RUF022 - grouped by topic on purpose
     "UNSUPPORTED_GOAL_TYPE_ERROR_TYPE",
     "DEFAULT_MAX_BODY_BYTES",
     "MAX_VALIDATION_DETAILS",
+    "ERROR_CHECK_ORDER",
+    "ErrorCheck",
     "http_status_for",
     "requires_retry_after",
     "is_unsupported_goal_type",
@@ -188,6 +203,11 @@ __all__ = [  # noqa: RUF022 - grouped by topic on purpose
     "DecimalString",
     "ISO_4217_CODES",
     "is_iso4217",
+    # spend caps (Q-8; enforced from S04)
+    "SPEND_CAP_PER_GOAL_MINOR",
+    "SPEND_CAP_PER_TENANT_DAY_MINOR",
+    "SPEND_CAP_GLOBAL_MONTH_MINOR",
+    "SPEND_CAP_CURRENCY",
     "__version__",
     "CONTRACTS_VERSION",
 ]

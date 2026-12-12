@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Annotated, Any, Final, Literal
+from typing import Annotated, Final, Literal
 from uuid import UUID
 
 from pydantic import (
@@ -29,7 +29,7 @@ from pydantic import (
     model_validator,
 )
 
-from ._base import ContractModel, OpaqueId, PackRef, UtcDatetime
+from ._base import ContractModel, IntegerOnlyJsonObject, OpaqueId, PackRef, UtcDatetime
 from .goals import OUTBOUND_DISABLED_MESSAGE, GoalType
 from .lifecycle import GoalStatus
 
@@ -104,7 +104,7 @@ class EventEnvelopeV1(ContractModel):
     actor_type: ActorType
     actor_id: Annotated[OpaqueId, Field(description="Opaque principal/agent id; never an email or name")]
     trace_id: OpaqueId | None = None
-    payload: dict[str, Any]
+    payload: IntegerOnlyJsonObject  # number rule (§8.2): no float anywhere inside
 
     @model_validator(mode="after")
     def _payload_matches_registry(self) -> EventEnvelopeV1:

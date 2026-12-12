@@ -42,9 +42,10 @@ SCHEMA: dict[str, dict[str, str]] = {
         "table": "goal_requests",
         "tenant_id": "tenant_id",
         "idempotency_key": "idempotency_key",
-        "request_hash": "request_hash",
+        "request_fingerprint": "request_fingerprint",  # persistence migration 0001
         "goal_id": "goal_id",
-        "response": "response",  # conventions list it; blueprint §9.2 DDL omits it
+        "response_status": "response_status",  # persistence migration 0001 (CHECK = 202)
+        "response_summary": "response_summary",  # persistence migration 0001 (jsonb object, <= 4096 bytes)
     },
     "outbox_events": {
         "table": "outbox_events",
@@ -97,11 +98,19 @@ REQUIRED_ENV = (
     "REVENUEOS_TOKEN_TENANT_B",
 )
 
-# App-role DSN for the DB-level security rows (A-06/A-07). The orchestrator's work
-# order names REVENUEOS_APP_DATABASE_URL; the security test list and .env.example
-# name REVENUEOS_TEST_DATABASE_URL. Either is accepted; if both are set they must be equal.
-APP_DSN_ENVS = ("REVENUEOS_APP_DATABASE_URL", "REVENUEOS_TEST_DATABASE_URL")
-DB_REQUIRED_ENV = (INSPECTOR_DSN_ENV, "REVENUEOS_APP_DATABASE_URL|REVENUEOS_TEST_DATABASE_URL")
+# Role-named DSNs (S01-ratified §8 "DB URL naming" and §8.2 "DSN naming"): exactly three,
+# named by ROLE, never by environment. The environment selects the VALUE, not the name.
+#   REVENUEOS_APP_DATABASE_URL        runtime app role (revenueos_app): the API, and the A-06/A-07 DB-level rows
+#   REVENUEOS_MIGRATION_DATABASE_URL  table-owning role: ONLY the migrate/seed subprocesses. Test code never
+#                                     opens it (guard_dsn refuses the owner); it is only passed through to the
+#                                     REVENUEOS_SEED_CMD subprocess and, as a value, to the ADR-Q6 boot case
+#                                     that proves the API refuses to run as the migration role.
+#   REVENUEOS_INSPECTOR_DATABASE_URL  D-06 test-only read role (BYPASSRLS, read-only)
+APP_DSN_ENV = "REVENUEOS_APP_DATABASE_URL"
+MIGRATION_DSN_ENV = "REVENUEOS_MIGRATION_DATABASE_URL"
+DB_REQUIRED_ENV = (INSPECTOR_DSN_ENV, APP_DSN_ENV)
+# Retired by §8 / §8.2. No aliases: setting one is a usage error, so nobody believes it is honoured.
+RETIRED_DSN_ENVS = ("REVENUEOS_TEST_DATABASE_URL", "REVENUEOS_TEST_MIGRATION_DATABASE_URL")
 
 # A-13 / §5.1(4): DB users the app and the tests must never connect as.
 DEFAULT_FORBIDDEN_DB_USERS = ("revenueos_local_superuser", "postgres")
@@ -139,15 +148,27 @@ def database_url_env_users() -> dict[str, str | None]:
     return {k: dsn_user(v) for k, v in os.environ.items() if k.endswith("DATABASE_URL") and v.strip()}
 
 
-def resolve_app_dsn() -> str | None:
-    values = {k: (os.environ.get(k) or "").strip() for k in APP_DSN_ENVS}
-    present = {k: v for k, v in values.items() if v}
-    if len(set(present.values())) > 1:
-        raise ValueError(
-            "REVENUEOS_APP_DATABASE_URL and REVENUEOS_TEST_DATABASE_URL are both set and differ; "
-            "set one, or make them equal"
-        )
-    return next(iter(present.values()), None)
+def retired_dsn_envs_set() -> list[str]:
+    """Retired DSN variable names present in the environment (S01-ratified §8.2)."""
+    return [k for k in RETIRED_DSN_ENVS if k in os.environ]
+
+
+def missing_env(names) -> list[str]:
+    return [n for n in names if not (os.environ.get(n) or "").strip()]
+
+
+def require_env(*names: str) -> None:
+    """Skip unless every named variable is set; in gate mode (REVENUEOS_REQUIRE_IMPLEMENTATION=1)
+    FAIL instead, so a gate run can never be green by skipping."""
+    import pytest
+
+    missing = missing_env(names)
+    if not missing:
+        return
+    msg = f"S01 implementation not available: unset {', '.join(sorted(set(missing)))}"
+    if os.environ.get("REVENUEOS_REQUIRE_IMPLEMENTATION") == "1":
+        pytest.fail(f"gate mode (REVENUEOS_REQUIRE_IMPLEMENTATION=1): {msg}", pytrace=False)
+    pytest.skip(msg)
 
 
 @dataclass(frozen=True)
@@ -163,21 +184,18 @@ class Env:
     restart_timeout_s: float = 180.0
     require_implementation: bool = False
     missing: tuple[str, ...] = field(default_factory=tuple)
-    app_database_url: str | None = None  # app role (revenueos_app), DB-level security rows only
+    app_database_url: str | None = None  # REVENUEOS_APP_DATABASE_URL: app role, DB-level security rows only
     missing_db: tuple[str, ...] = field(default_factory=tuple)
 
     @classmethod
     def load(cls) -> "Env":
         get = lambda k: (os.environ.get(k) or "").strip() or None  # noqa: E731
         missing = tuple(k for k in REQUIRED_ENV if not get(k))
-        app_dsn = resolve_app_dsn()
-        missing_db = tuple(
-            k for k in DB_REQUIRED_ENV if not (app_dsn if "|" in k else get(k))
-        )
+        missing_db = tuple(k for k in DB_REQUIRED_ENV if not get(k))
         return cls(
             api_url=get("REVENUEOS_API_URL"),
             database_url=get(INSPECTOR_DSN_ENV),
-            app_database_url=app_dsn,
+            app_database_url=get(APP_DSN_ENV),
             missing_db=missing_db,
             token_a=get("REVENUEOS_TOKEN_TENANT_A"),
             token_b=get("REVENUEOS_TOKEN_TENANT_B"),

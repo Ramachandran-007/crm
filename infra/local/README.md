@@ -11,15 +11,19 @@ provisions cloud resources, and nothing here may be pointed at staging, pilot or
 
 | File | Purpose |
 |---|---|
-| `docker-compose.yml` | PostgreSQL 17 (always on); Temporal dev server (profile `workflow`); MinIO (profile `storage`) |
-| `.env.example` | Obviously-fake local placeholder values. Copy to `.env` (git-ignored via `infra/local/.gitignore`) |
+| `docker-compose.yml` | PostgreSQL 17 (always on); Temporal dev server (profile `workflow`). Images pinned by tag **and digest** |
+| `docker-compose.gate.yml` | Gate/CI override: project `revenueos-gate`, tmpfs data (blank every run), port 55433, connection logging (H-SEC-10) |
+| `.env.example` | `example-*` placeholder values only. Copy to `.env` (git-ignored via `infra/local/.gitignore`) |
 | `db/init/10-roles-and-databases.sh` | One-time bootstrap on an empty volume: owner role, app role, `revenueos` + `revenueos_test` DBs |
+| `run-with-env.sh` | Runs one command with the stack's environment; derives the three role-named DB URLs and exports only those requested (`--dsns`) |
+| `gate-a07.sh` | The A-07 gate harness (`make gate-a07`; run order in `docs/architecture/A07_RLS_DESIGN.md` §8.2) |
+| `audit_pg_connections.py` | S01-SEC-19 superuser-use audit of a gate/CI connection log (with `--self-test`) |
+| `gate_preload.py` | Gate step: one accepted `POST /v1/goals` per tenant through the real API (non-vacuity rows) |
 
 | Service | Image (exact tag) | Host address | Profile | First needed |
 |---|---|---|---|---|
-| `postgres` | `postgres:17.12-bookworm` | `127.0.0.1:55432` | (default) | S01 |
-| `temporal` | `temporalio/temporal:1.10.2` (`server start-dev`, SQLite) | gRPC `127.0.0.1:57233`, UI `http://127.0.0.1:58233` | `workflow` | S03 |
-| `minio` | `quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z` | API `127.0.0.1:59000`, console `127.0.0.1:59001` | `storage` | optional, later |
+| `postgres` | `mirror.gcr.io/library/postgres:17.12-bookworm@sha256:1eff563f…` | `127.0.0.1:55432` (gate: 55433) | (default) | S01 |
+| `temporal` | `mirror.gcr.io/temporalio/temporal:1.10.2@sha256:ab03d4a3…` (`server start-dev`, SQLite) | gRPC `127.0.0.1:57233`, UI `http://127.0.0.1:58233` | `workflow` | S03 |
 
 Non-standard host ports (55432, 57233, …) avoid colliding with services already running on a developer machine.
 
@@ -37,7 +41,8 @@ Only Docker + Compose are needed for this directory. No model API key, no cloud 
 
 ## Start / stop
 
-All commands run from the repository root. Until ROS-001 adds `make up` / `make down`, call Compose directly.
+All commands run from the repository root. Prefer the Makefile (`make up`, `make down`, `make migrate`, `make seed`,
+`make inspector`, `make test`, `make gate-a07`; `make help`). The raw Compose equivalents:
 
 ```bash
 cp infra/local/.env.example infra/local/.env       # once; edit values if you like (they stay local)
@@ -48,12 +53,11 @@ docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env ps 
 docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env exec postgres \
   pg_isready -h 127.0.0.1 -p 5432 -d revenueos
 
-# Optional services (not used in S01)
+# Optional service (not used in S01)
 docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env --profile workflow up -d temporal
-docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env --profile storage  up -d minio
 
 # Stop. Containers are removed; named volumes (your data) are KEPT.
-docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env --profile workflow --profile storage down
+docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env --profile workflow down
 ```
 
 If no env file is supplied (and `infra/local/.env` does not exist), Compose **fails closed**: every credential
@@ -63,9 +67,13 @@ uses `${VAR:?}` and the command errors instead of starting with blank or default
 
 | Who | Role | DSN variable in `.env.example` | Rights |
 |---|---|---|---|
-| Alembic migrations (ROS-004) | `revenueos_owner` | `REVENUEOS_MIGRATION_DATABASE_URL` / `REVENUEOS_TEST_MIGRATION_DATABASE_URL` | Owns DBs, `public` schema and every table it creates. NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE |
-| API, workers, integration tests | `revenueos_app` | `REVENUEOS_DATABASE_URL` / `REVENUEOS_TEST_DATABASE_URL` | CONNECT + schema USAGE; SELECT/INSERT/UPDATE on owner-created tables and sequences via default privileges. No CREATE, no TEMP, no DELETE/TRUNCATE by default, NOBYPASSRLS, not an owner |
-| Container entrypoint only | `revenueos_local_superuser` | — | Superuser. Applications and tests must not connect as it |
+| `revenueos-migrate`, `revenueos-seed` | `revenueos_owner` | `REVENUEOS_MIGRATION_DATABASE_URL` | Owns DBs, `public` schema and every table it creates. NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE |
+| API, workers, app-role tests | `revenueos_app` | `REVENUEOS_APP_DATABASE_URL` | CONNECT + schema USAGE; SELECT/INSERT/UPDATE on owner-created tables and sequences via default privileges. No CREATE, no TEMP, no DELETE/TRUNCATE by default, NOBYPASSRLS, not an owner |
+| QA inspection (D-06, test fixture) | `revenueos_qa_inspector` | `REVENUEOS_INSPECTOR_DATABASE_URL` | BYPASSRLS, read-only, `revenueos_test` only; created by `tests/fixtures/create_inspector_role.sh` (ADR-Q2), never by a migration |
+| Container entrypoint and ADR-Q2 step only | `revenueos_local_superuser` | — | Superuser, Unix socket inside the container only. Applications and tests must not connect as it |
+
+Exactly three DB URL variables exist, named by **role** (S01-ratified §8.2). The environment selects the value
+(`--db dev|test`, `--stack local|gate`), never the name: there are no `TEST_` variants.
 
 **Why the app role must not own tables.** PostgreSQL skips RLS for a table's owner unless the table also has
 `FORCE ROW LEVEL SECURITY`, and superusers or `BYPASSRLS` roles skip it entirely. If the app role is not an owner
@@ -77,8 +85,8 @@ that needs DELETE on a particular table grants it explicitly, so a reviewer sees
 
 ## How data persists
 
-* PostgreSQL data lives in the named volume `revenueos_local_pgdata`, Temporal's SQLite file in
-  `revenueos_local_temporal`, and MinIO objects in `revenueos_local_minio`. The volume names are fixed, so
+* PostgreSQL data lives in the named volume `revenueos_local_pgdata` and Temporal's SQLite file in
+  `revenueos_local_temporal`. The gate stack keeps its data on tmpfs only (gone after `make gate-down`). The volume names are fixed, so
   they don't depend on the checkout directory name.
 * `docker compose down`, `stop`, `restart` and a host reboot all keep the volumes.
 * `db/init/*` runs **only** when the PostgreSQL volume is empty, the first time. Editing an init script has no
@@ -125,17 +133,18 @@ instead, it should reuse the same image tag and the same `db/init` script so the
 
 ## Image pinning and supply chain
 
-Tags are exact, but tags can be re-pushed. ROS-001 should pin by digest (`image: name:tag@sha256:…`) and let a
-bot update both. These are the digests observed in S00 (multi-arch index digests, pulled through `mirror.gcr.io`,
-which mirrors Docker Hub's official images):
+Every image is pinned by tag **and** multi-arch index digest and pulled through `mirror.gcr.io` (Google's mirror of
+Docker Hub official images; Docker Hub itself is rate limited). Verified 2026-12-12 with
+`docker buildx imagetools inspect`. `make scan-pins` (S01-SEC-75) fails on any tag-only image. Update tag and
+digest together in one reviewed change.
 
-* `postgres:17.12-bookworm`: `sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7` (PG_VERSION `17.12-1.pgdg12+1`)
-* `temporalio/temporal:1.10.2`: `sha256:ab03d4a30532dab7c630599232e4c85b860e8bc874e0d3cb839855d7c373ac00`
-* MinIO: **not verified** (see Gaps)
+* `mirror.gcr.io/library/postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7` (PG_VERSION `17.12-1.pgdg12+1`)
+* `mirror.gcr.io/temporalio/temporal:1.10.2@sha256:ab03d4a30532dab7c630599232e4c85b860e8bc874e0d3cb839855d7c373ac00`
+* MinIO: **removed** (see Gaps)
 
 ## Known gaps
 
-* **MinIO image unverified.** MinIO no longer publishes `minio/minio` on Docker Hub, and `quay.io` could not be
+* **MinIO removed in ROS-001.** MinIO no longer publishes `minio/minio` on Docker Hub, and `quay.io` could not be
   reached from the S00 agent sandbox, so the pinned tag was never pulled. Before the `storage` profile is
   used, verify that the tag exists, pin its digest, and settle the licensing and distribution question in an
   ADR (MinIO community edition is AGPLv3 and its binary distribution has changed). Alternatives include another

@@ -4,13 +4,16 @@ These are NOT the S01 security tests (D-07: QA implements S01-SEC-xx under
 ``tests/security/``). They check migration mechanics, the catalog shape, the
 role guard and the tenant-context helper.
 
-Environment (from ``infra/local/.env``):
+Environment: the three role-named URLs (S01-ratified §8.2; no ``TEST_`` variants). The
+environment selects the *value*; ``make test`` / ``infra/local/run-with-env.sh --db test``
+point them at database ``revenueos_test``:
 
-* ``REVENUEOS_TEST_MIGRATION_DATABASE_URL``: ``revenueos_owner`` on ``revenueos_test``
+* ``REVENUEOS_MIGRATION_DATABASE_URL``: ``revenueos_owner`` on ``revenueos_test``
   (used only to run the migration command, seed tenants and read catalogs).
-* ``REVENUEOS_TEST_DATABASE_URL``: ``revenueos_app`` on ``revenueos_test``.
+* ``REVENUEOS_APP_DATABASE_URL``: ``revenueos_app`` on ``revenueos_test``.
 
-Both must point at database ``revenueos_test`` (the suite downgrades the schema).
+Both must point at database ``revenueos_test`` (the suite downgrades the schema), so a
+URL aimed at the developer database ``revenueos`` is refused, not used.
 Missing variables FAIL the DB tests; they never skip.
 """
 
@@ -31,15 +34,15 @@ from sqlalchemy import Engine, create_engine, pool, text
 from revenueos_persistence import new_id, tenant_transaction
 from revenueos_persistence.dsn import assert_dsn_user_allowed, to_sqlalchemy_url
 
-OWNER_ENV = "REVENUEOS_TEST_MIGRATION_DATABASE_URL"
-APP_ENV = "REVENUEOS_TEST_DATABASE_URL"
+OWNER_ENV = "REVENUEOS_MIGRATION_DATABASE_URL"
+APP_ENV = "REVENUEOS_APP_DATABASE_URL"
 TEST_DB = "revenueos_test"
 
 
 def _dsn(var: str, expected_user: str) -> str:
     value = (os.environ.get(var) or "").strip()
     if not value:
-        pytest.fail(f"{var} is not set (source infra/local/.env); DB tests cannot run")
+        pytest.fail(f"{var} is not set (run through 'make test' or infra/local/run-with-env.sh); DB tests cannot run")
     user = assert_dsn_user_allowed(value)
     if user != expected_user:
         pytest.fail(f"{var} must connect as {expected_user}, got {user}")

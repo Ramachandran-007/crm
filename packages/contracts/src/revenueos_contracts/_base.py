@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import (
     AfterValidator,
@@ -18,8 +18,11 @@ from pydantic import (
     StringConstraints,
 )
 
+from ._limits import MAX_JSON_DEPTH, MAX_SAFE_INTEGER
+
 __all__ = [
     "ContractModel",
+    "IntegerOnlyJsonObject",
     "OpaqueId",
     "PackRef",
     "Rfc3339Datetime",
@@ -135,3 +138,37 @@ def _reject_non_text_datetime(value: object) -> object:
 Rfc3339Datetime = Annotated[AwareDatetime, BeforeValidator(_reject_non_text_datetime)]
 # As above, and additionally normalized/required to be UTC.
 UtcDatetime = Annotated[Rfc3339Datetime, AfterValidator(ensure_utc)]
+
+
+# ---- free-form JSON objects under the contract-wide number rule (§8.2) ----------
+
+_NUMBER_RULE_MESSAGE = (
+    "JSON numbers must be integers within -(2^53-1)..2^53-1; fractional values are decimal strings"
+)
+
+
+def _check_integer_only_json(value: dict[str, Any]) -> dict[str, Any]:
+    """Reject floats and unsafe integers anywhere inside a free-form object.
+
+    Iterative and depth-bounded (``MAX_JSON_DEPTH``), so hostile or cyclic
+    Python input cannot recurse or loop forever. Messages never echo input.
+    """
+    stack: list[tuple[Any, int]] = [(value, 1)]
+    while stack:
+        node, level = stack.pop()
+        if isinstance(node, (dict, list)):
+            if level > MAX_JSON_DEPTH:
+                raise ValueError(f"must not be nested deeper than {MAX_JSON_DEPTH}")
+            items = node.values() if isinstance(node, dict) else node
+            stack.extend((item, level + 1) for item in items)
+        elif isinstance(node, bool):
+            continue
+        elif isinstance(node, float) or (isinstance(node, int) and abs(node) > MAX_SAFE_INTEGER):
+            # ValueError (not TypeError) so pydantic reports it as a validation error.
+            raise ValueError(_NUMBER_RULE_MESSAGE)
+    return value
+
+
+# Free-form object (``ErrorV1.details``, ``EventEnvelopeV1.payload``) that obeys
+# the contract-wide number rule: no JSON float can hide inside an ``Any``.
+IntegerOnlyJsonObject = Annotated[dict[str, Any], AfterValidator(_check_integer_only_json)]

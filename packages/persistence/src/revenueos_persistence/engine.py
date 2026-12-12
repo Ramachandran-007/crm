@@ -6,7 +6,8 @@
 * ``lock_timeout`` is set per connection (H-SEC-6, D-09 default 5000 ms).
 * On every pool checkout the connection is checked for a leaked session-level
   ``app.tenant_id``; a dirty connection is invalidated, never reused.
-* Optionally runs ``assert_db_role_safe`` once before returning the engine.
+* By default runs ``assert_db_role_safe(conn, migration_role=...)`` once before
+  returning the engine; ``migration_role`` defaults to ``resolve_migration_role()``.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from typing import Any
 from sqlalchemy import Engine, create_engine, event, exc
 
 from .dsn import assert_dsn_user_allowed, to_sqlalchemy_url
-from .roles import assert_db_role_safe
+from .roles import assert_db_role_safe, resolve_migration_role
 
 __all__ = ["create_app_engine"]
 
@@ -30,6 +31,7 @@ def create_app_engine(
     pool_size: int = 5,
     lock_timeout_ms: int = DEFAULT_LOCK_TIMEOUT_MS,
     check_role: bool = True,
+    migration_role: str | None = None,
 ) -> Engine:
     assert_dsn_user_allowed(dsn)
     if not (1 <= pool_size <= 100):
@@ -62,6 +64,6 @@ def create_app_engine(
 
     if check_role:
         with engine.connect() as conn:
-            assert_db_role_safe(conn)
+            assert_db_role_safe(conn, migration_role=migration_role or resolve_migration_role())
             conn.rollback()
     return engine

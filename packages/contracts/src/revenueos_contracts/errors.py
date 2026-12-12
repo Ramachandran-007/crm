@@ -1,8 +1,10 @@
-"""Structured domain errors (blueprint §10.2; ratified D-03, D-21).
+"""Structured domain errors (blueprint §10.2; ratified D-03, D-21, Q-8, Q-9).
 
-``ErrorCode`` is exactly the D-03 set. Clients MUST treat an unknown ``code``
-as a generic failure for its HTTP status, so adding a code is a MINOR change
-(docs/contracts/HTTP_ERRORS.md).
+``ErrorCode`` is the D-03 set plus ``spend_cap_reached`` (Q-8, 429). Clients
+MUST treat an unknown ``code`` as a generic failure for its HTTP status, so
+adding a code is a MINOR change (docs/contracts/HTTP_ERRORS.md).
+
+``ERROR_CHECK_ORDER`` is the Q-9 error precedence (supersedes the D-04 order).
 """
 
 from __future__ import annotations
@@ -10,17 +12,19 @@ from __future__ import annotations
 from collections.abc import Mapping
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Annotated, Any, Final
+from typing import Annotated, Final, NamedTuple
 
 from pydantic import Field
 
-from ._base import ContractModel, OpaqueId, ShortText
+from ._base import ContractModel, IntegerOnlyJsonObject, OpaqueId, ShortText
 
 __all__ = [
     "DEFAULT_MAX_BODY_BYTES",
+    "ERROR_CHECK_ORDER",
     "HTTP_STATUS_BY_ERROR_CODE",
     "RETRY_AFTER_ERROR_CODES",
     "UNSUPPORTED_GOAL_TYPE_ERROR_TYPE",
+    "ErrorCheck",
     "ErrorCode",
     "ErrorV1",
     "http_status_for",
@@ -46,6 +50,7 @@ class ErrorCode(StrEnum):
     VALIDATION_FAILED = "validation_failed"
     UNSUPPORTED_GOAL_TYPE = "unsupported_goal_type"
     RATE_LIMITED = "rate_limited"
+    SPEND_CAP_REACHED = "spend_cap_reached"  # Q-8: hard spend cap breached (enforced from S04)
     INTERNAL_ERROR = "internal_error"
     DEPENDENCY_UNAVAILABLE = "dependency_unavailable"
 
@@ -61,6 +66,7 @@ HTTP_STATUS_BY_ERROR_CODE: Mapping[ErrorCode, int] = MappingProxyType(
         ErrorCode.VALIDATION_FAILED: 422,
         ErrorCode.UNSUPPORTED_GOAL_TYPE: 422,
         ErrorCode.RATE_LIMITED: 429,
+        ErrorCode.SPEND_CAP_REACHED: 429,
         ErrorCode.INTERNAL_ERROR: 500,
         ErrorCode.DEPENDENCY_UNAVAILABLE: 503,
     }
@@ -68,7 +74,52 @@ HTTP_STATUS_BY_ERROR_CODE: Mapping[ErrorCode, int] = MappingProxyType(
 
 # Responses with these codes MUST carry a ``Retry-After`` header (delta-seconds).
 RETRY_AFTER_ERROR_CODES: frozenset[ErrorCode] = frozenset(
-    {ErrorCode.RATE_LIMITED, ErrorCode.DEPENDENCY_UNAVAILABLE}
+    {ErrorCode.RATE_LIMITED, ErrorCode.SPEND_CAP_REACHED, ErrorCode.DEPENDENCY_UNAVAILABLE}
+)
+
+
+class ErrorCheck(NamedTuple):
+    """One step of the request check order (``ERROR_CHECK_ORDER``)."""
+
+    step: str
+    http_status: int
+    codes: tuple[ErrorCode, ...]
+
+
+# Q-9 error precedence (owner 2026-12-12; supersedes the D-04 order, S01-ratified §8.2).
+#
+# The API runs these checks in this order. The FIRST failing check wins and the
+# response carries exactly ONE code. Later checks are not run, so a response
+# never mixes codes. Within the final ``validation`` step every field error is
+# listed in ``details.errors[]`` (``safe_validation_details``) and the code is
+# chosen by ``error_code_for_validation`` (``unsupported_goal_type`` wins over
+# ``validation_failed``).
+#
+# Kept from D-04: tenant status (403) is always checked before any idempotency
+# lookup, so a suspended tenant can never replay a cached 202. 413 and 415 now
+# come before authentication (accepted in §8.1(2): both limits are public).
+#
+# Step contents (docs/contracts/HTTP_ERRORS.md §2):
+#   body_size                    body > DEFAULT_MAX_BODY_BYTES, counted while streaming (D-21, Q-10)
+#   content_type                 Content-Type is not application/json
+#   authn                        missing/invalid/expired token, bad signature, unknown tenant (one body)
+#   tenant_status_and_capability suspended/closed tenant, then missing capability (e.g. goal.create)
+#   rate_and_spend               rate limit, then spend cap (Q-8); both send Retry-After
+#   parse_canonical              parse_json_strict (incl. the number rule), then Idempotency-Key syntax
+#   idempotency                  read-only lookup: other principal or other fingerprint -> 409;
+#                                same principal + same fingerprint -> replay the stored 202
+#   validation                   GoalCreateV1 / path ids / deadline window; all errors listed
+ERROR_CHECK_ORDER: tuple[ErrorCheck, ...] = (
+    ErrorCheck("body_size", 413, (ErrorCode.PAYLOAD_TOO_LARGE,)),
+    ErrorCheck("content_type", 415, (ErrorCode.UNSUPPORTED_MEDIA_TYPE,)),
+    ErrorCheck("authn", 401, (ErrorCode.UNAUTHENTICATED,)),
+    ErrorCheck("tenant_status_and_capability", 403, (ErrorCode.FORBIDDEN,)),
+    ErrorCheck("rate_and_spend", 429, (ErrorCode.RATE_LIMITED, ErrorCode.SPEND_CAP_REACHED)),
+    ErrorCheck("parse_canonical", 422, (ErrorCode.VALIDATION_FAILED,)),
+    ErrorCheck("idempotency", 409, (ErrorCode.IDEMPOTENCY_KEY_CONFLICT,)),
+    ErrorCheck(
+        "validation", 422, (ErrorCode.VALIDATION_FAILED, ErrorCode.UNSUPPORTED_GOAL_TYPE)
+    ),
 )
 
 
@@ -92,10 +143,14 @@ class ErrorV1(ContractModel):
     ``details`` is optional structured, non-sensitive context. For 422 codes
     it is ``{"errors": safe_validation_details(exc)}``: a list of
     ``{"loc", "type", "msg"}`` objects with no input values, no ``ctx`` and no
-    ``url`` (REV-08). For every other code it is ``null``.
+    ``url`` (REV-08). For every other code it is ``null``. It obeys the
+    contract-wide number rule (no fractional numbers anywhere inside).
+
+    The same shape is returned by the edge proxy for its own 413 (Q-10).
+    Precedence when several checks fail: ``ERROR_CHECK_ORDER``.
     """
 
     code: ErrorCode
     message: Annotated[ShortText, Field(min_length=1, max_length=500)]
     request_id: OpaqueId
-    details: dict[str, Any] | None = None
+    details: IntegerOnlyJsonObject | None = None

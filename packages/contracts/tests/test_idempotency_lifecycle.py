@@ -92,13 +92,16 @@ ALLOWED = {
     (S.PAUSED, S.FAILED), (S.PAUSED, S.CANCELLED),
     (S.BLOCKED, S.PLANNING), (S.BLOCKED, S.RUNNING), (S.BLOCKED, S.PAUSED),
     (S.BLOCKED, S.FAILED), (S.BLOCKED, S.CANCELLED),
+    # contract 0.3.0, Q-8: hard spend cap reached (restrictive)
+    (S.PLANNING, S.PAUSED_BUDGET), (S.RUNNING, S.PAUSED_BUDGET),
+    (S.PAUSED_BUDGET, S.PLANNING), (S.PAUSED_BUDGET, S.RUNNING), (S.PAUSED_BUDGET, S.CANCELLED),
 }
 
 
 def test_status_values_match_ddl_check_constraint() -> None:
     assert [s.value for s in GoalStatus] == [
         "accepted", "planning", "running", "awaiting_approval",
-        "paused", "blocked", "completed", "failed", "cancelled",
+        "paused", "paused_budget", "blocked", "completed", "failed", "cancelled",
     ]
 
 
@@ -134,6 +137,19 @@ def test_no_self_transitions() -> None:
         (S.COMPLETED, S.RUNNING),
         (S.CANCELLED, S.ACCEPTED),
         (S.FAILED, S.PLANNING),
+        # paused_budget: never straight to completed; only planning/running enter it
+        (S.PAUSED_BUDGET, S.COMPLETED),
+        (S.PAUSED_BUDGET, S.FAILED),
+        (S.PAUSED_BUDGET, S.PAUSED),
+        (S.PAUSED_BUDGET, S.BLOCKED),
+        (S.PAUSED_BUDGET, S.AWAITING_APPROVAL),
+        (S.PAUSED_BUDGET, S.ACCEPTED),
+        (S.ACCEPTED, S.PAUSED_BUDGET),
+        (S.AWAITING_APPROVAL, S.PAUSED_BUDGET),
+        (S.PAUSED, S.PAUSED_BUDGET),
+        (S.BLOCKED, S.PAUSED_BUDGET),
+        (S.COMPLETED, S.PAUSED_BUDGET),
+        (S.CANCELLED, S.PAUSED_BUDGET),
     ],
 )
 def test_forbidden_examples(src: GoalStatus, dst: GoalStatus) -> None:
@@ -151,3 +167,19 @@ def test_unknown_states_denied(src: Any, dst: Any) -> None:
 def test_transition_table_is_immutable() -> None:
     with pytest.raises(TypeError):
         GOAL_TRANSITIONS[S.COMPLETED] = frozenset({S.RUNNING})  # type: ignore[index]
+
+
+def test_paused_budget_rules() -> None:
+    assert S.PAUSED_BUDGET.value == "paused_budget"
+    assert S.PAUSED_BUDGET not in TERMINAL_GOAL_STATUSES
+    entries = {src for src, targets in GOAL_TRANSITIONS.items() if S.PAUSED_BUDGET in targets}
+    assert entries == {S.PLANNING, S.RUNNING}
+    assert GOAL_TRANSITIONS[S.PAUSED_BUDGET] == frozenset({S.PLANNING, S.RUNNING, S.CANCELLED})
+    # completed is still reachable only from running
+    assert {src for src, targets in GOAL_TRANSITIONS.items() if S.COMPLETED in targets} == {S.RUNNING}
+
+
+@pytest.mark.parametrize("value", ["PAUSED_BUDGET", "paused-budget", "paused_budget ", "budget_paused"])
+def test_paused_budget_spelling_is_exact(value: str) -> None:
+    assert not can_transition("running", value)
+    assert not can_transition(value, "running")

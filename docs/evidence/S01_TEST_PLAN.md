@@ -6,7 +6,8 @@
 | Owner | QA workstream (owns `tests/**` and this file) |
 | Sources | Blueprint v2 §8.1, §9.2–9.3, §9.6, §10.1–10.2, §16.3, §17.1–17.4, §19.3–19.5; kickoff §4 (ROS-001..010, EXIT S01); `docs/evidence/S00_EXECUTION_PLAN.md` shared conventions |
 | Repository revision when written | `2e36c93` (tests not yet committed) |
-| Status | **No test has run against an S01 API yet.** The S01 migration `0001_a07` exists (persistence package) and the A-07 DB-level rows have run against it (§9 R9–R13) at the **integration** layer only; the API and the seed command do not exist, so nothing here is e2e evidence (S01_SECURITY_TEST_LIST §2.1). Section 9 lists every run so far. |
+| Status | **No HTTP test has run against an S01 API yet.** The ADR-Q6 / profile-safety boot matrix has run against the real `revenueos-api` process (§9 R16, integration layer). The S01 migration `0001_a07` exists (persistence package) and the A-07 DB-level rows have run against it (§9 R9–R13) at the **integration** layer only; the API and the seed command do not exist, so nothing here is e2e evidence (S01_SECURITY_TEST_LIST §2.1). Section 9 lists every run so far. |
+| Amended (2) | 2026-12-12 for contracts **v0.3.0** and S01-ratified §8 / §8.2 / §8.3: role-named DSNs only (retired names refused), Q-9 error order (replaces D-04) with the HTTP_ERRORS §2.5 adjacent-pair tests, the number rule, `spend_cap_reached` (12 codes), `paused_budget`, Q-10 streaming 413, ADR-Q6 boot matrix, and the S01 security rows the backend hooks now allow (§6.5). |
 | Amended | 2026-12-12 for contracts v0.2.0 and the ratified decisions (`docs/decisions/S01-ratified.md`): D-01/D-03 code rename, D-02 envelope, D-06 inspector, D-09 202-only, D-10 `next`, REV-13 tamper fix; `tests/security/` (D-07) and `tests/ci/` added. |
 
 ---
@@ -65,12 +66,14 @@ Independence rules (blueprint §18.1 QA role):
 | OS / Python | Linux, CPython ≥3.12. Written and run on 3.13.18. |
 | Package tool | uv 0.11.32. Venv at `tests/.venv`, which is gitignored. |
 | Test dependencies | `tests/requirements-test.txt`, all exact pins: pytest 9.2.0, httpx 0.29.0, psycopg[binary] 3.3.10, cryptography 51.0.1 (token helper, S01_SECURITY_TEST_LIST §3.4), psycopg-pool 3.3.4 (S01-SEC-05), plus their transitive dependencies |
-| Contracts | `uv pip install -e packages/contracts` (**v0.2.0**; pydantic 2.14.4 pinned by that package) |
+| Contracts | `uv pip install -e packages/contracts` (**v0.3.0**; pydantic 2.14.4 pinned by that package) |
 | Database | PostgreSQL from `infra/local/docker-compose.yml` (platform workstream). Must be a real PostgreSQL, never SQLite or a mock. |
-| Inspection role (D-06) | `REVENUEOS_INSPECTOR_DATABASE_URL` (renamed from `REVENUEOS_DATABASE_URL`, which `.env.example` assigns to the **app** role: REV-04). Role `revenueos_qa_inspector`: `LOGIN NOSUPERUSER BYPASSRLS NOINHERIT`, `default_transaction_read_only=on`, CONNECT only on `revenueos_test`, SELECT only. Created by the test fixture `tests/fixtures/create_inspector_role.sh` (never by a migration), run once by the operator **outside** the test process via `docker compose … exec -T postgres psql` over the container's Unix socket (ADR-Q2 default; needs owner acknowledgement). Idempotent; re-run after every migration (`GRANT SELECT ON ALL TABLES` covers existing tables only). Every inspector connection is identity-checked: superuser → exit 3; not BYPASSRLS or not read-only → exit 3. |
-| App role (DB-level security rows) | `REVENUEOS_APP_DATABASE_URL` (work-order name) or `REVENUEOS_TEST_DATABASE_URL` (`.env.example` / security-list name): `revenueos_app` on `revenueos_test`. If both are set they must be equal. Every app connection is identity-checked: `(revenueos_app, revenueos_app, rolsuper=f, rolbypassrls=f, revenueos_test)`, otherwise exit 3. `REVENUEOS_OBSERVED_APP_ROLE` overrides the expected name once S01-SEC-10 observes the API's role. |
+| Inspection role (D-06) | `REVENUEOS_INSPECTOR_DATABASE_URL`. Role `revenueos_qa_inspector`: `LOGIN NOSUPERUSER BYPASSRLS NOINHERIT`, `default_transaction_read_only=on`, CONNECT only on `revenueos_test`, SELECT only. Created by the test fixture `tests/fixtures/create_inspector_role.sh` (never by a migration), run once by the operator **outside** the test process via `docker compose … exec -T postgres psql` over the container's Unix socket (ADR-Q2 default; needs owner acknowledgement). Idempotent; re-run after every migration (`GRANT SELECT ON ALL TABLES` covers existing tables only). Every inspector connection is identity-checked: superuser → exit 3; not BYPASSRLS or not read-only → exit 3. |
+| App role (DB-level security rows) | `REVENUEOS_APP_DATABASE_URL` **only** (S01-ratified §8.2: DSN variables are named by role). The retired `TEST_`-prefixed DSN names have no alias: if one is set, the run stops with a usage error (exit 4) before any test. Every app connection is identity-checked: `(revenueos_app, revenueos_app, rolsuper=f, rolbypassrls=f, revenueos_test)`, otherwise exit 3. `REVENUEOS_OBSERVED_APP_ROLE` overrides the expected name. |
+| Migration DSN | `REVENUEOS_MIGRATION_DATABASE_URL` is read **only** by the ADR-Q6 boot cases, which hand it to the API under test to prove that the API refuses it. Test code never opens it. |
+| E2E / boot / hook variables | Token minting: `REVENUEOS_SYNTHETIC_SIGNING_KEY_FILE`, `REVENUEOS_TOKEN_ISSUER` / `_AUDIENCE` / `_KID` (+ `_SKEW_SECONDS` for SEC-31). Tenants: `REVENUEOS_TENANT_{A,B,S,R}_ID`. Hooks: `REVENUEOS_SEED_CMD` (`set-tenant-status`), `REVENUEOS_API_RUN_CMD`, `REVENUEOS_FAULT_MODULE`, `REVENUEOS_EDGE_URL`, `REVENUEOS_API_PID`, `REVENUEOS_API_LOG_FILE`, plus the boot-test knobs `REVENUEOS_API_KEY_FILE_VAR`, `REVENUEOS_SYNTHETIC_PUBLIC_KEY_FILE`, `REVENUEOS_API_BOOT_PASSTHROUGH`, `REVENUEOS_API_KEY_FORMATS`. Full table: `tests/README.md`. Each test declares what it needs (`requires_env` marker or `require_env()`); missing → skip with `S01 implementation not available: unset ...`, or a hard error in gate mode. |
 | Seeded tenants | `REVENUEOS_TENANT_A_ID`, `REVENUEOS_TENANT_B_ID`: written by `REVENUEOS_SEED_CMD` (not provided yet). Unset → the A-07 rows ERROR via the non-vacuity fixture (never skip, never pass). |
-| Superuser guard (A-13) | At session start, every env var ending in `DATABASE_URL` is parsed; a user in `REVENUEOS_FORBIDDEN_DB_USERS` (default `revenueos_local_superuser,postgres`) → `pytest.exit(returncode=3)` before any connection. Test code also refuses to open the owner (`revenueos_owner`) DSN; only the migrate/seed subprocesses may. |
+| Superuser guard (A-13) | At session start, every env var ending in `DATABASE_URL` (app, migration, inspector, and any retired name) is parsed; a user in `REVENUEOS_FORBIDDEN_DB_USERS` (default `revenueos_local_superuser,postgres`) → `pytest.exit(returncode=3)` before any connection. Test code also refuses to open the owner (`revenueos_owner`) DSN; only the migrate/seed subprocesses may. |
 | Execution | Run serially against a database that nothing else writes to. "No write" checks compare whole-table counts. No pytest-xdist. |
 | Network | Only the local API URL(s) and local PostgreSQL. No outbound internet. |
 
@@ -162,9 +165,42 @@ Independence rules (blueprint §18.1 QA role):
 | FI-003 | The fault header is ignored by the healthy API. |
 | FI-010 | Create, restart API and DB, wait for ready, then: GET returns the same goal and status, goal and request rows are unchanged, there is still one outbox event, replay dedupes, and B gets 404. |
 | CT-001..026 | Contract surface exported. The §10.2 example validates. `tenant_id` and unknown or authority fields are rejected. Outbound is rejected. Invalid values are rejected. Errors do not echo input; `safe_validation_details` carries only `loc/msg/type` (CT-008b, REV-08). Hash ignores order and whitespace, is sensitive to changes and types, and is stable. Key grammar holds. `ErrorCode` is **exactly** the D-03 set with its HTTP statuses, and `idempotency_conflict` is rejected (CT-017/017b/017c). ErrorV1 shape forbids extras. GoalAccepted is the D-10 shape; free-text or foreign `next` rejected (CT-019/019b). GoalRead has no `tenant_id`. Envelope uses the flat §9.3 names and rejects the pre-D-02 names (CT-021/021b/021c); every CT-022/023 case first validates the base envelope and then asserts the **specific** rejection reason (no vacuous pass). `OUTBOX_COLUMN_MAP` is 1:1 with the envelope (CT-024, D-02). S01 allowlist (CT-025, D-14). Integer-paise money (CT-026, D-22). |
+| CT-014/014b, 017..017e (v0.3.0) | CT-014: `"1.5"` (string) is hash-distinct from `1`; CT-014b: floats (1.5, 5.0, 0.0, -0.0, 1e2, 2.0**53) are **rejected** by `canonical_request_hash` / `request_fingerprint`, also nested (number rule). CT-017: `ErrorCode` is exactly the **12** v1 codes, including `spend_cap_reached` → 429; CT-017d: Retry-After codes = {rate_limited, spend_cap_reached, dependency_unavailable}; CT-017e: a spend-cap ErrorV1 validates. |
+| CT-027..027e | Number rule in `parse_json_strict`: 17 tokens × 3 positions → `json_non_integer_number` / `json_negative_zero` / `json_integer_out_of_range`, `validation_failed`, safe details `[{"loc":["body"],…}]`, no echo; ±(2^53−1) accepted; `5` vs `5.0` cannot collide (the float is rejected; `allow_fractional=True` exists only for conformance vectors); the docs `number_*.json` examples are rejected. |
+| CT-028/028b | `ERROR_CHECK_ORDER` imports, has exactly the Q-9 steps 413 → 415 → 401 → 403 → 429 → 422 parse → 409 → 422 validation, and lists every code except `not_found` / `internal_error` / `dependency_unavailable`. |
+| CT-029, CT-030 | `paused_budget` entered only from planning/running, left only to planning/running/cancelled. Spend caps 50 000 / 200 000 / 2 500 000 paise, INR. |
+| CT-031/031b | Validation lists **all** field errors in `details`; an unknown `goal_type` string yields `unsupported_goal_type` (and still lists the other errors). |
+| Q9-row1..7, N1..N5 | `tests/acceptance/test_error_precedence.py`: one test per HTTP_ERRORS §2.5 adjacent pair; each asserts the earlier code wins and the response carries exactly one ErrorV1 (`assert_one_error`). Row 1b sends >64 KiB chunked with no Content-Length and with a lying `Content-Length: 10` → 413 both times (Q-10). Rows 4 and 5 (429) are marked **BLOCKED: no S01 mechanism to force 429** (skip, never xfail, never PASS). N1: suspended tenant R cannot replay a cached 202 (`set-tenant-status`, then restored and replayed → 202 with the original ids). N2: 413 before 401. N3/N4: all field errors; `unsupported_goal_type` wins. N5: edge 413 is ErrorV1 (`REVENUEOS_EDGE_URL`). Baseline: unknown tenant ≡ bad signature (SAME_BODY). |
+| NUM-e2e | `tests/acceptance/test_number_rule.py`: `1.0`, `1e2`, `-0`, 2^53 etc. in three fields → 422 with exactly one error of the rule's reason at loc `body`, no echo, NOWRITE; the rule runs before the idempotency lookup (the key is not burnt); 0 and 2^53−1 round-trip exactly; decimal strings fail at validation; a multi-error body lists every error. |
 | S01-SEC-01…08 | A-07 GATE, `tests/security/test_rls.py`; see `docs/security/S01_SECURITY_TEST_LIST.md` §4.1. Extra QA rows: `test_row_factories_cover_every_tenant_table` (every tenant table has a factory valid against the live catalog) and `test_insert_denial_is_rls_not_a_broken_factory` (positive control: the same row is accepted under the right context, rolled back). |
 | S01-SEC-18 | `tests/conftest.py` session guard + `revenueos_testlib.checked_connect` + `tests/security/test_superuser_guard.py` (subprocess self-test: exit 3, zero TCP connections to a listening socket). |
 | S01-SEC-21, 23 | `tests/ci/check_migrations.py`, `tests/ci/check_dsn_hygiene.py`, wrapped by `tests/ci/test_ci_checks.py` with negative self-tests (`tests/security/fixtures/bad_migrations/`, one file per pattern; DSN fixtures built at runtime). |
+
+### 6.5 S01 security rows implemented (D-07) and the §5.1(3) e2e exit mapping
+
+| Rows | File | Layer | Needs |
+|---|---|---|---|
+| SEC-01..08 (A-07 GATE) | `tests/security/test_rls.py` | integration (01..07), e2e (08) | migrated DB, inspector, seed; API for 08 |
+| SEC-10..13 (A-06) | `tests/security/test_db_roles.py` | e2e (10: role observed in `pg_stat_activity` for `application_name=revenueos-api`), integration (11..13) | inspector, app DSN, seed; API for 10 |
+| SEC-14..17, 19, 20 + ADR-Q6 | `tests/security/test_profile_safety.py` (P01..P17; app role boots; BYPASSRLS, migration role (with and without `REVENUEOS_MIGRATION_DB_ROLE`), superuser name (0 connects to a counting listener) and transitive member refuse with exactly one `profile_safety_refused:<check>` line) | integration (real process) | `REVENUEOS_API_RUN_CMD`, app DSN, signing key; probe roles for the transitive case |
+| SEC-18 | `tests/security/test_superuser_guard.py` (+ retired-name refusal, exit 4) | CI | repository |
+| SEC-21, 23, 59 | `tests/ci/` | CI | repository |
+| SEC-24..32, 34, 35 | `tests/security/test_authn.py` | e2e | API, signing key, A/B tenants; SEC-31 `REVENUEOS_TOKEN_SKEW_SECONDS`; SEC-35 log part `REVENUEOS_API_LOG_FILE` |
+| SEC-36..38 | `tests/security/test_tenant_status.py` (SEC-38 re-based on Q-9) | e2e | API, tenant S (and R + seed for 37) |
+| SEC-39..42 (A-01) | `tests/security/test_tenant.py` | e2e | API, A/B tenants, inspector |
+| SEC-52..55 | `tests/security/test_input_limits.py` | e2e | API (RSS part: `REVENUEOS_API_PID`) |
+| SEC-58 (A-03) | `tests/security/test_outbound_disabled.py` (own API process, proxies → local sink, socket sampler) | e2e | run cmd, app DSN, signing key, A/B, inspector |
+| SEC-69, 70 | `test_profile_safety.py::…fault_module…`, `tests/security/test_fault_hook.py` | integration / e2e | `REVENUEOS_FAULT_MODULE`; API |
+| Q-9, number rule | `tests/acceptance/test_error_precedence.py`, `test_number_rule.py` | e2e | API, signing key, tenants (S, R, seed for N1) |
+
+**Not implemented (gaps):** SEC-09, 22, 33 (unit row importing the backend verifier: QA imports no implementation code), 43..51, 56, 57, 60..68, 71..75 (other owners' CI rows or later rows). SEC-33 needs a backend unit test or an owner decision.
+
+| Assumption (§5.1(3): **e2e** required) | e2e tests | Status today |
+|---|---|---|
+| A-01 tenant only from the principal | SEC-08, SEC-27(b), SEC-34, SEC-39..42, Q-9 row 3 / baseline, ACC-032..035 | written; **not run e2e** (no API in this session) |
+| A-03 outbound disabled | SEC-58, SEC-59 (CI), ACC-040 | SEC-59 PASS (CI layer); SEC-58 not run |
+| A-06 app role not owner, no BYPASSRLS | SEC-10 (e2e), SEC-11..13, ADR-Q6 boot matrix | SEC-11/12 PASS (integration, local `revenueos_test`, R17); boot matrix 36 passed (R16); SEC-10 not run |
+| A-07 RLS fails closed | SEC-01..08 via `make gate-a07` | run by the orchestrator after the security review |
 
 ## 7. Commands that will be used once the implementation exists
 
@@ -175,31 +211,27 @@ These are the exact commands. `make` targets do not exist yet (blueprint §15.4 
 ```bash
 git rev-parse HEAD                                   # record SHA
 uv --version; python --version; docker compose version
-docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env up -d postgres
-# S01 implementation steps (owned by backend/platform; names per ROS-001/004/009):
-set -a; . infra/local/.env; set +a                    # local placeholders only
-REVENUEOS_ENV=test REVENUEOS_MIGRATION_DATABASE_URL="$REVENUEOS_TEST_MIGRATION_DATABASE_URL" \
-  packages/persistence/.venv/bin/revenueos-migrate downgrade base   # from blank (local/test only)
-REVENUEOS_MIGRATION_DATABASE_URL="$REVENUEOS_TEST_MIGRATION_DATABASE_URL" \
-  packages/persistence/.venv/bin/revenueos-migrate upgrade head     # H-SEC-2 REVENUEOS_MIGRATE_CMD
-export REVENUEOS_INSPECTOR_PASSWORD=local-only-inspector-not-a-secret
-tests/fixtures/create_inspector_role.sh               # D-06 inspector; AFTER migrating; outside pytest
-# S01 implementation steps still missing: seed synthetic tenants (REVENUEOS_SEED_CMD); mint tokens; start API (+ faulty API with H1)
-uv venv tests/.venv
-VIRTUAL_ENV=tests/.venv uv pip install -r tests/requirements-test.txt
-VIRTUAL_ENV=tests/.venv uv pip install -e packages/contracts
-export REVENUEOS_API_URL=http://127.0.0.1:8000
-export REVENUEOS_FAULTY_API_URL=http://127.0.0.1:8001
-export REVENUEOS_INSPECTOR_DATABASE_URL='postgresql://revenueos_qa_inspector:<local>@127.0.0.1:55432/revenueos_test'
-export REVENUEOS_TEST_DATABASE_URL='postgresql://revenueos_app:<local>@127.0.0.1:55432/revenueos_test'   # or REVENUEOS_APP_DATABASE_URL
-export REVENUEOS_TENANT_A_ID=... REVENUEOS_TENANT_B_ID=...                                    # written by the seed
-export REVENUEOS_TOKEN_TENANT_A=... REVENUEOS_TOKEN_TENANT_B=... REVENUEOS_TOKEN_TENANT_A_NO_CREATE=...
-export REVENUEOS_RESTART_CMD='docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env restart postgres api'
-REVENUEOS_REQUIRE_IMPLEMENTATION=1 tests/.venv/bin/pytest tests -v -rA \
+make bootstrap                                       # root .venv (api, persistence, contracts) + tests/.venv
+make gate-a07                                        # A-07: fresh tmpfs DB, migrate from blank, seed, inspector, API, rows, audit
+                                                     # exit 0 PASS, 1 FAIL, 3 NOT E2E-COMPLETE
+# Full suite against the local stack (DB=test). Each command receives only the DSNs it needs
+# (infra/local/run-with-env.sh --dsns); the QA suite never receives the owner/migration URL except
+# for the ADR-Q6 boot cases, which hand it to the API under test and never open it themselves.
+make up && make migrate DB=test && make seed DB=test && make inspector
+tests/fixtures/create_probe_roles.sh                 # optional, ADR-Q2 extension (transitive-member boot case)
+set -a; . infra/local/.state/seed-local-test.env; set +a                # tenant ids A/B/S/R (synthetic)
+export REVENUEOS_SYNTHETIC_SIGNING_KEY_FILE=apps/api/src/revenueos_api/dev/SYNTHETIC_TEST_ONLY_ed25519_PRIVATE_key.pem
+export REVENUEOS_TOKEN_ISSUER=... REVENUEOS_TOKEN_AUDIENCE=... REVENUEOS_TOKEN_KID=... REVENUEOS_TOKEN_SKEW_SECONDS=...   # = the API's settings
+export REVENUEOS_SEED_CMD='.venv/bin/revenueos-seed'  # used with set-tenant-status (run with the migration DSN by the operator wrapper)
+export REVENUEOS_API_RUN_CMD=.venv/bin/revenueos-api REVENUEOS_API_BOOT_PASSTHROUGH=REVENUEOS_MIGRATION_DB_ROLE
+export REVENUEOS_FAULT_MODULE=revenueos_api.fault_inject
+export REVENUEOS_API_URL=http://127.0.0.1:8000 REVENUEOS_FAULTY_API_URL=http://127.0.0.1:8001 REVENUEOS_DB_POOL_SIZE=1
+infra/local/run-with-env.sh --db test --profile test --dsns app,inspector,migration -- \
+  env REVENUEOS_REQUIRE_IMPLEMENTATION=1 tests/.venv/bin/pytest tests -v -rA \
   --junitxml=tests/artifacts/s01-junit.xml 2>&1 | tee tests/artifacts/s01-pytest.log
 ```
 
-`REVENUEOS_REQUIRE_IMPLEMENTATION=1` makes missing environment variables (API **and** DB-level) or a missing contracts package a **hard error** (exit 4) instead of a skip. A gate run can therefore never go green by skipping.
+`REVENUEOS_REQUIRE_IMPLEMENTATION=1` makes missing environment variables (API **and** DB-level, and every `requires_env` marker) or a missing contracts package a **hard error** (exit 4) instead of a skip. `blocked` rows (the two Q-9 429 rows) remain skips with `BLOCKED: …` and must be listed as BLOCKED in the gate, never PASS. Setting a retired `TEST_`-prefixed DSN variable is a usage error (exit 4). A gate run can therefore never go green by skipping.
 
 ### 7.1a A-07 gate (blocks every tenant-data PR, S01-ratified §5.1(1))
 
@@ -211,6 +243,8 @@ REVENUEOS_REQUIRE_IMPLEMENTATION=1 REVENUEOS_DB_POOL_SIZE=1 \
 # equivalent selection by row id:  tests/.venv/bin/pytest tests/security -k SEC_0 -rA
 tests/.venv/bin/pytest tests/ci tests/security/test_superuser_guard.py -rA   # S01-SEC-18/21/23 CI checks
 ```
+
+**S01-SEC-08 must run with exactly one API instance on the database: never alongside the faulty API (`REVENUEOS_FAULTY_API_URL`, FI-001/002).** Every instance connects with `application_name=revenueos-api`, so a second one is indistinguishable in `pg_stat_activity`. The setup fixture `sec08_single_api_instance` reports an **ERROR** (setup), not a FAIL of the row, if the faulty URL answers or more than one `revenueos-api` backend exists before the test; run the FI-xxx tests in a separate invocation. During the row, the concurrent backend count is sampled every iteration and must stay at 1.
 
 PASS for A-07 requires 0 failed, 0 errors and **0 skipped** in that run (S01-SEC-08 included), run against a database migrated from blank, with rows created by the seed and the API (§2.1 of the security list). Anything else is BLOCKED.
 
@@ -239,7 +273,7 @@ PASS for A-07 requires 0 failed, 0 errors and **0 skipped** in that run (S01-SEC
 - A sample of API logs from the run, checked by the reviewer for tokens, request bodies and intents (§16.3 day 11). This is manual.
 - Independent reviewer's reproduction of the run, with their own output.
 
-## 9. Runs so far (actual output; none against an implementation)
+## 9. Runs so far (actual output; no HTTP test has run against the S01 API)
 
 All runs were on 2026-12-12, from the repository root, on Linux with Python 3.13.18, at repository HEAD `2e36c93`, with no `REVENUEOS_*` variables set unless stated.
 
@@ -258,6 +292,16 @@ All runs were on 2026-12-12, from the repository root, on Linux with Python 3.13
 | R11 | Mutation check on a **throwaway** `postgres:17.12-bookworm` container (own anonymous volume, `127.0.0.1:55499`, repo init script, `revenueos-migrate upgrade head`, synthetic rows inserted as the owner under each tenant's own context); removed afterwards | baseline `13 passed, 1 skipped`; M1 pre-D-05 policy on `goals`: 5 failed; M2 extra `USING (true)` SELECT policy: 9 failed; M3 `DISABLE` RLS: 10 failed; M4 `NO FORCE`: 1 failed (catalog); M5 `WITH CHECK (true)` INSERT policy: 9 failed; M6 `ALTER ROLE … SET app.tenant_id`: 5 failed; M7 unknown table: 1 failed; M8 SECURITY DEFINER + matview: 1 failed; T_B rows removed from `outbox_events`: non-vacuity → 11 ERROR; restored: `13 passed, 1 skipped` | The A-07 rows detect each of these defects. |
 | R12 | Role guard against the shared DB: inspector DSN = owner; inspector DSN = app; `checked_connect(inspector DSN, kind="app")` | exit 3 (`test code must never open the owner DSN`); exit 3 (`inspector role lacks BYPASSRLS … read_only='off'`); `ConnectionRoleError: app role has rolbypassrls=true` | A-13 / D-06 guards fire. |
 | R13 | Re-run after the persistence suite's own downgrade/upgrade cycle had emptied `revenueos_test` | `2 passed, 1 skipped, 11 errors` (non-vacuity: every tenant table 0 rows for T_A and T_B) | Current state of the shared DB: **A-07 gate not met** until the seed command (and the API) create rows. Also: a downgrade drops the inspector's grants, so the fixture must be re-run after any migration. |
+
+| R14 | 2026-12-12, contracts **v0.3.0** installed (`VIRTUAL_ENV=tests/.venv uv pip install -e packages/contracts`), **before** the QA amendments: `tests/.venv/bin/pytest tests -q` | `2 failed, 120 passed, 99 skipped` (CT-014: `1.5` float now rejected by the hash; CT-017: the new 12th code `spend_cap_reached`) | Expected contract drift; fixed in the tests (CT-014 uses `"1.5"`, CT-014b asserts the float is rejected; CT-017 asserts the 12 codes). |
+| R15 | Same, after the QA amendments, HEAD `dbd0d4f` (QA changes uncommitted), no `REVENUEOS_*` set: `tests/.venv/bin/pytest tests -q` | `213 passed, 255 skipped in 3.54s` (contract `180 passed`; ci `11 passed`; acceptance `145 skipped`; security `22 passed, 106 skipped`; failure_injection `4 skipped`) | Contract and CI layers pass; every API/DB/boot test skips with `S01 implementation not available: unset …`; the Q-9 429 rows skip with `BLOCKED: no S01 mechanism to force 429`. |
+| R15g | `REVENUEOS_REQUIRE_IMPLEMENTATION=1 tests/.venv/bin/pytest tests -q`; and a retired `TEST_`-prefixed DSN variable set | `ERROR: REVENUEOS_REQUIRE_IMPLEMENTATION=1 but required env vars are unset: …`, exit 4; `ERROR: retired DSN variable(s) set: …`, exit 4 | Gate mode refuses to skip; no alias for the retired names. |
+| R16 | ADR-Q6 / profile-safety boot matrix against the real `revenueos-api` console script and the **local** stack's `revenueos_test` (no API left running; each case starts and kills its own process): `infra/local/run-with-env.sh --db test --profile test --dsns app,inspector,migration -- <scratch wrapper exporting the non-secret token settings, REVENUEOS_API_RUN_CMD=.venv/bin/revenueos-api, REVENUEOS_API_BOOT_PASSTHROUGH=REVENUEOS_MIGRATION_DB_ROLE, REVENUEOS_FAULT_MODULE=revenueos_api.fault_inject> tests/.venv/bin/pytest tests/security/test_profile_safety.py -q -rs` | `36 passed, 1 skipped in 15.83s` (skip: `probe role revenueos_qa_probe_member not provisioned`) | **Integration** (real process, real DB). App role boots; BYPASSRLS, migration role (with and without the role-name variable) and the superuser-named DSN (0 connects) are refused with one `profile_safety_refused:db_role` line; P01..P17 and SEC-69 pass. The transitive-member case is not run (probe roles need owner acknowledgement, ADR-Q2 extension). |
+| R17 | `infra/local/run-with-env.sh --db test --profile test --dsns app,inspector -- … tests/.venv/bin/pytest tests/security/test_db_roles.py -q -rs` | `2 passed, 1 skipped, 1 error in 0.25s` | SEC-11/12 PASS (integration). SEC-10 skipped (no API). SEC-13 ERROR by design: the non-vacuity precondition needs seeded tenants, and the local `revenueos_test` was not seeded in this session (QA does not seed or migrate the shared DB). |
+
+| R18 | Backend's run of the QA suites against its live API (reported by the backend, **not reproduced by QA**): `263 passed, 6 failed, 8 skipped`. QA checked each failure itself: (1) ACC-002 used guessed `goal_requests` columns → **test** (migration 0001 has `request_fingerprint`, `response_status`, `response_summary`; `SCHEMA` fixed, ACC-002 now checks a 64-hex fingerprint, status 202 and the summary's `goal_id`); (2) ACC-041 `intent-100k-chars` exceeded 64 KiB, so Q-9 answers 413 → **test** (now `intent-2001-chars` and `intent-60k-chars` → 422 below the limit, plus ACC-041b 100k → 413); (3) SEC-24 `"Bearer "` → **test** (reproduced: httpx/h11 `LocalProtocolError: Illegal header value b'Bearer '`; now sent over a raw socket against a raw-socket baseline); (4) SEC-34 → **test** (`mint()` got `tenant_id` twice; the bad claim value is now its first argument); (5) SEC-40 → **test** (by D-23 the marker is only in `goals`; request and outbox rows are now joined by `goal_id` / `aggregate_id`); (6) SEC-08 counted 2 backends because the faulty API shared the DB → **run setup** (now a setup ERROR with a clear message; §7.1a). Then `tests/.venv/bin/pytest tests -q` (no API) | `213 passed, 257 skipped in 3.13s` | No implementation bug among the six; the five test-side fixes have not yet been re-run against the live API. |
+
+| R19 | Security-review fixes. SR-01: as the inspector (no `pg_read_all_stats`), an app-role session shows `usename`/`application_name`/`datname` but `backend_type` = NULL (checked on local `revenueos_test`), so SEC-08 now counts by `application_name` + `usename` + `datname`; module functions against the local DB: `base 0`, `with 1 probe 1`, `with 2 probes (simulated 2nd instance) 2`, `after close 0`. The setup fixture self-checks with a probe session; the row fails if the API backend is never observed. SR-03: child env strips `REVENUEOS_REQUIRE_IMPLEMENTATION` and `PYTEST_*` (before: child exit 4 in gate mode; after: `test_superuser_guard.py` in gate mode `13 passed in 2.53s`). SR-07: any run-time xfail outcome becomes a FAILURE (self-test `test_sr07_imperative_xfail_is_a_failure`). Then `tests/.venv/bin/pytest tests -q` | `214 passed, 257 skipped in 3.78s` | SEC-08 itself still needs the API (gate run by the orchestrator). |
 
 ## 10. Pass/fail rules
 
@@ -281,7 +325,12 @@ All runs were on 2026-12-12, from the repository root, on Linux with Python 3.13
 | Q7 | `GoalReadV1` field: the tests accept `goal_id` or `id`. | Contracts say `goal_id`. Can be tightened. |
 | R1 | Whole-table count deltas are sensitive to other writers, for example a future outbox relay that inserts rows. | Run the gate on a dedicated database. Marker and key queries back up the counts. |
 | R2 | The fault hook is a production-safety risk if test mode leaks. | H1 requires refusal to start outside test mode. The security reviewer must verify this in code. |
-| Q8 | App DSN variable name: the work order says `REVENUEOS_APP_DATABASE_URL`; the security list and `.env.example` say `REVENUEOS_TEST_DATABASE_URL`. Both accepted; equal if both set. | Orchestrator: pick one. |
-| Q9 | S01-SEC-23 scans the whole repository except `docs/**`: the specification itself quotes a superuser DSN (the S01-SEC-18 self-test command), so a literal whole-repo scan can never pass. | Security reviewer: confirm the `docs/**` exclusion. |
+| Q8 | **Resolved by S01-ratified §8.2**: role-named DSNs only (`REVENUEOS_APP_DATABASE_URL`, `REVENUEOS_MIGRATION_DATABASE_URL`, `REVENUEOS_INSPECTOR_DATABASE_URL`); the retired names are refused (exit 4). Original text: App DSN variable name: the work order says `REVENUEOS_APP_DATABASE_URL`; the security list and `.env.example` say `REVENUEOS_TEST_DATABASE_URL`. Both accepted; equal if both set. | Orchestrator: pick one. |
+| Q9 | **Resolved by S01-ratified §8 (secret scan scope)**: no `docs/**` exclusion; only `example-*` password placeholders are allowed (self-test `test_sec23_docs_are_scanned_and_example_placeholders_allowed`). Original text: S01-SEC-23 scans the whole repository except `docs/**`: the specification itself quotes a superuser DSN (the S01-SEC-18 self-test command), so a literal whole-repo scan can never pass. | Security reviewer: confirm the `docs/**` exclusion. |
 | Q10 | Shared `revenueos_test`: the persistence package's own DB tests downgrade/upgrade it, which drops the inspector's grants and the rows the A-07 rows need. | Run the A-07 gate on a dedicated, freshly migrated DB in CI; never concurrently with the persistence suite. |
-| G1 | Partly addressed by `tests/security/` (A-07 rows, S01-SEC-18/21/23). Still not covered: S01-SEC-10…17, 19, 22, 24…75. Original text: Not covered here: SQL-injection probes, RLS bypass with the app role, connection-pool tenant leakage, token expiry/issuer/audience (blueprint §17.3), log scrubbing (manual only), performance. | The security workstream's adversarial suite, and S09 hardening. |
+| G1 | Partly addressed by `tests/security/` (A-07 rows, S01-SEC-18/21/23). Now also covered: see §6.5. Still not covered: SEC-09, 22, 33, 43…51, 56, 57, 60…68, 71…75. Original text: Not covered here: SQL-injection probes, RLS bypass with the app role, connection-pool tenant leakage, token expiry/issuer/audience (blueprint §17.3), log scrubbing (manual only), performance. | The security workstream's adversarial suite, and S09 hardening. |
+| Q11 | **ADR question.** HTTP_ERRORS §2.5 suggests `xfail(strict=True)` for the 429 rows, but this plan forbids xfail (§10.4). The rows use the `blocked` marker (skip `BLOCKED: no S01 mechanism to force 429`). A test-only 429 hook would let them run. | Orchestrator / backend: provide a test-profile rate/spend hook, or accept BLOCKED for S01. |
+| Q12 | **ADR question.** Row 1b with `Transfer-Encoding: chunked` **and** a lying `Content-Length` asserts 413 ErrorV1 (the contract). RFC 9112 §6.3 lets a server answer 400 or close the connection for TE+CL. | Architecture: confirm 413, or allow 400 for that framing only. |
+| Q13 | **ADR-Q2 extension.** `tests/fixtures/create_probe_roles.sh` creates two local/test-only roles (`revenueos_qa_probe_mid` NOLOGIN, `revenueos_qa_probe_member` LOGIN) for the ADR-Q6 transitive-membership boot case. No role with a path to the superuser is created; the superuser-attribute and member-of-superuser branches of ADR-Q6 stay backend unit-test responsibilities. | Owner acknowledgement before the probe roles are provisioned. |
+| Q14 | SEC-33 (exact clock boundaries) is a unit row that imports the backend verifier; QA imports no implementation code. | Backend unit test, cross-referenced from the security list. |
+| R3 | Raw-socket oversize tests (Q-9 row 1/1b, SEC-53): a server that resets the connection after sending 413 can lose the response (flake). The helper tolerates write errors and reads what arrived. | Watch in the gate run; report a reset as an implementation finding (the contract requires the 413 body). |

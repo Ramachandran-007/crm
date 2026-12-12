@@ -6,10 +6,18 @@ independently before being committed:
   (``JSON.stringify`` + UTF-16 key sort, i.e. ECMAScript Number::toString);
 - SHA-256 digests recomputed with coreutils ``sha256sum`` on the written bytes;
 - the RFC 8785 §3.2.2 / §3.2.3 / Appendix B expected outputs match the RFC.
+
+Contract-wide number rule (S01-ratified §8.2, contract 0.3.0): request bodies
+and request hashes are integer-only. The RFC 8785 vectors that contain
+fractional numbers (§3.2.2, Appendix B) therefore run through
+``jcs_canonicalize(..., allow_fractional=True)`` and are parsed with plain
+``json.loads``: they prove the serializer is RFC-conformant, not that such
+bodies are accepted.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import random
@@ -46,13 +54,12 @@ def _vec(name: str) -> bytes:
 
 DOCUMENT_VECTORS = [
     # (input file, expected canonical file, sha256 of expected bytes via `sha256sum`)
-    ("rfc8785_3_2_2.input.json", "rfc8785_3_2_2.expected.json",
-     "2d5e01a318d0f0879ab568c4be289c8b1f64ef8921a53c6277d5e069978baacb"),
     ("rfc8785_3_2_3.input.json", "rfc8785_3_2_3.expected.json",
      "5e321556d22018a9656991a9e94f77ec175fa193e52a2429d312f8419ec8b08c"),
     ("s01_goal.input.json", "s01_goal.expected.json",
      "b2c3fbcc377cb00f07bdb5c7d404f3762ab7ce5799b171afdd151f8e3d077840"),
 ]
+RFC_3_2_2_DIGEST = "2d5e01a318d0f0879ab568c4be289c8b1f64ef8921a53c6277d5e069978baacb"
 
 
 @pytest.mark.parametrize(("src", "expected", "digest"), DOCUMENT_VECTORS, ids=lambda v: str(v)[:24])
@@ -62,6 +69,21 @@ def test_document_golden_vectors(src: str, expected: str, digest: str) -> None:
     assert canonical_request_hash(body) == digest
 
 
+def test_rfc8785_3_2_2_vector_with_fractional_numbers() -> None:
+    # Serializer conformance only: the input has fractional numbers, so the
+    # strict parser and the request hash both refuse it.
+    with pytest.raises(CanonicalJsonError) as exc:
+        parse_json_strict(_vec("rfc8785_3_2_2.input.json"))
+    assert exc.value.reason is R.NON_INTEGER_NUMBER
+    body = json.loads(_vec("rfc8785_3_2_2.input.json"))
+    with pytest.raises(CanonicalJsonError) as exc:
+        canonical_request_hash(body)
+    assert exc.value.reason is R.NON_INTEGER_NUMBER
+    canonical = jcs_canonicalize(body, allow_fractional=True)
+    assert canonical == _vec("rfc8785_3_2_2.expected.json")
+    assert hashlib.sha256(canonical).hexdigest() == RFC_3_2_2_DIGEST
+
+
 def test_rfc8785_3_2_2_literal_output() -> None:
     # RFC 8785 §3.2.2 expected text, written with runtime-built escapes.
     expected = (
@@ -69,7 +91,8 @@ def test_rfc8785_3_2_2_literal_output() -> None:
         '"string":"' + chr(0x20AC) + "$" + BS + "u000f" + BS + "nA'B" + BS + '"'
         + BS * 4 + BS + '"/"}'
     )
-    assert canonical_json(parse_json_strict(_vec("rfc8785_3_2_2.input.json"))) == expected
+    body = json.loads(_vec("rfc8785_3_2_2.input.json"))
+    assert canonical_json(body, allow_fractional=True) == expected
 
 
 def test_rfc8785_3_2_3_sorts_by_utf16_code_units() -> None:
@@ -89,7 +112,9 @@ def _appendix_b() -> list[tuple[str, str]]:
 def test_rfc8785_appendix_b_numbers(bits: str, expected: str) -> None:
     value = struct.unpack(">d", bytes.fromhex(bits))[0]
     assert _serialize_number(value) == expected
-    assert canonical_json({"n": value}) == '{"n":' + expected + "}"
+    assert canonical_json({"n": value}, allow_fractional=True) == '{"n":' + expected + "}"
+    with pytest.raises(CanonicalJsonError):  # number rule: floats never reach a request hash
+        canonical_request_hash({"n": value})
 
 
 def test_number_serialization_matches_python_roundtrip() -> None:
@@ -105,7 +130,7 @@ def test_number_serialization_matches_python_roundtrip() -> None:
 @pytest.mark.parametrize(("value", "text"), [(1.0, "1"), (-0.0, "0"), (100.0, "100"), (1e21, "1e+21"),
                                              (1e-7, "1e-7"), (0.000001, "0.000001"), (5, "5"), (-5, "-5")])
 def test_number_forms(value: float, text: str) -> None:
-    assert canonical_json([value]) == "[" + text + "]"
+    assert canonical_json([value], allow_fractional=True) == "[" + text + "]"
 
 
 def test_legacy_s00_vectors_still_hold_for_ascii_bodies() -> None:
@@ -213,14 +238,13 @@ def test_any_body_change_changes_hash(valid_goal: dict[str, Any], mutate: Any) -
     assert canonical_request_hash(valid_goal) != before
 
 
-def test_jcs_number_equivalence_is_by_value() -> None:
-    # RFC 8785: 5 and 5.0 are the same JSON number. Amount fields reject 5.0 at
-    # validation (strict int), which runs BEFORE hashing (D-04 order).
-    assert canonical_request_hash({"v": 5}) == canonical_request_hash({"v": 5.0})
+def test_rfc8785_would_collapse_5_0_and_5() -> None:
+    # The hazard the number rule closes: RFC 8785 serializes 5.0 and 5 alike.
+    assert canonical_json({"v": 5.0}, allow_fractional=True) == canonical_json({"v": 5})
 
 
 def test_types_do_not_collide() -> None:
-    hashes = {canonical_request_hash({"v": v}) for v in (1, "1", 1.5, False, 0, None, [], {})}
+    hashes = {canonical_request_hash({"v": v}) for v in (1, "1", "1.5", False, 0, None, [], {})}
     assert len(hashes) == 8
 
 
@@ -286,7 +310,7 @@ def test_canonicalize_depth_limit() -> None:
 def test_parse_returns_object(valid_goal: dict[str, Any]) -> None:
     assert parse_json_strict(json.dumps(valid_goal).encode()) == valid_goal
     assert parse_json_strict(bytearray(b'{"a":1}')) == {"a": 1}
-    assert parse_json_strict(memoryview(b' {"a":[1,2.5,null,true]}\n')) == {"a": [1, 2.5, None, True]}
+    assert parse_json_strict(memoryview(b' {"a":[1,"2.5",null,true]}\n')) == {"a": [1, "2.5", None, True]}
 
 
 def test_parse_accepts_escaped_surrogate_pair() -> None:
@@ -312,8 +336,8 @@ STRICT_REJECTIONS: list[tuple[str, bytes, CanonicalJsonReason]] = [
     ("NaN", b'{"x":NaN}', R.NON_FINITE_NUMBER),
     ("Infinity", b'{"x":Infinity}', R.NON_FINITE_NUMBER),
     ("-Infinity", b'{"x":-Infinity}', R.NON_FINITE_NUMBER),
-    ("overflow-to-inf", b'{"x":1e400}', R.NON_FINITE_NUMBER),
-    ("neg-overflow-to-inf", b'{"x":-1e400}', R.NON_FINITE_NUMBER),
+    ("overflow-exponent", b'{"x":1e400}', R.NON_INTEGER_NUMBER),
+    ("neg-overflow-exponent", b'{"x":-1e400}', R.NON_INTEGER_NUMBER),
     ("int-2^53", b'{"x":9007199254740992}', R.INTEGER_OUT_OF_RANGE),
     ("int-neg-2^53", b'{"x":-9007199254740992}', R.INTEGER_OUT_OF_RANGE),
     ("int-huge", b'{"x":' + b"9" * 5000 + b"}", R.INTEGER_OUT_OF_RANGE),
@@ -386,3 +410,136 @@ def test_lone_surrogate_body_never_reaches_hash_as_5xx() -> None:
     raw = ('{"intent":"' + BS + 'ud800"}').encode()
     with pytest.raises(CanonicalJsonError):
         parse_json_strict(raw)
+
+
+# ---- contract-wide number rule (S01-ratified §8.2, contract 0.3.0) ----------------
+
+NUMBER_RULE_REJECTIONS: list[tuple[str, bytes, CanonicalJsonReason]] = [
+    ("1.0", b'{"x":1.0}', R.NON_INTEGER_NUMBER),
+    ("0.0", b'{"x":0.0}', R.NON_INTEGER_NUMBER),
+    ("-0.0", b'{"x":-0.0}', R.NON_INTEGER_NUMBER),
+    ("5.0", b'{"x":5.0}', R.NON_INTEGER_NUMBER),
+    ("1.5", b'{"x":1.5}', R.NON_INTEGER_NUMBER),
+    ("0.1", b'{"x":0.1}', R.NON_INTEGER_NUMBER),
+    ("20000.00", b'{"x":20000.00}', R.NON_INTEGER_NUMBER),
+    ("1e2", b'{"x":1e2}', R.NON_INTEGER_NUMBER),
+    ("1E2", b'{"x":1E2}', R.NON_INTEGER_NUMBER),
+    ("1E0", b'{"x":1E0}', R.NON_INTEGER_NUMBER),
+    ("1e0", b'{"x":1e0}', R.NON_INTEGER_NUMBER),
+    ("1e+2", b'{"x":1e+2}', R.NON_INTEGER_NUMBER),
+    ("1e-0", b'{"x":1e-0}', R.NON_INTEGER_NUMBER),
+    ("0e0", b'{"x":0e0}', R.NON_INTEGER_NUMBER),
+    ("-1.5e3", b'{"x":-1.5e3}', R.NON_INTEGER_NUMBER),
+    ("2E-3", b'{"x":2E-3}', R.NON_INTEGER_NUMBER),
+    ("1e400", b'{"x":1e400}', R.NON_INTEGER_NUMBER),
+    ("in-array", b'{"x":[1,2,3.0]}', R.NON_INTEGER_NUMBER),
+    ("nested", b'{"a":{"b":[{"c":1e1}]}}', R.NON_INTEGER_NUMBER),
+    ("amount-float", b'{"execution":{"max_model_spend_minor":20000.0}}', R.NON_INTEGER_NUMBER),
+    ("-0", b'{"x":-0}', R.NEGATIVE_ZERO),
+    ("-0-in-array", b'{"x":[0,-0]}', R.NEGATIVE_ZERO),
+    ("-0-nested", b'{"a":{"b":-0}}', R.NEGATIVE_ZERO),
+    ("2^53", b'{"x":9007199254740992}', R.INTEGER_OUT_OF_RANGE),
+    ("-2^53", b'{"x":-9007199254740992}', R.INTEGER_OUT_OF_RANGE),
+]
+
+
+@pytest.mark.parametrize(("raw", "reason"), [(r, c) for _, r, c in NUMBER_RULE_REJECTIONS],
+                         ids=[n for n, _, _ in NUMBER_RULE_REJECTIONS])
+def test_number_rule_rejects(raw: bytes, reason: CanonicalJsonReason) -> None:
+    with pytest.raises(CanonicalJsonError) as exc:
+        parse_json_strict(raw)
+    assert exc.value.reason is reason
+    assert exc.value.error_code is ErrorCode.VALIDATION_FAILED
+    assert exc.value.__cause__ is None
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (b'{"x":0}', 0),
+        (b'{"x":-1}', -1),
+        (b'{"x":10}', 10),
+        (b'{"x":9007199254740991}', MAX_SAFE_INTEGER),
+        (b'{"x":-9007199254740991}', -MAX_SAFE_INTEGER),
+        (b'{"x":"1.5"}', "1.5"),  # fractional values travel as decimal strings
+        (b'{"x":"1e2"}', "1e2"),  # string content is not a number token
+        (b'{"x":"-0"}', "-0"),
+    ],
+)
+def test_number_rule_accepts_integers_and_strings(raw: bytes, expected: Any) -> None:
+    value = parse_json_strict(raw)["x"]
+    assert value == expected and type(value) is type(expected)
+
+
+def test_number_rule_reasons_are_stable() -> None:
+    assert R.NON_INTEGER_NUMBER.value == "json_non_integer_number"
+    assert R.NEGATIVE_ZERO.value == "json_negative_zero"
+    assert R.INTEGER_OUT_OF_RANGE.value == "json_integer_out_of_range"
+
+
+def _no_floats(value: Any) -> bool:
+    if isinstance(value, float):
+        return False
+    if isinstance(value, dict):
+        return all(_no_floats(v) for v in value.values())
+    if isinstance(value, list):
+        return all(_no_floats(v) for v in value)
+    return True
+
+
+def test_parse_json_strict_never_returns_a_float(valid_goal: dict[str, Any]) -> None:
+    rng = random.Random(53)
+    for _ in range(200):
+        n = rng.randint(-MAX_SAFE_INTEGER, MAX_SAFE_INTEGER)
+        raw = ('{"a":[' + str(n) + ',{"b":' + str(abs(n)) + '}]}').encode()
+        assert _no_floats(parse_json_strict(raw))
+    assert _no_floats(parse_json_strict(json.dumps(valid_goal).encode()))
+
+
+def test_hook_sees_raw_token_not_parsed_float() -> None:
+    # 1e400 parses to inf and 1.0 to 1; both must be refused by their TEXT, so
+    # the reason is the lexical one, not "non-finite" or nothing at all.
+    for raw in (b'{"x":1e400}', b'{"x":1.0}', b'{"x":100E-2}'):
+        with pytest.raises(CanonicalJsonError) as exc:
+            parse_json_strict(raw)
+        assert exc.value.reason is R.NON_INTEGER_NUMBER
+
+
+def test_5_0_and_5_cannot_share_a_fingerprint(valid_goal: dict[str, Any]) -> None:
+    """Proof for the owner ruling: the RFC 8785 collapse of 5.0 -> 5 cannot
+    create a fingerprint collision, because 5.0 is rejected before hashing."""
+    as_int = json.dumps(valid_goal).encode()
+    assert b'"max_model_spend_minor": 20000,' in as_int
+    as_float = as_int.replace(b'"max_model_spend_minor": 20000,', b'"max_model_spend_minor": 20000.0,')
+    as_exp = as_int.replace(b'"max_model_spend_minor": 20000,', b'"max_model_spend_minor": 2e4,')
+    fingerprint = request_fingerprint("POST", "/v1/goals", parse_json_strict(as_int))
+    assert len(fingerprint) == 64
+    for raw in (as_float, as_exp):
+        with pytest.raises(CanonicalJsonError) as exc:
+            parse_json_strict(raw)  # step parse_canonical: 422 before the idempotency lookup
+        assert exc.value.reason is R.NON_INTEGER_NUMBER
+    # Defence in depth: a float that bypassed parse_json_strict cannot be hashed either.
+    bypass = json.loads(as_float)
+    assert bypass["execution"]["max_model_spend_minor"] == 20000.0
+    with pytest.raises(CanonicalJsonError) as exc:
+        request_fingerprint("POST", "/v1/goals", bypass)
+    assert exc.value.reason is R.NON_INTEGER_NUMBER
+    with pytest.raises(CanonicalJsonError):
+        canonical_request_hash(bypass)
+
+
+@pytest.mark.parametrize("value", [5.0, 0.0, -0.0, 1.5, 1e300, [1, 2.0], {"n": {"m": 0.5}}])
+def test_hash_and_canonicalize_refuse_floats_by_default(value: Any) -> None:
+    for func in (lambda: canonical_request_hash({"v": value}), lambda: jcs_canonicalize({"v": value}),
+                 lambda: canonical_json({"v": value})):
+        with pytest.raises(CanonicalJsonError) as exc:
+            func()
+        assert exc.value.reason is R.NON_INTEGER_NUMBER
+
+
+def test_number_rule_error_messages_never_echo_input() -> None:
+    canary = b"77314159"
+    for raw in (b'{"x":' + canary + b'.5}', b'{"x":' + canary + b'e1}', b'{"x":-0,"y":' + canary + b"}"):
+        with pytest.raises(CanonicalJsonError) as exc:
+            parse_json_strict(raw)
+        assert canary.decode() not in str(exc.value)

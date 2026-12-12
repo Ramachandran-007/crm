@@ -12,7 +12,19 @@ docs/contracts/STATE_MACHINES.md):
   (``planning`` or ``running``);
 - terminal states have no outgoing transitions; self-transitions are invalid.
 
-S01 only ever writes ``accepted``. The transition table is enforced from S02.
+``paused_budget`` (owner Q-8, contract 0.3.0): a hard spend cap was reached.
+Restrictive rules:
+- entered ONLY from ``planning`` or ``running`` (the only phases that reserve
+  provider spend before a call);
+- leaves ONLY to the interrupted phase (``planning`` / ``running``, resumed
+  after the cap allows the reservation, e.g. a new day or an audited owner cap
+  change) or to ``cancelled``;
+- never directly to ``completed`` (or to ``failed``, ``paused``, ``blocked``;
+  see STATE_MACHINES.md ADR question Q-12).
+
+S01 only ever writes ``accepted``. The transition table is enforced from S02;
+``paused_budget`` is written from S04 (first provider call). The persistence
+``goals.status`` CHECK must list every ``GoalStatus`` value.
 """
 
 from __future__ import annotations
@@ -36,6 +48,7 @@ class GoalStatus(StrEnum):
     RUNNING = "running"
     AWAITING_APPROVAL = "awaiting_approval"
     PAUSED = "paused"
+    PAUSED_BUDGET = "paused_budget"  # Q-8: hard spend cap reached (written from S04)
     BLOCKED = "blocked"
     COMPLETED = "completed"
     FAILED = "failed"
@@ -50,12 +63,23 @@ TERMINAL_GOAL_STATUSES: frozenset[GoalStatus] = frozenset({S.COMPLETED, S.FAILED
 GOAL_TRANSITIONS: Mapping[GoalStatus, frozenset[GoalStatus]] = MappingProxyType(
     {
         S.ACCEPTED: frozenset({S.PLANNING, S.PAUSED, S.BLOCKED, S.FAILED, S.CANCELLED}),
-        S.PLANNING: frozenset({S.RUNNING, S.PAUSED, S.BLOCKED, S.FAILED, S.CANCELLED}),
+        S.PLANNING: frozenset(
+            {S.RUNNING, S.PAUSED, S.PAUSED_BUDGET, S.BLOCKED, S.FAILED, S.CANCELLED}
+        ),
         S.RUNNING: frozenset(
-            {S.AWAITING_APPROVAL, S.PAUSED, S.BLOCKED, S.COMPLETED, S.FAILED, S.CANCELLED}
+            {
+                S.AWAITING_APPROVAL,
+                S.PAUSED,
+                S.PAUSED_BUDGET,
+                S.BLOCKED,
+                S.COMPLETED,
+                S.FAILED,
+                S.CANCELLED,
+            }
         ),
         S.AWAITING_APPROVAL: frozenset({S.RUNNING, S.PAUSED, S.BLOCKED, S.FAILED, S.CANCELLED}),
         S.PAUSED: frozenset({S.PLANNING, S.RUNNING, S.BLOCKED, S.FAILED, S.CANCELLED}),
+        S.PAUSED_BUDGET: frozenset({S.PLANNING, S.RUNNING, S.CANCELLED}),
         S.BLOCKED: frozenset({S.PLANNING, S.RUNNING, S.PAUSED, S.FAILED, S.CANCELLED}),
         S.COMPLETED: frozenset(),
         S.FAILED: frozenset(),

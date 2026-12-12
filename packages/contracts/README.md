@@ -7,7 +7,13 @@ FastAPI, SQLAlchemy, Temporal, OpenAI or any I/O library (enforced by a test).
 Human-facing documentation, the contract index and versioning rules live in
 [`docs/contracts/README.md`](../../docs/contracts/README.md).
 
-Version 0.2.0 applies the ratified pre-S01 amendments (`docs/decisions/S01-ratified.md` §6):
+Version 0.3.0 applies the later owner rulings (`docs/decisions/S01-ratified.md` §8, §8.2): the
+contract-wide integer-only number rule in `parse_json_strict` (and float refusal in every hash
+path), `spend_cap_reached` (429), `ERROR_CHECK_ORDER` (Q-9 precedence, amends D-04),
+`GoalStatus.PAUSED_BUDGET` and the Q-8 spend-cap constants (enforced from S04). Changelog:
+[`docs/contracts/README.md` §7](../../docs/contracts/README.md).
+
+Version 0.2.0 applied the ratified pre-S01 amendments (`docs/decisions/S01-ratified.md` §6):
 D-03 error codes, §9.3 event envelope + `OUTBOX_COLUMN_MAP`, RFC 8785 (JCS) canonicalization with
 `parse_json_strict` and `request_fingerprint`, structured 202 `next`, the S01 allowlist and the
 money rule, and `safe_validation_details` for 422 bodies. JCS is implemented in-package

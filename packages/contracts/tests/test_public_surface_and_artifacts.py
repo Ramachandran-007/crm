@@ -15,6 +15,8 @@ import revenueos_contracts
 from revenueos_contracts import (
     ApprovalDecisionV1,
     ApprovalRequestV1,
+    CanonicalJsonError,
+    CanonicalJsonReason,
     ErrorCode,
     ErrorV1,
     EventEnvelopeV1,
@@ -23,6 +25,7 @@ from revenueos_contracts import (
     GoalReadV1,
     IndustryPackManifestV1,
     error_code_for_validation,
+    parse_json_strict,
 )
 
 from .conftest import EXAMPLES_DIR
@@ -103,17 +106,50 @@ def _all_examples() -> list[Path]:
     return sorted(EXAMPLES_DIR.glob("*.json")) if EXAMPLES_DIR.is_dir() else []
 
 
+# Number-rule examples fail at parse time (step parse_canonical), with this reason.
+NUMBER_RULE_EXAMPLES: dict[str, CanonicalJsonReason] = {
+    "goal_create.invalid.amount_float.json": CanonicalJsonReason.NON_INTEGER_NUMBER,
+    "goal_create.invalid.number_fraction_zero.json": CanonicalJsonReason.NON_INTEGER_NUMBER,
+    "goal_create.invalid.number_fraction.json": CanonicalJsonReason.NON_INTEGER_NUMBER,
+    "goal_create.invalid.number_exponent.json": CanonicalJsonReason.NON_INTEGER_NUMBER,
+    "goal_create.invalid.number_exponent_upper.json": CanonicalJsonReason.NON_INTEGER_NUMBER,
+    "goal_create.invalid.number_negative_zero.json": CanonicalJsonReason.NEGATIVE_ZERO,
+    "goal_create.invalid.amount_above_2_53_minus_1.json": CanonicalJsonReason.INTEGER_OUT_OF_RANGE,
+}
+
+
+def _validate_raw(model: type[BaseModel], raw: bytes) -> BaseModel:
+    """What the API does: strict parse (number rule, I-JSON) THEN model validation."""
+    return model.model_validate(parse_json_strict(raw))
+
+
 @examples_present
 @pytest.mark.parametrize("path", _all_examples(), ids=lambda p: p.name)
 def test_examples(path: Path) -> None:
     prefix = path.name.split(".")[0]
     model = EXAMPLE_MODELS[prefix]
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if ".invalid." in path.name:
+    raw = path.read_bytes()
+    if path.name in NUMBER_RULE_EXAMPLES:
+        with pytest.raises(CanonicalJsonError) as exc:
+            parse_json_strict(raw)
+        assert exc.value.reason is NUMBER_RULE_EXAMPLES[path.name]
+    elif ".invalid." in path.name:
+        parse_json_strict(raw)  # syntactically fine; the model must reject it
         with pytest.raises(ValidationError):
-            model.model_validate(data)
+            _validate_raw(model, raw)
     else:
-        model.model_validate(data)
+        _validate_raw(model, raw)
+
+
+@examples_present
+def test_number_rule_examples_exist_and_negative_zero_needs_the_parser() -> None:
+    names = {p.name for p in _all_examples()}
+    assert set(NUMBER_RULE_EXAMPLES) <= names
+    assert {p.name for p in EXAMPLES_DIR.glob("goal_create.invalid.number_*.json")} <= set(NUMBER_RULE_EXAMPLES)
+    # json.loads turns -0 into 0, which the model accepts: only the raw-token
+    # check in parse_json_strict can reject it.
+    lax = json.loads((EXAMPLES_DIR / "goal_create.invalid.number_negative_zero.json").read_text())
+    GoalCreateV1.model_validate(lax)
 
 
 @examples_present
@@ -123,7 +159,9 @@ def test_examples_cover_required_cases() -> None:
                      "goal_create.invalid.tenant_id_in_body.json", "event.goal_created.json",
                      "goal_create.invalid.unsupported_goal_type.json", "goal_create.invalid.currency_not_inr.json",
                      "goal_create.invalid.amount_float.json", "goal_accepted.json",
-                     "goal_accepted.invalid.free_text_next.json", "event.invalid.legacy_s00_nested_shape.json"):
+                     "goal_accepted.invalid.free_text_next.json", "event.invalid.legacy_s00_nested_shape.json",
+                     "error.spend_cap_reached.json", "goal_create.invalid.number_negative_zero.json",
+                     "goal_create.invalid.number_exponent.json", "goal_create.invalid.number_fraction_zero.json"):
         assert required in names
     for code in ErrorCode:
         assert f"error.{code.value}.json" in names, f"no example for {code.value}"
@@ -142,8 +180,8 @@ def test_error_example_filename_matches_code(path: Path) -> None:
 @pytest.mark.parametrize("path", [p for p in _all_examples() if p.name.startswith("goal_create.invalid.")],
                          ids=lambda p: p.name)
 def test_invalid_goal_examples_map_to_the_right_422_code(path: Path) -> None:
-    with pytest.raises(ValidationError) as exc:
-        GoalCreateV1.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    with pytest.raises((ValidationError, CanonicalJsonError)) as exc:
+        _validate_raw(GoalCreateV1, path.read_bytes())
     expected = ErrorCode.UNSUPPORTED_GOAL_TYPE if "goal_type" in path.name else ErrorCode.VALIDATION_FAILED
     assert error_code_for_validation(exc.value) is expected
 

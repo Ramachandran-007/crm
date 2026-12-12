@@ -1,6 +1,6 @@
 """``revenueos-migrate``: the project migration command (H-SEC-2 ``REVENUEOS_MIGRATE_CMD``).
 
-    REVENUEOS_MIGRATION_DATABASE_URL=postgresql://revenueos_owner:…@127.0.0.1:55432/revenueos_test \\
+    REVENUEOS_MIGRATION_DATABASE_URL=postgresql://revenueos_owner:example-owner-password@127.0.0.1:55432/revenueos_test \\
         revenueos-migrate upgrade head
 
 Subcommands: ``upgrade <rev>``, ``downgrade <rev>``, ``current``, ``heads``.

@@ -1,4 +1,4 @@
-"""The frozen values in migration 0001 equal the contracts package (no DB).
+"""The frozen values in the migrations equal the contracts package (no DB).
 
 Plus a non-authoritative text-hygiene pre-check of the migration directory.
 The authoritative CI scan is QA/Platform's S01-SEC-21; this only keeps the
@@ -19,18 +19,31 @@ from revenueos_contracts._base import OpaqueId
 PKG = Path(__file__).resolve().parents[1] / "src" / "revenueos_persistence"
 MIGRATIONS = PKG / "migrations"
 M0001 = MIGRATIONS / "versions" / "0001_a07_tenant_tables_rls.py"
+M0002 = MIGRATIONS / "versions" / "0002_goal_status_paused_budget.py"
 
 
-def _load() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("m0001", M0001)
+def _load(path: Path = M0001) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
 
-def test_goal_status_matches_contract() -> None:
-    assert set(_load().GOAL_STATUSES) == {s.value for s in lifecycle.GoalStatus}
+def test_head_goal_status_matches_contract() -> None:
+    """Head (0002) CHECK = contracts v0.3.0 GoalStatus: exactly 10 values incl. paused_budget."""
+    head = _load(M0002)
+    assert head.revision == "0002_paused_budget" and head.down_revision == "0001_a07"
+    assert set(head.GOAL_STATUSES) == {s.value for s in lifecycle.GoalStatus}
+    assert len(head.GOAL_STATUSES) == len(set(head.GOAL_STATUSES)) == 10
+    assert "paused_budget" in head.GOAL_STATUSES
+
+
+def test_0001_and_0002_frozen_sets_differ_only_by_paused_budget() -> None:
+    m1, m2 = _load(M0001), _load(M0002)
+    assert m2.GOAL_STATUSES_0001 == m1.GOAL_STATUSES  # downgrade restores exactly the 0001 CHECK
+    assert set(m2.GOAL_STATUSES) - set(m1.GOAL_STATUSES) == {"paused_budget"}
+    assert set(m1.GOAL_STATUSES) <= set(m2.GOAL_STATUSES)
 
 
 def test_s01_scope_matches_contract() -> None:
@@ -88,7 +101,7 @@ def _migration_files() -> list[Path]:
 
 def test_migration_text_hygiene_precheck() -> None:
     files = _migration_files()
-    assert M0001 in files
+    assert M0001 in files and M0002 in files
     for path in files:
         raw = path.read_text()
         for pat in _PASS1:

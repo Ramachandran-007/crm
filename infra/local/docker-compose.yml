@@ -5,10 +5,17 @@
 #
 # Safety properties (see infra/local/README.md):
 #   * every published port is bound to 127.0.0.1 only;
-#   * every image is pinned to an exact version tag (digest pinning is a ROS-001 follow-up);
+#   * every image is pinned to an exact tag AND its multi-arch index digest, pulled through
+#     mirror.gcr.io (Google's mirror of Docker Hub official images; Docker Hub is rate limited).
+#     Digests verified 2026-12-12 with `docker buildx imagetools inspect` (ROS-001, A-12,
+#     S01-SEC-75). Update tag and digest together in one reviewed change, never the tag alone;
 #   * credentials come only from the env file; missing values fail closed (${VAR:?});
 #   * data lives in named volumes and survives `down`; nothing here runs `down -v`;
-#   * Temporal and MinIO are opt-in via compose profiles — S01 needs PostgreSQL only.
+#   * Temporal is opt-in via the `workflow` profile — S01 needs PostgreSQL only;
+#   * MinIO was REMOVED in ROS-001: its image could not be verified or digest-pinned and its
+#     licensing question is open (infra/local/README.md "Known gaps"). Re-add only with a verified
+#     `@sha256:` digest;
+#   * gate/CI runs add docker-compose.gate.yml (own project, tmpfs data, connection logging).
 
 name: revenueos-local
 
@@ -27,7 +34,7 @@ services:
     <<: *hardening
     # PostgreSQL 17 minor pinned exactly. Debian (glibc) variant chosen over Alpine (musl) so
     # collation behaviour is closer to RDS PostgreSQL. Re-verify the RDS-supported 17.x minor at S10.
-    image: postgres:17.12-bookworm
+    image: mirror.gcr.io/library/postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
     environment:
       POSTGRES_USER: ${POSTGRES_SUPERUSER:?set POSTGRES_SUPERUSER in infra/local/.env}
       POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set POSTGRES_SUPERUSER_PASSWORD in infra/local/.env}
@@ -51,8 +58,10 @@ services:
     # Graceful shutdown so the restart-persistence test exercises a clean stop, not a crash.
     stop_grace_period: 30s
     healthcheck:
-      # Healthy only once init scripts have finished AND the app database accepts connections.
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U \"$${POSTGRES_USER}\" -d \"$${REVENUEOS_DB}\""]
+      # Healthy only once init scripts have finished AND the app database accepts TCP connections.
+      # Names the APP role, never the superuser: pg_isready does not authenticate, but a TCP probe
+      # naming the superuser would still show up in the gate connection-log audit (S01-SEC-19).
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -p 5432 -U \"$${REVENUEOS_APP_USER}\" -d \"$${REVENUEOS_DB}\""]
       interval: 5s
       timeout: 5s
       retries: 12
@@ -63,7 +72,7 @@ services:
     profiles: ["workflow"]
     # Temporal CLI image; `server start-dev` = single-process dev server with SQLite + Web UI.
     # Local only. Production uses Temporal Cloud or a reviewed self-hosted cluster (OPEN-04, ADR at S10).
-    image: temporalio/temporal:1.10.2
+    image: mirror.gcr.io/temporalio/temporal:1.10.2@sha256:ab03d4a30532dab7c630599232e4c85b860e8bc874e0d3cb839855d7c373ac00
     command:
       - server
       - start-dev
@@ -87,33 +96,9 @@ services:
       retries: 12
       start_period: 15s
 
-  minio:
-    <<: *hardening
-    profiles: ["storage"]
-    # S3-compatible local object store (blueprint §4). Docker Hub minio/minio is no longer
-    # published; the tag below is from quay.io and was NOT pull-verified in S00 (see README "Gaps").
-    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
-    command: ["server", "/data", "--console-address", ":9001"]
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD}
-      MINIO_BROWSER_REDIRECT: "off"
-    ports:
-      - "127.0.0.1:${MINIO_API_HOST_PORT:-59000}:9000"
-      - "127.0.0.1:${MINIO_CONSOLE_HOST_PORT:-59001}:9001"
-    volumes:
-      - revenueos_minio:/data
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-      start_period: 10s
 
 volumes:
   revenueos_pgdata:
     name: revenueos_local_pgdata
   revenueos_temporal:
     name: revenueos_local_temporal
-  revenueos_minio:
-    name: revenueos_local_minio

@@ -5,18 +5,27 @@ RFC 8785 (JCS). Input must be I-JSON (RFC 7493, required by RFC 8785 §3.1):
 
 - duplicate object member names are rejected;
 - lone surrogates (raw or escaped, e.g. ``"\\ud800"``) are rejected;
-- ``NaN`` / ``Infinity`` / ``-Infinity`` and number literals that overflow an
-  IEEE 754 double (e.g. ``1e400``) are rejected;
-- integers outside ``±(2**53 - 1)`` are rejected, because a double cannot
-  represent them exactly and two different request bodies would otherwise
-  canonicalize (and hash) identically;
+- ``NaN`` / ``Infinity`` / ``-Infinity`` are rejected;
+- **contract-wide number rule** (owner ruling, S01-ratified §8.2): every JSON
+  number is an integer. Any number token containing ``.``, ``e`` or ``E``
+  (``1.0``, ``0.0``, ``1e2``, ``1E0``, ``1e400`` ...) is rejected, ``-0`` is
+  rejected, and integers outside ``±(2**53 - 1)`` are rejected. The check runs
+  on the raw token text, never on a parsed float: RFC 8785 serializes ``5.0``
+  and ``5`` identically, so accepting both would let two different request
+  bodies share one fingerprint. Fractional values are decimal strings;
 - nesting depth is limited to ``MAX_JSON_DEPTH`` (32);
 - the top level must be a JSON object;
 - no Unicode normalization is applied (NFC and NFD text hash differently).
 
 Every rejection raises ``CanonicalJsonError`` (a ``ValueError``) whose
-``error_code`` is ``validation_failed`` (HTTP 422). Error messages are fixed
-strings: they never echo any part of the input.
+``error_code`` is ``validation_failed`` (HTTP 422, the ``parse_canonical`` step
+of ``errors.ERROR_CHECK_ORDER``, i.e. before any idempotency lookup). Error
+messages are fixed strings: they never echo any part of the input.
+
+``jcs_canonicalize`` is a complete RFC 8785 serializer, but by default it also
+applies the number rule (``allow_fractional=False``) so that no request hash
+can be computed over a float. ``allow_fractional=True`` exists only for the
+RFC 8785 conformance vectors; request hashing never uses it.
 
 The 64 KiB body limit (D-21, HTTP 413) is enforced *before* parsing, by the
 caller; ``parse_json_strict`` does not read a size limit.
@@ -31,6 +40,7 @@ import math
 from enum import StrEnum
 from typing import Any, Final
 
+from ._limits import MAX_JSON_DEPTH, MAX_SAFE_INTEGER
 from .errors import ErrorCode
 
 __all__ = [
@@ -41,11 +51,6 @@ __all__ = [
     "jcs_canonicalize",
     "parse_json_strict",
 ]
-
-MAX_JSON_DEPTH: Final = 32
-# 2**53 - 1: the largest integer an IEEE 754 double represents exactly
-# (ECMAScript Number.MAX_SAFE_INTEGER). Also the money upper bound (D-22).
-MAX_SAFE_INTEGER: Final = 9_007_199_254_740_991
 
 
 class CanonicalJsonReason(StrEnum):
@@ -58,6 +63,8 @@ class CanonicalJsonReason(StrEnum):
     DUPLICATE_KEY = "json_duplicate_key"
     LONE_SURROGATE = "json_lone_surrogate"
     NON_FINITE_NUMBER = "json_non_finite_number"
+    NON_INTEGER_NUMBER = "json_non_integer_number"
+    NEGATIVE_ZERO = "json_negative_zero"
     INTEGER_OUT_OF_RANGE = "json_integer_out_of_range"
     TOO_DEEP = "json_too_deep"
     NOT_AN_OBJECT = "json_not_an_object"
@@ -73,6 +80,10 @@ _MESSAGES: Final[dict[CanonicalJsonReason, str]] = {
     CanonicalJsonReason.DUPLICATE_KEY: "JSON object contains a duplicate member name.",
     CanonicalJsonReason.LONE_SURROGATE: "JSON string contains an unpaired surrogate.",
     CanonicalJsonReason.NON_FINITE_NUMBER: "JSON number must be finite.",
+    CanonicalJsonReason.NON_INTEGER_NUMBER: (
+        "JSON numbers must be integers (no '.', 'e' or 'E'); send fractional values as decimal strings."
+    ),
+    CanonicalJsonReason.NEGATIVE_ZERO: "JSON number -0 is not allowed.",
     CanonicalJsonReason.INTEGER_OUT_OF_RANGE: (
         "JSON integer is outside the range -(2^53-1) to 2^53-1."
     ),
@@ -153,14 +164,18 @@ def _reject_constant(_name: str) -> Any:
     raise CanonicalJsonError(CanonicalJsonReason.NON_FINITE_NUMBER)
 
 
-def _parse_float(text: str) -> float:
-    value = float(text)
-    if not math.isfinite(value):  # e.g. 1e400 overflows to inf
-        raise CanonicalJsonError(CanonicalJsonReason.NON_FINITE_NUMBER)
-    return value
+def _parse_float(_text: str) -> float:
+    # The stdlib decoder calls this hook with the RAW token text whenever the
+    # token has a fraction or an exponent (``1.0``, ``1e2``, ``1E0``, ``-0.0``,
+    # ``1e400``). The number rule rejects all of them before any float exists,
+    # so ``5.0`` can never be canonicalized to ``5``.
+    raise CanonicalJsonError(CanonicalJsonReason.NON_INTEGER_NUMBER)
 
 
 def _parse_int(text: str) -> int:
+    # Called with the RAW token text of an integer literal (``-?(0|[1-9]\d*)``).
+    if text == "-0":
+        raise CanonicalJsonError(CanonicalJsonReason.NEGATIVE_ZERO)
     # A safe integer has at most 16 digits; checking the length first avoids
     # converting huge digit strings (CPython also caps int() at 4300 digits).
     digits = text.lstrip("-")
@@ -177,9 +192,12 @@ def parse_json_strict(raw: bytes) -> dict[str, Any]:
 
     Raises ``CanonicalJsonError`` (-> 422 ``validation_failed``) for invalid
     UTF-8, a byte order mark, malformed JSON, duplicate member names, lone
-    surrogates (raw or ``\\uXXXX``-escaped), ``NaN``/``Infinity``, numbers
-    that overflow a double, integers outside ``±(2**53-1)``, nesting depth
+    surrogates (raw or ``\\uXXXX``-escaped), ``NaN``/``Infinity``, any number
+    token containing ``.``/``e``/``E`` (``json_non_integer_number``), ``-0``
+    (``json_negative_zero``), integers outside ``±(2**53-1)``, nesting depth
     above 32, or a top level that is not an object.
+
+    The returned object therefore contains no ``float`` anywhere.
     """
     if not isinstance(raw, (bytes, bytearray, memoryview)):
         raise CanonicalJsonError(CanonicalJsonReason.NOT_BYTES)
@@ -207,7 +225,7 @@ def parse_json_strict(raw: bytes) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise CanonicalJsonError(CanonicalJsonReason.NOT_AN_OBJECT)
     # Strings inside arrays are not seen by the object hook; check them all.
-    _validate_ijson(value, depth=1)
+    _validate_ijson(value, depth=1, allow_fractional=False)
     return value
 
 
@@ -280,8 +298,12 @@ def _utf16_sort_key(key: str) -> bytes:
     return key.encode("utf-16-be")
 
 
-def _validate_ijson(value: Any, depth: int) -> None:
-    """Iterative I-JSON check of an already-parsed value (types, strings, numbers, depth)."""
+def _validate_ijson(value: Any, depth: int, *, allow_fractional: bool) -> None:
+    """Iterative I-JSON check of an already-parsed value (types, strings, numbers, depth).
+
+    With ``allow_fractional=False`` (the contract-wide number rule) any
+    ``float`` is rejected, including ``1.0`` and ``-0.0``.
+    """
     stack: list[tuple[Any, int]] = [(value, depth)]
     while stack:
         node, level = stack.pop()
@@ -307,6 +329,8 @@ def _validate_ijson(value: Any, depth: int) -> None:
         elif isinstance(node, float):
             if not math.isfinite(node):
                 raise CanonicalJsonError(CanonicalJsonReason.NON_FINITE_NUMBER)
+            if not allow_fractional:
+                raise CanonicalJsonError(CanonicalJsonReason.NON_INTEGER_NUMBER)
         else:
             # tuples, sets, bytes, datetimes, Decimals ... are not I-JSON values.
             raise CanonicalJsonError(CanonicalJsonReason.UNSUPPORTED_TYPE)
@@ -333,13 +357,16 @@ def _serialize(value: Any) -> str:
     raise CanonicalJsonError(CanonicalJsonReason.UNSUPPORTED_TYPE)  # pragma: no cover
 
 
-def jcs_canonicalize(value: Any) -> bytes:
+def jcs_canonicalize(value: Any, *, allow_fractional: bool = False) -> bytes:
     """Return the RFC 8785 canonical form of ``value`` as UTF-8 bytes.
 
     ``value`` must be built from ``dict`` (string keys), ``list``, ``str``,
-    ``int`` (within ``±(2**53-1)``), finite ``float``, ``bool`` and ``None``.
-    Anything else raises ``CanonicalJsonError``. The value is validated in
-    full before serialization, so recursion depth is bounded by 32.
+    ``int`` (within ``±(2**53-1)``), ``bool`` and ``None``; a finite ``float``
+    is accepted only with ``allow_fractional=True`` (RFC 8785 conformance
+    vectors only; the contract-wide number rule forbids floats, raising
+    ``json_non_integer_number``). Anything else raises ``CanonicalJsonError``.
+    The value is validated in full before serialization, so recursion depth is
+    bounded by 32.
     """
-    _validate_ijson(value, depth=1)
+    _validate_ijson(value, depth=1, allow_fractional=allow_fractional)
     return _serialize(value).encode("utf-8")

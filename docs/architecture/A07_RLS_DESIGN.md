@@ -4,7 +4,7 @@
 |---|---|
 | Issue | A-07 (S01 first implementation slice; `docs/decisions/S01-ratified.md` §5.1(1), §7) |
 | Owner / implementer | Persistence/Backend agent |
-| Code | `packages/persistence/` (package `revenueos_persistence`, migration `0001_a07`) |
+| Code | `packages/persistence/` (package `revenueos_persistence`, migration `0001_a07`, commands `revenueos-migrate` and `revenueos-seed`) |
 | Binding sources | S01-ratified D-01, D-02, D-05, D-06, D-19, D-22, D-23, §1.1, §5.1; `docs/security/S01_SECURITY_TEST_LIST.md` §2.1, §3, §4.1–4.5; blueprint §9.2, §15; `infra/local/*` |
 | Security tests | Written by QA in `tests/security/` (D-07). The implementer's own tests in `packages/persistence/tests/` cover migration mechanics only and do **not** count towards S01-SEC-xx. |
 | Status | Implemented and checked at the **integration** layer (compose PostgreSQL 17.12). **Not e2e-verified**: A-07 needs S01-SEC-01, 03–07 in the e2e harness plus S01-SEC-08 over HTTP (§2.1). |
@@ -136,7 +136,8 @@ the owner legitimately owns tables.
 |---|---|
 | H-SEC-2 `REVENUEOS_MIGRATE_CMD` | `REVENUEOS_MIGRATION_DATABASE_URL="$REVENUEOS_TEST_MIGRATION_DATABASE_URL" packages/persistence/.venv/bin/revenueos-migrate upgrade head`. Equivalent: `uv run --project packages/persistence revenueos-migrate upgrade head`. Exit 0 on success. On refusal it exits 2 and prints one stderr line `migrate_refused:<dsn_missing\|dsn_user\|db_role\|profile> …`, with no password. `application_name=revenueos-migrate`. |
 | From blank | `revenueos-migrate downgrade base` (needs `REVENUEOS_ENV` = `local` or `test`), then `upgrade head`. |
-| H-SEC-2 `REVENUEOS_SEED_CMD`, H-SEC-4 | **Not provided** (out of A-07 scope; next dependency). The seed must run as the owner and set each tenant's own context (FORCE RLS). |
+| H-SEC-2 `REVENUEOS_SEED_CMD` | `REVENUEOS_ENV=test REVENUEOS_MIGRATION_DATABASE_URL="$REVENUEOS_TEST_MIGRATION_DATABASE_URL" packages/persistence/.venv/bin/revenueos-seed [--env-file packages/persistence/.state/seed.env]`. See §8.1. |
+| H-SEC-4 | `… revenueos-seed set-tenant-status <tenant_id> <active\|suspended>`. Only the four seeded IDs are accepted. The change is committed before exit, so the next request sees it. |
 | H-SEC-3 `application_name` | `create_app_engine(..., application_name="revenueos-api")`. The API must pass it. |
 | H-SEC-5 pool size | `create_app_engine(..., pool_size=N)`. The API maps `REVENUEOS_DB_POOL_SIZE`. |
 | H-SEC-6 lock timeout | `create_app_engine(..., lock_timeout_ms=N)`. The API maps `REVENUEOS_DB_LOCK_TIMEOUT_MS`. |
@@ -144,6 +145,42 @@ the owner legitimately owns tables.
 | S01-SEC-04/07 factories | Columns are in §3. `tenants` and every UPDATE return **42501 permission denied** for the app role (no grant). See A07-Q1. |
 | S01-SEC-21 scan | `tests/ci/check_migrations.py` scans `packages/persistence/**/migrations/` and passes (§9). |
 | S01-SEC-22 scan | The package contains **read-only** occurrences `current_setting('app.tenant_id', true)` in the migration policy text, `tenancy.py` and `engine.py`. The scan must allow these (A07-Q3). |
+
+### 8.1 Seed command (`revenueos-seed`)
+
+* **Profile guard.** `REVENUEOS_ENV` must be `local` or `test`. An unset value means production and is refused (D-12).
+* **Connection.** It connects only with `REVENUEOS_MIGRATION_DATABASE_URL` (the owner DSN), with `application_name=revenueos-seed`. The checks match the migrator:
+  * the DSN user is checked before connecting, so the superuser is never used;
+  * `assert_migration_role_safe` must pass: no superuser, no BYPASSRLS, no SET ROLE;
+  * the connected role must **own** `tenants`, so the app role is refused with `db_role`;
+  * the schema must be migrated, otherwise it refuses with `not_migrated`.
+* **Tenants.** It creates or converges four fixed synthetic tenants. Each write runs in `tenant_transaction(engine, <that tenant's id>)`, because FORCE RLS binds the owner.
+
+  | Env var | Fixed UUIDv7 | Status | Purpose |
+  |---|---|---|---|
+  | `REVENUEOS_TENANT_A_ID` | `019b1a00-5eed-7000-8000-00000000000a` | active | T_A |
+  | `REVENUEOS_TENANT_B_ID` | `019b1a00-5eed-7000-8000-00000000000b` | active | T_B |
+  | `REVENUEOS_TENANT_S_ID` | `019b1a00-5eed-7000-8000-00000000000c` | suspended | T_S (S01-SEC-36) |
+  | `REVENUEOS_TENANT_R_ID` | `019b1a00-5eed-7000-8000-00000000000d` | active | T_R (S01-SEC-37 replay) |
+
+* **Idempotent.** It uses `INSERT … ON CONFLICT (id) DO UPDATE … WHERE IS DISTINCT FROM`. A re-run leaves rows that already match untouched (`unchanged`), and restores the defined name, region and status of any row that drifted (`converged`). For example, a T_R left suspended by a failed teardown goes back to active.
+* **Output contract.**
+  * **stdout** carries only `KEY=VALUE` lines, so `set -a; . <(revenueos-seed); set +a` or a dotenv loader works.
+  * **stderr** carries one `seed: tenant <X> <id> <status> <created|converged|unchanged>` line per tenant.
+  * `--env-file PATH` also writes the same lines, after one `#` comment line, atomically with mode 0600. The recommended path is `packages/persistence/.state/seed.env`, which `packages/persistence/.gitignore` ignores.
+  * `revenueos-seed ids` prints the four `…_ID` lines without connecting.
+  * `set-tenant-status` prints `REVENUEOS_TENANT_<X>_STATUS=<status>`.
+* **Refusal.** It exits 2 and prints one stderr line `seed_refused:<profile|dsn_missing|dsn_user|db_role|not_migrated|bad_tenant_id|unknown_tenant|bad_status> …`, with nothing on stdout and no password.
+* **Scope.** The seed creates **tenants only**. It does not write goals, goal_requests or outbox_events. S01-SEC-02 non-vacuity also needs rows in those tables for T_A and T_B, which come from accepted API POSTs (the list's precondition).
+
+### 8.2 Required run order for a gate run
+
+1. **Migrate from blank.** Run `revenueos-migrate downgrade base`, then `upgrade head` (owner DSN).
+2. **Seed.** Run `revenueos-seed --env-file packages/persistence/.state/seed.env` (owner DSN), then load the file into the QA environment.
+3. **Provision the inspector.** Run `tests/fixtures/create_inspector_role.sh` (operator only, superuser over the container Unix socket, ADR-Q2). It grants SELECT on the tables that exist at that moment, so it must come **after** the last migration.
+4. **Start the API** with its run command (H-SEC-1). Then run QA: `tests/security/…`.
+
+**The persistence package's own test suite recreates the tables.** It runs downgrade/upgrade at start and end, and leaves the database migrated with no tenants. That drops the inspector's table grants and the seed rows. Run it **before** step 1, or repeat steps 1–3 after it.
 
 ## 9. Exact commands
 
@@ -158,8 +195,18 @@ set -a; . infra/local/.env; set +a
 REVENUEOS_MIGRATION_DATABASE_URL="$REVENUEOS_TEST_MIGRATION_DATABASE_URL" \
   packages/persistence/.venv/bin/revenueos-migrate upgrade head
 
-# implementer's mechanical tests (they downgrade/upgrade revenueos_test and leave it migrated and empty)
+# implementer's mechanical tests (they downgrade/upgrade revenueos_test and leave it migrated and empty;
+# run them BEFORE the gate sequence in §8.2)
 (cd packages/persistence && .venv/bin/pytest -v)
+
+# seed the synthetic tenants (owner DSN; local/test only) and load the IDs
+REVENUEOS_ENV=test REVENUEOS_MIGRATION_DATABASE_URL="$REVENUEOS_TEST_MIGRATION_DATABASE_URL" \
+  packages/persistence/.venv/bin/revenueos-seed --env-file packages/persistence/.state/seed.env
+set -a; . packages/persistence/.state/seed.env; set +a
+
+# S01-SEC-37 hook
+REVENUEOS_ENV=test REVENUEOS_MIGRATION_DATABASE_URL="$REVENUEOS_TEST_MIGRATION_DATABASE_URL" \
+  packages/persistence/.venv/bin/revenueos-seed set-tenant-status "$REVENUEOS_TENANT_R_ID" suspended
 
 # QA scanners
 python3 tests/ci/check_migrations.py
@@ -179,13 +226,17 @@ docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env exe
 | A07-Q2 | Outbox relay (S02) and idempotency purge (D-23, ADR-Q8) work across tenants, but every table is FORCE-RLS. | Nothing granted. S02 decides between iterating `tenant_transaction` per tenant and dedicated roles with their own narrowly scoped policies. Either needs Security Reviewer approval. |
 | A07-Q3 | The S01-SEC-22 wording says *every* occurrence of `app.tenant_id` in application source must be `set_config(..., :bind, true)`. Policies and guards need read-only `current_setting('app.tenant_id', true)`. | Reads are allowed. Writes only use the bound-parameter `set_config(..., true)`. |
 | A07-Q4 | Blueprint §9.2 has tenant status `closed`. D-04 and the work order name only `active`/`suspended`. | CHECK allows only `active`, `suspended`. Adding `closed` is a constraint change with defined API behaviour. |
-| A07-Q5 | Tenant provisioning. The app has no INSERT on `tenants`. | Tenants are created only by the owner (seed and future admin path) inside the new tenant's own context. |
+| A07-Q5 | Tenant provisioning. The app has no INSERT on `tenants`. | Tenants are created only by the owner (`revenueos-seed` now, and a future admin path) inside the new tenant's own context. |
+| A07-Q6 | H-SEC-4 says `set-tenant-status <tenant_id>` with any ID. | Only the four seeded synthetic IDs are accepted (`unknown_tenant` otherwise). Widening this needs a reason. |
+| A07-Q7 | Should the seed also write sample goals so that S01-SEC-02…07 can run at the integration layer before the API exists? | No. The list says the rows come from the seed **plus accepted API POSTs**. A sample-rows option would be an orchestrator or Security Reviewer decision. |
 
 ## 11. Known gaps and risks
 
 * **No e2e evidence yet.** The A-07 gate needs the inspector (QA fixture, superuser over the Unix socket,
-  ADR-Q2 owner acknowledgement), the seed command, and the API (S01-SEC-08). The QA rows currently skip, so
-  they are BLOCKED.
+  ADR-Q2 owner acknowledgement), provisioned after the last migration (§8.2), and the API (S01-SEC-02
+  non-vacuity rows and S01-SEC-08). The seed command now exists. Last run: S01-SEC-01 PASS at the
+  integration layer; 02–07 ERROR with `permission denied` (the inspector had no table grants after the
+  re-migration); 08 skipped (no API). These rows are BLOCKED.
 * `goals.original_intent` stores operator free text (A-09, accepted risk until G5). It is never put in
   outbox payloads (contract).
 * UUIDv7 is generated by the application and not checked in the DB. IDs must never be client-supplied.

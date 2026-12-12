@@ -75,6 +75,23 @@ def run_migrate(*args: str, dsn: str | None, extra_env: dict[str, str] | None = 
     )
 
 
+def run_seed(*args: str, dsn: str | None, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    """Run the real project seed command in a subprocess (owner DSN via REVENUEOS_MIGRATION_DATABASE_URL)."""
+    env = {k: v for k, v in os.environ.items() if k != "REVENUEOS_MIGRATION_DATABASE_URL"}
+    env["REVENUEOS_ENV"] = "test"
+    if dsn is not None:
+        env["REVENUEOS_MIGRATION_DATABASE_URL"] = dsn
+    env.update(extra_env or {})
+    return subprocess.run(
+        [sys.executable, "-m", "revenueos_persistence.seed", *args],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+
 def _engine(dsn: str, app_name: str) -> Engine:
     return create_engine(
         to_sqlalchemy_url(dsn),

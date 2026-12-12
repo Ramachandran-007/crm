@@ -1,0 +1,2 @@
+# Local seed output (synthetic tenant IDs written by revenueos-seed --env-file). Never committed.
+/.state/

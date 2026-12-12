@@ -24,6 +24,7 @@ dev = [
 
 [project.scripts]
 revenueos-migrate = "revenueos_persistence.cli:main"
+revenueos-seed = "revenueos_persistence.seed:main"
 
 [tool.uv.sources]
 revenueos-contracts = { path = "../contracts", editable = true }

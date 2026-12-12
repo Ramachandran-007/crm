@@ -1,0 +1,56 @@
+{
+  "$defs": {
+    "ErrorCode": {
+      "enum": [
+        "unauthenticated",
+        "forbidden",
+        "not_found",
+        "idempotency_conflict",
+        "validation_failed"
+      ],
+      "title": "ErrorCode",
+      "type": "string"
+    }
+  },
+  "$id": "urn:revenueos:contracts:error.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Error body for every non-2xx response.\n\n``message`` is a fixed, human-safe sentence chosen by the server; it must\nnever contain stack traces, SQL, secrets, tokens, raw request bodies,\ntenant identifiers or other tenants' object existence.\n\n``details`` is optional structured, non-sensitive context. For\n``validation_failed`` it is ``{\"errors\": [{\"loc\": [...], \"msg\": \"...\",\n\"type\": \"...\"}]}`` (no ``input`` values echoed).",
+  "properties": {
+    "code": {
+      "$ref": "#/$defs/ErrorCode"
+    },
+    "details": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Details"
+    },
+    "message": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Message",
+      "type": "string"
+    },
+    "request_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$",
+      "title": "Request Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "code",
+    "message",
+    "request_id"
+  ],
+  "title": "ErrorV1",
+  "type": "object",
+  "x-revenueos-contracts-version": "0.1.0"
+}

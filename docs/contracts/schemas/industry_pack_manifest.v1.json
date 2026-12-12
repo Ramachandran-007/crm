@@ -1,0 +1,150 @@
+{
+  "$defs": {
+    "GoalType": {
+      "description": "Goal types (from the ``b2b_technology_services`` pack, blueprint §2.2).",
+      "enum": [
+        "research_accounts",
+        "qualify_prospects",
+        "arrange_meetings"
+      ],
+      "title": "GoalType",
+      "type": "string"
+    },
+    "PackEntity": {
+      "enum": [
+        "organization",
+        "person",
+        "opportunity",
+        "meeting",
+        "proposal"
+      ],
+      "title": "PackEntity",
+      "type": "string"
+    },
+    "PackReleaseStatus": {
+      "enum": [
+        "experimental",
+        "pilot",
+        "general",
+        "deprecated"
+      ],
+      "title": "PackReleaseStatus",
+      "type": "string"
+    }
+  },
+  "$id": "urn:revenueos:contracts:industry_pack_manifest.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "allowed_tools": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9_]{0,63}\\.[a-z][a-z0-9_]{0,63}$",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Allowed Tools",
+      "type": "array"
+    },
+    "api_version": {
+      "const": "revenueos/v1",
+      "title": "Api Version",
+      "type": "string"
+    },
+    "connectors": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9_]{1,63}$",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "minItems": 0,
+      "title": "Connectors",
+      "type": "array"
+    },
+    "entities": {
+      "items": {
+        "$ref": "#/$defs/PackEntity"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Entities",
+      "type": "array"
+    },
+    "evaluation_suite": {
+      "pattern": "^[a-z0-9_][a-z0-9_./-]{0,127}$",
+      "title": "Evaluation Suite",
+      "type": "string"
+    },
+    "goal_types": {
+      "items": {
+        "$ref": "#/$defs/GoalType"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Goal Types",
+      "type": "array"
+    },
+    "jurisdictions": {
+      "items": {
+        "pattern": "^[A-Z]{2}(-[A-Z0-9]{1,3})?$",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Jurisdictions",
+      "type": "array"
+    },
+    "pack_id": {
+      "pattern": "^[a-z][a-z0-9_]{1,63}$",
+      "title": "Pack Id",
+      "type": "string"
+    },
+    "policy_bundle": {
+      "pattern": "^[a-z0-9_][a-z0-9_./-]{0,127}$",
+      "title": "Policy Bundle",
+      "type": "string"
+    },
+    "prohibited_actions": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9_]{1,63}$",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Prohibited Actions",
+      "type": "array"
+    },
+    "qualification_schema": {
+      "pattern": "^[a-z0-9_][a-z0-9_./-]{0,127}$",
+      "title": "Qualification Schema",
+      "type": "string"
+    },
+    "release_status": {
+      "$ref": "#/$defs/PackReleaseStatus"
+    },
+    "version": {
+      "maxLength": 20,
+      "pattern": "^(0|[1-9]\\d{0,5})\\.(0|[1-9]\\d{0,5})\\.(0|[1-9]\\d{0,5})$",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "api_version",
+    "pack_id",
+    "version",
+    "jurisdictions",
+    "entities",
+    "goal_types",
+    "qualification_schema",
+    "policy_bundle",
+    "allowed_tools",
+    "prohibited_actions",
+    "connectors",
+    "evaluation_suite",
+    "release_status"
+  ],
+  "title": "IndustryPackManifestV1",
+  "type": "object",
+  "x-revenueos-contracts-version": "0.1.0"
+}

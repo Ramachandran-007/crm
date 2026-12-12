@@ -1,0 +1,144 @@
+{
+  "$defs": {
+    "ApprovalChannel": {
+      "enum": [
+        "email",
+        "calendar"
+      ],
+      "title": "ApprovalChannel",
+      "type": "string"
+    },
+    "ApprovalKind": {
+      "enum": [
+        "one_time_outreach_batch",
+        "campaign"
+      ],
+      "title": "ApprovalKind",
+      "type": "string"
+    },
+    "ApprovalScopeV1": {
+      "additionalProperties": false,
+      "properties": {
+        "channel": {
+          "$ref": "#/$defs/ApprovalChannel"
+        },
+        "message_hashes": {
+          "items": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "maxItems": 500,
+          "minItems": 1,
+          "title": "Message Hashes",
+          "type": "array"
+        },
+        "recipient_ids": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$",
+            "type": "string"
+          },
+          "maxItems": 500,
+          "minItems": 1,
+          "title": "Recipient Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "recipient_ids",
+        "channel",
+        "message_hashes"
+      ],
+      "title": "ApprovalScopeV1",
+      "type": "object"
+    },
+    "RiskTier": {
+      "enum": [
+        "R0",
+        "R1",
+        "R2",
+        "R3",
+        "R4"
+      ],
+      "title": "RiskTier",
+      "type": "string"
+    }
+  },
+  "$id": "urn:revenueos:contracts:approval_request.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Server-authored approval card. ``tenant_id`` is server-derived and is\nnever accepted from a client or a model.",
+  "properties": {
+    "action_id": {
+      "format": "uuid",
+      "title": "Action Id",
+      "type": "string"
+    },
+    "approval_id": {
+      "format": "uuid",
+      "title": "Approval Id",
+      "type": "string"
+    },
+    "approval_kind": {
+      "$ref": "#/$defs/ApprovalKind"
+    },
+    "approval_text": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Approval Text",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "requested_policy_version": {
+      "maxLength": 90,
+      "pattern": "^[a-z][a-z0-9_./-]{0,63}@(0|[1-9]\\d{0,5})\\.(0|[1-9]\\d{0,5})\\.(0|[1-9]\\d{0,5})$",
+      "title": "Requested Policy Version",
+      "type": "string"
+    },
+    "requires_step_up": {
+      "title": "Requires Step Up",
+      "type": "boolean"
+    },
+    "risk_tier": {
+      "$ref": "#/$defs/RiskTier"
+    },
+    "scope": {
+      "$ref": "#/$defs/ApprovalScopeV1"
+    },
+    "scope_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Scope Hash",
+      "type": "string"
+    },
+    "tenant_id": {
+      "format": "uuid",
+      "title": "Tenant Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "approval_id",
+    "tenant_id",
+    "action_id",
+    "approval_kind",
+    "scope",
+    "scope_hash",
+    "requested_policy_version",
+    "risk_tier",
+    "created_at",
+    "expires_at",
+    "requires_step_up",
+    "approval_text"
+  ],
+  "title": "ApprovalRequestV1",
+  "type": "object",
+  "x-revenueos-contracts-version": "0.1.0"
+}

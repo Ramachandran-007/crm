@@ -1,0 +1,85 @@
+{
+  "$defs": {
+    "GoalStatus": {
+      "enum": [
+        "accepted",
+        "planning",
+        "running",
+        "awaiting_approval",
+        "paused",
+        "blocked",
+        "completed",
+        "failed",
+        "cancelled"
+      ],
+      "title": "GoalStatus",
+      "type": "string"
+    },
+    "GoalType": {
+      "description": "Goal types (from the ``b2b_technology_services`` pack, blueprint §2.2).",
+      "enum": [
+        "research_accounts",
+        "qualify_prospects",
+        "arrange_meetings"
+      ],
+      "title": "GoalType",
+      "type": "string"
+    }
+  },
+  "$id": "urn:revenueos:contracts:goal_read.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "``200 OK`` body of ``GET /v1/goals/{id}``. Contains no tenant_id and no\nprincipal identity; cross-tenant reads are ``404 not_found``.",
+  "properties": {
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "goal_id": {
+      "format": "uuid",
+      "title": "Goal Id",
+      "type": "string"
+    },
+    "goal_type": {
+      "$ref": "#/$defs/GoalType"
+    },
+    "industry_pack": {
+      "maxLength": 90,
+      "pattern": "^[a-z][a-z0-9_]{1,63}@(0|[1-9]\\d{0,5})\\.(0|[1-9]\\d{0,5})\\.(0|[1-9]\\d{0,5})$",
+      "title": "Industry Pack",
+      "type": "string"
+    },
+    "outbound_enabled": {
+      "const": false,
+      "title": "Outbound Enabled",
+      "type": "boolean"
+    },
+    "row_version": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Row Version",
+      "type": "integer"
+    },
+    "status": {
+      "$ref": "#/$defs/GoalStatus"
+    },
+    "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "goal_id",
+    "status",
+    "goal_type",
+    "industry_pack",
+    "outbound_enabled",
+    "created_at",
+    "updated_at"
+  ],
+  "title": "GoalReadV1",
+  "type": "object",
+  "x-revenueos-contracts-version": "0.1.0"
+}

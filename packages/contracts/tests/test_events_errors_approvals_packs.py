@@ -1,0 +1,255 @@
+from __future__ import annotations
+
+import copy
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from pydantic import ValidationError
+
+from revenueos_contracts import (
+    HTTP_STATUS_BY_ERROR_CODE,
+    ApprovalDecisionV1,
+    ApprovalRequestV1,
+    ApprovalScopeV1,
+    ErrorCode,
+    ErrorV1,
+    EventEnvelopeV1,
+    GoalCreatedPayloadV1,
+    IndustryPackManifestV1,
+    approval_scope_hash,
+    http_status_for,
+)
+
+GOAL_ID = "3f1c2a7e-5b8d-4e2f-9a61-0c4d8e7b1a01"
+
+
+def _event(**overrides: Any) -> dict[str, Any]:
+    base: dict[str, Any] = {
+        "event_id": "7a9e4b12-0c3d-4f5e-8b6a-2d1c0e9f8a02",
+        "event_type": "goal.created",
+        "schema_version": "revenueos.event.v1",
+        "event_version": 1,
+        "tenant_id": "0b6f5d3c-1111-4aaa-9bbb-000000000001",
+        "aggregate": {"type": "goal", "id": GOAL_ID},
+        "actor": {"type": "human", "id": "synthetic-principal-0001"},
+        "causation_id": None,
+        "correlation_id": "c0ffee00-0000-4000-8000-000000000003",
+        "occurred_at": "2026-12-12T07:00:00Z",
+        "payload": {
+            "goal_id": GOAL_ID,
+            "goal_type": "research_accounts",
+            "industry_pack": "b2b_technology_services@0.1.0",
+            "status": "accepted",
+            "outbound_enabled": False,
+        },
+    }
+    base.update(overrides)
+    return base
+
+
+# ---- events -----------------------------------------------------------------
+
+def test_goal_created_event_valid() -> None:
+    env = EventEnvelopeV1.model_validate(_event())
+    assert env.schema_version == "revenueos.event.v1"
+    payload = env.typed_payload()
+    assert isinstance(payload, GoalCreatedPayloadV1)
+    assert str(payload.goal_id) == GOAL_ID
+
+
+def test_event_defaults_schema_and_version() -> None:
+    body = _event()
+    del body["schema_version"], body["event_version"], body["causation_id"]
+    env = EventEnvelopeV1.model_validate(body)
+    assert env.schema_version == "revenueos.event.v1" and env.event_version == 1
+
+
+def test_event_json_roundtrip() -> None:
+    env = EventEnvelopeV1.model_validate(_event())
+    assert EventEnvelopeV1.model_validate_json(env.model_dump_json()) == env
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"schema_version": "revenueos.event.v2"},
+        {"event_version": 2},
+        {"event_type": "goal.deleted"},  # unregistered
+        {"event_type": "Goal.Created"},
+        {"tenant_id": "not-a-uuid"},
+        {"occurred_at": "2026-12-12T07:00:00"},  # naive
+        {"occurred_at": "2026-12-12T12:30:00+05:30"},  # not UTC
+        {"aggregate": {"type": "contact", "id": GOAL_ID}},
+        {"aggregate": {"type": "goal", "id": str(uuid4())}},  # payload.goal_id mismatch
+        {"actor": {"type": "model", "id": "x"}},
+        {"actor": {"type": "human", "id": "alice@example.com extra"}},
+        {"causation_id": "7a9e4b12-0c3d-4f5e-8b6a-2d1c0e9f8a02"},  # == event_id
+        {"unexpected": 1},
+    ],
+)
+def test_event_invalid(overrides: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        EventEnvelopeV1.model_validate(_event(**overrides))
+
+
+@pytest.mark.parametrize(
+    "payload_change",
+    [
+        {"outbound_enabled": True},
+        {"status": "running"},
+        {"intent": "free text must not be copied into events"},
+        {"tenant_id": "0b6f5d3c-1111-4aaa-9bbb-000000000001"},
+    ],
+)
+def test_goal_created_payload_invalid(payload_change: dict[str, Any]) -> None:
+    body = _event()
+    body["payload"] = {**body["payload"], **payload_change}
+    with pytest.raises(ValidationError):
+        EventEnvelopeV1.model_validate(body)
+
+
+# ---- errors -----------------------------------------------------------------
+
+def test_error_codes_exact_set() -> None:
+    assert {c.value for c in ErrorCode} == {
+        "unauthenticated", "forbidden", "not_found", "idempotency_conflict", "validation_failed",
+    }
+
+
+@pytest.mark.parametrize(
+    ("code", "status"),
+    [("unauthenticated", 401), ("forbidden", 403), ("not_found", 404),
+     ("idempotency_conflict", 409), ("validation_failed", 422)],
+)
+def test_error_http_mapping(code: str, status: int) -> None:
+    assert http_status_for(code) == status
+    assert HTTP_STATUS_BY_ERROR_CODE[ErrorCode(code)] == status
+
+
+def test_error_valid_and_invalid() -> None:
+    ok = ErrorV1.model_validate({"code": "not_found", "message": "Goal not found.", "request_id": "req-1"})
+    assert ok.details is None
+    for bad in (
+        {"code": "teapot", "message": "x", "request_id": "req-1"},
+        {"code": "not_found", "message": "", "request_id": "req-1"},
+        {"code": "not_found", "message": "x\ntrace", "request_id": "req-1"},
+        {"code": "not_found", "message": "x", "request_id": ""},
+        {"code": "not_found", "message": "x", "request_id": "req-1", "stack": "..."},
+    ):
+        with pytest.raises(ValidationError):
+            ErrorV1.model_validate(bad)
+
+
+# ---- approvals ---------------------------------------------------------------
+
+def _scope() -> dict[str, Any]:
+    return {"recipient_ids": ["r1", "r2"], "channel": "email",
+            "message_hashes": ["sha256:" + "a" * 64, "sha256:" + "b" * 64]}
+
+
+def _hash_or_dummy(scope: dict[str, Any]) -> str:
+    try:
+        return approval_scope_hash(ApprovalScopeV1.model_validate(scope))
+    except ValidationError:
+        return "sha256:" + "f" * 64
+
+
+def _approval(**overrides: Any) -> dict[str, Any]:
+    scope = overrides.pop("scope", _scope())
+    base = {
+        "approval_id": str(uuid4()), "tenant_id": str(uuid4()), "action_id": str(uuid4()),
+        "approval_kind": "one_time_outreach_batch", "scope": scope,
+        "scope_hash": _hash_or_dummy(scope),
+        "requested_policy_version": "policy@0.1.0", "risk_tier": "R2",
+        "created_at": "2026-11-24T00:00:00Z", "expires_at": "2026-11-25T00:00:00Z",
+        "requires_step_up": True, "approval_text": "Authorize only these exact drafts",
+    }
+    base.update(overrides)
+    return base
+
+
+def test_approval_request_valid() -> None:
+    ApprovalRequestV1.model_validate(_approval())
+
+
+def test_scope_change_changes_hash() -> None:
+    a = approval_scope_hash(ApprovalScopeV1.model_validate(_scope()))
+    s = _scope()
+    s["recipient_ids"].append("r3")
+    assert approval_scope_hash(ApprovalScopeV1.model_validate(s)) != a
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"risk_tier": "R4"},
+        {"risk_tier": "R0"},
+        {"risk_tier": "R3", "requires_step_up": False},
+        {"expires_at": "2026-11-23T00:00:00Z"},
+        {"scope_hash": "sha256:" + "0" * 64},
+        {"scope": {**_scope(), "recipient_ids": ["r1", "r1"]}},
+        {"scope": {**_scope(), "channel": "sms"}},
+        {"scope": {**_scope(), "recipient_ids": []}},
+        {"approval_kind": "anything_goes"},
+    ],
+)
+def test_approval_request_invalid(overrides: dict[str, Any]) -> None:
+    body = _approval(**overrides)
+    with pytest.raises(ValidationError):
+        ApprovalRequestV1.model_validate(body)
+
+
+def test_approval_decision() -> None:
+    body = {"approval_id": str(uuid4()), "decision": "approve",
+            "scope_hash": "sha256:" + "c" * 64, "requested_policy_version": "policy@0.1.0"}
+    ApprovalDecisionV1.model_validate(body)
+    for bad in ({**body, "decision": "yes"}, {**body, "tenant_id": str(uuid4())},
+                {**body, "approver_id": "u1"}, {k: v for k, v in body.items() if k != "scope_hash"}):
+        with pytest.raises(ValidationError):
+            ApprovalDecisionV1.model_validate(bad)
+
+
+# ---- industry pack manifest --------------------------------------------------
+
+PACK = {
+    "api_version": "revenueos/v1", "pack_id": "b2b_technology_services", "version": "0.1.0",
+    "jurisdictions": ["IN"], "entities": ["organization", "person", "opportunity", "meeting", "proposal"],
+    "goal_types": ["research_accounts", "qualify_prospects", "arrange_meetings"],
+    "qualification_schema": "schemas/b2b_qualification.v1.json", "policy_bundle": "policy/b2b_services.v1",
+    "allowed_tools": ["company_research.read", "contact_eligibility.check", "draft.create"],
+    "prohibited_actions": ["cold_call_without_authorization", "sign_contract", "charge_card"],
+    "connectors": ["approved_research_source", "email_sandbox", "calendar_sandbox"],
+    "evaluation_suite": "evals/b2b_services_v1", "release_status": "experimental",
+}
+
+
+def test_pack_manifest_valid() -> None:
+    m = IndustryPackManifestV1.model_validate(PACK)
+    assert m.ref == "b2b_technology_services@0.1.0"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("api_version", "revenueos/v2"),
+        ("version", "0.1"),
+        ("jurisdictions", ["india"]),
+        ("jurisdictions", ["IN", "IN"]),
+        ("entities", ["spaceship"]),
+        ("goal_types", ["exfiltrate"]),
+        ("qualification_schema", "../secrets.json"),
+        ("qualification_schema", "/etc/passwd"),
+        ("policy_bundle", "policy//x"),
+        ("allowed_tools", ["shell"]),
+        ("allowed_tools", []),
+        ("prohibited_actions", ["draft_create"]),  # clashes with allowed draft.create
+        ("release_status", "production"),
+        ("code", "import os"),
+    ],
+)
+def test_pack_manifest_invalid(field: str, value: Any) -> None:
+    body = copy.deepcopy(PACK)
+    body[field] = value
+    with pytest.raises(ValidationError):
+        IndustryPackManifestV1.model_validate(body)

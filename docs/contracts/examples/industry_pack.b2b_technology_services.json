@@ -1,0 +1,39 @@
+{
+  "api_version": "revenueos/v1",
+  "pack_id": "b2b_technology_services",
+  "version": "0.1.0",
+  "jurisdictions": [
+    "IN"
+  ],
+  "entities": [
+    "organization",
+    "person",
+    "opportunity",
+    "meeting",
+    "proposal"
+  ],
+  "goal_types": [
+    "research_accounts",
+    "qualify_prospects",
+    "arrange_meetings"
+  ],
+  "qualification_schema": "schemas/b2b_qualification.v1.json",
+  "policy_bundle": "policy/b2b_services.v1",
+  "allowed_tools": [
+    "company_research.read",
+    "contact_eligibility.check",
+    "draft.create"
+  ],
+  "prohibited_actions": [
+    "cold_call_without_authorization",
+    "sign_contract",
+    "charge_card"
+  ],
+  "connectors": [
+    "approved_research_source",
+    "email_sandbox",
+    "calendar_sandbox"
+  ],
+  "evaluation_suite": "evals/b2b_services_v1",
+  "release_status": "experimental"
+}

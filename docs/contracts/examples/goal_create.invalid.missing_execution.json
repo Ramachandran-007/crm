@@ -1,0 +1,13 @@
+{
+  "intent": "Prepare a permitted B2B manufacturing services prospecting campaign",
+  "goal_type": "research_accounts",
+  "industry_pack": "b2b_technology_services@0.1.0",
+  "target": {
+    "industry": "electronics_manufacturing",
+    "region": "Tamil Nadu, India"
+  },
+  "success": {
+    "qualified_accounts": 30,
+    "verified_meetings": 5
+  }
+}

@@ -1,0 +1,306 @@
+{
+  "$defs": {
+    "GoalExecutionV1": {
+      "additionalProperties": false,
+      "properties": {
+        "currency": {
+          "enum": [
+            "AED",
+            "AFN",
+            "ALL",
+            "AMD",
+            "AOA",
+            "ARS",
+            "AUD",
+            "AWG",
+            "AZN",
+            "BAM",
+            "BBD",
+            "BDT",
+            "BHD",
+            "BIF",
+            "BMD",
+            "BND",
+            "BOB",
+            "BRL",
+            "BSD",
+            "BTN",
+            "BWP",
+            "BYN",
+            "BZD",
+            "CAD",
+            "CDF",
+            "CHF",
+            "CLP",
+            "CNY",
+            "COP",
+            "CRC",
+            "CUP",
+            "CVE",
+            "CZK",
+            "DJF",
+            "DKK",
+            "DOP",
+            "DZD",
+            "EGP",
+            "ERN",
+            "ETB",
+            "EUR",
+            "FJD",
+            "FKP",
+            "GBP",
+            "GEL",
+            "GHS",
+            "GIP",
+            "GMD",
+            "GNF",
+            "GTQ",
+            "GYD",
+            "HKD",
+            "HNL",
+            "HTG",
+            "HUF",
+            "IDR",
+            "ILS",
+            "INR",
+            "IQD",
+            "IRR",
+            "ISK",
+            "JMD",
+            "JOD",
+            "JPY",
+            "KES",
+            "KGS",
+            "KHR",
+            "KMF",
+            "KPW",
+            "KRW",
+            "KWD",
+            "KYD",
+            "KZT",
+            "LAK",
+            "LBP",
+            "LKR",
+            "LRD",
+            "LSL",
+            "LYD",
+            "MAD",
+            "MDL",
+            "MGA",
+            "MKD",
+            "MMK",
+            "MNT",
+            "MOP",
+            "MRU",
+            "MUR",
+            "MVR",
+            "MWK",
+            "MXN",
+            "MYR",
+            "MZN",
+            "NAD",
+            "NGN",
+            "NIO",
+            "NOK",
+            "NPR",
+            "NZD",
+            "OMR",
+            "PAB",
+            "PEN",
+            "PGK",
+            "PHP",
+            "PKR",
+            "PLN",
+            "PYG",
+            "QAR",
+            "RON",
+            "RSD",
+            "RUB",
+            "RWF",
+            "SAR",
+            "SBD",
+            "SCR",
+            "SDG",
+            "SEK",
+            "SGD",
+            "SHP",
+            "SLE",
+            "SOS",
+            "SRD",
+            "SSP",
+            "STN",
+            "SVC",
+            "SYP",
+            "SZL",
+            "THB",
+            "TJS",
+            "TMT",
+            "TND",
+            "TOP",
+            "TRY",
+            "TTD",
+            "TWD",
+            "TZS",
+            "UAH",
+            "UGX",
+            "USD",
+            "UYU",
+            "UZS",
+            "VED",
+            "VES",
+            "VND",
+            "VUV",
+            "WST",
+            "XAF",
+            "XCD",
+            "XCG",
+            "XOF",
+            "XPF",
+            "YER",
+            "ZAR",
+            "ZMW",
+            "ZWG"
+          ],
+          "maxLength": 3,
+          "minLength": 3,
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "deadline": {
+          "description": "RFC 3339 timestamp WITH offset; naive timestamps are rejected",
+          "format": "date-time",
+          "title": "Deadline",
+          "type": "string"
+        },
+        "max_model_spend_minor": {
+          "description": "Budget ceiling in currency minor units",
+          "maximum": 100000000,
+          "minimum": 0,
+          "title": "Max Model Spend Minor",
+          "type": "integer"
+        },
+        "max_research_sources": {
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Max Research Sources",
+          "type": "integer"
+        },
+        "outbound_enabled": {
+          "const": false,
+          "description": "Must be false in V1. Present and explicit so clients state intent.",
+          "title": "Outbound Enabled",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "outbound_enabled",
+        "max_research_sources",
+        "max_model_spend_minor",
+        "currency",
+        "deadline"
+      ],
+      "title": "GoalExecutionV1",
+      "type": "object"
+    },
+    "GoalSuccessV1": {
+      "additionalProperties": false,
+      "properties": {
+        "qualified_accounts": {
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Qualified Accounts",
+          "type": "integer"
+        },
+        "verified_meetings": {
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Verified Meetings",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "qualified_accounts",
+        "verified_meetings"
+      ],
+      "title": "GoalSuccessV1",
+      "type": "object"
+    },
+    "GoalTargetV1": {
+      "additionalProperties": false,
+      "properties": {
+        "industry": {
+          "description": "snake_case industry slug, e.g. electronics_manufacturing",
+          "pattern": "^[a-z][a-z0-9_]{1,63}$",
+          "title": "Industry",
+          "type": "string"
+        },
+        "region": {
+          "description": "Free-text region label",
+          "maxLength": 120,
+          "minLength": 2,
+          "title": "Region",
+          "type": "string"
+        }
+      },
+      "required": [
+        "industry",
+        "region"
+      ],
+      "title": "GoalTargetV1",
+      "type": "object"
+    },
+    "GoalType": {
+      "description": "Goal types (from the ``b2b_technology_services`` pack, blueprint §2.2).",
+      "enum": [
+        "research_accounts",
+        "qualify_prospects",
+        "arrange_meetings"
+      ],
+      "title": "GoalType",
+      "type": "string"
+    }
+  },
+  "$id": "urn:revenueos:contracts:goal_create.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Body of ``POST /v1/goals``. Requires header ``Idempotency-Key``.",
+  "properties": {
+    "execution": {
+      "$ref": "#/$defs/GoalExecutionV1"
+    },
+    "goal_type": {
+      "$ref": "#/$defs/GoalType"
+    },
+    "industry_pack": {
+      "description": "`pack_id@MAJOR.MINOR.PATCH`, e.g. b2b_technology_services@0.1.0",
+      "maxLength": 90,
+      "pattern": "^[a-z][a-z0-9_]{1,63}@(0|[1-9]\\d{0,5})\\.(0|[1-9]\\d{0,5})\\.(0|[1-9]\\d{0,5})$",
+      "title": "Industry Pack",
+      "type": "string"
+    },
+    "intent": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Intent",
+      "type": "string"
+    },
+    "success": {
+      "$ref": "#/$defs/GoalSuccessV1"
+    },
+    "target": {
+      "$ref": "#/$defs/GoalTargetV1"
+    }
+  },
+  "required": [
+    "intent",
+    "goal_type",
+    "industry_pack",
+    "target",
+    "success",
+    "execution"
+  ],
+  "title": "GoalCreateV1",
+  "type": "object",
+  "x-revenueos-contracts-version": "0.1.0"
+}

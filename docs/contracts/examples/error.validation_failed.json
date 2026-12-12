@@ -1,0 +1,18 @@
+{
+  "code": "validation_failed",
+  "message": "Request body failed validation.",
+  "request_id": "req-synthetic-0001",
+  "details": {
+    "errors": [
+      {
+        "loc": [
+          "body",
+          "execution",
+          "outbound_enabled"
+        ],
+        "msg": "Value error, outbound_enabled must be false in V1 (ADR-009: sandbox-only, no outbound contact)",
+        "type": "value_error"
+      }
+    ]
+  }
+}

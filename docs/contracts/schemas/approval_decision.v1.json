@@ -1,0 +1,60 @@
+{
+  "$defs": {
+    "ApprovalDecisionKind": {
+      "enum": [
+        "approve",
+        "reject"
+      ],
+      "title": "ApprovalDecisionKind",
+      "type": "string"
+    }
+  },
+  "$id": "urn:revenueos:contracts:approval_decision.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Body of ``POST /v1/approvals/{id}/decision``. The approver identity and\ntenant come from the authenticated (step-up) session, never the body.",
+  "properties": {
+    "approval_id": {
+      "format": "uuid",
+      "title": "Approval Id",
+      "type": "string"
+    },
+    "decision": {
+      "$ref": "#/$defs/ApprovalDecisionKind"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "requested_policy_version": {
+      "maxLength": 90,
+      "pattern": "^[a-z][a-z0-9_./-]{0,63}@(0|[1-9]\\d{0,5})\\.(0|[1-9]\\d{0,5})\\.(0|[1-9]\\d{0,5})$",
+      "title": "Requested Policy Version",
+      "type": "string"
+    },
+    "scope_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Scope Hash",
+      "type": "string"
+    }
+  },
+  "required": [
+    "approval_id",
+    "decision",
+    "scope_hash",
+    "requested_policy_version"
+  ],
+  "title": "ApprovalDecisionV1",
+  "type": "object",
+  "x-revenueos-contracts-version": "0.1.0"
+}

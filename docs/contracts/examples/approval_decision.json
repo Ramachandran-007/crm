@@ -1,0 +1,6 @@
+{
+  "approval_id": "a1a1a1a1-2222-4333-8444-555555555555",
+  "decision": "approve",
+  "scope_hash": "sha256:781e82b32666d2cbe83e1d7a096a3ce2f027da8ca4cb120911250d6b5b020182",
+  "requested_policy_version": "policy@0.1.0"
+}

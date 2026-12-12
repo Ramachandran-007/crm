@@ -1,0 +1,59 @@
+{
+  "$defs": {
+    "GoalStatus": {
+      "enum": [
+        "accepted",
+        "planning",
+        "running",
+        "awaiting_approval",
+        "paused",
+        "blocked",
+        "completed",
+        "failed",
+        "cancelled"
+      ],
+      "title": "GoalStatus",
+      "type": "string"
+    }
+  },
+  "$id": "urn:revenueos:contracts:goal_accepted.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "``202 Accepted`` body of ``POST /v1/goals`` (also returned verbatim on replay).",
+  "properties": {
+    "event_id": {
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "goal_id": {
+      "format": "uuid",
+      "title": "Goal Id",
+      "type": "string"
+    },
+    "next": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Next",
+      "type": "string"
+    },
+    "outbound_enabled": {
+      "const": false,
+      "title": "Outbound Enabled",
+      "type": "boolean"
+    },
+    "status": {
+      "$ref": "#/$defs/GoalStatus"
+    }
+  },
+  "required": [
+    "goal_id",
+    "status",
+    "outbound_enabled",
+    "next",
+    "event_id"
+  ],
+  "title": "GoalAcceptedV1",
+  "type": "object",
+  "x-revenueos-contracts-version": "0.1.0"
+}

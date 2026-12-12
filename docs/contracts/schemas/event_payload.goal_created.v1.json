@@ -1,0 +1,54 @@
+{
+  "$defs": {
+    "GoalType": {
+      "description": "Goal types (from the ``b2b_technology_services`` pack, blueprint §2.2).",
+      "enum": [
+        "research_accounts",
+        "qualify_prospects",
+        "arrange_meetings"
+      ],
+      "title": "GoalType",
+      "type": "string"
+    }
+  },
+  "$id": "urn:revenueos:contracts:event_payload.goal_created.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Payload of ``goal.created``. Deliberately excludes the free-text\n``intent`` and target details: consumers load the tenant-scoped goal record\nby ``goal_id`` (no PII duplication into generalized events).",
+  "properties": {
+    "goal_id": {
+      "format": "uuid",
+      "title": "Goal Id",
+      "type": "string"
+    },
+    "goal_type": {
+      "$ref": "#/$defs/GoalType"
+    },
+    "industry_pack": {
+      "maxLength": 90,
+      "pattern": "^[a-z][a-z0-9_]{1,63}@(0|[1-9]\\d{0,5})\\.(0|[1-9]\\d{0,5})\\.(0|[1-9]\\d{0,5})$",
+      "title": "Industry Pack",
+      "type": "string"
+    },
+    "outbound_enabled": {
+      "const": false,
+      "default": false,
+      "title": "Outbound Enabled",
+      "type": "boolean"
+    },
+    "status": {
+      "const": "accepted",
+      "default": "accepted",
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "goal_id",
+    "goal_type",
+    "industry_pack"
+  ],
+  "title": "GoalCreatedPayloadV1",
+  "type": "object",
+  "x-revenueos-contracts-version": "0.1.0"
+}

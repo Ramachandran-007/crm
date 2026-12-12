@@ -6,3 +6,6 @@ __pycache__/
 .ruff_cache/
 .env
 node_modules/
+# ROS-001: pinned CI tool binaries (make tools) and generated SBOM/audit outputs
+/.tools/
+/build/

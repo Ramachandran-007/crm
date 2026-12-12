@@ -1,2 +1,4 @@
 # Real local env file is never committed; only .env.example is.
 .env
+# Gate/seed run outputs (seed ids, logs). Never committed.
+.state/

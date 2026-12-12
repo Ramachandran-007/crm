@@ -1,0 +1,37 @@
+# Revenue OS — GATE / CI override for infra/local/docker-compose.yml (ROS-001; H-SEC-10).
+#
+# Used by `make ... STACK=gate` (dedicated local gate DB) and by .github/workflows/ci.yml.
+# Never used for the everyday developer stack. Always combined with the base file:
+#
+#   COMPOSE_PROJECT_NAME=revenueos-gate docker compose \
+#     -f infra/local/docker-compose.yml -f infra/local/docker-compose.gate.yml \
+#     --env-file infra/local/.env up -d --wait postgres
+#
+# What it changes, and why:
+#   * Connection logging (H-SEC-10, S01-SEC-19, A-13): every connection is logged with its client
+#     host (%h) and role (%u), so infra/local/audit_pg_connections.py can prove that no superuser
+#     session was opened over TCP during the run. `[local]` = Unix socket inside the container
+#     (container init and the inspector fixture only, ADR-Q2).
+#   * A dedicated named volume and host port, so a gate run can never touch the developer's
+#     `revenueos_local_pgdata` volume or collide with the dev stack on 55432 (A07_RLS_DESIGN §8.2:
+#     migrate from blank -> seed -> inspector -> QA, against a database nothing else writes to).
+#   * The project name is NOT set here: callers export COMPOSE_PROJECT_NAME=revenueos-gate (the
+#     inspector fixture calls compose with the base file only, so the project name must come from
+#     the environment to reach the gate container rather than the dev one).
+#
+# Same image (digest-pinned in the base file) and the same db/init role model as local.
+
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - log_connections=on
+      - -c
+      - "log_line_prefix=%m [%p] %h %u@%d "
+    ports: !override
+      - "127.0.0.1:${REVENUEOS_GATE_PG_PORT:-55433}:5432"
+
+volumes:
+  revenueos_pgdata:
+    name: revenueos_gate_pgdata

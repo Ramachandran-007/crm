@@ -1,0 +1,52 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "revenueos-api"
+version = "0.1.0"
+description = "Revenue OS S01 API: synthetic tenant principal, POST/GET /v1/goals, transactional outbox, startup profile guard."
+requires-python = ">=3.12"
+license = { text = "Proprietary" }
+# Exact pins only (A-11). Transitive pins live in uv.lock.
+dependencies = [
+    "revenueos-contracts==0.2.0",
+    "revenueos-persistence==0.1.0",
+    "fastapi==0.168.0",
+    "starlette==1.10.0",
+    "uvicorn==0.56.0",
+    "cryptography==51.0.1",
+    "pydantic==2.14.4",
+    "SQLAlchemy==2.1.10",
+    "psycopg[binary]==3.3.10",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    "httpx==0.29.0",
+]
+
+[project.scripts]
+# H-SEC-1 run command: `revenueos-api` (honours REVENUEOS_API_HOST / REVENUEOS_API_PORT).
+revenueos-api = "revenueos_api.cli:main"
+# LOCAL/TEST ONLY synthetic token issuer (refuses outside REVENUEOS_ENV=local|test).
+revenueos-dev-token = "revenueos_api.dev.token_cli:main"
+
+[tool.uv.sources]
+revenueos-contracts = { path = "../../packages/contracts", editable = true }
+revenueos-persistence = { path = "../../packages/persistence", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/revenueos_api"]
+# The committed synthetic PRIVATE key is a local/test fixture. It is never shipped in a
+# built wheel or sdist (editable/source installs only). The public key stays, so the
+# startup guard can still recognise and refuse it (D-11).
+exclude = ["src/revenueos_api/dev/*PRIVATE*"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["src/revenueos_api/dev/*PRIVATE*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"

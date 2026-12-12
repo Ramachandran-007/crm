@@ -1,0 +1,83 @@
+# Revenue OS monorepo root (ROS-001). Owner: SRE/Platform agent.
+#
+# This is a VIRTUAL uv workspace root: it is not a package and is never built or published.
+# One lockfile (`uv.lock`, exact versions + sha256 hashes) and one environment (`.venv/`, git-ignored)
+# cover every workspace member plus the pinned developer/CI tools in the `dev` group.
+#
+#   make bootstrap        # == uv sync --locked --all-packages --all-extras  (never upgrades)
+#   uv lock --check       # CI: fails if pyproject.toml and uv.lock disagree (S01-SEC-74 step 1)
+#
+# Workspace membership (ROS-001; target state and interim rule):
+#   TARGET   members = packages/contracts, packages/persistence, apps/api, each member depending on
+#            another member with `{ workspace = true }`.
+#   INTERIM  (this file) members = apps/* only. packages/contracts and packages/persistence are pulled
+#            in as EDITABLE PATH dependencies of the `dev` group below (and of apps/api), so they are
+#            still locked with hashes in this uv.lock and installed in the one root .venv.
+#   Why      uv refuses a workspace member that another member references through a `path` source
+#            ("Workspace members must be declared as workspace sources"). packages/persistence and
+#            apps/api currently declare path sources (owned by the persistence and backend agents).
+#            Switching to the target needs, in those two files only:
+#                revenueos-contracts   = { workspace = true }
+#                revenueos-persistence = { workspace = true }
+#            then: add both packages to `members`, drop the two path entries below, `uv lock`.
+#   apps/*   is a glob so the workspace stays valid before/after apps/api exists.
+
+[tool.uv]
+# Pin the package manager itself; a different uv refuses to run against this workspace.
+required-version = "==0.11.32"
+default-groups = ["dev"]
+
+[tool.uv.workspace]
+members = ["apps/*"]
+
+[tool.uv.sources]
+revenueos-contracts = { path = "packages/contracts", editable = true }
+revenueos-persistence = { path = "packages/persistence", editable = true }
+
+[dependency-groups]
+# Developer and CI tooling. Exact pins only; resolved into uv.lock with hashes.
+dev = [
+    # In-repo packages (editable; see "Workspace membership" above). Not published anywhere.
+    "revenueos-contracts",
+    "revenueos-persistence",
+    "ruff==0.17.7",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pip-audit==2.10.1",
+]
+
+# ---------------------------------------------------------------------------------------------
+# Ruff (make lint). Baseline rule set that every package must pass. `S` (bandit) applies to
+# shipped source only; test code legitimately runs subprocesses and builds probe SQL.
+# Formatting (`ruff format --check`) is NOT enforced yet: see the ROS-001 report, GAPS.
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+extend-exclude = [
+    # Deliberately-bad migration fixtures for the S01-SEC-21 self-test (undefined `op`, etc.).
+    "tests/security/fixtures",
+]
+
+[tool.ruff.lint]
+select = [
+    "E4", "E7", "E9", # pycodestyle errors that are never style-only
+    "F",              # pyflakes
+    "B",              # bugbear
+    "S",              # flake8-bandit
+]
+ignore = [
+    "S101", # `assert` used for type narrowing in contracts; not a security control anywhere
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+"**/tests/**" = ["S"]
+
+# ---------------------------------------------------------------------------------------------
+# mypy (make typecheck). Strict on shipped source. Packages are listed in the Makefile so that a
+# member that does not exist yet (apps/api) is reported, not silently skipped.
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+show_error_codes = true

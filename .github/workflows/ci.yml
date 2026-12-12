@@ -1,0 +1,167 @@
+# Revenue OS CI (ROS-001; CI parts of ROS-009). Profile: CI (docs/architecture/DEPLOYMENT_PROFILES.md §2.2).
+#
+# Rules this workflow follows:
+#   * Every action is pinned to a full 40-hex commit SHA (S01-SEC-75); the tag is a comment only.
+#   * Images are pinned by digest in infra/local/docker-compose.yml; CI uses that same compose file plus
+#     infra/local/docker-compose.gate.yml (connection logging, H-SEC-10), never a different image.
+#   * No secrets. The only credentials are the obviously-fake placeholders in infra/local/.env.example,
+#     copied to infra/local/.env. The superuser password is read by `docker compose` only (from that
+#     file) and used by the container entrypoint and the inspector fixture (Unix socket). It never
+#     appears in any step `env:` (S01-SEC-23); tests and the API never receive it (A-13).
+#   * Least privilege: contents: read; no write tokens; `pull_request` (not pull_request_target).
+#   * Each job calls the same `make` targets a developer runs, so CI and local runs cannot drift.
+
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.11.32"
+  # Fail if uv.lock would change; never resolve anew in CI.
+  UV_LOCKED: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+  FORCE_COLOR: "0"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  static:
+    name: lint, typecheck, pin-check, CI rows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - name: Lock freshness (S01-SEC-74 step 1)
+        run: uv lock --check
+      - name: Bootstrap (pinned, from uv.lock)
+        run: make bootstrap
+      - name: Lint (ruff)
+        run: make lint
+      - name: Typecheck (mypy --strict)
+        run: make typecheck
+      - name: Pin check (S01-SEC-75) + audit tool self-test
+        run: make scan-pins
+      - name: actionlint (pinned 1.7.12, SHA-256 verified)
+        run: |
+          .github/scripts/install_tool.sh actionlint "$RUNNER_TEMP/bin"
+          "$RUNNER_TEMP/bin/actionlint" -color
+      - name: CI rows S01-SEC-21 (migration-safety-scan) and S01-SEC-23 (dsn-hygiene-scan)
+        run: tests/.venv/bin/pytest tests/ci -rA
+
+  secret-scan:
+    name: secret-scan (gitleaks, full history)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks 8.30.1 (SHA-256 verified)
+        run: .github/scripts/install_tool.sh gitleaks "$RUNNER_TEMP/bin"
+      - name: gitleaks over all history + self-test (S01-SEC-73)
+        run: make scan-secrets GITLEAKS="$RUNNER_TEMP/bin/gitleaks"
+
+  dependency-audit:
+    name: dependency-audit + SBOM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - name: Bootstrap (pinned, from uv.lock)
+        run: make bootstrap
+      - name: pip-audit on hash-pinned lock + QA requirements, with self-test (S01-SEC-74)
+        run: make scan-deps
+      - name: CycloneDX SBOM (runtime dependency set)
+        run: make sbom
+      - name: Upload SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-cyclonedx
+          path: build/sbom/
+          if-no-files-found: error
+          retention-days: 30
+
+  db-tests:
+    name: tests on compose PostgreSQL + superuser-use audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - name: Local placeholder env (dummy values only)
+        run: cp infra/local/.env.example infra/local/.env
+      - name: Bootstrap (pinned, from uv.lock)
+        run: make bootstrap
+      - name: Start PostgreSQL (digest-pinned image, connection logging on, fresh volume)
+        run: make up STACK=gate
+      - name: Unit + integration (contracts, persistence, api, QA suite in dev mode)
+        run: make test STACK=gate
+      - name: Superuser-use audit of the connection log (S01-SEC-19, A-13)
+        if: ${{ !cancelled() }}
+        run: make audit-superuser STACK=gate
+      - name: Upload test artifacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: db-tests-artifacts
+          path: tests/artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+
+  a07-gate:
+    name: A-07 gate (fresh DB, migrate from blank, seed, inspector, API, QA rows, audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - name: Local placeholder env (dummy values only)
+        run: cp infra/local/.env.example infra/local/.env
+      - name: Bootstrap (pinned, from uv.lock)
+        run: make bootstrap
+      - name: A-07 gate run (S01_TEST_PLAN §7.1a; A07_RLS_DESIGN §8.2)
+        run: make gate-a07
+      - name: Upload gate artifacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: a07-gate-artifacts
+          path: tests/artifacts/
+          if-no-files-found: warn
+          retention-days: 14

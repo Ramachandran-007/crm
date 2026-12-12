@@ -1,0 +1,40 @@
+# Revenue OS — gitleaks configuration (ROS-009 CI part; S01-SEC-73, register A-04).
+# Owner: SRE/Platform agent. Pinned tool: gitleaks v8.30.1 (release tarball verified by SHA-256 in
+# .github/workflows/ci.yml and the Makefile `scan` target).
+#
+#   gitleaks git --config .gitleaks.toml --redact --exit-code 1 --log-opts="--all" .
+#
+# Policy: the built-in rule set applies in full. The ONLY exceptions are the two below.
+# ANY new allowlist entry needs Security Reviewer approval (S01-SEC-73) and must be as narrow as
+# these: exact path, and limited to the rule or value shape it exists for.
+
+title = "Revenue OS"
+
+[extend]
+useDefault = true
+
+# (i) The committed SYNTHETIC Ed25519 test key (D-11; local/test only; excluded from built wheels).
+#     Public-key fingerprint, SHA-256 of the raw 32-byte public key:
+#       083c1a2cd84567929b31df5182ff8bdf0eba67dd79702a634c42cd27c056d679
+#     (= revenueos_api.dev.synthetic_key.SYNTHETIC_PUBLIC_KEY_SHA256; the API refuses to boot with this
+#      key outside local/test). Exact path, `private-key` rule only. A key at any other path, or a
+#     different rule firing on this file, is still a finding.
+[[allowlists]]
+description = "Synthetic Ed25519 test key (D-11), exact path, private-key rule only"
+targetRules = ["private-key"]
+paths = [
+  '''^apps/api/src/revenueos_api/dev/SYNTHETIC_TEST_ONLY_ed25519_PRIVATE_key\.pem$''',
+]
+
+# (ii) Obviously-fake local placeholders in infra/local/.env.example. BOTH conditions must hold:
+#      the file is exactly .env.example AND the matched secret ends in `-not-a-secret`.
+[[allowlists]]
+description = "infra/local/.env.example placeholders ending in -not-a-secret"
+condition = "AND"
+paths = [
+  '''^infra/local/\.env\.example$''',
+]
+regexTarget = "secret"
+regexes = [
+  '''^[A-Za-z0-9._-]*-not-a-secret$''',
+]

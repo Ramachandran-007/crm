@@ -1,0 +1,20 @@
+{
+  "intent": "Prepare a permitted B2B manufacturing services prospecting campaign",
+  "goal_type": "research_accounts",
+  "industry_pack": "b2b_technology_services@0.1.0",
+  "target": {
+    "industry": "electronics_manufacturing",
+    "region": "Tamil Nadu, India"
+  },
+  "success": {
+    "qualified_accounts": 30,
+    "verified_meetings": 5
+  },
+  "execution": {
+    "outbound_enabled": false,
+    "max_research_sources": 100,
+    "max_model_spend_minor": 20000,
+    "currency": "USD",
+    "deadline": "2027-03-31T18:30:00+05:30"
+  }
+}

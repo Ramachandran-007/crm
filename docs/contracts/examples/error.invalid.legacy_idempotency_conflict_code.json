@@ -1,6 +1,6 @@
 {
   "code": "idempotency_conflict",
-  "message": "Idempotency-Key was already used with a different request body.",
+  "message": "Idempotency-Key was already used for a different request.",
   "request_id": "req-synthetic-0002",
   "details": null
 }

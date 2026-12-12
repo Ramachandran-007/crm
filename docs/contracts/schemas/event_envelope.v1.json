@@ -1,25 +1,5 @@
 {
   "$defs": {
-    "ActorRefV1": {
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "description": "Opaque principal/agent id; never an email or name",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$",
-          "title": "Id",
-          "type": "string"
-        },
-        "type": {
-          "$ref": "#/$defs/ActorType"
-        }
-      },
-      "required": [
-        "type",
-        "id"
-      ],
-      "title": "ActorRefV1",
-      "type": "object"
-    },
     "ActorType": {
       "enum": [
         "human",
@@ -28,38 +8,37 @@
       ],
       "title": "ActorType",
       "type": "string"
-    },
-    "AggregateRefV1": {
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "format": "uuid",
-          "title": "Id",
-          "type": "string"
-        },
-        "type": {
-          "pattern": "^[a-z][a-z_]{0,31}$",
-          "title": "Type",
-          "type": "string"
-        }
-      },
-      "required": [
-        "type",
-        "id"
-      ],
-      "title": "AggregateRefV1",
-      "type": "object"
     }
   },
   "$id": "urn:revenueos:contracts:event_envelope.v1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "description": "``revenueos.event.v1`` envelope (blueprint §9.3 field names).",
   "properties": {
-    "actor": {
-      "$ref": "#/$defs/ActorRefV1"
+    "actor_id": {
+      "description": "Opaque principal/agent id; never an email or name",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$",
+      "title": "Actor Id",
+      "type": "string"
     },
-    "aggregate": {
-      "$ref": "#/$defs/AggregateRefV1"
+    "actor_type": {
+      "$ref": "#/$defs/ActorType"
+    },
+    "aggregate_id": {
+      "format": "uuid",
+      "title": "Aggregate Id",
+      "type": "string"
+    },
+    "aggregate_type": {
+      "pattern": "^[a-z][a-z_]{0,31}$",
+      "title": "Aggregate Type",
+      "type": "string"
+    },
+    "aggregate_version": {
+      "description": "Aggregate row_version after this change",
+      "minimum": 1,
+      "title": "Aggregate Version",
+      "type": "integer"
     },
     "causation_id": {
       "anyOf": [
@@ -98,22 +77,16 @@
       "title": "Event Version",
       "type": "integer"
     },
-    "occurred_at": {
+    "occurred_at_utc": {
       "description": "UTC (offset +00:00 / Z) only",
       "format": "date-time",
-      "title": "Occurred At",
+      "title": "Occurred At Utc",
       "type": "string"
     },
     "payload": {
       "additionalProperties": true,
       "title": "Payload",
       "type": "object"
-    },
-    "schema_version": {
-      "const": "revenueos.event.v1",
-      "default": "revenueos.event.v1",
-      "title": "Schema Version",
-      "type": "string"
     },
     "tenant_id": {
       "description": "Server-derived from the authenticated principal",
@@ -139,13 +112,16 @@
     "event_id",
     "event_type",
     "tenant_id",
-    "aggregate",
-    "actor",
+    "aggregate_type",
+    "aggregate_id",
+    "aggregate_version",
+    "occurred_at_utc",
     "correlation_id",
-    "occurred_at",
+    "actor_type",
+    "actor_id",
     "payload"
   ],
   "title": "EventEnvelopeV1",
   "type": "object",
-  "x-revenueos-contracts-version": "0.1.0"
+  "x-revenueos-contracts-version": "0.2.0"
 }

@@ -5,8 +5,14 @@
         "unauthenticated",
         "forbidden",
         "not_found",
-        "idempotency_conflict",
-        "validation_failed"
+        "idempotency_key_conflict",
+        "payload_too_large",
+        "unsupported_media_type",
+        "validation_failed",
+        "unsupported_goal_type",
+        "rate_limited",
+        "internal_error",
+        "dependency_unavailable"
       ],
       "title": "ErrorCode",
       "type": "string"
@@ -15,7 +21,7 @@
   "$id": "urn:revenueos:contracts:error.v1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Error body for every non-2xx response.\n\n``message`` is a fixed, human-safe sentence chosen by the server; it must\nnever contain stack traces, SQL, secrets, tokens, raw request bodies,\ntenant identifiers or other tenants' object existence.\n\n``details`` is optional structured, non-sensitive context. For\n``validation_failed`` it is ``{\"errors\": [{\"loc\": [...], \"msg\": \"...\",\n\"type\": \"...\"}]}`` (no ``input`` values echoed).",
+  "description": "Error body for every non-2xx response.\n\n``message`` is a fixed, human-safe sentence chosen by the server; it must\nnever contain stack traces, SQL, secrets, tokens, raw request bodies,\ntenant identifiers or other tenants' object existence.\n\n``details`` is optional structured, non-sensitive context. For 422 codes\nit is ``{\"errors\": safe_validation_details(exc)}``: a list of\n``{\"loc\", \"type\", \"msg\"}`` objects with no input values, no ``ctx`` and no\n``url`` (REV-08). For every other code it is ``null``.",
   "properties": {
     "code": {
       "$ref": "#/$defs/ErrorCode"
@@ -52,5 +58,5 @@
   ],
   "title": "ErrorV1",
   "type": "object",
-  "x-revenueos-contracts-version": "0.1.0"
+  "x-revenueos-contracts-version": "0.2.0"
 }

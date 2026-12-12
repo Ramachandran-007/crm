@@ -15,12 +15,14 @@ import revenueos_contracts
 from revenueos_contracts import (
     ApprovalDecisionV1,
     ApprovalRequestV1,
+    ErrorCode,
     ErrorV1,
     EventEnvelopeV1,
     GoalAcceptedV1,
     GoalCreateV1,
     GoalReadV1,
     IndustryPackManifestV1,
+    error_code_for_validation,
 )
 
 from .conftest import EXAMPLES_DIR
@@ -42,8 +44,16 @@ def test_s01_surface_importable() -> None:
     )
 
     for name in ("GoalCreateV1", "GoalAcceptedV1", "GoalReadV1", "ErrorV1", "ErrorCode",
-                 "EventEnvelopeV1", "canonical_request_hash", "validate_idempotency_key"):
+                 "EventEnvelopeV1", "canonical_request_hash", "validate_idempotency_key",
+                 "parse_json_strict", "CanonicalJsonError", "request_fingerprint", "OUTBOX_COLUMN_MAP",
+                 "safe_validation_details", "error_code_for_validation"):
         assert name in revenueos_contracts.__all__
+        assert hasattr(revenueos_contracts, name)
+
+
+def test_all_names_resolve() -> None:
+    missing = [n for n in revenueos_contracts.__all__ if not hasattr(revenueos_contracts, n)]
+    assert not missing
 
 
 FORBIDDEN_IMPORTS = {"fastapi", "starlette", "sqlalchemy", "alembic", "temporalio", "openai",
@@ -110,8 +120,32 @@ def test_examples(path: Path) -> None:
 def test_examples_cover_required_cases() -> None:
     names = {p.name for p in _all_examples()}
     for required in ("goal_create.valid.json", "goal_create.invalid.outbound_enabled_true.json",
-                     "goal_create.invalid.tenant_id_in_body.json", "event.goal_created.json"):
+                     "goal_create.invalid.tenant_id_in_body.json", "event.goal_created.json",
+                     "goal_create.invalid.unsupported_goal_type.json", "goal_create.invalid.currency_not_inr.json",
+                     "goal_create.invalid.amount_float.json", "goal_accepted.json",
+                     "goal_accepted.invalid.free_text_next.json", "event.invalid.legacy_s00_nested_shape.json"):
         assert required in names
+    for code in ErrorCode:
+        assert f"error.{code.value}.json" in names, f"no example for {code.value}"
+    assert "error.idempotency_conflict.json" not in names
+
+
+@examples_present
+@pytest.mark.parametrize("path", [p for p in _all_examples() if p.name.startswith("error.")
+                                  and ".invalid." not in p.name], ids=lambda p: p.name)
+def test_error_example_filename_matches_code(path: Path) -> None:
+    body = json.loads(path.read_text(encoding="utf-8"))
+    assert path.name == f"error.{body['code']}.json"
+
+
+@examples_present
+@pytest.mark.parametrize("path", [p for p in _all_examples() if p.name.startswith("goal_create.invalid.")],
+                         ids=lambda p: p.name)
+def test_invalid_goal_examples_map_to_the_right_422_code(path: Path) -> None:
+    with pytest.raises(ValidationError) as exc:
+        GoalCreateV1.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    expected = ErrorCode.UNSUPPORTED_GOAL_TYPE if "goal_type" in path.name else ErrorCode.VALIDATION_FAILED
+    assert error_code_for_validation(exc.value) is expected
 
 
 # ---- schema drift --------------------------------------------------------------

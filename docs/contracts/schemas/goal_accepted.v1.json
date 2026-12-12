@@ -1,25 +1,33 @@
 {
   "$defs": {
-    "GoalStatus": {
-      "enum": [
-        "accepted",
-        "planning",
-        "running",
-        "awaiting_approval",
-        "paused",
-        "blocked",
-        "completed",
-        "failed",
-        "cancelled"
+    "GoalNextV1": {
+      "additionalProperties": false,
+      "description": "Structured next step (D-10). No free text: S01 does no planning, so the\nonly truthful next step is to poll the goal.",
+      "properties": {
+        "action": {
+          "const": "poll",
+          "title": "Action",
+          "type": "string"
+        },
+        "href": {
+          "maxLength": 46,
+          "pattern": "^/v1/goals/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Href",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "href"
       ],
-      "title": "GoalStatus",
-      "type": "string"
+      "title": "GoalNextV1",
+      "type": "object"
     }
   },
   "$id": "urn:revenueos:contracts:goal_accepted.v1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "``202 Accepted`` body of ``POST /v1/goals`` (also returned verbatim on replay).",
+  "description": "``202 Accepted`` body of ``POST /v1/goals`` (also returned verbatim on replay).\n\nD-10 shape: ``{\"goal_id\", \"status\": \"accepted\", \"event_id\",\n\"outbound_enabled\": false, \"next\": {\"action\": \"poll\", \"href\": \"/v1/goals/<goal_id>\"}}``.",
   "properties": {
     "event_id": {
       "format": "uuid",
@@ -32,10 +40,7 @@
       "type": "string"
     },
     "next": {
-      "maxLength": 200,
-      "minLength": 1,
-      "title": "Next",
-      "type": "string"
+      "$ref": "#/$defs/GoalNextV1"
     },
     "outbound_enabled": {
       "const": false,
@@ -43,17 +48,19 @@
       "type": "boolean"
     },
     "status": {
-      "$ref": "#/$defs/GoalStatus"
+      "const": "accepted",
+      "title": "Status",
+      "type": "string"
     }
   },
   "required": [
     "goal_id",
     "status",
+    "event_id",
     "outbound_enabled",
-    "next",
-    "event_id"
+    "next"
   ],
   "title": "GoalAcceptedV1",
   "type": "object",
-  "x-revenueos-contracts-version": "0.1.0"
+  "x-revenueos-contracts-version": "0.2.0"
 }

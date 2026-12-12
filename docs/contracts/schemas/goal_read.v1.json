@@ -16,7 +16,7 @@
       "type": "string"
     },
     "GoalType": {
-      "description": "Goal types (from the ``b2b_technology_services`` pack, blueprint §2.2).",
+      "description": "Goal-type vocabulary of the ``b2b_technology_services`` pack (blueprint §2.2).\n\nThe pack manifest and read models use the full vocabulary; ``GoalCreateV1``\naccepts only ``S01_GOAL_TYPES`` (D-14).",
       "enum": [
         "research_accounts",
         "qualify_prospects",
@@ -81,5 +81,5 @@
   ],
   "title": "GoalReadV1",
   "type": "object",
-  "x-revenueos-contracts-version": "0.1.0"
+  "x-revenueos-contracts-version": "0.2.0"
 }

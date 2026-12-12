@@ -1,0 +1,6 @@
+{
+  "code": "unsupported_media_type",
+  "message": "Content-Type must be application/json.",
+  "request_id": "req-synthetic-0006",
+  "details": null
+}

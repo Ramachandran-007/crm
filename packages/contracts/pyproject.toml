@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "revenueos-contracts"
-version = "0.1.0"
+version = "0.2.0"
 description = "Revenue OS versioned data contracts (Pydantic v2 / JSON Schema). Pure contracts: no I/O, no framework imports."
 readme = "README.md"
 requires-python = ">=3.12"

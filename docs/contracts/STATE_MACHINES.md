@@ -6,6 +6,11 @@ constraint in blueprint §9.2 one for one.
 
 > **S01 scope:** goal creation writes only `accepted`. S01 implements no transitions.
 > Typed transitions, enforced with expected-state and `row_version` checks, arrive in S02.
+>
+> Contract 0.2.0 (D-10, D-02): `GoalAcceptedV1.status` is the literal `accepted`, and its `next`
+> is always `{"action": "poll", "href": "/v1/goals/<goal_id>"}`. No text claims that planning
+> has started. Every transition event carries `aggregate_version` = the goal's `row_version`
+> after the change. `goal.created` always has `aggregate_version = 1`.
 
 ```mermaid
 stateDiagram-v2

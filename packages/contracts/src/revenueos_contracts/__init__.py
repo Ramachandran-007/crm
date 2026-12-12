@@ -2,7 +2,10 @@
 
 Stable public surface for S01 consumers (API, persistence, QA):
 ``GoalCreateV1, GoalAcceptedV1, GoalReadV1, ErrorV1, ErrorCode,
-EventEnvelopeV1, canonical_request_hash, validate_idempotency_key``.
+EventEnvelopeV1, canonical_request_hash, validate_idempotency_key`` plus the
+pre-S01 amendments (docs/decisions/S01-ratified.md §6): ``parse_json_strict``,
+``CanonicalJsonError``, ``request_fingerprint``, ``OUTBOX_COLUMN_MAP``,
+``safe_validation_details``, ``error_code_for_validation``.
 """
 
 from __future__ import annotations
@@ -18,37 +21,63 @@ from .approvals import (
     approval_scope_hash,
 )
 from .currency import ISO_4217_CODES, is_iso4217
-from .errors import HTTP_STATUS_BY_ERROR_CODE, ErrorCode, ErrorV1, http_status_for
+from .errors import (
+    DEFAULT_MAX_BODY_BYTES,
+    HTTP_STATUS_BY_ERROR_CODE,
+    RETRY_AFTER_ERROR_CODES,
+    UNSUPPORTED_GOAL_TYPE_ERROR_TYPE,
+    ErrorCode,
+    ErrorV1,
+    http_status_for,
+    requires_retry_after,
+)
 from .events import (
+    EVENT_AGGREGATE_TYPES,
     EVENT_PAYLOADS,
     EVENT_SCHEMA_ID,
-    ActorRefV1,
+    OUTBOX_BLUEPRINT_DDL_COLUMNS,
+    OUTBOX_COLUMN_MAP,
+    OUTBOX_COLUMNS,
+    OUTBOX_RELAY_COLUMNS,
     ActorType,
-    AggregateRefV1,
     EventEnvelopeV1,
     GoalCreatedPayloadV1,
 )
 from .goals import (
+    GOAL_HREF_PREFIX,
     OUTBOUND_DISABLED_MESSAGE,
+    S01_GOAL_TYPES,
+    S01_INDUSTRY_PACK,
     GoalAcceptedV1,
     GoalCreateV1,
     GoalExecutionV1,
+    GoalNextV1,
     GoalReadV1,
     GoalSuccessV1,
     GoalTargetV1,
     GoalType,
     check_deadline_window,
+    goal_href,
 )
-from .hashing import canonical_json, canonical_request_hash
+from .hashing import canonical_json, canonical_request_hash, request_fingerprint
 from .idempotency import (
     IDEMPOTENCY_KEY_MAX_LENGTH,
     IDEMPOTENCY_KEY_MIN_LENGTH,
     IDEMPOTENCY_KEY_PATTERN,
+    IDEMPOTENCY_RETENTION_DAYS,
     InvalidIdempotencyKeyError,
     is_valid_idempotency_key,
     validate_idempotency_key,
 )
 from .industry_pack import IndustryPackManifestV1, PackEntity, PackReleaseStatus
+from .jcs import (
+    MAX_JSON_DEPTH,
+    MAX_SAFE_INTEGER,
+    CanonicalJsonError,
+    CanonicalJsonReason,
+    jcs_canonicalize,
+    parse_json_strict,
+)
 from .lifecycle import (
     GOAL_TRANSITIONS,
     INITIAL_GOAL_STATUS,
@@ -56,8 +85,21 @@ from .lifecycle import (
     GoalStatus,
     can_transition,
 )
+from .money import (
+    AMOUNT_MINOR_MAX,
+    SUPPORTED_CURRENCIES,
+    AmountMinor,
+    Currency,
+    DecimalString,
+)
+from .validation import (
+    MAX_VALIDATION_DETAILS,
+    error_code_for_validation,
+    is_unsupported_goal_type,
+    safe_validation_details,
+)
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 CONTRACTS_VERSION = __version__
 
 __all__ = [  # noqa: RUF022 - grouped by topic on purpose
@@ -70,11 +112,23 @@ __all__ = [  # noqa: RUF022 - grouped by topic on purpose
     "EventEnvelopeV1",
     "canonical_request_hash",
     "validate_idempotency_key",
+    # pre-S01 amendments (S01-ratified §6)
+    "parse_json_strict",
+    "CanonicalJsonError",
+    "request_fingerprint",
+    "OUTBOX_COLUMN_MAP",
+    "safe_validation_details",
+    "error_code_for_validation",
     # goals
     "GoalType",
     "GoalTargetV1",
     "GoalSuccessV1",
     "GoalExecutionV1",
+    "GoalNextV1",
+    "S01_GOAL_TYPES",
+    "S01_INDUSTRY_PACK",
+    "GOAL_HREF_PREFIX",
+    "goal_href",
     "OUTBOUND_DISABLED_MESSAGE",
     "check_deadline_window",
     # lifecycle
@@ -83,15 +137,23 @@ __all__ = [  # noqa: RUF022 - grouped by topic on purpose
     "TERMINAL_GOAL_STATUSES",
     "INITIAL_GOAL_STATUS",
     "can_transition",
-    # errors
+    # errors / validation
     "HTTP_STATUS_BY_ERROR_CODE",
+    "RETRY_AFTER_ERROR_CODES",
+    "UNSUPPORTED_GOAL_TYPE_ERROR_TYPE",
+    "DEFAULT_MAX_BODY_BYTES",
+    "MAX_VALIDATION_DETAILS",
     "http_status_for",
+    "requires_retry_after",
+    "is_unsupported_goal_type",
     # events
     "EVENT_SCHEMA_ID",
     "EVENT_PAYLOADS",
+    "EVENT_AGGREGATE_TYPES",
+    "OUTBOX_COLUMNS",
+    "OUTBOX_RELAY_COLUMNS",
+    "OUTBOX_BLUEPRINT_DDL_COLUMNS",
     "ActorType",
-    "ActorRefV1",
-    "AggregateRefV1",
     "GoalCreatedPayloadV1",
     # approvals
     "RiskTier",
@@ -106,13 +168,24 @@ __all__ = [  # noqa: RUF022 - grouped by topic on purpose
     "IndustryPackManifestV1",
     "PackEntity",
     "PackReleaseStatus",
-    # hashing / idempotency / currency
+    # canonical JSON / hashing / idempotency
     "canonical_json",
+    "jcs_canonicalize",
+    "CanonicalJsonReason",
+    "MAX_JSON_DEPTH",
+    "MAX_SAFE_INTEGER",
     "InvalidIdempotencyKeyError",
     "is_valid_idempotency_key",
     "IDEMPOTENCY_KEY_MIN_LENGTH",
     "IDEMPOTENCY_KEY_MAX_LENGTH",
     "IDEMPOTENCY_KEY_PATTERN",
+    "IDEMPOTENCY_RETENTION_DAYS",
+    # money / currency
+    "AmountMinor",
+    "AMOUNT_MINOR_MAX",
+    "Currency",
+    "SUPPORTED_CURRENCIES",
+    "DecimalString",
     "ISO_4217_CODES",
     "is_iso4217",
     "__version__",

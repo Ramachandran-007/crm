@@ -39,6 +39,9 @@ _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 _CONTROL_CHARS_SINGLE_LINE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 # Unicode bidi overrides / isolates (Trojan Source style spoofing).
 _BIDI_CHARS = re.compile("[\\u202a-\\u202e\\u2066-\\u2069]")
+# Unpaired UTF-16 surrogates cannot be encoded as UTF-8 and are not I-JSON
+# (REV-09, D-08): reject them in every text field, not only at parse time.
+_SURROGATES = re.compile("[\\ud800-\\udfff]")
 
 
 class ContractModel(BaseModel):
@@ -67,6 +70,8 @@ def _check_free_text(value: str) -> str:
         raise ValueError("must not contain control characters")
     if _BIDI_CHARS.search(value):
         raise ValueError("must not contain bidirectional override characters")
+    if _SURROGATES.search(value):
+        raise ValueError("must not contain unpaired surrogate code points")
     return value
 
 
@@ -77,6 +82,8 @@ def _check_single_line(value: str) -> str:
         raise ValueError("must not contain control characters or line breaks")
     if _BIDI_CHARS.search(value):
         raise ValueError("must not contain bidirectional override characters")
+    if _SURROGATES.search(value):
+        raise ValueError("must not contain unpaired surrogate code points")
     return value
 
 

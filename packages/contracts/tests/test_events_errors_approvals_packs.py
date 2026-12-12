@@ -9,6 +9,11 @@ from pydantic import ValidationError
 
 from revenueos_contracts import (
     HTTP_STATUS_BY_ERROR_CODE,
+    OUTBOX_BLUEPRINT_DDL_COLUMNS,
+    OUTBOX_COLUMN_MAP,
+    OUTBOX_COLUMNS,
+    OUTBOX_RELAY_COLUMNS,
+    RETRY_AFTER_ERROR_CODES,
     ApprovalDecisionV1,
     ApprovalRequestV1,
     ApprovalScopeV1,
@@ -19,6 +24,7 @@ from revenueos_contracts import (
     IndustryPackManifestV1,
     approval_scope_hash,
     http_status_for,
+    requires_retry_after,
 )
 
 GOAL_ID = "3f1c2a7e-5b8d-4e2f-9a61-0c4d8e7b1a01"
@@ -28,14 +34,17 @@ def _event(**overrides: Any) -> dict[str, Any]:
     base: dict[str, Any] = {
         "event_id": "7a9e4b12-0c3d-4f5e-8b6a-2d1c0e9f8a02",
         "event_type": "goal.created",
-        "schema_version": "revenueos.event.v1",
         "event_version": 1,
         "tenant_id": "0b6f5d3c-1111-4aaa-9bbb-000000000001",
-        "aggregate": {"type": "goal", "id": GOAL_ID},
-        "actor": {"type": "human", "id": "synthetic-principal-0001"},
-        "causation_id": None,
+        "aggregate_type": "goal",
+        "aggregate_id": GOAL_ID,
+        "aggregate_version": 1,
+        "occurred_at_utc": "2026-12-12T07:00:00Z",
         "correlation_id": "c0ffee00-0000-4000-8000-000000000003",
-        "occurred_at": "2026-12-12T07:00:00Z",
+        "causation_id": None,
+        "actor_type": "human",
+        "actor_id": "synthetic-principal-0001",
+        "trace_id": "synthetic-trace-0001",
         "payload": {
             "goal_id": GOAL_ID,
             "goal_type": "research_accounts",
@@ -50,19 +59,43 @@ def _event(**overrides: Any) -> dict[str, Any]:
 
 # ---- events -----------------------------------------------------------------
 
+BLUEPRINT_9_3_FIELDS = {
+    "event_id", "event_type", "event_version", "tenant_id", "aggregate_id", "aggregate_version",
+    "occurred_at_utc", "correlation_id", "causation_id", "actor_type", "actor_id", "trace_id",
+    "payload",
+}
+
+
+def test_envelope_uses_blueprint_9_3_names() -> None:
+    # D-02: every §9.3 name, plus aggregate_type (an outbox column in §9.2).
+    assert set(EventEnvelopeV1.model_fields) == BLUEPRINT_9_3_FIELDS | {"aggregate_type"}
+    for legacy in ("aggregate", "actor", "occurred_at", "schema_version"):
+        assert legacy not in EventEnvelopeV1.model_fields
+
+
 def test_goal_created_event_valid() -> None:
     env = EventEnvelopeV1.model_validate(_event())
-    assert env.schema_version == "revenueos.event.v1"
     payload = env.typed_payload()
     assert isinstance(payload, GoalCreatedPayloadV1)
     assert str(payload.goal_id) == GOAL_ID
+    assert env.model_dump(mode="json")["occurred_at_utc"] == "2026-12-12T07:00:00Z"
 
 
-def test_event_defaults_schema_and_version() -> None:
+def test_event_defaults() -> None:
     body = _event()
-    del body["schema_version"], body["event_version"], body["causation_id"]
+    del body["event_version"], body["causation_id"], body["trace_id"]
     env = EventEnvelopeV1.model_validate(body)
-    assert env.schema_version == "revenueos.event.v1" and env.event_version == 1
+    assert env.event_version == 1 and env.causation_id is None and env.trace_id is None
+
+
+@pytest.mark.parametrize("required", ["event_id", "event_type", "tenant_id", "aggregate_type", "aggregate_id",
+                                      "aggregate_version", "occurred_at_utc", "correlation_id",
+                                      "actor_type", "actor_id", "payload"])
+def test_event_required_fields(required: str) -> None:
+    body = _event()
+    del body[required]
+    with pytest.raises(ValidationError):
+        EventEnvelopeV1.model_validate(body)
 
 
 def test_event_json_roundtrip() -> None:
@@ -73,19 +106,27 @@ def test_event_json_roundtrip() -> None:
 @pytest.mark.parametrize(
     "overrides",
     [
-        {"schema_version": "revenueos.event.v2"},
         {"event_version": 2},
+        {"event_version": True},
         {"event_type": "goal.deleted"},  # unregistered
         {"event_type": "Goal.Created"},
         {"tenant_id": "not-a-uuid"},
-        {"occurred_at": "2026-12-12T07:00:00"},  # naive
-        {"occurred_at": "2026-12-12T12:30:00+05:30"},  # not UTC
-        {"aggregate": {"type": "contact", "id": GOAL_ID}},
-        {"aggregate": {"type": "goal", "id": str(uuid4())}},  # payload.goal_id mismatch
-        {"actor": {"type": "model", "id": "x"}},
-        {"actor": {"type": "human", "id": "alice@example.com extra"}},
+        {"occurred_at_utc": "2026-12-12T07:00:00"},  # naive
+        {"occurred_at_utc": "2026-12-12T12:30:00+05:30"},  # not UTC
+        {"occurred_at_utc": 1765522800},  # numeric epoch
+        {"aggregate_type": "contact"},
+        {"aggregate_id": str(uuid4())},  # payload.goal_id mismatch
+        {"aggregate_version": 2},  # goal.created is always version 1
+        {"aggregate_version": 0},
+        {"aggregate_version": "1"},
+        {"actor_type": "model"},
+        {"actor_id": "alice@example.com extra"},
+        {"trace_id": "has space"},
         {"causation_id": "7a9e4b12-0c3d-4f5e-8b6a-2d1c0e9f8a02"},  # == event_id
         {"unexpected": 1},
+        {"schema_version": "revenueos.event.v1"},  # S00 field, removed by D-02
+        {"aggregate": {"type": "goal", "id": GOAL_ID}},  # S00 nested shape
+        {"occurred_at": "2026-12-12T07:00:00Z"},  # S00 name
     ],
 )
 def test_event_invalid(overrides: dict[str, Any]) -> None:
@@ -100,6 +141,7 @@ def test_event_invalid(overrides: dict[str, Any]) -> None:
         {"status": "running"},
         {"intent": "free text must not be copied into events"},
         {"tenant_id": "0b6f5d3c-1111-4aaa-9bbb-000000000001"},
+        {"email": "synthetic@example.invalid"},
     ],
 )
 def test_goal_created_payload_invalid(payload_change: dict[str, Any]) -> None:
@@ -109,29 +151,95 @@ def test_goal_created_payload_invalid(payload_change: dict[str, Any]) -> None:
         EventEnvelopeV1.model_validate(body)
 
 
-# ---- errors -----------------------------------------------------------------
+# ---- envelope <-> outbox_events column map (D-02) --------------------------------
 
-def test_error_codes_exact_set() -> None:
-    assert {c.value for c in ErrorCode} == {
-        "unauthenticated", "forbidden", "not_found", "idempotency_conflict", "validation_failed",
+def test_outbox_column_map_covers_every_envelope_field_one_to_one() -> None:
+    fields = set(EventEnvelopeV1.model_fields)
+    assert set(OUTBOX_COLUMN_MAP) == fields, "every envelope field needs exactly one column"
+    columns = list(OUTBOX_COLUMN_MAP.values())
+    assert len(columns) == len(set(columns)), "two envelope fields map to one column"
+    assert not set(columns) & OUTBOX_RELAY_COLUMNS, "relay columns are not envelope fields"
+    assert OUTBOX_COLUMNS == set(columns) | OUTBOX_RELAY_COLUMNS
+
+
+def test_outbox_column_map_matches_blueprint_ddl_names() -> None:
+    # Every blueprint §9.2 outbox column is kept with its blueprint name; the
+    # only renames relative to the envelope are the PK and occurred_at.
+    assert OUTBOX_BLUEPRINT_DDL_COLUMNS <= OUTBOX_COLUMNS
+    renamed = {f: c for f, c in OUTBOX_COLUMN_MAP.items() if f != c}
+    assert renamed == {"event_id": "id", "occurred_at_utc": "occurred_at"}
+    assert OUTBOX_COLUMNS - OUTBOX_BLUEPRINT_DDL_COLUMNS == {
+        "aggregate_version", "correlation_id", "causation_id", "actor_type", "actor_id", "trace_id",
     }
 
 
-@pytest.mark.parametrize(
-    ("code", "status"),
-    [("unauthenticated", 401), ("forbidden", 403), ("not_found", 404),
-     ("idempotency_conflict", 409), ("validation_failed", 422)],
-)
+def test_outbox_row_roundtrip_through_column_map() -> None:
+    env = EventEnvelopeV1.model_validate(_event())
+    row = {OUTBOX_COLUMN_MAP[f]: v for f, v in env.model_dump(mode="json").items()}
+    assert row["payload"] == _event()["payload"]  # inner payload only, not the envelope
+    back = {f: row[c] for f, c in OUTBOX_COLUMN_MAP.items()}
+    assert EventEnvelopeV1.model_validate(back) == env
+
+
+def test_outbox_map_is_immutable() -> None:
+    with pytest.raises(TypeError):
+        OUTBOX_COLUMN_MAP["event_id"] = "event_id"  # type: ignore[index]
+
+
+# ---- errors -----------------------------------------------------------------
+
+D03 = {
+    "unauthenticated": 401,
+    "forbidden": 403,
+    "not_found": 404,
+    "idempotency_key_conflict": 409,
+    "payload_too_large": 413,
+    "unsupported_media_type": 415,
+    "validation_failed": 422,
+    "unsupported_goal_type": 422,
+    "rate_limited": 429,
+    "internal_error": 500,
+    "dependency_unavailable": 503,
+}
+
+
+def test_error_codes_exact_d03_set() -> None:
+    assert {c.value for c in ErrorCode} == set(D03)
+    assert "idempotency_conflict" not in {c.value for c in ErrorCode}  # renamed (D-01/D-03)
+
+
+@pytest.mark.parametrize(("code", "status"), sorted(D03.items()))
 def test_error_http_mapping(code: str, status: int) -> None:
     assert http_status_for(code) == status
     assert HTTP_STATUS_BY_ERROR_CODE[ErrorCode(code)] == status
 
 
+def test_error_mapping_is_total_and_immutable() -> None:
+    assert set(HTTP_STATUS_BY_ERROR_CODE) == set(ErrorCode)
+    with pytest.raises(TypeError):
+        HTTP_STATUS_BY_ERROR_CODE[ErrorCode.NOT_FOUND] = 200  # type: ignore[index]
+
+
+@pytest.mark.parametrize("code", ["idempotency_conflict", "teapot", "", "NOT_FOUND"])
+def test_http_status_for_unknown_code_raises(code: str) -> None:
+    with pytest.raises(ValueError):
+        http_status_for(code)
+
+
+def test_retry_after_codes() -> None:
+    assert {c.value for c in RETRY_AFTER_ERROR_CODES} == {"rate_limited", "dependency_unavailable"}
+    assert requires_retry_after("rate_limited") and requires_retry_after("dependency_unavailable")
+    assert not any(requires_retry_after(c) for c in set(D03) - {"rate_limited", "dependency_unavailable"})
+
+
 def test_error_valid_and_invalid() -> None:
     ok = ErrorV1.model_validate({"code": "not_found", "message": "Goal not found.", "request_id": "req-1"})
     assert ok.details is None
+    for code in D03:
+        ErrorV1.model_validate({"code": code, "message": "Fixed text.", "request_id": "req-1"})
     for bad in (
         {"code": "teapot", "message": "x", "request_id": "req-1"},
+        {"code": "idempotency_conflict", "message": "x", "request_id": "req-1"},
         {"code": "not_found", "message": "", "request_id": "req-1"},
         {"code": "not_found", "message": "x\ntrace", "request_id": "req-1"},
         {"code": "not_found", "message": "x", "request_id": ""},

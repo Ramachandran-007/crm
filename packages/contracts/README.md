@@ -7,10 +7,21 @@ FastAPI, SQLAlchemy, Temporal, OpenAI or any I/O library (enforced by a test).
 Human-facing documentation, the contract index and versioning rules live in
 [`docs/contracts/README.md`](../../docs/contracts/README.md).
 
+Version 0.2.0 applies the ratified pre-S01 amendments (`docs/decisions/S01-ratified.md` §6):
+D-03 error codes, §9.3 event envelope + `OUTBOX_COLUMN_MAP`, RFC 8785 (JCS) canonicalization with
+`parse_json_strict` and `request_fingerprint`, structured 202 `next`, the S01 allowlist and the
+money rule, and `safe_validation_details` for 422 bodies. JCS is implemented in-package
+(`jcs.py`, stdlib only), so the package has no runtime dependency beyond the pinned `pydantic`.
+
 ```bash
 cd packages/contracts
 uv venv && uv pip install -e '.[dev]'
-.venv/bin/pytest
+.venv/bin/pytest -q
 .venv/bin/python scripts/export_schemas.py          # writes docs/contracts/schemas/*.json
 .venv/bin/python scripts/export_schemas.py --check  # CI drift check (exit 1 on drift)
+uvx ruff@latest check src tests scripts
+uvx --with pydantic==2.14.4 mypy --strict src
 ```
+
+JCS golden vectors live in `tests/vectors/` as exact bytes. Their expected outputs were
+cross-checked against a Node.js reference (`JSON.stringify` + UTF-16 key sort) and `sha256sum`.

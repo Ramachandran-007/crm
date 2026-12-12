@@ -1,106 +1,22 @@
 from __future__ import annotations
 
 import itertools
-import json
-import random
 from typing import Any
 
 import pytest
 
 from revenueos_contracts import (
     GOAL_TRANSITIONS,
+    IDEMPOTENCY_RETENTION_DAYS,
     TERMINAL_GOAL_STATUSES,
     GoalStatus,
     InvalidIdempotencyKeyError,
     can_transition,
-    canonical_json,
-    canonical_request_hash,
     is_valid_idempotency_key,
     validate_idempotency_key,
 )
 
-# ---- canonical_request_hash -------------------------------------------------
-
-# Golden vectors computed independently with: printf '%s' '<json>' | sha256sum
-GOLDEN = [
-    ({"b": 1, "a": "é"}, '{"a":"é","b":1}',
-     "aa58fba8483623bed37c1b02edfccbdd9a53123837c20bfa4cb4049993a2872e"),
-    ({"c": {"d": "ü"}, "b": [True, None, "x"], "a": 1}, '{"a":1,"b":[true,null,"x"],"c":{"d":"ü"}}',
-     "2e26b01d7e1f4258d7acaf1adaae008cad1d4b5556aa7693c87e467b8d070f04"),
-]
-
-
-@pytest.mark.parametrize(("body", "text", "digest"), GOLDEN)
-def test_golden_vectors(body: dict[str, Any], text: str, digest: str) -> None:
-    assert canonical_json(body) == text
-    assert canonical_request_hash(body) == digest
-
-
-def _shuffled(value: Any, rng: random.Random) -> Any:
-    if isinstance(value, dict):
-        items = list(value.items())
-        rng.shuffle(items)
-        return {k: _shuffled(v, rng) for k, v in items}
-    if isinstance(value, list):
-        return [_shuffled(v, rng) for v in value]
-    return value
-
-
-def test_key_order_independence(valid_goal: dict[str, Any]) -> None:
-    expected = canonical_request_hash(valid_goal)
-    rng = random.Random(1234)
-    for _ in range(50):
-        assert canonical_request_hash(_shuffled(valid_goal, rng)) == expected
-
-
-def test_whitespace_in_raw_json_does_not_matter(valid_goal: dict[str, Any]) -> None:
-    compact = json.loads(json.dumps(valid_goal, separators=(",", ":")))
-    pretty = json.loads(json.dumps(valid_goal, indent=4))
-    assert canonical_request_hash(compact) == canonical_request_hash(pretty)
-
-
-def test_hash_is_deterministic_and_hex(valid_goal: dict[str, Any]) -> None:
-    digests = {canonical_request_hash(valid_goal) for _ in range(10)}
-    assert len(digests) == 1
-    (digest,) = digests
-    assert len(digest) == 64 and all(c in "0123456789abcdef" for c in digest)
-
-
-@pytest.mark.parametrize(
-    "mutate",
-    [
-        lambda d: d.__setitem__("intent", d["intent"] + " "),
-        lambda d: d["execution"].__setitem__("max_research_sources", 101),
-        lambda d: d["execution"].__setitem__("deadline", "2026-12-31T13:00:00+00:00"),  # same instant, different text
-        lambda d: d["success"].__setitem__("verified_meetings", 5.0),  # int vs float differ
-        lambda d: d["target"].__setitem__("region", "Tamil Nadu, India".upper()),
-        lambda d: d.__setitem__("extra", None),
-    ],
-)
-def test_any_body_change_changes_hash(valid_goal: dict[str, Any], mutate: Any) -> None:
-    before = canonical_request_hash(valid_goal)
-    mutate(valid_goal)
-    assert canonical_request_hash(valid_goal) != before
-
-
-def test_list_order_is_significant() -> None:
-    assert canonical_request_hash({"a": [1, 2]}) != canonical_request_hash({"a": [2, 1]})
-
-
-def test_non_ascii_is_utf8_not_escaped() -> None:
-    assert canonical_json({"k": "தமிழ்"}) == '{"k":"தமிழ்"}'
-
-
-@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
-def test_nan_and_infinity_rejected(bad: float) -> None:
-    with pytest.raises(ValueError):
-        canonical_request_hash({"x": bad})
-
-
-@pytest.mark.parametrize("bad", [[1, 2], "string", None, 5])
-def test_non_object_rejected(bad: Any) -> None:
-    with pytest.raises(TypeError):
-        canonical_request_hash(bad)
+# Canonical JSON / request hash / fingerprint tests live in test_jcs_hashing.py (D-08).
 
 
 # ---- Idempotency-Key --------------------------------------------------------
@@ -146,6 +62,10 @@ def test_invalid_idempotency_keys(key: Any) -> None:
         validate_idempotency_key(key)
     with pytest.raises(ValueError):  # subclass contract
         validate_idempotency_key(key)
+
+
+def test_idempotency_retention_is_seven_days() -> None:
+    assert IDEMPOTENCY_RETENTION_DAYS == 7  # D-23 supersedes the 24 h first proposed in D-01
 
 
 def test_idempotency_error_does_not_echo_value() -> None:

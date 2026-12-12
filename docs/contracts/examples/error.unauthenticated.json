@@ -1,0 +1,6 @@
+{
+  "code": "unauthenticated",
+  "message": "Authentication required.",
+  "request_id": "req-synthetic-0001",
+  "details": null
+}

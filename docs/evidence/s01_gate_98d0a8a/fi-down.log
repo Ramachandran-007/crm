@@ -1,0 +1,8 @@
+== fi_stack [12:48:14Z] probe-role teardown: probe_roles_remaining=0
+ Container revenueos-fi-postgres-1 Stopping 
+ Container revenueos-fi-postgres-1 Stopped 
+ Container revenueos-fi-postgres-1 Removing 
+ Container revenueos-fi-postgres-1 Removed 
+ Network revenueos-fi_default Removing 
+ Network revenueos-fi_default Removed 
+== fi_stack [12:48:15Z] down: revenueos-fi removed (containers=0, volume revenueos-fi_pgdata present=0)

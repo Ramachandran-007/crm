@@ -194,3 +194,20 @@ These amend existing S00 artifacts. They're done as the first part of ROS-002, b
 2. **Platform:** roles, the three role-named URLs, RLS / migration update for `paused_budget`, the startup check (ADR-Q6 + membership/ownership + APP≠migration role), `example-*` doc placeholders, full-repo secret scan, then **immediately run the A-07 e2e gate**.
 3. **Backend** works in parallel with (2) but **merges only after A-07 passes**. **QA** updates tests against v0.3.0 (Q-9 adjacent-pair tests, number rule, renamed URLs).
 4. **Security reviewer** re-checks everything before commit.
+
+### 8.4 Owner rulings, 2026-12-12 (third set)
+
+| ID | Ruling |
+|---|---|
+| **ADR 1: history secrets** | **Baseline file; no history squash** (this protects the signed S00 commit). The baseline lists exactly the **12** known history findings **by fingerprint**. Any new finding still fails the scan. The owner rotates the local `infra/local/.env`. |
+| **PROBE-01: probe roles** (was QA "Q13"; renumbered because Q-13 is spend windows) | **Approved.** Probe roles exist only as **test fixtures on `revenueos_test`**, are named with the **`probe_` prefix**, are **dropped in teardown**, and are created by the ADR-Q2 operator step. **CI fails if `probe_` appears in any production migration.** |
+| **Q-11: budget above cap** | **No clamping.** If a call's estimate exceeds the remaining budget, the reservation is **refused** and the goal goes to `paused_budget`. The remaining budget is the **lowest** of goal, tenant-day and global-month remaining. |
+| **Q-12: leaving `paused_budget`** | **Explicit only.** Either an **audited resume** by an authorised approver, when budget is available, back to the **previous state**; or **cancel**. **No auto-resume.** **Auto-cancel after 7 days** in `paused_budget`. |
+| **Q-13: cap windows** | **Calendar windows in `Asia/Kolkata`** (reset at IST midnight and on the 1st of the month), **stored in UTC**. `Retry-After` = seconds until the window resets. The time zone is configured **per deployment**. |
+| **BE-Q3: CI profile** | **No `ci` profile**; CI runs with `REVENUEOS_ENV=test`. |
+| **SR-08: token config** | **Startup refusal outside local/test** when the issuer, audience or kid is missing or equals the synthetic values. **Required for S01 exit.** |
+| **ADR-Q7: 405 (owner override)** | Add **`method_not_allowed`** (405) to `ErrorCode`, returned with an `Allow` header, in the current contract bump. This replaces the interim `not_found`. |
+| **False Content-Length (BE-Q2 / QA-Q12)** | Deferring the case to the edge is accepted **only if the app's own 64 KiB limit counts the bytes actually read**, not the `Content-Length` value. |
+| **SR-06** | A test that reports BLOCKED **must fail in gate mode** (`REVENUEOS_REQUIRE_IMPLEMENTATION=1`). |
+| **SR-05** | FI-001 expects **exactly 503 `dependency_unavailable`**. |
+| **SR-10** | **Regenerate** `docs/security/S01_SECURITY_TEST_LIST.md` from this record (security reviewer owns it, D-07). |

@@ -22,6 +22,15 @@ BLOCKED reason, and the set of such ids equals the file's ids exactly.
     error, xfailed, xpassed or deselected part; a ``N warnings`` part is ignored), with the same numbers as
     the JUnit;
     the "gate exclusions" section reports ``EXCLUDED: <n>`` and lists exactly the file's ids.
+  * Compensating control bound to THIS run (SR-30, SR-36): the test references parsed from each entry's
+    ``compensating_control`` (``tests/<module>.py::<test>``; a ``::<test>`` shorthand belongs to the module
+    named last before it) equal the keys of the pinned S01_COMPENSATING_CASES, and each matches exactly
+    its pinned number of testcases in the JUnit, all PASSED. An unparseable, removed or extra reference,
+    or a missing, skipped, failed, errored, removed or added testcase fails the check, naming the reference.
+  * Completeness floor (SR-30, SR-35): every required module (S01_REQUIRED_MODULES plus every
+    ``test_*.py`` / ``*_test.py`` under ``tests/`` outside the ignored FI directories) has >= 1 PASSED
+    testcase, and passed >= S01_MIN_PASSED (the reviewed count). No testcase id appears twice (SR-37).
+    All of this is defined in ONE block below, with the derivation of the minimum.
   * Writes ``--report`` (human-readable list: id, row, ruling, compensating control, expiry, JUnit
     message) and prints it, so the EXCLUDED list is in the CI log and in the artifacts.
 ``fi`` mode (``make gate-fi``): 0 failures, errors and skipped, nothing EXCLUDED; the summary line is
@@ -52,6 +61,142 @@ SUMMARY_RE = re.compile(r"^=*\s*(?P<body>\d+ [a-z]+(?:, \d+ [a-z]+)*) in [\d.]+s
 EXCLUDED_COUNT_RE = re.compile(r"^EXCLUDED: (\d+)$")
 EXCLUDED_ID_RE = re.compile(r"^EXCLUDED (tests/\S+)$")
 
+# ==== S01 completeness floor (SR-30) ==============================================================
+# THE one place that defines how much of the suite an s01 gate run must contain. A clean gate result
+# proves nothing failed, errored or was skipped; this floor also proves the suite was not silently
+# shrunk (a module dropped by a ``collect_ignore``, an ``--ignore``, a rename, or deleted testcases).
+# Changing either value is a reviewed change (security reviewer, D-07): lower it only together with the
+# reviewed removal of tests, raise it when the reviewed suite grows.
+#
+# 1. Required modules: each must contribute >= 1 PASSED testcase to the JUnit. The required set is
+#    S01_REQUIRED_MODULES (pinned, so deleting or renaming a listed module fails the gate until this list
+#    is changed in review) UNION every test module (``test_*.py`` or ``*_test.py``, pytest's default
+#    ``python_files``; SR-38) found under ``tests/`` outside the directories the s01 run ignores (so a NEW
+#    module that is ``--ignore``d or ``collect_ignore``d also fails). The pinned list is the 38 modules of
+#    the reviewed gate run (S01_SECURITY_REVIEW §11.3 R2/R3, §12.3 R3).
+# 2. Minimum passed: S01_MIN_PASSED = the REVIEWED passed count of ``make gate-s01`` on the commit under
+#    test, with NO margin (ruling S01_SECURITY_REVIEW §12.5(1), condition C1 / SR-35). Derivation: the
+#    reviewer reproduced ``1273 passed, 3 excluded`` on ``b3a77b9`` + the SR-30 diff (§12.3 R3; QA R43);
+#    the SR-35/SR-36 round adds 13 self-testcases (52 -> 65) to ``tests/ci/test_gate_report.py``, so the
+#    count is 1273 + 13 = 1286, to be confirmed by the reviewer's re-run (§12.6 C4). Gate mode allows no
+#    skip and the 3 exclusions are the only non-passes, so for a given tree passed = collected - 3 exactly;
+#    any other number in a clean run means the tree differs from the one reviewed. The only
+#    environment-dependent parametrization (§12.4, measured by QA and the reviewer) is the 12
+#    ``infra-env-port-*`` refusal cases of ``tests/ci/test_fi_stack_refusals.py``, whose ports are read
+#    from ``infra/local/.env``; every gate run has that file (``run-with-env.sh`` needs it; the CI jobs
+#    copy ``.env.example``, which has the same two port keys), and because the floor equals the reviewed
+#    count, a run missing those 12 cases fails, naming the count. (An earlier floor of 1248 sat below the
+#    tree under review and did NOT catch that, nor 25 removed testcases: §12.1 SR-35, probes P10/P14/P15/P17.)
+# 3. Compensating testcases: S01_COMPENSATING_CASES pins, per test reference, the exact number of PASSED
+#    testcases the Q-98 (SRQ-1) compensating control (S01-SEC-79) must have in the run (SR-36). The
+#    references parsed from every exclusion's ``compensating_control`` must EQUAL the map's keys (an
+#    unparseable, removed or extra reference fails), and each must match exactly its pinned count of
+#    PASSED testcases (a removed or an added parametrization fails). Changing the map is a reviewed change;
+#    ``tests/gate_exclusions.toml`` is not edited for it (its sha256 is recorded in the gate log).
+S01_IGNORED_DIRS: tuple[str, ...] = ("tests/failure_injection", "tests/throwaway")  # run by gate-fi (G4)
+S01_REQUIRED_MODULES: tuple[str, ...] = (
+    "tests/acceptance/test_auth_and_tenancy.py",
+    "tests/acceptance/test_concurrency.py",
+    "tests/acceptance/test_error_precedence.py",
+    "tests/acceptance/test_goal_create.py",
+    "tests/acceptance/test_health_and_seed.py",
+    "tests/acceptance/test_idempotency.py",
+    "tests/acceptance/test_number_rule.py",
+    "tests/acceptance/test_validation.py",
+    "tests/ci/test_ci_checks.py",
+    "tests/ci/test_fi_stack_refusals.py",
+    "tests/ci/test_gate_exclusions.py",
+    "tests/ci/test_gate_report.py",
+    "tests/ci/test_p18_ci_profile.py",
+    "tests/contract/test_contracts_s01.py",
+    "tests/security/test_authn.py",
+    "tests/security/test_authz.py",
+    "tests/security/test_db_roles.py",
+    "tests/security/test_errors.py",
+    "tests/security/test_fault_hook.py",
+    "tests/security/test_forced_429.py",
+    "tests/security/test_health.py",
+    "tests/security/test_idempotency.py",
+    "tests/security/test_injection.py",
+    "tests/security/test_input_limits.py",
+    "tests/security/test_inspector_role.py",
+    "tests/security/test_internal_error.py",
+    "tests/security/test_logging.py",
+    "tests/security/test_outbound_disabled.py",
+    "tests/security/test_probe_roles.py",
+    "tests/security/test_profile_safety.py",
+    "tests/security/test_rls.py",
+    "tests/security/test_routing.py",
+    "tests/security/test_superuser_guard.py",
+    "tests/security/test_tenant.py",
+    "tests/security/test_tenant_status.py",
+    "tests/security/test_tokens_helper.py",
+    "tests/security/test_validation_rules.py",
+    "tests/security/unit/test_token_clock.py",
+)
+S01_MIN_PASSED = 1286
+_EP = "tests/acceptance/test_error_precedence.py"
+S01_COMPENSATING_CASES: dict[str, int] = {
+    "tests/security/test_input_limits.py::test_limit_counts_bytes_read": 1,
+    f"{_EP}::test_row1b_413_streaming": 2,  # [chunked-no-content-length], [chunked-lying-content-length-10]
+    f"{_EP}::test_row1_413_beats_415": 1,
+    f"{_EP}::test_n2_413_beats_401": 1,
+}
+
+# A test node named in an exclusion's ``compensating_control`` (SR-30): ``tests/<path>.py::name`` (a class
+# path ``::Class::name`` and a ``[param]`` suffix are allowed), a bare module ``tests/<path>.py`` (all of
+# its testcases), or the shorthand ``::name``, which belongs to the module named last before it.
+_NODE_NAME = r"::[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*(?:\[[^\]\s]*\])?"
+NODE_REF_RE = re.compile(
+    rf"(?<![\w/.-])(?P<file>tests/[\w/.-]+?\.py)(?:(?P<sel>{_NODE_NAME})|(?![\w/-]|\.\w))"  # module[::name]
+    rf"|(?<![\w:])(?P<bare>{_NODE_NAME})"  # ::name shorthand
+)
+
+
+def s01_required_modules(repo: Path = REPO) -> list[str]:
+    """S01_REQUIRED_MODULES plus every ``test_*.py`` / ``*_test.py`` under ``tests/`` outside
+    S01_IGNORED_DIRS (hidden directories such as ``tests/.venv`` and ``__pycache__`` are not test code)."""
+    found = set(S01_REQUIRED_MODULES)
+    for p in [*(repo / "tests").rglob("test_*.py"), *(repo / "tests").rglob("*_test.py")]:
+        rel = p.relative_to(repo)
+        if any(part.startswith(".") or part == "__pycache__" for part in rel.parts):
+            continue
+        posix = rel.as_posix()
+        if any(posix.startswith(d + "/") for d in S01_IGNORED_DIRS):
+            continue
+        found.add(posix)
+    return sorted(found)
+
+
+def parse_node_refs(text: str) -> list[str]:
+    """The test node references in a ``compensating_control`` text, in order, shorthand resolved.
+
+    Raises ``ValueError`` if a ``::name`` shorthand has no preceding module, or if the text names no test
+    at all (a compensating control that names no test cannot be bound to the run)."""
+    refs: list[str] = []
+    current: str | None = None
+    for m in NODE_REF_RE.finditer(text):
+        if m.group("file"):
+            current = m.group("file")
+            refs.append(current + (m.group("sel") or ""))
+        else:
+            if current is None:
+                raise ValueError(f"compensating_control: {m.group('bare')!r} has no preceding tests/....py module")
+            refs.append(current + m.group("bare"))
+    if not refs:
+        raise ValueError("compensating_control names no test node (tests/<module>.py::<test>); it cannot be verified")
+    return list(dict.fromkeys(refs))
+
+
+def _ref_matches(ref: str, nodeid: str) -> bool:
+    """``ref`` names ``nodeid``: a bare module names all its testcases; a function names all its
+    parametrizations; a ref with ``[param]`` names exactly that testcase."""
+    if "::" not in ref:
+        return nodeid.startswith(ref + "::")
+    if "[" in ref:
+        return nodeid == ref
+    return nodeid == ref or nodeid.startswith(ref + "[")
+
 
 @dataclass
 class Case:
@@ -65,6 +210,8 @@ class Result:
     problems: list[str] = field(default_factory=list)
     passed: int = 0
     excluded: list[tuple[str, str]] = field(default_factory=list)  # (id, junit message)
+    compensating: dict[str, list[str]] = field(default_factory=dict)  # ref -> PASSED nodeids (SR-30)
+    required_modules: int = 0
 
     def fail(self, msg: str) -> None:
         self.problems.append(msg)
@@ -149,8 +296,13 @@ def check_s01(junit: Path, log: Path, excl: ExclusionSet) -> Result:
                      "(a gate-mode skip is a failure, SR-06)")
         else:
             res.fail(f"JUnit: {c.nodeid} {c.outcome}: {c.message[:200]!r}")
+    for nid, got in by_id.items():
+        if nid not in wanted and len(got) > 1:  # pytest de-duplicates node ids; a duplicate is tampering (SR-37)
+            res.fail(f"JUnit: testcase {nid} appears {len(got)} times, expected once (duplicates never count)")
     if res.passed == 0:
         res.fail("JUnit: 0 passed testcases (a gate run must not pass vacuously)")
+    _check_compensating(res, cases, excl)
+    _check_floor(res, cases)
 
     text = log.read_text(errors="replace")
     body = final_summary(text)
@@ -168,6 +320,69 @@ def check_s01(junit: Path, log: Path, excl: ExclusionSet) -> Result:
     if f"sha256={excl.sha256}" not in text:
         res.fail(f"log: the gate-exclusions section does not name the exclusion file's sha256 {excl.sha256}")
     return res
+
+
+def _check_compensating(res: Result, cases: list[Case], excl: ExclusionSet) -> None:
+    """SR-30 / SR-36: the test references parsed from each exclusion's ``compensating_control`` equal the
+    keys of S01_COMPENSATING_CASES, and each reference matches exactly its pinned number of testcases in
+    this JUnit, all PASSED. Anything else (unparseable, removed or extra reference; missing, skipped, failed,
+    errored, removed or added testcase) -> the run is not a clean gate result, naming the reference."""
+    excluded_ids = set(excl.by_id())
+    pinned = S01_COMPENSATING_CASES
+    checked: dict[str, bool] = {}  # ref -> verified (each ref is checked against the JUnit once)
+    for e in excl.entries:
+        try:
+            refs = parse_node_refs(e.compensating_control)
+        except ValueError as exc:
+            res.fail(f"exclusion {e.id}: {exc}")
+            refs = []
+        for ref in refs:
+            if ref not in pinned:
+                res.fail(f"compensating control of {e.id}: reference {ref} is not in S01_COMPENSATING_CASES (the "
+                         "pinned compensating testcases; change the map only in review)")
+        for ref in pinned:
+            if ref not in refs:
+                res.fail(f"compensating control of {e.id}: pinned reference {ref} is not named by the "
+                         "compensating_control text (removed, or not parseable as tests/<module>.py::<test>)")
+        for ref in refs:
+            if ref in checked:
+                continue
+            checked[ref] = False
+            hits = [c for c in cases if _ref_matches(ref, c.nodeid)]
+            if any(c.nodeid in excluded_ids for c in hits):
+                res.fail(f"compensating control: {ref} names an EXCLUDED test; an exclusion cannot compensate "
+                         "for itself")
+                continue
+            if not hits:
+                res.fail(f"compensating control: test {ref} is MISSING from the JUnit (it did not run); the "
+                         "exclusion is only valid in a run where its compensating control passed")
+                continue
+            bad = [c for c in hits if c.outcome != "passed"]
+            for c in bad:
+                res.fail(f"compensating control: test {c.nodeid} is {c.outcome.upper()}, not PASSED "
+                         f"({c.message[:200]!r})")
+            if ref in pinned and len(hits) != pinned[ref]:
+                res.fail(f"compensating control: test {ref} has {len(hits)} testcase(s) in the JUnit, expected "
+                         f"exactly {pinned[ref]} (S01_COMPENSATING_CASES): "
+                         f"{', '.join(c.nodeid.split('::', 1)[1] for c in hits)}")
+                continue
+            if not bad and ref in pinned:
+                checked[ref] = True
+                res.compensating[ref] = [c.nodeid for c in hits]
+
+
+def _check_floor(res: Result, cases: list[Case]) -> None:
+    """SR-30 completeness floor (S01_REQUIRED_MODULES / S01_MIN_PASSED, defined once at the top)."""
+    passed_modules = {c.nodeid.split("::", 1)[0] for c in cases if c.outcome == "passed"}
+    required = s01_required_modules()
+    res.required_modules = len(required)
+    for m in required:
+        if m not in passed_modules:
+            res.fail(f"floor: required module {m} has no PASSED testcase in the JUnit (dropped, ignored, renamed "
+                     "or deleted; change S01_REQUIRED_MODULES only in review)")
+    if res.passed < S01_MIN_PASSED:
+        res.fail(f"floor: {res.passed} passed < S01_MIN_PASSED {S01_MIN_PASSED} (tests disappeared since the "
+                 "reviewed run; lower the floor only in review)")
 
 
 def check_fi(junit: Path, log: Path, required: list[str]) -> Result:
@@ -203,6 +418,8 @@ def report_text(res: Result, excl: ExclusionSet) -> str:
         "gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed",
         f"file: {excl.path} sha256={excl.sha256}",
         f"passed: {res.passed}   EXCLUDED: {len(res.excluded)}   failed: 0   errors: 0   skipped (non-excluded): 0",
+        f"floor (SR-30): passed {res.passed} >= S01_MIN_PASSED {S01_MIN_PASSED}; "
+        f"{res.required_modules} required module(s), each with >= 1 PASSED testcase",
     ]
     for eid, msg in res.excluded:
         e = entries[eid]
@@ -211,6 +428,9 @@ def report_text(res: Result, excl: ExclusionSet) -> str:
             f"    row: {e.row}",
             f"    ruling: {e.ruling}",
             f"    compensating control: {e.compensating_control}",
+            *(f"    compensating test verified PASSED: {ref} ({len(res.compensating[ref])} testcase(s): "
+              f"{', '.join(n.split('::', 1)[1] for n in res.compensating[ref])})"
+              for ref in parse_node_refs(e.compensating_control)),
             f"    expires: {e.expires}",
             f"    junit: <skipped message={msg!r}>",
         ]
@@ -248,8 +468,11 @@ def main(argv: list[str] | None = None) -> int:
         print(text, end="")
         if args.report:
             args.report.write_text(text)
+        ncases = len({n for ns in res.compensating.values() for n in ns})
         print(f"check-gate-report [s01]: OK: {res.passed} passed, {len(res.excluded)} EXCLUDED (exactly the "
-              f"{len(res.excluded)} ids of {args.exclusions}), 0 failed, 0 errors, 0 skipped")
+              f"{len(res.excluded)} ids of {args.exclusions}), 0 failed, 0 errors, 0 skipped; compensating "
+              f"control verified: {len(res.compensating)} named test(s), {ncases} testcase(s) PASSED; floor: "
+              f"{res.passed} >= {S01_MIN_PASSED} passed, {res.required_modules} required modules each passed")
     else:
         print(f"check-gate-report [fi]: OK: {res.passed} passed, 0 failed, 0 errors, 0 skipped, 0 excluded; "
               f"every module under {', '.join(args.require_module)} passed")

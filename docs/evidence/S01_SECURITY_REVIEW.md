@@ -733,3 +733,102 @@ After R3, `make gate-down` (exit 0) removed `revenueos-gate-postgres-1` and `rev
 **Verdict: APPROVE FOR COMMIT** of the current uncommitted tree on `claude/loving-feynman-dqvv4d` (not `main`). C1–C4 are met, and no finding blocks the commit. The floor equals the reviewed count of this tree, 1286, which I reproduced locally and confirmed for a CI-equivalent clean checkout (C4-4). The compensating control is bound to the run per testcase. If this commit is the one the hosted CI run is recorded against, a green `gate-s01` job must report exactly `1286 passed, 3 excluded`. Any change to the tree before that run is a new review. Unchanged: SR-31 and SR-25 remain conditions on the S01 gate record (§11.6), and the §10 SR-24 verdict stands. This is not an S01 pass: no stage advances without `S01_GATE.md` §7 (AGENTS.md).
 
 **Cleanup.** `make gate-down` (exit 0) removed `revenueos-gate-postgres-1` and its network. `docker ps` shows only `revenueos-local-postgres-1`. No `revenueos-api` process is running, and port 58000 is free. The second fresh clone was deleted. Probe inputs and outputs are in my session scratchpad. Nothing was committed.
+
+## 13. SR-24 option (a) + SR-40 combined change: pre-commit re-check (2026-12-13, 06:45–06:55Z)
+
+| Field | Value |
+|---|---|
+| Reviewer | Independent Security Reviewer. The orchestrator made every change reviewed here; I implemented none of it (D-07). The only repository change I made is this appended section. |
+| Scope | The uncommitted tree over HEAD `a9174c9` on `claude/loving-feynman-dqvv4d`. `git diff --numstat a9174c9`: `docs/decisions/S01-ratified.md` `67 28`, `docs/evidence/S00_REVIEW.md` `21 21`, `docs/evidence/S01_GATE.md` `12 0`, `tests/ci/check_gate_report.py` `12 0`. Untracked: `.github/CODEOWNERS` (14 lines). |
+| Binding sources | `AGENTS.md` (frozen-records rule); `S01-ratified.md` §8.6 (SR-24 acknowledgement on a token-only condition) and §8.8 (owner rulings of 2026-12-13, as recorded by the orchestrator); §10 (N-1…N-3, option (a)), §11.4–§11.5 and §12.8 (SR-40) of this file. |
+| Environment note | The host had rebooted (uptime 8 min) and `dockerd` was not running. I started it to run the gate. `revenueos-local-postgres-1` came back up with it (restart policy `unless-stopped`). I have **left `dockerd` running**, because stopping it would stop `revenueos-local-postgres-1`, which I must never stop. Everything else I started is stopped (§13.6). |
+| Numbering | This round's findings start at **SR-41**. |
+| Decision | **APPROVE WITH CONDITIONS**: one text correction in the uncommitted `S01_GATE.md` §8 (C1, §13.5). Branch only, never `main`. |
+
+### 13.1 SR-24 option (a)
+
+| # | Check | How | Result |
+|---|---|---|---|
+| 1 | `git diff 97f659c -- docs/decisions/S01-ratified.md` shows only added lines | `git diff --numstat 97f659c`: **`53 0`**, one hunk `@@ -230,3 +230,56 @@`. The first 232 lines (all of §1–§8.5) are **byte-identical** to `97f659c` (`cmp` of that file prefix). §8.6 is identical to `a9174c9`. The file still ends with one newline and has no CR. | **Met.** The owner's criterion holds literally. |
+| 2 | N-1, N-2 (`:223`, `:224`) restored | Both lines are back to their `97f659c` bytes, as part of the full §1–§8.5 restore. | **Met.** |
+| 3 | §8.7 rows match the `ADR_QUESTIONS.md` alias table in this file's scope | `ADR_QUESTIONS.md` is unchanged against `a9174c9`. Its alias table is unchanged since `98d0a8a`: `114 0`, 0 removed lines, only the `OD-` section appended. For each of the 20 rows I read the alias row that applies to `S01-ratified.md`. That file is not one of the four S00 security files and not one of the "keep" files (`C4.md`, `adr-003`…`adr-007`, `S00_REVIEW.md`, `PRODUCT_CHARTER.md`). Result: `Q-8` Q-70, `Q-9` Q-71, `Q-10` Q-72, `Q-11` Q-85, `Q-11a` Q-95, `Q-12` Q-86, `Q-13` Q-87, `Q-14` Q-96, `ADR-Q2` Q-61, `ADR-Q6` Q-65, `ADR-Q7` Q-66, `A07-Q5` Q-77, `ADR 1` Q-83, `PROBE-01` and `Q13` Q-84, `BE-Q2` and `QA-Q12` Q-89, `BE-Q3` Q-88, `SRQ-1`…`SRQ-4` Q-98…Q-101. **20/20 match.** They also equal the IDs the reverted `98d0a8a` text had wrapped in-line (word-diff of `97f659c..98d0a8a`: 28 token changes, 0 conflicts with §8.7). The scope note (`Q-8`…`Q-14`/`Q-11a` here ≠ S00 `Q-08`…`Q-14`) is correct; the alias table puts S00 `Q-10`…`Q-14` in "keep" files only. | **Met.** |
+| 4 | No label in §1–§8.5 is missing from §8.7 | Every question-like literal in the restored lines 1–232 (regex over `Q-n`, `Q-na`, `XX-Qn`, `ADR n`, `PROBE-n`, `SRQ-n`, `OD-n`, `OPEN-n`, quoted forms). **22 distinct labels**: `"Q13"`, `A07-Q5`, `ADR 1`, `ADR-Q2`, `ADR-Q6`, `ADR-Q7`, `BE-Q2`, `BE-Q3`, `PROBE-01`, `Q-8`, `Q-9`, `Q-10`, `Q-11`, `Q-11a`, `Q-12` (incl. "Q-12 details"), `Q-13`, `Q-14`, `QA-Q12`, `SRQ-1`…`SRQ-4`. Every one has a §8.7 row; no `OD-` or `OPEN-` label occurs. | **Met.** |
+| 5 | `S00_REVIEW.md` restored | `cmp` against `97f659c:` and `0dea291:` gives identical results for both. `git diff --numstat 97f659c` is empty. N-3 is gone. Its labels resolve through the alias table's S00-scope rows: my §10 checker found **0 mapping mismatches** for all 37 IDs the rewrite had inserted there, against an alias table that has not changed since. | **Met.** |
+| 6 | No code or test reads the restored files | `grep` over `*.py`, `*.sh`, `*.toml`, `*.yml` and `Makefile` finds only comments citing section numbers. No tool parses either file. | No functional effect. |
+
+**Ruling: is reverting the token-only lines beyond the three consistent with the owner's ruling?** **Yes.**
+- **`S01-ratified.md`.** §8.8 contains two requirements: "restore the three lines exactly" **and** "`git diff <freeze commit>` must show only appended lines". The second can only hold if the 26 token-only lines are restored too, because a re-wrapped line shows as `-`/`+`. The full restore is therefore the only way to satisfy the whole ruling, and §8.7 keeps the IDs as appended data, as §8.6 and §8.8 require.
+- **`S00_REVIEW.md`.** "The restored file" in §8.8 could be read as covering only `S01-ratified.md`. On that reading, restoring only N-3 would also have been compliant: the other 20 lines were within the §8.6 acknowledgement once the condition is met. Restoring the whole file to the bytes the owner signed is the stricter outcome under AGENTS.md ("apply the safest restrictive default"). It loses no information, because the alias table resolves every label. It also makes the signed S00 review verifiable with a single `cmp`. I accept it. **For the owner's attention when signing §7:** this goes beyond the literal "three lines", and the commit message should say so.
+
+**Ruling: the other 6 frozen files keep their acknowledged token-only edits.** **Acceptable.** They are `S01_SECURITY_REVIEW.md` §1–§8, `UX_CONTRACT.md`, `THREAT_MODEL.md`, `ADVERSARIAL_TESTS.md`, `PRIVACY_DATA_MAP.md` and `DEPLOYMENT_PROFILES.md`. The five non-review files are byte-identical to `98d0a8a`, and `S01_SECURITY_REVIEW.md` has 0 removed lines against `98d0a8a` (only §9–§13 appended). My §10.2 proved their `98d0a8a` diffs 100% ID-token-only (105 of 105 lines), with 0 mapping mismatches. With N-1…N-3 removed, **no non-token change remains in any frozen record**. The SR-24 condition of §8.6 is met, so the one-time acknowledgement now takes effect for those six files. The §10.5 verdict CONDITION NOT MET is superseded: **SR-24 is closed** under option (a). The result is uneven: two files carry raw labels plus a mapping (or the alias table), and six carry in-line IDs. That is cosmetic, and every label resolves either way.
+
+### 13.2 SR-40
+
+| # | Check | How | Result |
+|---|---|---|---|
+| 1 | `compensating_file_checksums()` | Code read. It parses refs from every exclusion's `compensating_control`, takes the de-duplicated module paths, and hashes the files under the repository root (`Path(__file__).parents[2]`). It writes `compensating file: <path> sha256=…` right after the exclusion file line. It is called only from `report_text`, so only after a clean result. A missing file raises an uncaught `OSError`, which gives a non-zero exit (fail-closed). No pytest test was added. | **Met.** |
+| 2 | Gate count unchanged | `make gate-s01` (R3): **`1286 passed, 3 excluded`**, equal to `S01_MIN_PASSED`. | **Met.** |
+| 3 | Report checksums = `S01_GATE.md` §8 = the files | `build/gate-s01/gate-exclusions-report.txt` lines 2–4, `sha256sum` of the working tree, and `git show a9174c9:<file> \| sha256sum` all agree: `tests/gate_exclusions.toml` `7a3c66e9…7433208`, `tests/security/test_input_limits.py` `88f2815f…8b376fe0`, `tests/acceptance/test_error_precedence.py` `2af5ee46…6e61e2a9`. All three files are unchanged against HEAD. There is no `.gitattributes` and the files are LF, so a GitHub-hosted Linux checkout produces the same bytes. | **Met.** |
+| 4 | `S01_GATE.md` §8 only adds lines against HEAD | `git diff a9174c9`: `12 0`, one hunk after the §7 signature table, 0 removed lines. §1–§7 are untouched, and §7 is left to the owner (as ruled in §11.5). | **Met**, except for the wording of its last sentence (SR-41 → C1). |
+| 5 | `.github/CODEOWNERS` | Read: 6 path rules, all owned by `@ramachandran-007`. Handles are case-insensitive and match the remote owner `Ramachandran-007`. The paths are rooted and valid (`/tests/security/` covers the directory recursively). The header says it takes effect only with "Require review from Code Owners". | Accepted as a placeholder, with SR-42 and SR-43. |
+
+### 13.3 Findings (this round)
+
+| ID | Severity | Path:line | Finding | Fix | Fix owner | Blocks commit? |
+|---|---|---|---|---|---|---|
+| SR-41 | Low (records) | `docs/evidence/S01_GATE.md` §8, last paragraph | **The gate record overstates CODEOWNERS.** It says the checksums "and `.github/CODEOWNERS` … bound it". Today CODEOWNERS bounds nothing. It acts only when `main` requires Code Owner review (not yet configured), and GitHub never counts a PR author's approval of their own PR (SR-42). The owner signs §7 on the basis of this record, so it must not claim a control that is not in force. | C1 (§13.5): reword that sentence. The text is uncommitted and not yet a record. | Orchestrator | **yes** (one sentence) |
+| SR-42 | Low (forward control) | `.github/CODEOWNERS` (all rules) | **The sole code owner is the account that will open the PR.** The owner opens the draft PR (§8.6), so the PR author is `@ramachandran-007`, and GitHub never counts the author's own approval. With "Require review from Code Owners" enabled, a PR that touches these paths has no eligible approver. The S01 PR touches all of them. It is then unmergeable without an admin bypass or a second collaborator with write access. This does not affect CI: Code Owner review is not a status check, and the draft PR's jobs run regardless. It is also not an independent review. The D-07 review is evidenced in this file, not by a GitHub approval. | The owner chooses one: (a) leave "Require review from Code Owners" **off** until a separate reviewer account exists, so CODEOWNERS only requests reviews; or (b) turn it on and record any admin bypass of the S01 merge in the gate record, citing this file as the review. Replace the handle when a reviewer account is named. | Owner | no |
+| SR-43 | Info | `.github/CODEOWNERS` | **Coverage stops at the checker.** These files can bypass or redefine the gate without touching any CODEOWNERS path: `.github/workflows/ci.yml` (the `gate-s01` command, `runs-on`; SR-32 already requires security review for these), `infra/local/gate-s01.sh` (it runs step 9), `tests/conftest.py` (it applies the exclusions in gate mode), `tests/fixtures/` (`qa_gate_env.sh`, `create_probe_roles.sh`, `fi_stack.sh`), and the secret-scan baseline (`.github/scripts/`, `.gitleaks.toml`; Q-83 (ADR 1)). | When CODEOWNERS becomes effective (SR-42), add at least `/.github/workflows/`, `/.github/scripts/`, `/.gitleaks.toml`, `/infra/local/gate-s01.sh`, `/infra/local/gate-fi.sh`, `/tests/conftest.py` and `/tests/fixtures/`. | Orchestrator / owner | no |
+| SR-44 | Info | `tests/ci/check_gate_report.py` `compensating_file_checksums` | The checksums are **reported, not compared**. A same-count replacement inside a compensating file (SR-40/P19) changes its sha256, but `check_gate_report.py` still exits 0. Detection depends on someone comparing the hosted report with `S01_GATE.md` §8. This is as ruled in §8.8 ("recorded … next to the exclusion checksum"). | The §9 append (hosted run) must state the comparison explicitly: three equal values, or the gate does not pass. | Orchestrator (§9) | no |
+
+**Counts:** Low 2 (SR-41 blocks until C1; SR-42 owner choice), Info 2 (SR-43, SR-44). **Closed this round:** SR-24 (§13.1), SR-40 (as ruled, with SR-41…SR-44).
+
+### 13.4 Reviewer runs (real summary lines)
+
+| # | Command | Exit | Summary |
+|---|---|---|---|
+| R1 | `tests/.venv/bin/pytest tests/ci -q -p no:cacheprovider` (06:46Z) | 0 | **`404 passed in 20.56s`** |
+| R2 | `make lint`; `.tools/bin/actionlint` (1.7.12); `make scan-secrets` | 0 / 0 / 0 | `All checks passed!`; actionlint printed nothing; `gitleaks: 29 commits scanned`, `history: 12 finding(s): 12 baselined (by fingerprint), 0 new`, `secret-scan: PASS (working tree clean; history: no finding outside the 12 baselined fingerprints)` |
+| R3 | `make gate-s01`, then `make gate-down` | 0 / 0 | `commit: a9174c959a0e…` (+ uncommitted tree); **`1286 passed, 1 warning, 3 excluded in 217.55s`**; `probe_roles_remaining=0`; `superuser-use-audit: 14190 log line(s) parsed, 3523 connection(s) received, 54 revenueos_app TCP session(s), 0 violation(s)`; `check-gate-report [s01]: OK: 1286 passed, 3 EXCLUDED …; compensating control verified: 4 named test(s), 5 testcase(s) PASSED; floor: 1286 >= 1286 passed, 38 required modules each passed`; report lines: `file: tests/gate_exclusions.toml sha256=7a3c66e9…7433208`, `compensating file: tests/acceptance/test_error_precedence.py sha256=2af5ee46…6e61e2a9`, `compensating file: tests/security/test_input_limits.py sha256=88f2815f…8b376fe0`, **equal to `S01_GATE.md` §8**; `RESULT: PASS`; real 3m51s |
+| R4 | `git diff --numstat a9174c9` (+ untracked) | — | `67 28` S01-ratified, `21 21` S00_REVIEW, `12 0` S01_GATE, `12 0` check_gate_report.py, `.github/CODEOWNERS` 14 new. Against `97f659c`: S01-ratified `53 0`, S00_REVIEW no diff. Frozen files with no diff against HEAD: `ADR_QUESTIONS.md` (not frozen, unchanged), `ci.yml`, the gate files, `gate_exclusions.toml` and both compensating files |
+
+### 13.5 CI: draft PRs and the required status checks
+
+- **Draft PRs are not skipped.** `on: pull_request:` has no `types:` (the defaults `opened`, `synchronize` and `reopened` include draft PRs) and no `paths` filter. No job has a job-level `if:`. The only `if:` expressions are step-level `${{ always() }}` / `${{ !cancelled() }}`, and nothing references `draft`. `ci.yml` is unchanged against HEAD, and actionlint passes.
+- **Exact status-check names.** These are the job `name:` values, which become the check-run names on GitHub. The UI shows them prefixed with the workflow name `ci /`, but the check name is the job name alone.
+  - **gate-s01 (required by §8.8):** `S01 gate G1-G3 (blank gate DB, migrate, seed, inspector, API, full QA suite in gate mode, SRQ-1 EXCLUDED, audit)`
+  - Recommended as required as well, since the gate record cites all jobs green (§11.4):
+    - `S01 gate G4 (failure injection 5/5 + Q-100 SRQ-3 on the throwaway stack)`
+    - `A-07 gate (blank DB, migrate, seed, inspector, API, S01-SEC-01..08, audit)`
+    - `lint, typecheck, pin-check, CI rows`
+    - `secret-scan (gitleaks; working tree incl. docs/** + full history vs ADR 1 baseline)`
+    - `dependency-audit + SBOM`
+    - `all suites on the digest-pinned PostgreSQL + superuser-use audit`
+  - Classic branch protection offers only check names that have reported on the repository recently. If they are not yet selectable before the first PR, the owner can type them into a ruleset's required-checks list, or add them right after the draft PR's first run. Renaming a job later makes its required check wait forever, which fails closed.
+- **SR-31 note.** The S00-signed commit `3cf2665` is an ancestor of HEAD, so a `main` created there gives a merge ref whose tree equals the PR head tree, as SR-31 requires.
+
+**C1 (blocks the commit; the orchestrator applies it, and I check it by diff only).** In `docs/evidence/S01_GATE.md` §8, replace the last paragraph with text equivalent to:
+
+> SR-40 (accepted residual, S01-ratified §8.8): a same-count replacement of a compensating case is not detected by the report check. For this gate it is bounded by the three checksums above, which the §9 record compares with the hosted run's `gate-exclusions-report.txt`, and by the security review (`S01_SECURITY_REVIEW.md` §12–§13). `.github/CODEOWNERS` adds a merge-time control only once `main` requires Code Owner review and the code owner is an account other than the PR author; until then it is advisory.
+
+Optionally, in the same edit, move "exactly" out of the code span (``exactly `1286 passed, 3 excluded` ``). The acceptance check: `git diff a9174c9 -- docs/evidence/S01_GATE.md` still shows 0 removed lines, the three checksums are unchanged, and no other file changes. No gate re-run is needed, because the edit changes no test, gate input or checker code.
+
+### 13.6 Decision and cleanup
+
+**APPROVE WITH CONDITIONS.** Once C1 is applied and confirmed by diff, the tree is approved for commit (branch only, never `main`), with no further gate run. On SR-24 option (a): `S01-ratified.md` is append-only against its freeze commit, §8.7 maps all 22 labels to the alias table's IDs, `S00_REVIEW.md` equals its signed bytes, and SR-24 is closed. On SR-40: the report records the three checksums, they match the files and `S01_GATE.md` §8, the gate count is still exactly 1286, and nothing in the change weakens an earlier control. The owner should note SR-42 (Code Owner review and self-authored PRs) before configuring branch protection. SR-25 (tag) and SR-31 (`main` at an ancestor, run bound to the PR head SHA) remain owner actions. This is not an S01 pass: no stage advances without `S01_GATE.md` §7 (AGENTS.md).
+
+**Cleanup.**
+- `make gate-down` (exit 0) removed `revenueos-gate-postgres-1` and its network.
+- `docker ps` shows only `revenueos-local-postgres-1`, which came back up when the daemon started.
+- No `revenueos-api` process is running and port 58000 is free.
+- `dockerd`, which I started (pid 5559), is **left running** on purpose (environment note above).
+- The report copy and logs are in my session scratchpad.
+- `git status --short` shows the five reviewed paths plus this section. Nothing was committed.
+
+**13.7 C1 check (2026-12-13, 06:56Z): C1 accepted; APPROVE FOR COMMIT.**
+- `S01_GATE.md` §8 ends with the C1 paragraph verbatim and now reads "exactly `1286 passed, 3 excluded`".
+- Against `a9174c9` the diff is still `12 0`, with 0 removed lines.
+- The three sha256 values are unchanged and still match the files (`7a3c66e9…`, `88f2815f…`, `2af5ee46…`).
+- No other file changed since §13: the numstat is identical, and the mtimes of the other four paths predate §13.
+- `pytest tests/ci` gives `404 passed in 20.93s`; `make lint` gives `All checks passed!`.
+- Branch only, never `main`. SR-42 (owner's choice), SR-25 and SR-31 remain owner actions.

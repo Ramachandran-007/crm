@@ -87,3 +87,15 @@ Only `revenueos-local-postgres-1` was left running afterwards (never stopped).
 | ROS-009 demo seen / ROS-010 teach-back done | ☐ |
 | **S01 gate** | ☐ APPROVED ☐ APPROVED WITH CHANGES ☐ BLOCKED |
 | Name / date | |
+
+## 8. Gate configuration under test (appended 2026-12-13)
+
+Appended only; §1–§7 are unchanged. The hosted CI run (§9, to be appended when it completes) must report these exact checksums in `build/gate-s01/gate-exclusions-report.txt` (the `s01-gate-artifacts` artifact) and exactly `1286 passed, 3 excluded`.
+
+| File | Role | sha256 |
+|---|---|---|
+| `tests/gate_exclusions.toml` | Q-98 (SRQ-1) named exclusion of S01-SEC-80 (3 test IDs) | `7a3c66e9e1e6125071c1130fa390de3c0d99dcd74727825631b7ef2387433208` |
+| `tests/security/test_input_limits.py` | Compensating control S01-SEC-79 (`test_limit_counts_bytes_read`) | `88f2815fbb6a61bc2e4c263a4aefc13ee96591e5708b8d308ad8d04d8b376fe0` |
+| `tests/acceptance/test_error_precedence.py` | Compensating control S01-SEC-79 (`test_row1b_413_streaming` ×2, `test_row1_413_beats_415`, `test_n2_413_beats_401`) | `2af5ee46529038308d47ed1ab09453907db64b04d3f70d1ad698180d6e61e2a9` |
+
+SR-40 (accepted residual, S01-ratified §8.8): a same-count replacement of a compensating case is not detected by the report check. For this gate it is bounded by the three checksums above, which the §9 record compares with the hosted run's `gate-exclusions-report.txt`, and by the security review (`S01_SECURITY_REVIEW.md` §12–§13). `.github/CODEOWNERS` adds a merge-time control only once `main` requires Code Owner review and the code owner is an account other than the PR author; until then it is advisory.

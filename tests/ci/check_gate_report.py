@@ -47,6 +47,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -412,11 +413,22 @@ def check_fi(junit: Path, log: Path, required: list[str]) -> Result:
     return res
 
 
+def compensating_file_checksums(excl: ExclusionSet) -> list[str]:
+    """SR-40 (S01-ratified §8.8): sha256 of every file holding a compensating test, next to the exclusion
+    file's sha256, so the gate record pins the exact compensating code that ran."""
+    root = Path(__file__).resolve().parents[2]  # repository root (tests/ci/ -> tests/ -> root)
+    files = sorted({ref.split("::", 1)[0] for e in excl.by_id().values()
+                    for ref in parse_node_refs(e.compensating_control)})
+    return [f"compensating file: {f} sha256={hashlib.sha256((root / f).read_bytes()).hexdigest()}"
+            for f in files]
+
+
 def report_text(res: Result, excl: ExclusionSet) -> str:
     entries = excl.by_id()
     lines = [
         "gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed",
         f"file: {excl.path} sha256={excl.sha256}",
+        *compensating_file_checksums(excl),
         f"passed: {res.passed}   EXCLUDED: {len(res.excluded)}   failed: 0   errors: 0   skipped (non-excluded): 0",
         f"floor (SR-30): passed {res.passed} >= S01_MIN_PASSED {S01_MIN_PASSED}; "
         f"{res.required_modules} required module(s), each with >= 1 PASSED testcase",

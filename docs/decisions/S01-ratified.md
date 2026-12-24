@@ -283,3 +283,15 @@ Owner ruling SR-24 option (a), 2026-12-13: §1–§8.5 of this record are restor
 | **`S01_TEST_PLAN.md`** | **Append-only until the owner signs `S01_GATE.md` §7; frozen after.** |
 | **SR-40** | **Accepted.** The compensating test file's checksum is recorded in the gate record next to the exclusion checksum. `CODEOWNERS` for `tests/security/` requires the security reviewer. |
 | **Sequence** | The SR-24 and SR-40 changes go in one commit, re-checked by the security reviewer; the owner opens the draft PR on that head. |
+
+### 8.9 Owner rulings, 2026-12-13 to 2026-12-24 (seventh set)
+
+Appended 2026-12-24. Nothing above this section is changed.
+
+| Item | Ruling |
+|---|---|
+| **`main`** (clarifies §8.8; ruled 2026-12-13 after §8.8 was written) | `main` is **not** `3cf2665` itself. It is the owner's own signed (Verified) S00 commit, made in the GitHub web editor on top of `3cf2665`. The owner creates `main`, makes it the default branch, protects `main` and `audit/*`, and opens the draft PR. |
+| **Tag `audit/secret-baseline-7ac2c2f`** (SR-25; ruled 2026-12-13) | The owner authorized the agent to create and push the annotated tag at `7ac2c2f`, and nothing else. The push was refused twice (HTTP 403: the session can push only to its working branches), so no tag was pushed by the agent; the owner pushes it. `claude/wip-stopped-agents-s01` stays until the hosted CI run is green. |
+| **Roadmap proposals** (ruled 2026-12-24) | The design proposals for S02 to S12 go on a separate branch, `claude/roadmap-s02-plus`, not on the S01 branch. They are proposals: not ratified, and no stage advances by them. |
+| **Root `README.md`** (Q-138; ruled 2026-12-24) | `README.md` is a **living document**, not a frozen S00 deliverable. It may be corrected to show the current stage. The records it links to stay frozen or append-only. |
+

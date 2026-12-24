@@ -898,3 +898,31 @@ Other notes: `gate-s01.sh` still discards an existing gate stack (pre-existing b
 **APPROVE FOR COMMIT** for the seven in-scope paths as they stand (this section included). No condition blocks S01. SR-45 is an S02 gate condition (Q-133); SR-46…SR-50 are informational. Branch only, never `main`; this is not an S01 pass (`S01_GATE.md` §7, AGENTS.md). Owner actions from §13 (SR-25, SR-31, SR-42) are unchanged.
 
 Cleanup at 18:13Z: `docker ps -a` shows only `revenueos-local-postgres-1` (Up, healthy, StartedAt 17:46:39Z, 0 restarts); no `revenueos-api`/uvicorn process; ports 55433 and 58000 free (127.0.0.1 bind test); dockerd pid 23636 untouched. Nothing was committed; the only file I changed is this one (append).
+
+## 15. Root README made living (Q-138, §8.9): pre-commit re-check by diff (2026-12-24, 18:15–18:20Z)
+
+Base: HEAD `b225beb` (the §14-approved tree). Uncommitted: `README.md` `5 2`, `docs/architecture/ADR_QUESTIONS.md` `11 0`, `docs/decisions/S01-ratified.md` `12 0`.
+
+- **Append-only.** Both records: 0 removed lines, one hunk each at the end of the file (`@@ -443 +443,12 @@`, `@@ -285 +285,13 @@`). `README.md` is the only file with removed lines (2). Q-138 is new; the next-free note (Q-139) is correct and the earlier note is left as written.
+- **Untouched since `b225beb`:** `tests/`, `apps/`, `packages/`, `.github/`, `infra/`, `docs/evidence/` (empty `git diff --stat`). The three §8 files still hash to `7a3c66e9…`, `88f2815f…`, `2af5ee46…`. `docs/roadmap/` is no longer in the working tree.
+- **README text.**
+  - True: S01 built and security-reviewed (§1–§14). Gate awaiting hosted CI and the owner (`S01_GATE.md:3,40,65,81`). Synthetic data only. Later stages not implemented. Not production-certified.
+  - True: the demo command matches `infra/local/README.md:74`.
+  - True: branch `claude/roadmap-s02-plus` exists on origin at `ed6cbd1`, and `docs/roadmap/README.md` exists in that commit.
+  - No secret and no personal data.
+  - Two wording points (SR-52, SR-53).
+- **§8.9.**
+  - Roadmap row and README row: they match the owner's words as relayed ("Make README living") and the branch on origin.
+  - The two 2026-12-13 rows (`main`, tag): **I have no transcript and cannot confirm them.** What I can check is consistent with them: origin has no `main` and no `audit/*` tag, `claude/wip-stopped-agents-s01` is at `7ac2c2f`, and `3cf2665` and `7ac2c2f` exist.
+  - Neither row contradicts a recorded ruling. The `main` row refines §8.8 ("`main` points at the S00-signed commit"); see SR-51.
+- **Runs:** `pytest tests/ci -q` gives `404 passed in 29.11s`. `make lint` gives `All checks passed!`. `make scan-secrets` exits 0 with `secret-scan: PASS (working tree clean; history: no finding outside the 12 baselined fingerprints)` (328 files). No gate run was needed: no code, test or infra changed.
+
+| ID | Severity | Location | Finding | Action |
+|---|---|---|---|---|
+| SR-51 | Low (owner action, not this commit) | `S01-ratified.md` §8.9 `main` row; my §13.5 SR-31 note | §13.5 assumed `main` at `3cf2665`, an ancestor of HEAD, so the PR merge-ref tree equals the PR head tree. A new owner commit on top of `3cf2665` is not an ancestor of HEAD. The merge-ref tree then equals the head tree only if that commit changes nothing that is not already in HEAD. | Before relying on the hosted CI run as S01 gate evidence, choose one of two routes. (a) Merge or rebase the S01 branch onto the new `main`, then re-run the gate on the new head. (b) The owner confirms that the signed commit's diff against `3cf2665` is already contained in HEAD. |
+| SR-52 | Low (accuracy) | `README.md` "Try it" line | "nothing leaves the machine" overclaims: `make bootstrap` downloads packages (`uv sync`), and the first `make demo` pulls the PostgreSQL image. No data leaves the machine. | C1: say "no data leaves the machine; bootstrap and the first run download packages and the PostgreSQL image" (or equivalent). |
+| SR-53 | Low (safety of the instruction) | `README.md` "Try it" line | The one-line `cp infra/local/.env.example infra/local/.env && …` overwrites an existing `.env`. That replaces the local secrets, and the existing local volume no longer matches the new passwords. `infra/local/README.md:51,74` marks it "once". | C2: mark the copy "first time only", or use `cp -n`. |
+
+**Verdict: APPROVE WITH CONDITIONS.** The two records are approved as they are. `README.md` is approved once C1 and C2 are applied (README text only). Confirmation can be by diff and needs no re-run. SR-51 is an owner action before the hosted CI run counts as gate evidence. Branch only, never `main`. This is not an S01 pass (`S01_GATE.md` §7). Nothing was committed; the only file I changed is this one (append).
+
+**15.1 C1/C2 check (2026-12-24, 18:21Z): C1 and C2 accepted; APPROVE FOR COMMIT.** `README.md` line 9 now says "no data leaves the machine" and that bootstrap and the first run download packages and the PostgreSQL image (C1). It marks the `.env` copy "First time only" with an overwrite warning, separate from `make bootstrap && make demo` (C2; this wording is preferred to `cp -n`, which can break the `&&` chain on a second run). Numstat is unchanged apart from these edits (`README.md 5 2`, `ADR_QUESTIONS.md 11 0`, `S01-ratified.md 12 0`), and `tests/`, `apps/`, `packages/`, `.github/` and `infra/` are untouched since `b225beb`. Info: `docs/roadmap/` is now listed in `.git/info/exclude`, so the working-tree secret scan (`git ls-files --others --exclude-standard`) no longer covers those 13 files. They are not in this commit, and the §14 scan covered them clean. SR-51 remains an owner action. Branch only, never `main`.

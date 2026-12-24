@@ -441,3 +441,14 @@ Appended 2026-12-24 on top of HEAD `c9d6301`, under the SR-20 rule (this file is
 Not registered here: the owner decisions listed in the design proposals under `docs/roadmap/` (branch `claude/roadmap-s02-plus`). They are proposals, not ratified, and take the next free IDs only when the owner takes them up.
 
 **Next free ID.** As of 2026-12-24: next free ID is **Q-138**. (This supersedes the note of 2026-12-12 above, which is left as written.)
+
+## Question registered 2026-12-24 (root README), permanent ID
+
+Appended 2026-12-24 on top of HEAD `b225beb`. Nothing above this section is changed.
+
+| ID | Source | First seen | Decision question | Status | Owner |
+|---|---|---|---|---|---|
+| Q-138 | `S01_SECURITY_REVIEW.md` §14 (README note); `AGENTS.md` frozen-records rule | `b225beb` | Is the root `README.md` a frozen S00 deliverable, or a living document that may be corrected? | Resolved `S01-ratified.md` §8.9: living document; the records it links to stay frozen or append-only. | OWN |
+
+**Next free ID.** As of 2026-12-24 (after Q-138): next free ID is **Q-139**. (This supersedes the note above, which is left as written.)
+

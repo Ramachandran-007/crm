@@ -10,6 +10,7 @@
 #   GATE=1             gate mode for test / test-security: REVENUEOS_REQUIRE_IMPLEMENTATION=1, so a missing
 #                      implementation is a hard error, never a skip.
 #   GITLEAKS=path      gitleaks binary (default: .tools/bin/gitleaks from `make tools`, else PATH)
+#   KEEP=1             `make demo` only: leave the gate PostgreSQL running afterwards (stop it with `make gate-down`)
 #
 # Database URLs: exactly three, named by role (S01-ratified §8.2): REVENUEOS_APP_DATABASE_URL,
 # REVENUEOS_MIGRATION_DATABASE_URL, REVENUEOS_INSPECTOR_DATABASE_URL. infra/local/run-with-env.sh derives
@@ -79,7 +80,7 @@ define opwin_bind
 	fi
 endef
 
-.PHONY: help bootstrap tools up down migrate seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-down \
+.PHONY: help bootstrap tools up down migrate seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-down demo \
         lint typecheck sbom scan scan-pins scan-secrets scan-deps audit-superuser rotate-local-passwords \
         test-rotation
 
@@ -214,6 +215,14 @@ gate-fi: ## S01 gate G4: failure injection 5/5 + Q-100 (SRQ-3) on the THROWAWAY 
 	$(need_testvenv)
 	test -x infra/local/gate-fi.sh || { echo "make: infra/local/gate-fi.sh missing or not executable" >&2; exit 2; }
 	infra/local/gate-fi.sh
+
+demo: ## S01 demo (ROS-009) on the GATE stack (blank tmpfs DB, synthetic tenants): 202, replay, 409, tenant isolation, API restart, PostgreSQL rows; expected vs actual; always torn down (KEEP=1: DB left up)
+	@# quiet recipe (.ONESHELL: the prefix covers every line), so the demo output starts at its own first line
+	$(need_envfile)
+	$(need_docker)
+	$(need_venv)
+	test -x infra/local/demo-s01.sh || { echo "make: infra/local/demo-s01.sh missing or not executable" >&2; exit 2; }
+	infra/local/demo-s01.sh
 
 rotate-local-passwords: ## Rotate stale role passwords in infra/local/.env and the running LOCAL cluster (Q-83 (ADR 1); ALL=1: every one)
 	$(need_docker)

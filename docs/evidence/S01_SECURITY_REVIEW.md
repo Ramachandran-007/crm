@@ -832,3 +832,69 @@ Optionally, in the same edit, move "exactly" out of the code span (``exactly `12
 - No other file changed since §13: the numstat is identical, and the mtimes of the other four paths predate §13.
 - `pytest tests/ci` gives `404 passed in 20.93s`; `make lint` gives `All checks passed!`.
 - Branch only, never `main`. SR-42 (owner's choice), SR-25 and SR-31 remain owner actions.
+
+## 14. ROS-009 demo, ADR-009 / ADR-010 and Q-124..Q-137: pre-commit re-check (2026-12-24, 17:59–18:15Z)
+
+Reviewer: independent Security Reviewer, not the implementer of any reviewed file (D-07). Base: HEAD `c9d6301`, uncommitted working tree.
+In scope: `infra/local/demo-s01.sh`, `infra/local/demo_s01.py`, `Makefile` (`demo`), `infra/local/README.md` ("Demo"),
+`docs/architecture/adr-009-sandbox-only-outbound.md`, `docs/architecture/adr-010-pii-safe-observability.md`, the appended
+section of `docs/architecture/ADR_QUESTIONS.md`. Out of scope and not reviewed: untracked `docs/roadmap/`.
+dockerd (pid 23636, started 17:46:33Z by the orchestrator) and `revenueos-local-postgres-1` (started 17:46:39Z, 0 restarts) were not started or stopped by me.
+
+### 14.1 Scope and frozen records
+- `git status --short`: M `Makefile`, M `docs/architecture/ADR_QUESTIONS.md`, M `infra/local/README.md`; untracked: the two ADRs, `infra/local/demo-s01.sh`, `infra/local/demo_s01.py`, `docs/roadmap/` (13 files).
+- `git diff --numstat c9d6301`: `10 1 Makefile`, `25 0 docs/architecture/ADR_QUESTIONS.md`, `39 0 infra/local/README.md`.
+- `git diff --stat c9d6301 -- tests apps packages .github docs/evidence docs/decisions docs/specs README.md AGENTS.md uv.lock`: empty (before this section).
+- The three files of `S01_GATE.md` §8 still hash to §8 (`7a3c66e9…7433208`, `88f2815f…8b376fe0`, `2af5ee46…6e61e2a9`), from the file and from the gate report.
+- `ADR_QUESTIONS.md`: 0 removed lines; one hunk at the end of the file (`@@ -416,3 +416,28 @@`). `git grep` at `c9d6301` finds no use of Q-124..Q-137 anywhere; the earlier "next free Q-124" note is left as written.
+- No frozen record was edited.
+
+### 14.2 Demo safety (all observed in my own runs; outputs in my session scratchpad)
+| Check | Result |
+|---|---|
+| Target | `run-with-env.sh --stack gate` only (project `revenueos-gate`, gate port refused if equal to the dev port); API URL must start `http://127.0.0.1:` / `http://localhost:` (`demo_s01.py`); API bound to 127.0.0.1 |
+| Local stack, volumes | Never named; teardown is `compose down --remove-orphans` on the gate project, no `-v`; gate data is tmpfs. `revenueos-local-postgres-1` was up through every run, StartedAt unchanged |
+| PASS path `make demo` (18:00:35Z) | exit 0, 11.5 s, 15/15 checks as expected; audit `84 log line(s) parsed, 18 connection(s) received, 2 revenueos_app TCP session(s), 0 violation(s)`; `DEMO RESULT: PASS`; afterwards only local-postgres exists |
+| S01-SEC-19 | `audit_pg_connections.py --app-user revenueos_app --operator-windows … --operator-app-names psql` runs after every completed demo; 7 operator sessions (init 4, inspector 3), all inside recorded windows |
+| Q-61 | Inspector role created by `tests/fixtures/create_inspector_role.sh` over the container socket, window written to `operator-windows.txt`, same as the gate's operator step; the demo reads rows with the inspector DSN only |
+| Secrets | In stdout, `build/demo-s01/*` and `infra/local/.state/demo-s01-seed.env` (mode 600): 0 hits for `eyJ`, `postgresql://`, `Bearer `, `password` (case-insensitive) and the values of all 4 `*_PASSWORD` keys of `.env`. Both directories are git-ignored (`.gitignore:10-11`) |
+| Forced FAIL `REVENUEOS_DEMO_SELFTEST_FAIL=1` | 4.2 expects `HTTP 200, code "not_found"` → FAIL; `14 as expected, 1 different`; `DEMO RESULT: FAIL`; script exit 1 (make exit 2). The knob can only turn a pass into a fail: a 200 GoalReadV1 has no `code`, so the expected string can never equal any real answer |
+| SIGTERM (after migrate), SIGINT (after API start) | exit 1, `FAIL (interrupted before the end)`, API stopped, gate stack removed, port 58000 free |
+| `make demo KEEP=1` | exit 0, PASS; gate PostgreSQL left on `127.0.0.1:55433` only; no API process; `make gate-down` exit 0 |
+| Gate stack exists / 55433 busy / 58000 busy | exit 2 before anything starts, one-line reason, nothing created or removed |
+| Expected values | 404 `not_found` for cross-tenant equals the missing-id answer (4.3), 409 `idempotency_key_conflict`, 202 replay with same ids: match `HTTP_ERRORS.md:26,28` and the acceptance tests (status and `code`; see SR-47) |
+
+### 14.3 ADR checks
+- Status is **Proposed** in both (`adr-009:3`, `adr-010:3`). Numbering: repo files are sequential (001–010); each states its blueprint ID (repo 009 = blueprint ADR-009; repo 010 = blueprint ADR-014) and says no `adr-014-*.md` is to be created (`adr-010:7`). This matches Q-01, Q-113 and D-24 (`S01-ratified.md:55`: "write only … blueprint 009 … 014").
+- ADR-009 rules 1–7: every named file, function and test exists (14 test functions found by `def` name). Spot-checked: `StrictBool` + `const: False` + `_outbound_disabled` (`goals.py:112-131,194-199`); `validate_goal` called in `post_goal` (`app.py:376`); `CHECK (outbound_enabled = false)` (migration `0001`, line 85); `ROLE_CAPABILITIES` with `"agent": frozenset()` (`capabilities.py:19-25`); S01-SEC-58 samples `/proc` every 200 ms with a proxy sink (`test_outbound_disabled.py:8-11,81-96`). Gap 2 is accurate: `check_no_outbound.py` scans `apps/api/src` plus `apps/api/pyproject.toml` and printed `19 file(s) scanned, 0 finding(s)`; root `uv.lock` has `httpx` (553), `requests` (1348), `urllib3` (1685).
+- ADR-010 rules 1–10: every named test exists; `LOG_FIELDS` has 27 names; `ensure_ascii=True`, `msg[:2000]`, `default=str` (`jsonlog.py:67,74`); `access_log=False` (`cli.py:91`); `req-` + uuid4 hex (`app.py:168`); SHA-256 prefix (`app.py:360`); `key_fingerprint_16` (`bootstrap.py:102`); the four message literals (gap 1) are the only first-party log calls; subject pattern `[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}` (`tokens.py:70`, gap 7). Gaps 4 and 5 are true: no test references `LOG_FIELDS`/`JsonFormatter`, and no test sends a client `x-request-id` or `traceparent`. Nothing is claimed that the code does not do; the "no direct test" cells are stated as such.
+- Gap 9 (FastAPI telemetry): verified, ruled in SR-45.
+- Q-124..Q-137: each of Q-124..Q-135 appears in its ADR's "Open questions" with the same question and default (wording differences in SR-46); Q-136/Q-137 match the demo's behaviour (refuses an existing stack; API-only restart). "Next free ID: Q-138" is correct.
+
+### 14.4 Findings (this round)
+| ID | Severity | Location | Finding | Required action |
+|---|---|---|---|---|
+| SR-45 | Low (S02 condition, not S01-blocking) | `apps/api/src/revenueos_api/app.py:241` (`FastAPI(` without `telemetry=`); `uv.lock:504-515,988`; `infra/local/run-with-env.sh:125` (scrub does not cover `OTEL_*` / `FASTAPI_OTEL_*`) | FastAPI 0.168.0 native telemetry is on by default (tracing, metrics, logs incl. exception messages, operation spans; spans carry raw `url.path`; parent context taken from client `traceparent`, `_asgi.py:314,319`). **Nothing is exported in S01:** only `opentelemetry-api` 1.46.1 is locked/installed (no `opentelemetry.sdk`, no `opentelemetry.exporter`; only the default no-op provider entry points). Probe: plain FastAPI app with `FASTAPI_OTEL_AUTO_CONFIGURE=true` and `OTEL_EXPORTER_OTLP_ENDPOINT` = a local sink, one request raising an exception with a canary → startup continues with one WARNING ("Automatic OpenTelemetry export requires fastapi[opentelemetry]…", no request data), provider stays `ProxyTracerProvider`, **0 connections** to the sink, canary in 0 output lines. No `OTEL_`/`FASTAPI_OTEL` string in the repo outside `.venv` and `uv.lock`, none in `Makefile`, `.github`, `infra/`; 0 such variables in the reviewer shell. Turning export on needs an SDK/exporter dependency change (a reviewed `uv.lock` diff) plus env vars, which the caller's shell could pass through. | S01: none (ADR-010 gap 9 and Q-133 record it correctly). S02 gate condition, before any dependency that brings `opentelemetry-sdk` or an exporter: switch native telemetry off explicitly in `create_app`, have the startup guard refuse `FASTAPI_OTEL_AUTO_CONFIGURE` and `OTEL_*` exporter/provider variables, and test both (Q-133 default "yes"). |
+| SR-46 | Info | `ADR_QUESTIONS.md` rows Q-125, Q-127, Q-128, Q-130 vs `adr-009:112,114,115`, `adr-010:119` | Rows paraphrase the ADR text (e.g. Q-127 "Must … stay" vs "Should … remain"; Q-130 row adds `API_DESIGN.md`, absent from the ADR). Same question and same default in each case. | None required. If exact wording is wanted, align before commit (both are uncommitted). |
+| SR-47 | Info | `infra/local/demo_s01.py:254,264-268` | The demo compares status and `code` only, not the full ErrorV1 schema or byte-equal bodies. The demo is not gate evidence; the acceptance tests remain the evidence. | None. |
+| SR-48 | Info | `infra/local/demo-s01.sh:148,161` | bash runs the INT/TERM trap only after the foreground child returns (e.g. `compose up --wait`, up to 180 s). Teardown still runs; observed. | None. |
+| SR-49 | Info | `adr-010:8`; `ADR_QUESTIONS.md` appended section, last paragraph | Both cite `docs/roadmap/`, which is not in the S01 commit; ADR_QUESTIONS names the branch (`claude/roadmap-s02-plus`), ADR-010 does not. | Optional: name the branch in `adr-010:8` too. |
+| SR-50 | Info | D-24 (`S01-ratified.md:55`) | D-24 asks for "a mapping table to blueprint §5"; no single table exists; the mapping is in each ADR header and Q-01. Not a security issue. | Orchestrator/owner. |
+
+Other notes: `gate-s01.sh` still discards an existing gate stack (pre-existing behaviour, now registered as Q-136). The untracked `docs/roadmap/` files were inside the working-tree secret scan (341 tracked + untracked-not-ignored files, docs included) and it was clean, so their presence does not change the result; the committed tree will be a subset.
+
+### 14.5 Root `README.md` status line
+`README.md:8` ("Current stage: **S00 complete — awaiting owner sign-off**") is stale. It was created in the S00 bootstrap commit `64eaceb` and last changed in the S00 gate commit `0dea291`. `S00_REVIEW.md` §5 does not list it by name among the S00 deliverables, so the rule is ambiguous for this file; under "safest restrictive default" I read it the same way as the orchestrator: **do not edit it** in this commit. A correction needs an owner ruling that the root README is a living document (a new question ID, assigned by the orchestrator from Q-138), or the current stage can be stated in an appended record such as `S01_GATE.md`. Severity: Info (misleading status, no security effect).
+
+### 14.6 Reviewer runs (real summary lines; sequential, never concurrent with the demo)
+- `make gate-s01` (foreground, 18:05–18:10Z): make exit 0; `1286 passed, 1 warning, 3 excluded in 287.28s`; `check-gate-report [s01]: OK: 1286 passed, 3 EXCLUDED (exactly the 3 ids of tests/gate_exclusions.toml), 0 failed, 0 errors, 0 skipped; compensating control verified: 4 named test(s), 5 testcase(s) PASSED; floor: 1286 >= 1286 passed, 38 required modules each passed`; `superuser-use-audit: 14203 log line(s) parsed, 3536 connection(s) received, 54 revenueos_app TCP session(s), 0 violation(s)`; `probe_roles_remaining=0`; commit `c9d6301…`; the three sha256 values equal §8.
+- `make gate-down`: exit 0.
+- `tests/.venv/bin/pytest tests/ci -q`: `404 passed in 28.31s`.
+- `make lint`: `All checks passed!` (exit 0). `.tools/bin/actionlint`: exit 0, no output.
+- `make scan-pins`: exit 0; `superuser-use-audit self-test: 13/13 ok`.
+- `make scan-secrets`: exit 0; `secret-scan: PASS (working tree clean; history: no finding outside the 12 baselined fingerprints)`; 30 commits scanned.
+
+### 14.7 Verdict and cleanup
+**APPROVE FOR COMMIT** for the seven in-scope paths as they stand (this section included). No condition blocks S01. SR-45 is an S02 gate condition (Q-133); SR-46…SR-50 are informational. Branch only, never `main`; this is not an S01 pass (`S01_GATE.md` §7, AGENTS.md). Owner actions from §13 (SR-25, SR-31, SR-42) are unchanged.
+
+Cleanup at 18:13Z: `docker ps -a` shows only `revenueos-local-postgres-1` (Up, healthy, StartedAt 17:46:39Z, 0 restarts); no `revenueos-api`/uvicorn process; ports 55433 and 58000 free (127.0.0.1 bind test); dockerd pid 23636 untouched. Nothing was committed; the only file I changed is this one (append).

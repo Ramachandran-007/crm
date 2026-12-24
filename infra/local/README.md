@@ -21,6 +21,7 @@ provisions cloud resources, and nothing here may be pointed at staging, pilot or
 | `rotate-local-passwords.sh` (+ `rotate_local_passwords.py`) | `make rotate-local-passwords`: replace stale local role passwords in `.env` and apply them to the running local cluster (Q-83 (ADR 1)) |
 | `rotation_selftest.py` | `make test-rotation` (SR-22): the rotation tool's automated test, on a throwaway tmpfs project and an env file generated from `.env.example` only |
 | `gate_preload.py` | Gate step: one accepted `POST /v1/goals` per tenant through the real API (non-vacuity rows) |
+| `demo-s01.sh` (+ `demo_s01.py`) | `make demo` (ROS-009): the S01 demonstration on the gate stack, see [Demo](#demo-make-demo-ros-009) |
 
 | Service | Image (exact tag) | Host address | Profile | First needed |
 |---|---|---|---|---|
@@ -64,6 +65,44 @@ docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env --p
 
 If no env file is supplied (and `infra/local/.env` does not exist), Compose **fails closed**: every credential
 uses `${VAR:?}` and the command errors instead of starting with blank or default passwords.
+
+## Demo (`make demo`, ROS-009)
+
+One command shows the S01 exit criteria through the real API, with synthetic tenants only:
+
+```bash
+cp infra/local/.env.example infra/local/.env   # once
+make bootstrap                                 # once
+make demo                                      # about 15 seconds; the first run also downloads the PostgreSQL image
+```
+
+It uses the **gate stack** (project `revenueos-gate`, port 55433, data on tmpfs), so it starts from a blank database
+every time and never touches the local stack or its volume. Each check prints what was done, the expected result and
+the actual result. The last line is `DEMO RESULT: PASS` (exit 0) or `DEMO RESULT: FAIL` (exit 1); a missing
+prerequisite is exit 2 with a one-line reason.
+
+| Step | Shown | Expected |
+|---|---|---|
+| 1 | `POST /v1/goals` as tenant A on a blank database | `202`; rows 0/0/0 before, 1/1/1 after (goals / goal_requests / outbox_events) |
+| 2 | The same request with the same `Idempotency-Key` | `202`, same `goal_id` and `event_id`; rows still 1/1/1 |
+| 3 | The same key with a changed body | `409 idempotency_key_conflict`; rows still 1/1/1 |
+| 4 | Tenant B reads tenant A's goal | `404 not_found`, the same answer as for an id that does not exist |
+| 5 | A forced error leaves no half-commit | **Not shown here; shown by `make gate-fi`.** The test-only fault hook needs a second API process started with a fault setting, and failure injection runs on the throwaway stack only |
+| 6 | The API process is stopped and a new one started | `GET` returns the same goal; the replay returns `202` with the same ids |
+| 7 | The PostgreSQL rows, read with the read-only inspector role | 1 row per table, all tenant A; the rows match the API answers |
+
+Step 6 restarts the **API process** only. A restart of PostgreSQL itself is covered by `make gate-fi` (throwaway
+stack with a persistent volume); the gate stack keeps its data in memory. After step 7 the script audits the
+connection log (no superuser session over TCP, S01-SEC-19), stops the API and removes the gate stack, also after a
+failure. Details of the run are in `build/demo-s01/` (git-ignored); no token, password or database URL is printed
+or written there by the demo.
+
+* `KEEP=1 make demo` leaves the gate PostgreSQL running and prints the command that shows the rows again. Stop it
+  with `make gate-down`.
+* The demo refuses to start (exit 2) while the gate stack exists (another gate or demo run, or one left up by
+  `make gate-s01` or `KEEP=1`): run `make gate-down` first. It never discards a database it did not start.
+* `REVENUEOS_DEMO_SELFTEST_FAIL=1 make demo` is the demo's own self-test: check 4.2 then expects a wrong status on
+  purpose, and the run must end with `DEMO RESULT: FAIL` and exit 1.
 
 ## Connecting
 

@@ -1,0 +1,1989 @@
+test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+test -x tests/.venv/bin/pytest || { echo "make: tests/.venv missing; run 'make bootstrap'" >&2; exit 2; }
+test -x infra/local/gate-s01.sh || { echo "make: infra/local/gate-s01.sh missing or not executable" >&2; exit 2; }
+infra/local/gate-s01.sh
+
+== gate-s01 [15:58:51Z] 0. prerequisites
+commit: 0dd963257351cfbe94922418587c34e61cadc891
+context: CI= GITHUB_ACTIONS= RUNNER_ENVIRONMENT= (profile: test, loopback only)
+
+== gate-s01 [15:58:51Z] 1. fresh gate PostgreSQL (project revenueos-gate, tmpfs data, connection logging); never the dev stack
+ Network revenueos-gate_default Creating 
+ Network revenueos-gate_default Created 
+ Container revenueos-gate-postgres-1 Creating 
+ Container revenueos-gate-postgres-1 Created 
+ Container revenueos-gate-postgres-1 Starting 
+ Container revenueos-gate-postgres-1 Started 
+ Container revenueos-gate-postgres-1 Waiting 
+ Container revenueos-gate-postgres-1 Healthy 
+NAME                        IMAGE                                                                                                                   COMMAND                  SERVICE    CREATED         STATUS                   PORTS
+revenueos-gate-postgres-1   mirror.gcr.io/library/postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7   "docker-entrypoint.s…"   postgres   6 seconds ago   Up 5 seconds (healthy)   127.0.0.1:55433->5432/tcp
+
+== gate-s01 [15:58:57Z] 2. S02 roles (step A), migrate from blank as the owner (migration URL only), step B
+s02-operator: step A done: revenueos_relay and revenueos_purge exist (no table privilege given); next: migrate
+0003_s02_events (head)
+s02-operator: step B done: revenueos_purge may delete expired goal_requests rows in database revenueos_test
+
+== gate-s01 [15:58:59Z] 3. seed synthetic tenants (owner) -> infra/local/.state/gate-s01-seed.env
+seed: tenant A 019b1a00-5eed-7000-8000-00000000000a active created
+seed: tenant B 019b1a00-5eed-7000-8000-00000000000b active created
+seed: tenant S 019b1a00-5eed-7000-8000-00000000000c suspended created
+seed: tenant R 019b1a00-5eed-7000-8000-00000000000d active created
+seed: wrote infra/local/.state/gate-s01-seed.env
+REVENUEOS_TENANT_A_ID=019b1a00-5eed-7000-8000-00000000000a
+REVENUEOS_TENANT_B_ID=019b1a00-5eed-7000-8000-00000000000b
+REVENUEOS_TENANT_S_ID=019b1a00-5eed-7000-8000-00000000000c
+REVENUEOS_TENANT_R_ID=019b1a00-5eed-7000-8000-00000000000d
+
+== gate-s01 [15:59:00Z] 4. provision the D-06 inspector (operator step over the container socket; after the last migration)
+rolname|rolsuper|rolbypassrls|rolcreaterole|rolcreatedb|rolreplication|rolinherit|rolcanlogin|memberships|members|role_settings|readable_tables
+revenueos_qa_inspector|f|t|f|f|f|f|t|0|0|{default_transaction_read_only=on}|8
+(1 row)
+inspector role 'revenueos_qa_inspector' provisioned on database revenueos_test (read-only, BYPASSRLS, no superuser).
+SR-12 operator window recorded (container clock): inspector 2026-12-25T15:59:00.366Z 2026-12-25T15:59:00.705Z
+
+== gate-s01 [15:59:00Z] 5. start the API: console script, test profile, app URL only, pool size 1, http://127.0.0.1:58000
+API ready (pid 13343): {"status":"ready"}
+
+== gate-s01 [15:59:01Z] 6. QA suite in GATE MODE (probe roles for the run only; SRQ-1 exclusion file in force)
+rolname|rolsuper|rolbypassrls|rolcanlogin|member_of
+probe_member|f|f|t|probe_mid
+probe_mid|f|f|f|revenueos_qa_inspector
+(2 rows)
+probe roles provisioned for this run; they are dropped when it ends.
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/user/crm
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 1761 items
+
+tests/acceptance/test_auth_and_tenancy.py .......................        [  1%]
+tests/acceptance/test_concurrency.py ..                                  [  1%]
+tests/acceptance/test_error_precedence.py ...................eee.......  [  3%]
+tests/acceptance/test_goal_create.py .....                               [  3%]
+tests/acceptance/test_health_and_seed.py ....                            [  3%]
+tests/acceptance/test_idempotency.py .......                             [  3%]
+tests/acceptance/test_number_rule.py ................................... [  5%]
+......                                                                   [  6%]
+tests/acceptance/test_s02_error_precedence.py ....                       [  6%]
+tests/acceptance/test_validation.py .................................... [  8%]
+......                                                                   [  8%]
+tests/ci/test_check_migrations_reviewed.py ............................. [ 10%]
+.......                                                                  [ 10%]
+tests/ci/test_ci_checks.py ...........................................   [ 13%]
+tests/ci/test_fi_stack_refusals.py ..................................... [ 15%]
+........................................................................ [ 19%]
+........................................................................ [ 23%]
+.......................................................                  [ 26%]
+tests/ci/test_gate_exclusions.py ....................................... [ 29%]
+.................................................                        [ 31%]
+tests/ci/test_gate_report.py ........................................... [ 34%]
+..............................                                           [ 35%]
+tests/ci/test_p18_ci_profile.py ............                             [ 36%]
+tests/ci/test_records_guard.py ......................................... [ 38%]
+............                                                             [ 39%]
+tests/contract/test_contracts_s01.py ................................... [ 41%]
+........................................................................ [ 45%]
+........................................................................ [ 49%]
+.....................................................                    [ 52%]
+tests/contract/test_contracts_s02.py ................................... [ 54%]
+..                                                                       [ 54%]
+tests/security/test_authn.py ...............                             [ 55%]
+tests/security/test_authz.py .......                                     [ 56%]
+tests/security/test_db_roles.py ............                             [ 56%]
+tests/security/test_errors.py ............                               [ 57%]
+tests/security/test_fault_hook.py .                                      [ 57%]
+tests/security/test_forced_429.py .....                                  [ 57%]
+tests/security/test_health.py ....                                       [ 58%]
+tests/security/test_idempotency.py ....................                  [ 59%]
+tests/security/test_injection.py .                                       [ 59%]
+tests/security/test_input_limits.py ..........                           [ 59%]
+tests/security/test_inspector_role.py ..                                 [ 59%]
+tests/security/test_internal_error.py ..                                 [ 60%]
+tests/security/test_logging.py ....                                      [ 60%]
+tests/security/test_outbound_disabled.py .                               [ 60%]
+tests/security/test_probe_roles.py .........................             [ 61%]
+tests/security/test_profile_safety.py .................................. [ 63%]
+........................................................................ [ 67%]
+........................................................................ [ 71%]
+...................................................................      [ 75%]
+tests/security/test_rls.py ..............                                [ 76%]
+tests/security/test_routing.py ....................                      [ 77%]
+tests/security/test_s02_app_role.py .................................... [ 79%]
+........                                                                 [ 80%]
+tests/security/test_s02_audit.py .......                                 [ 80%]
+tests/security/test_s02_authz.py ....................................... [ 82%]
+..................                                                       [ 83%]
+tests/security/test_s02_boot.py ......................                   [ 85%]
+tests/security/test_s02_idempotency.py ........                          [ 85%]
+tests/security/test_s02_purge.py ....                                    [ 85%]
+tests/security/test_s02_relay_role.py ....................               [ 86%]
+tests/security/test_s02_tenant.py .............................          [ 88%]
+tests/security/test_s02_transitions.py ................................. [ 90%]
+..........................................                               [ 92%]
+tests/security/test_superuser_guard.py .............                     [ 93%]
+tests/security/test_tenant.py ...........                                [ 94%]
+tests/security/test_tenant_status.py ................                    [ 95%]
+tests/security/test_tokens_helper.py .........                           [ 95%]
+tests/security/test_validation_rules.py ................................ [ 97%]
+..................                                                       [ 98%]
+tests/security/unit/test_s02_units.py .............                      [ 99%]
+tests/security/unit/test_token_clock.py ................                 [100%]
+
+=============================== warnings summary ===============================
+tests/security/test_forced_429.py::test_forced_429_is_labelled_forced_in_the_access_log
+  tests/security/test_forced_429.py:82: PytestWarning: record_property is incompatible with junit_family 'xunit2' (use 'legacy' or 'xunit1')
+    @pytest.mark.requires_env("REVENUEOS_API_LOG_FILE")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+==================================== PASSES ====================================
+________________________ test_api_runtime_role_observed ________________________
+----------------------------- Captured stdout call -----------------------------
+S01-SEC-10 observed API role: [('revenueos_app', 'revenueos_test')]
+________________ test_insert_denial_is_rls_not_a_broken_factory ________________
+----------------------------- Captured stdout call -----------------------------
+app role has no INSERT grant on: ['tenants'] (denial there is 42501 permission denied)
+_________________________ test_with_check_cross_tenant _________________________
+----------------------------- Captured stdout call -----------------------------
+S01-SEC-07 (b) denial mode per table: {'audit_log': 'permission denied', 'consumer_inbox': 'permission denied', 'domain_events': 'permission denied', 'goal_requests': 'permission denied', 'goals': 'permission denied', 'outbox_events': 'permission denied', 'tenants': 'permission denied'}
+___________________ test_cross_tenant_get_indistinguishable ____________________
+----------------------------- Captured stdout call -----------------------------
+S01-SEC-41 latencies (s, evidence only): {'cross': [0.013464, 0.01244, 0.012305, 0.011528, 0.014496], 'random': [0.013647, 0.014409, 0.013242, 0.014109, 0.011525], 'cross-upper': [0.010557, 0.008303, 0.009924, 0.012818, 0.015472]}
+----- generated xml file: /home/user/crm/build/gate-s01/s01-gate-junit.xml -----
+== gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+file: /home/user/crm/tests/gate_exclusions.toml sha256=5d213513ce0d69a3a2720c2e25ff4efa18b79c8ec39ced99920eef57f1444dd7
+EXCLUDED: 3
+EXCLUDED tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+    row: S01-SEC-80 (Q-9 N5, Q-10 edge 413): accurate Content-Length through the edge
+    ruling: docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only
+    compensating control: S01-SEC-79: the API's own byte-counted 64 KiB limit (tests/security/test_input_limits.py::test_limit_counts_bytes_read, tests/acceptance/test_error_precedence.py::test_row1b_413_streaming, ::test_row1_413_beats_415, ::test_n2_413_beats_401)
+    expires: first non-local deployment or G5, whichever comes first
+EXCLUDED tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+    row: S01-SEC-80 (Q-9 N5, Q-10 edge 413): chunked, no Content-Length, through the edge
+    ruling: docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only
+    compensating control: S01-SEC-79: the API's own byte-counted 64 KiB limit (tests/security/test_input_limits.py::test_limit_counts_bytes_read, tests/acceptance/test_error_precedence.py::test_row1b_413_streaming, ::test_row1_413_beats_415, ::test_n2_413_beats_401)
+    expires: first non-local deployment or G5, whichever comes first
+EXCLUDED tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+    row: S01-SEC-80 (Q-9 N5, Q-10 edge 413): Transfer-Encoding chunked with a lying Content-Length, through the edge
+    ruling: docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only
+    compensating control: S01-SEC-79: the API's own byte-counted 64 KiB limit (tests/security/test_input_limits.py::test_limit_counts_bytes_read, tests/acceptance/test_error_precedence.py::test_row1b_413_streaming, ::test_row1_413_beats_415, ::test_n2_413_beats_401)
+    expires: first non-local deployment or G5, whichever comes first
+=========================== short test summary info ============================
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc030_unauthenticated_post_is_401_and_writes_nothing[missing-header]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc030_unauthenticated_post_is_401_and_writes_nothing[bearer-no-token]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc030_unauthenticated_post_is_401_and_writes_nothing[garbage-bearer]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc030_unauthenticated_post_is_401_and_writes_nothing[basic-scheme]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc030_unauthenticated_post_is_401_and_writes_nothing[tampered-token-a]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc030_unauthenticated_post_is_401_and_writes_nothing[token-without-scheme]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc031_unauthenticated_get_is_401
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc032_cross_tenant_get_is_404_without_metadata
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc033_cross_tenant_replay_reveals_nothing
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc034_client_tenant_header_is_ignored[X-Tenant-Id]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc034_client_tenant_header_is_ignored[X-Tenant-ID]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc034_client_tenant_header_is_ignored[Tenant-Id]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc034_client_tenant_header_is_ignored[X-RevenueOS-Tenant]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc035_tenant_id_in_body_is_422[top-level]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc035_tenant_id_in_body_is_422[execution]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc035_tenant_id_in_body_is_422[target]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc036_client_authority_fields_are_422[capabilities-value0]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc036_client_authority_fields_are_422[risk_tier-R0]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc036_client_authority_fields_are_422[principal_id-00000000-0000-0000-0000-000000000001]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc036_client_authority_fields_are_422[status-completed]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc036_client_authority_fields_are_422[goal_id-00000000-0000-0000-0000-000000000002]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc036_client_authority_fields_are_422[policy_version-policy@9.9.9]
+PASSED tests/acceptance/test_auth_and_tenancy.py::test_acc037_principal_without_goal_create_is_403
+PASSED tests/acceptance/test_concurrency.py::test_acc020_concurrent_identical_requests_create_exactly_one_goal
+PASSED tests/acceptance/test_concurrency.py::test_acc021_concurrent_different_bodies_same_key_one_winner
+PASSED tests/acceptance/test_error_precedence.py::test_row1_413_beats_415
+PASSED tests/acceptance/test_error_precedence.py::test_row1b_413_streaming[chunked-no-content-length]
+PASSED tests/acceptance/test_error_precedence.py::test_row1b_413_streaming[chunked-lying-content-length-10]
+PASSED tests/acceptance/test_error_precedence.py::test_n2_413_beats_401
+PASSED tests/acceptance/test_error_precedence.py::test_row2_415_beats_401
+PASSED tests/acceptance/test_error_precedence.py::test_row3_401_beats_403[bad-signature]
+PASSED tests/acceptance/test_error_precedence.py::test_row3_401_beats_403[expired]
+PASSED tests/acceptance/test_error_precedence.py::test_row4_403_beats_429_forced[4a-403-tenant-status-vs-429-forced]
+PASSED tests/acceptance/test_error_precedence.py::test_row4_403_beats_429_forced[4b-403-capability-vs-429-forced]
+PASSED tests/acceptance/test_error_precedence.py::test_row5_429_beats_422_parse_forced[5a-rate_limited-vs-422-parse-forced]
+PASSED tests/acceptance/test_error_precedence.py::test_row5_429_beats_422_parse_forced[5b-spend_cap_reached-vs-422-parse-forced]
+PASSED tests/acceptance/test_error_precedence.py::test_row6a_422_parse_beats_409
+PASSED tests/acceptance/test_error_precedence.py::test_row6b_number_rule_collision_is_422_not_replay
+PASSED tests/acceptance/test_error_precedence.py::test_row6c_422_parse_beats_409[duplicate-key]
+PASSED tests/acceptance/test_error_precedence.py::test_row6c_422_parse_beats_409[negative-zero]
+PASSED tests/acceptance/test_error_precedence.py::test_row7_409_beats_422_validation
+PASSED tests/acceptance/test_error_precedence.py::test_n1_suspended_tenant_cannot_replay_cached_202
+PASSED tests/acceptance/test_error_precedence.py::test_n3_validation_lists_all_errors
+PASSED tests/acceptance/test_error_precedence.py::test_n4_unsupported_goal_type_wins_and_lists_all
+PASSED tests/acceptance/test_error_precedence.py::test_unknown_tenant_baseline_is_not_a_tenant_oracle
+PASSED tests/acceptance/test_error_precedence.py::test_ra_unknown_path_is_404_for_any_method
+PASSED tests/acceptance/test_error_precedence.py::test_rb_405_beats_413_415_401[content-length]
+PASSED tests/acceptance/test_error_precedence.py::test_rb_405_beats_413_415_401[chunked]
+PASSED tests/acceptance/test_error_precedence.py::test_rc_unknown_path_404_beats_413
+PASSED tests/acceptance/test_error_precedence.py::test_rd_put_goals_405_beats_401_403[no-auth]
+PASSED tests/acceptance/test_error_precedence.py::test_rd_put_goals_405_beats_401_403[suspended-tenant]
+PASSED tests/acceptance/test_goal_create.py::test_acc001_valid_post_returns_202_goal_accepted
+PASSED tests/acceptance/test_goal_create.py::test_acc002_exactly_one_goal_request_and_outbox_row
+PASSED tests/acceptance/test_goal_create.py::test_acc003_event_payload_has_no_credentials
+PASSED tests/acceptance/test_goal_create.py::test_acc004_owner_can_read_goal
+PASSED tests/acceptance/test_goal_create.py::test_acc005_goal_tenant_comes_from_principal
+PASSED tests/acceptance/test_health_and_seed.py::test_acc060_liveness_needs_no_auth_and_leaks_nothing
+PASSED tests/acceptance/test_health_and_seed.py::test_acc061_readiness_reports_ready_with_db_up
+PASSED tests/acceptance/test_health_and_seed.py::test_acc062_error_responses_carry_request_id
+PASSED tests/acceptance/test_health_and_seed.py::test_acc070_seed_tenants_are_synthetic
+PASSED tests/acceptance/test_idempotency.py::test_acc010_replay_same_key_same_body_returns_original
+PASSED tests/acceptance/test_idempotency.py::test_acc011_replay_with_reordered_keys_is_same_request
+PASSED tests/acceptance/test_idempotency.py::test_acc012_same_key_changed_body_is_409_without_mutation[intent]
+PASSED tests/acceptance/test_idempotency.py::test_acc012_same_key_changed_body_is_409_without_mutation[nested-number]
+PASSED tests/acceptance/test_idempotency.py::test_acc012_same_key_changed_body_is_409_without_mutation[nested-string]
+PASSED tests/acceptance/test_idempotency.py::test_acc013_conflict_does_not_poison_original_replay
+PASSED tests/acceptance/test_idempotency.py::test_acc014_same_key_two_tenants_creates_independent_goals
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[1.0-execution.max_model_spend_minor]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[1.0-execution.max_research_sources]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[1.0-success.qualified_accounts]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[1e2-execution.max_model_spend_minor]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[1e2-execution.max_research_sources]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[1e2-success.qualified_accounts]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[-0-execution.max_model_spend_minor]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[-0-execution.max_research_sources]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[-0-success.qualified_accounts]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[9007199254740992-execution.max_model_spend_minor]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[9007199254740992-execution.max_research_sources]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[9007199254740992-success.qualified_accounts]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[1E2-execution.max_model_spend_minor]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[1E2-execution.max_research_sources]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[1E2-success.qualified_accounts]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[0.0-execution.max_model_spend_minor]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[0.0-execution.max_research_sources]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[0.0-success.qualified_accounts]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[-0.0-execution.max_model_spend_minor]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[-0.0-execution.max_research_sources]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[-0.0-success.qualified_accounts]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[100.5-execution.max_model_spend_minor]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[100.5-execution.max_research_sources]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[100.5-success.qualified_accounts]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[2e-1-execution.max_model_spend_minor]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[2e-1-execution.max_research_sources]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[2e-1-success.qualified_accounts]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[1e400-execution.max_model_spend_minor]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[1e400-execution.max_research_sources]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[1e400-success.qualified_accounts]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[-9007199254740992-execution.max_model_spend_minor]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[-9007199254740992-execution.max_research_sources]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[-9007199254740992-success.qualified_accounts]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[18446744073709551616-execution.max_model_spend_minor]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[18446744073709551616-execution.max_research_sources]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_rejected_at_parse_time[18446744073709551616-success.qualified_accounts]
+PASSED tests/acceptance/test_number_rule.py::test_number_rule_runs_before_the_idempotency_lookup
+PASSED tests/acceptance/test_number_rule.py::test_money_boundary_controls_round_trip_exactly[0]
+PASSED tests/acceptance/test_number_rule.py::test_money_boundary_controls_round_trip_exactly[9007199254740991]
+PASSED tests/acceptance/test_number_rule.py::test_decimal_strings_are_not_numbers
+PASSED tests/acceptance/test_number_rule.py::test_validation_lists_every_field_error
+PASSED tests/acceptance/test_s02_error_precedence.py::test_each_adjacent_pair_first_check_wins
+PASSED tests/acceptance/test_s02_error_precedence.py::test_forced_429_sits_between_403_and_422
+PASSED tests/acceptance/test_s02_error_precedence.py::test_neg37_wrong_method_reads_no_body[commands-POST-methods0]
+PASSED tests/acceptance/test_s02_error_precedence.py::test_neg37_wrong_method_reads_no_body[events-GET-methods1]
+PASSED tests/acceptance/test_validation.py::test_acc040_outbound_enabled_true_is_422
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[intent-missing]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[intent-empty]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[intent-whitespace]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[intent-not-string]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[intent-2001-chars]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[intent-60k-chars]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[goal_type-missing]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[goal_type-unknown]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[target-not-object]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[success-negative]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[spend-negative]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[spend-float]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[sources-negative]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[sources-absurd]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[currency-invalid]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[deadline-not-datetime]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[deadline-past]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[deadline-naive]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[intent-bidi-override]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[industry_pack-unversioned]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[outbound-not-bool]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[unknown-top-level-field]
+PASSED tests/acceptance/test_validation.py::test_acc041_invalid_input_is_422_error_v1[unknown-nested-field]
+PASSED tests/acceptance/test_validation.py::test_acc041b_oversize_intent_body_is_413
+PASSED tests/acceptance/test_validation.py::test_acc042_non_object_or_malformed_body_is_422[malformed]
+PASSED tests/acceptance/test_validation.py::test_acc042_non_object_or_malformed_body_is_422[array]
+PASSED tests/acceptance/test_validation.py::test_acc042_non_object_or_malformed_body_is_422[null]
+PASSED tests/acceptance/test_validation.py::test_acc042_non_object_or_malformed_body_is_422[string]
+PASSED tests/acceptance/test_validation.py::test_acc042_non_object_or_malformed_body_is_422[empty]
+PASSED tests/acceptance/test_validation.py::test_acc042_non_object_or_malformed_body_is_422[truncated]
+PASSED tests/acceptance/test_validation.py::test_acc043_wrong_content_type_is_rejected
+PASSED tests/acceptance/test_validation.py::test_acc050_missing_idempotency_key_is_422
+PASSED tests/acceptance/test_validation.py::test_acc050_invalid_idempotency_key_is_422[too-short-7]
+PASSED tests/acceptance/test_validation.py::test_acc050_invalid_idempotency_key_is_422[too-long-129]
+PASSED tests/acceptance/test_validation.py::test_acc050_invalid_idempotency_key_is_422[space]
+PASSED tests/acceptance/test_validation.py::test_acc050_invalid_idempotency_key_is_422[punctuation]
+PASSED tests/acceptance/test_validation.py::test_acc050_invalid_idempotency_key_is_422[slash]
+PASSED tests/acceptance/test_validation.py::test_acc050_invalid_idempotency_key_is_422[unicode]
+PASSED tests/acceptance/test_validation.py::test_acc050_invalid_idempotency_key_is_422[embedded-tab]
+PASSED tests/acceptance/test_validation.py::test_acc051_boundary_key_lengths_are_accepted[8]
+PASSED tests/acceptance/test_validation.py::test_acc051_boundary_key_lengths_are_accepted[128]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_reviewer_probe_gives_exactly_eight_findings[.py]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_reviewer_probe_gives_exactly_eight_findings[.sql]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_the_repository_migrations_are_clean
+PASSED tests/ci/test_check_migrations_reviewed.py::test_0003_is_trusted_by_its_path_not_by_its_name
+PASSED tests/ci/test_check_migrations_reviewed.py::test_any_change_of_0003_is_refused
+PASSED tests/ci/test_check_migrations_reviewed.py::test_compliant_new_table_is_accepted
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[isolation without WITH CHECK]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[isolation or true]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[isolation name on another table]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[backfill policy outside 0003]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[role policy outside 0003]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[table-wide relay read]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[relay reads the payload]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[app rewrites the budget]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[app reads the audit log]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[table-wide outbox insert]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[unknown role]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[every table]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[grant option]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[role membership]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[default privileges]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[cascade]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[disabled trigger]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[receipt column]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_text_that_cannot_be_matched_is_a_finding[split token]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_text_that_cannot_be_matched_is_a_finding[joined literals]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_text_that_cannot_be_matched_is_a_finding[built name]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_text_that_cannot_be_matched_is_a_finding[comment]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_text_that_cannot_be_matched_is_a_finding[not python]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_a_changed_0003_is_found[USING (quarantined_at IS NULL) WITH CHECK (true)-USING (true) WITH CHECK (true)]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_a_changed_0003_is_found[interval '300 seconds'-interval '300 days']
+PASSED tests/ci/test_check_migrations_reviewed.py::test_a_changed_0003_is_found[    x("DROP POLICY m0003_backfill ON domain_events")\n-]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_a_changed_0003_is_found[AS RESTRICTIVE FOR DELETE-FOR DELETE]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_a_changed_0003_is_found[GRANT INSERT ON audit_log-GRANT SELECT, INSERT ON audit_log]
+PASSED tests/ci/test_check_migrations_reviewed.py::test_0003_may_drop_the_receipt_only_in_its_downgrade
+PASSED tests/ci/test_check_migrations_reviewed.py::test_the_loop_of_0001_is_accepted_only_for_its_frozen_bytes
+PASSED tests/ci/test_ci_checks.py::test_sec21_repository_migrations_are_clean
+PASSED tests/ci/test_ci_checks.py::test_sec21_self_test_every_fixture_is_named
+PASSED tests/ci/test_ci_checks.py::test_sec21_positive_control_has_no_false_positive
+PASSED tests/ci/test_ci_checks.py::test_sec21_nothing_to_scan_never_passes
+PASSED tests/ci/test_ci_checks.py::test_sec23_no_superuser_dsn_in_repository
+PASSED tests/ci/test_ci_checks.py::test_sec23_self_test_detects_superuser_dsns
+PASSED tests/ci/test_ci_checks.py::test_sec23_forbidden_users_are_configurable
+PASSED tests/ci/test_ci_checks.py::test_sec23_docs_are_scanned_and_example_placeholders_allowed
+PASSED tests/ci/test_ci_checks.py::test_retired_dsn_names_not_used_in_tests
+PASSED tests/ci/test_ci_checks.py::test_sec59_no_outbound_adapters_in_api
+PASSED tests/ci/test_ci_checks.py::test_sec59_self_test
+PASSED tests/ci/test_ci_checks.py::test_sr07_imperative_xfail_is_a_failure
+PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_fails_in_gate_mode[a_marker]
+PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_fails_in_gate_mode[b_skip_call]
+PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_fails_in_gate_mode[c_print_and_return]
+PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_fails_in_gate_mode[d_requires_env]
+PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_fails_in_gate_mode[f_fixture_skip]
+PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_fails_in_gate_mode[g_caught_blocked]
+PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_skips_in_dev_mode[a_marker]
+PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_skips_in_dev_mode[b_skip_call]
+PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_skips_in_dev_mode[c_print_and_return]
+PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_skips_in_dev_mode[d_requires_env]
+PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_skips_in_dev_mode[f_fixture_skip]
+PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_skips_in_dev_mode[g_caught_blocked]
+PASSED tests/ci/test_ci_checks.py::test_sr15_collection_skip_fails_in_gate_mode[importorskip]
+PASSED tests/ci/test_ci_checks.py::test_sr15_collection_skip_fails_in_gate_mode[module_report_blocked]
+PASSED tests/ci/test_ci_checks.py::test_sr15_collection_skip_fails_in_gate_mode[module_skip]
+PASSED tests/ci/test_ci_checks.py::test_sr15_collection_skip_dev_mode_is_reported_skipped[importorskip]
+PASSED tests/ci/test_ci_checks.py::test_sr15_collection_skip_dev_mode_is_reported_skipped[module_report_blocked]
+PASSED tests/ci/test_ci_checks.py::test_sr15_collection_skip_dev_mode_is_reported_skipped[module_skip]
+PASSED tests/ci/test_ci_checks.py::test_sr15_print_blocked_under_s_never_passes_gate[-s]
+PASSED tests/ci/test_ci_checks.py::test_sr15_print_blocked_under_s_never_passes_gate[--capture=no]
+PASSED tests/ci/test_ci_checks.py::test_sr15_print_blocked_under_s_dev_mode_is_skip
+PASSED tests/ci/test_ci_checks.py::test_sr15_every_blocked_path_uses_the_helper
+PASSED tests/ci/test_ci_checks.py::test_sec83_production_migrations_have_no_probe_roles
+PASSED tests/ci/test_ci_checks.py::test_sec83_self_test_every_fixture_is_named
+PASSED tests/ci/test_ci_checks.py::test_sec83_scan_of_nothing_fails
+PASSED tests/ci/test_ci_checks.py::test_sec86d_only_role_named_dsn_variables_outside_tests
+PASSED tests/ci/test_ci_checks.py::test_sec86d_self_test
+PASSED tests/ci/test_ci_checks.py::test_sec85_history_baseline_is_exactly_12_fingerprints
+PASSED tests/ci/test_ci_checks.py::test_sec22_application_sets_tenant_context_safely
+PASSED tests/ci/test_ci_checks.py::test_sec22_self_test_every_fixture_is_named
+PASSED tests/ci/test_ci_checks.py::test_sec22_scan_of_nothing_fails
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-local-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-local-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-local-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-local-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-local-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-local-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-gate-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-gate-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-gate-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-gate-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-gate-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-gate-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-other-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-other-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-other-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-other-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-other-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-other-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-suffix-glued-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-suffix-glued-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-suffix-glued-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-suffix-glued-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-suffix-glued-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-suffix-glued-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-underscore-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-underscore-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-underscore-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-underscore-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-underscore-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-underscore-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-trailing-dash-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-trailing-dash-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-trailing-dash-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-trailing-dash-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-trailing-dash-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-trailing-dash-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-uppercase-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-uppercase-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-uppercase-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-uppercase-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-uppercase-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-uppercase-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-env-local-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-env-local-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-env-local-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-env-local-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-env-local-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-env-local-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-dev-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-dev-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-dev-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-dev-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-dev-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-dev-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-gate-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-gate-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-gate-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-gate-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-gate-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-gate-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8000-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8000-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8000-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8000-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8000-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8000-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8001-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8001-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8001-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8001-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8001-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8001-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-58000-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-58000-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-58000-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-58000-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-58000-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-58000-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-dev-pg-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-dev-pg-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-dev-pg-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-dev-pg-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-dev-pg-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-dev-pg-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ports-equal-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ports-equal-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ports-equal-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ports-equal-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ports-equal-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ports-equal-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-privileged-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-privileged-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-privileged-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-privileged-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-privileged-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-privileged-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-not-numeric-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-not-numeric-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-not-numeric-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-not-numeric-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-not-numeric-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-not-numeric-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-production-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-production-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-production-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-production-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-production-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-production-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-staging-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-staging-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-staging-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-staging-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-staging-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-staging-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-without-opt-in-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-without-opt-in-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-without-opt-in-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-without-opt-in-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-without-opt-in-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-without-opt-in-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-other-ci-opt-in-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-other-ci-opt-in-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-other-ci-opt-in-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-other-ci-opt-in-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-other-ci-opt-in-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-other-ci-opt-in-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-ci-1-opt-in-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-ci-1-opt-in-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-ci-1-opt-in-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-ci-1-opt-in-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-ci-1-opt-in-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-ci-1-opt-in-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-no-runner-env-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-no-runner-env-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-no-runner-env-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-no-runner-env-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-no-runner-env-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-no-runner-env-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-self-hosted-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-self-hosted-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-self-hosted-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-self-hosted-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-self-hosted-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-self-hosted-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-runner-env-miscased-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-runner-env-miscased-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-runner-env-miscased-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-runner-env-miscased-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-runner-env-miscased-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-runner-env-miscased-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-not-true-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-not-true-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-not-true-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-not-true-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-not-true-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-not-true-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-only-no-ci-var-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-only-no-ci-var-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-only-no-ci-var-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-only-no-ci-var-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-only-no-ci-var-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-only-no-ci-var-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-no-opt-in-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-no-opt-in-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-no-opt-in-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-no-opt-in-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-no-opt-in-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-no-opt-in-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-opt-in-not-1-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-opt-in-not-1-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-opt-in-not-1-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-opt-in-not-1-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-opt-in-not-1-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-opt-in-not-1-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-env-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-env-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-env-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-env-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-env-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-env-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-project-gate-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-project-gate-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-project-gate-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-project-gate-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-project-gate-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-project-gate-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-port-gate-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-port-gate-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-port-gate-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-port-gate-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-port-gate-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-port-gate-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-api-port-58000-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-api-port-58000-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-api-port-58000-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-api-port-58000-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-api-port-58000-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-api-port-58000-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-profile-production-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-profile-production-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-profile-production-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-profile-production-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-profile-production-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-profile-production-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[unknown-option-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[unknown-option-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[unknown-option-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[unknown-option-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[unknown-option-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[unknown-option-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[infra-env-port-55432-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[infra-env-port-55432-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[infra-env-port-55432-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[infra-env-port-55432-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[infra-env-port-55432-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[infra-env-port-55432-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[infra-env-port-55433-up]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[infra-env-port-55433-down]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[infra-env-port-55433-pg-stop]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[infra-env-port-55433-pg-start]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[infra-env-port-55433-restart]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[infra-env-port-55433-status]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_unknown_command_refused
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_valid_config_reaches_docker[plain]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_valid_config_reaches_docker[profile-local]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_valid_config_reaches_docker[default-project]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_valid_config_reaches_docker[github-hosted-ci-opt-in]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_valid_config_reaches_docker[github-hosted-ci-explicit-project]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_valid_config_reaches_docker[github-hosted-ci-project-env]
+PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_never_uses_down_v_or_wildcard_volume_removal
+PASSED tests/ci/test_gate_exclusions.py::test_repository_file_lists_exactly_the_three_n5_ids
+PASSED tests/ci/test_gate_exclusions.py::test_repository_reason_equals_the_real_n5_reason
+PASSED tests/ci/test_gate_exclusions.py::test_repository_ids_are_collected_from_the_real_module
+PASSED tests/ci/test_gate_exclusions.py::test_repository_context_is_local_today
+PASSED tests/ci/test_gate_exclusions.py::test_github_hosted_ci_run_on_loopback_is_a_local_run
+PASSED tests/ci/test_gate_exclusions.py::test_github_hosted_ci_does_not_relax_the_invalidation[profile-unset]
+PASSED tests/ci/test_gate_exclusions.py::test_github_hosted_ci_does_not_relax_the_invalidation[api-remote]
+PASSED tests/ci/test_gate_exclusions.py::test_github_hosted_ci_does_not_relax_the_invalidation[dsn-remote]
+PASSED tests/ci/test_gate_exclusions.py::test_github_hosted_ci_does_not_relax_the_invalidation[deployment-marker]
+PASSED tests/ci/test_gate_exclusions.py::test_excluded_reported_excluded_never_passed
+PASSED tests/ci/test_gate_exclusions.py::test_excluded_reported_excluded_in_github_hosted_ci
+PASSED tests/ci/test_gate_exclusions.py::test_unlisted_blocked_still_fails
+PASSED tests/ci/test_gate_exclusions.py::test_unlisted_parametrisation_of_the_same_function_still_fails
+PASSED tests/ci/test_gate_exclusions.py::test_excluded_test_with_any_other_outcome_fails[passes-stale]
+PASSED tests/ci/test_gate_exclusions.py::test_excluded_test_with_any_other_outcome_fails[other-blocked-reason]
+PASSED tests/ci/test_gate_exclusions.py::test_excluded_test_with_any_other_outcome_fails[real-failure]
+PASSED tests/ci/test_gate_exclusions.py::test_caught_blocked_in_excluded_test_is_not_a_pass
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[no-match]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[wildcard-star]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[wildcard-partial]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[wildcard-qmark]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[function-prefix]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[module-prefix]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[directory-prefix]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[other-function]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[unruled-row]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[no-ruling-ref]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[entry-without-d52]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[entry-without-s01-ruling]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[top-ruling-without-d52]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[no-control]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[no-expiry]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[stage-s01]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[stage-s03]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[unknown-top-key]
+PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[unknown-entry-key]
+PASSED tests/ci/test_gate_exclusions.py::test_duplicate_entry_fails_the_run
+PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[profile-unset]
+PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[profile-production]
+PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[profile-staging]
+PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[profile-miscased]
+PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[api-url-remote]
+PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[edge-url-remote]
+PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[dsn-remote]
+PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[deployment-marker-env]
+PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[g5-gate-record]
+PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[s03-gate-record]
+PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[s10-gate-record]
+PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[s3-lower-case-gate-record]
+PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[unreadable-gate-record]
+PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[infra-non-local-dir]
+PASSED tests/ci/test_gate_exclusions.py::test_the_s02_gate_record_does_not_end_the_exclusion
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S03_GATE.md-for S01 and S02 only (D-52)]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S3_GATE.md-for S01 and S02 only (D-52)]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[s03_gate.md-for S01 and S02 only (D-52)]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S03_Gate.MD-for S01 and S02 only (D-52)]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S003_GATE.md-for S01 and S02 only (D-52)]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S100_GATE.md-for S01 and S02 only (D-52)]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[s12_gate.md-for S01 and S02 only (D-52)]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S03-GATE.md-for S01 and S02 only (D-52)]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S03GATE.md-for S01 and S02 only (D-52)]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S03_GATE_v2.md-for S01 and S02 only (D-52)]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S03_GATE-for S01 and S02 only (D-52)]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[s03_gate_0123abc-for S01 and S02 only (D-52)]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[\uff33\uff10\uff13_GATE.md-for S01 and S02 only (D-52)]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[G5_GATE.md-G5 reached]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[g5_gate.md-G5 reached]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[G5_Gate.md-G5 reached]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[G05_GATE.md-G5 reached]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[G6_GATE.md-G5 reached]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[SXX_GATE.md-stage cannot be read]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S_GATE.md-stage cannot be read]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[SGATE.md-stage cannot be read]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[SXXGATE.md-stage cannot be read]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S03a_GATE.md-stage cannot be read]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S2b_GATE.md-stage cannot be read]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[GATE.md-stage cannot be read]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[GATE_S02.md-stage cannot be read]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[stage-3-gate.md-stage cannot be read]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S-3_GATE.md-stage cannot be read]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[Sprint3_GATE.md-stage cannot be read]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[G_GATE.md-stage cannot be read]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[\u040503_GATE.md-stage cannot be read]
+PASSED tests/ci/test_gate_exclusions.py::test_sr106_records_up_to_s02_and_other_files_do_not_end_the_exclusion
+PASSED tests/ci/test_gate_exclusions.py::test_module_outside_the_run_is_inactive
+PASSED tests/ci/test_gate_exclusions.py::test_missing_module_fails_the_run
+PASSED tests/ci/test_gate_exclusions.py::test_deselection_does_not_hide_a_bad_entry
+PASSED tests/ci/test_gate_exclusions.py::test_dev_mode_ignores_the_file
+PASSED tests/ci/test_gate_report.py::test_s01_clean_run_passes_and_reports_exactly_the_excluded_ids
+PASSED tests/ci/test_gate_report.py::test_s01_warnings_part_is_ignored
+PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[excluded-passed]
+PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[excluded-failed]
+PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[excluded-plain-skip]
+PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[excluded-other-reason]
+PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[excluded-missing]
+PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[extra-skip]
+PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[failure]
+PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[error]
+PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[vacuous]
+PASSED tests/ci/test_gate_report.py::test_s01_bad_log_fails[skip]
+PASSED tests/ci/test_gate_report.py::test_s01_bad_log_fails[mismatch]
+PASSED tests/ci/test_gate_report.py::test_s01_bad_log_fails[deselected]
+PASSED tests/ci/test_gate_report.py::test_s01_bad_log_fails[section-missing-id]
+PASSED tests/ci/test_gate_report.py::test_s01_bad_log_fails[section-other-id]
+PASSED tests/ci/test_gate_report.py::test_s01_bad_log_fails[count]
+PASSED tests/ci/test_gate_report.py::test_s01_bad_log_fails[sha]
+PASSED tests/ci/test_gate_report.py::test_s01_bad_log_fails[no-summary]
+PASSED tests/ci/test_gate_report.py::test_real_shape_is_the_reviewed_run_and_the_floor_is_defined_once
+PASSED tests/ci/test_gate_report.py::test_pinned_required_modules_exist_and_discovery_adds_the_rest
+PASSED tests/ci/test_gate_report.py::test_discovery_requires_new_modules_and_skips_ignored_and_hidden_dirs
+PASSED tests/ci/test_gate_report.py::test_s01_real_shape_passes_and_prints_the_compensating_tests_as_verified
+PASSED tests/ci/test_gate_report.py::test_s01_reviewer_probe_p9_all_14_sec79_tests_removed_counts_fixed_fails
+PASSED tests/ci/test_gate_report.py::test_s01_one_compensating_test_missing_fails_naming_it[tests/security/test_input_limits.py::test_limit_counts_bytes_read]
+PASSED tests/ci/test_gate_report.py::test_s01_one_compensating_test_missing_fails_naming_it[tests/acceptance/test_error_precedence.py::test_row1b_413_streaming]
+PASSED tests/ci/test_gate_report.py::test_s01_one_compensating_test_missing_fails_naming_it[tests/acceptance/test_error_precedence.py::test_row1_413_beats_415]
+PASSED tests/ci/test_gate_report.py::test_s01_one_compensating_test_missing_fails_naming_it[tests/acceptance/test_error_precedence.py::test_n2_413_beats_401]
+PASSED tests/ci/test_gate_report.py::test_s01_compensating_test_not_passed_fails_naming_it[tests/security/test_input_limits.py::test_limit_counts_bytes_read-skipped-skipped]
+PASSED tests/ci/test_gate_report.py::test_s01_compensating_test_not_passed_fails_naming_it[tests/security/test_input_limits.py::test_limit_counts_bytes_read-failure-failed]
+PASSED tests/ci/test_gate_report.py::test_s01_compensating_test_not_passed_fails_naming_it[tests/security/test_input_limits.py::test_limit_counts_bytes_read-error-error]
+PASSED tests/ci/test_gate_report.py::test_s01_compensating_test_not_passed_fails_naming_it[tests/acceptance/test_error_precedence.py::test_row1b_413_streaming[chunked-lying-content-length-10]-skipped-skipped]
+PASSED tests/ci/test_gate_report.py::test_s01_compensating_test_not_passed_fails_naming_it[tests/acceptance/test_error_precedence.py::test_row1b_413_streaming[chunked-lying-content-length-10]-failure-failed]
+PASSED tests/ci/test_gate_report.py::test_s01_compensating_test_not_passed_fails_naming_it[tests/acceptance/test_error_precedence.py::test_row1b_413_streaming[chunked-lying-content-length-10]-error-error]
+PASSED tests/ci/test_gate_report.py::test_s01_required_module_dropped_fails
+PASSED tests/ci/test_gate_report.py::test_s01_below_the_floor_fails_and_at_the_floor_passes
+PASSED tests/ci/test_gate_report.py::test_s01_p10_one_parametrization_of_a_compensating_test_removed_fails
+PASSED tests/ci/test_gate_report.py::test_s01_extra_parametrization_of_a_compensating_test_fails
+PASSED tests/ci/test_gate_report.py::test_s01_duplicate_testcase_entries_fail
+PASSED tests/ci/test_gate_report.py::test_s01_equivalent_control_text_passes
+PASSED tests/ci/test_gate_report.py::test_s01_p13_partly_unparseable_control_text_with_its_tests_removed_fails
+PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[extra-ref]
+PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[ref-removed]
+PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[bare-module-instead]
+PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[single-param-instead]
+PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[dangling-shorthand]
+PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[no-test-named]
+PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[unknown-test]
+PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[self-reference]
+PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[module-with-the-exclusion]
+PASSED tests/ci/test_gate_report.py::test_parse_node_refs[shorthand-inherits]
+PASSED tests/ci/test_gate_report.py::test_parse_node_refs[trailing-period]
+PASSED tests/ci/test_gate_report.py::test_parse_node_refs[param]
+PASSED tests/ci/test_gate_report.py::test_parse_node_refs[bare-module]
+PASSED tests/ci/test_gate_report.py::test_parse_node_refs[dedup]
+PASSED tests/ci/test_gate_report.py::test_parse_node_refs[unparseable]
+PASSED tests/ci/test_gate_report.py::test_parse_node_refs[dangling]
+PASSED tests/ci/test_gate_report.py::test_unreadable_junit_is_exit_2
+PASSED tests/ci/test_gate_report.py::test_fi_real_shape_is_the_reviewed_run_and_every_module_is_pinned
+PASSED tests/ci/test_gate_report.py::test_fi_real_shape_passes
+PASSED tests/ci/test_gate_report.py::test_fi_one_testcase_missing_fails[one-test]
+PASSED tests/ci/test_gate_report.py::test_fi_one_testcase_missing_fails[one-parametrization]
+PASSED tests/ci/test_gate_report.py::test_fi_one_testcase_missing_fails[one-test-of-a-small-module]
+PASSED tests/ci/test_gate_report.py::test_fi_added_testcase_without_raising_the_count_fails
+PASSED tests/ci/test_gate_report.py::test_fi_whole_module_missing_fails_even_if_deleted[tests/failure_injection/test_db_outage.py]
+PASSED tests/ci/test_gate_report.py::test_fi_whole_module_missing_fails_even_if_deleted[tests/failure_injection/test_s02_processes.py]
+PASSED tests/ci/test_gate_report.py::test_fi_unpinned_module_fails
+PASSED tests/ci/test_gate_report.py::test_fi_duplicate_testcase_does_not_replace_a_missing_one
+PASSED tests/ci/test_gate_report.py::test_fi_bad_run_fails[module-missing]
+PASSED tests/ci/test_gate_report.py::test_fi_bad_run_fails[skip]
+PASSED tests/ci/test_gate_report.py::test_fi_bad_run_fails[excluded]
+PASSED tests/ci/test_gate_report.py::test_fi_bad_run_fails[failure]
+PASSED tests/ci/test_gate_report.py::test_fi_bad_run_fails[mismatch]
+PASSED tests/ci/test_p18_ci_profile.py::test_p18_no_ci_profile_anywhere
+PASSED tests/ci/test_p18_ci_profile.py::test_p18_detector_self_test
+PASSED tests/ci/test_p18_ci_profile.py::test_p18_makefile_suite_runs_on_the_test_db_use_profile_test
+PASSED tests/ci/test_p18_ci_profile.py::test_p18_gate_script_runs_everything_with_profile_test[infra/local/gate-a07.sh]
+PASSED tests/ci/test_p18_ci_profile.py::test_p18_gate_script_runs_everything_with_profile_test[infra/local/gate-s01.sh]
+PASSED tests/ci/test_p18_ci_profile.py::test_p18_wrapper_refuses_other_profiles[ci]
+PASSED tests/ci/test_p18_ci_profile.py::test_p18_wrapper_refuses_other_profiles[production]
+PASSED tests/ci/test_p18_ci_profile.py::test_p18_wrapper_refuses_other_profiles[staging]
+PASSED tests/ci/test_p18_ci_profile.py::test_p18_wrapper_refuses_other_profiles[]
+PASSED tests/ci/test_p18_ci_profile.py::test_p18_wrapper_refuses_other_profiles[Test]
+PASSED tests/ci/test_p18_ci_profile.py::test_p18_workflow_jobs_that_call_pytest_set_profile_test
+PASSED tests/ci/test_p18_ci_profile.py::test_p18_workflow_job_detector_self_test
+PASSED tests/ci/test_records_guard.py::test_frozen_records_of_this_repository_are_intact
+PASSED tests/ci/test_records_guard.py::test_untouched_copy_passes_and_is_compared_with_the_base
+PASSED tests/ci/test_records_guard.py::test_edit_in_the_middle_fails[docs/evidence/S01_GATE.md]
+PASSED tests/ci/test_records_guard.py::test_edit_in_the_middle_fails[docs/decisions/S01-ratified.md]
+PASSED tests/ci/test_records_guard.py::test_inserted_line_fails[docs/evidence/S01_GATE.md]
+PASSED tests/ci/test_records_guard.py::test_inserted_line_fails[docs/decisions/S01-ratified.md]
+PASSED tests/ci/test_records_guard.py::test_truncation_fails[docs/evidence/S01_GATE.md-changed]
+PASSED tests/ci/test_records_guard.py::test_truncation_fails[docs/decisions/S01-ratified.md-cut]
+PASSED tests/ci/test_records_guard.py::test_deleted_or_renamed_record_fails[docs/evidence/S01_GATE.md]
+PASSED tests/ci/test_records_guard.py::test_deleted_or_renamed_record_fails[docs/decisions/S01-ratified.md]
+PASSED tests/ci/test_records_guard.py::test_append_passes_only_for_append_only_records
+PASSED tests/ci/test_records_guard.py::test_appended_text_cannot_extend_the_last_recorded_line
+PASSED tests/ci/test_records_guard.py::test_file_added_to_an_evidence_directory_fails
+PASSED tests/ci/test_records_guard.py::test_executable_record_fails[False]
+PASSED tests/ci/test_records_guard.py::test_executable_record_fails[True]
+PASSED tests/ci/test_records_guard.py::test_untracked_record_fails
+PASSED tests/ci/test_records_guard.py::test_record_behind_a_symbolic_link_fails[docs/evidence/S01_GATE.md]
+PASSED tests/ci/test_records_guard.py::test_record_behind_a_symbolic_link_fails[docs/evidence]
+PASSED tests/ci/test_records_guard.py::test_record_behind_a_symbolic_link_fails[docs]
+PASSED tests/ci/test_records_guard.py::test_removed_manifest_entry_fails[docs/evidence/S01_GATE.md]
+PASSED tests/ci/test_records_guard.py::test_removed_manifest_entry_fails[docs/decisions/S01-ratified.md]
+PASSED tests/ci/test_records_guard.py::test_removed_closed_directory_fails
+PASSED tests/ci/test_records_guard.py::test_shortened_prefix_fails
+PASSED tests/ci/test_records_guard.py::test_edit_with_a_matching_new_hash_still_fails
+PASSED tests/ci/test_records_guard.py::test_frozen_entry_loosened_to_append_only_fails
+PASSED tests/ci/test_records_guard.py::test_append_after_the_prefix_is_protected_once_it_is_on_the_base
+PASSED tests/ci/test_records_guard.py::test_prefix_moved_forward_after_an_append_passes
+PASSED tests/ci/test_records_guard.py::test_base_without_a_manifest_uses_the_commit_that_added_it
+PASSED tests/ci/test_records_guard.py::test_deleting_and_adding_the_manifest_again_does_not_reset_the_base
+PASSED tests/ci/test_records_guard.py::test_merge_that_hides_the_first_manifest_does_not_reset_the_base
+PASSED tests/ci/test_records_guard.py::test_rewritten_first_commit_fails_closed
+PASSED tests/ci/test_records_guard.py::test_manifest_never_committed_is_a_notice
+PASSED tests/ci/test_records_guard.py::test_shallow_clone_is_not_mistaken_for_the_first_commit
+PASSED tests/ci/test_records_guard.py::test_missing_base_is_a_notice_unless_required
+PASSED tests/ci/test_records_guard.py::test_unusable_manifest_fails[]
+PASSED tests/ci/test_records_guard.py::test_unusable_manifest_fails[[[record]\n]
+PASSED tests/ci/test_records_guard.py::test_unusable_manifest_fails[[[record]]\npath = "../x"\n]
+PASSED tests/ci/test_records_guard.py::test_question_ids_of_this_repository_are_valid
+PASSED tests/ci/test_records_guard.py::test_duplicate_question_id_fails
+PASSED tests/ci/test_records_guard.py::test_new_question_needs_a_new_next_free_note
+PASSED tests/ci/test_records_guard.py::test_removed_question_row_fails
+PASSED tests/ci/test_records_guard.py::test_unregistered_question_id_fails_in_any_tracked_file
+PASSED tests/ci/test_records_guard.py::test_aliases_ranges_and_next_free_mentions_pass
+PASSED tests/ci/test_records_guard.py::test_repeat_section_must_name_a_registered_question
+PASSED tests/ci/test_records_guard.py::test_gap_in_the_register_fails
+PASSED tests/ci/test_records_guard.py::test_unicode_hyphens_are_read_as_hyphens[\u2010]
+PASSED tests/ci/test_records_guard.py::test_unicode_hyphens_are_read_as_hyphens[\u2011]
+PASSED tests/ci/test_records_guard.py::test_unicode_hyphens_are_read_as_hyphens[\u2012]
+PASSED tests/ci/test_records_guard.py::test_unicode_hyphens_are_read_as_hyphens[\u2013]
+PASSED tests/ci/test_records_guard.py::test_unicode_hyphens_are_read_as_hyphens[\u2014]
+PASSED tests/ci/test_records_guard.py::test_unicode_hyphens_are_read_as_hyphens[\u2015]
+PASSED tests/ci/test_records_guard.py::test_unicode_hyphens_are_read_as_hyphens[\u2212]
+PASSED tests/ci/test_records_guard.py::test_unicode_hyphens_are_read_as_hyphens[\uff0d]
+PASSED tests/contract/test_contracts_s01.py::test_ct001_agreed_surface_is_exported[GoalCreateV1]
+PASSED tests/contract/test_contracts_s01.py::test_ct001_agreed_surface_is_exported[GoalAcceptedV1]
+PASSED tests/contract/test_contracts_s01.py::test_ct001_agreed_surface_is_exported[GoalReadV1]
+PASSED tests/contract/test_contracts_s01.py::test_ct001_agreed_surface_is_exported[ErrorV1]
+PASSED tests/contract/test_contracts_s01.py::test_ct001_agreed_surface_is_exported[ErrorCode]
+PASSED tests/contract/test_contracts_s01.py::test_ct001_agreed_surface_is_exported[EventEnvelopeV1]
+PASSED tests/contract/test_contracts_s01.py::test_ct001_agreed_surface_is_exported[canonical_request_hash]
+PASSED tests/contract/test_contracts_s01.py::test_ct001_agreed_surface_is_exported[validate_idempotency_key]
+PASSED tests/contract/test_contracts_s01.py::test_ct002_models_are_pydantic[GoalCreateV1]
+PASSED tests/contract/test_contracts_s01.py::test_ct002_models_are_pydantic[GoalAcceptedV1]
+PASSED tests/contract/test_contracts_s01.py::test_ct002_models_are_pydantic[GoalReadV1]
+PASSED tests/contract/test_contracts_s01.py::test_ct002_models_are_pydantic[ErrorV1]
+PASSED tests/contract/test_contracts_s01.py::test_ct002_models_are_pydantic[EventEnvelopeV1]
+PASSED tests/contract/test_contracts_s01.py::test_ct003_blueprint_example_validates
+PASSED tests/contract/test_contracts_s01.py::test_ct004_tenant_id_is_rejected_anywhere[tenant_id-in-top-level]
+PASSED tests/contract/test_contracts_s01.py::test_ct004_tenant_id_is_rejected_anywhere[tenant_id-in-target]
+PASSED tests/contract/test_contracts_s01.py::test_ct004_tenant_id_is_rejected_anywhere[tenant_id-in-success]
+PASSED tests/contract/test_contracts_s01.py::test_ct004_tenant_id_is_rejected_anywhere[tenant_id-in-execution]
+PASSED tests/contract/test_contracts_s01.py::test_ct005_unknown_or_authority_fields_are_rejected[foo]
+PASSED tests/contract/test_contracts_s01.py::test_ct005_unknown_or_authority_fields_are_rejected[capabilities]
+PASSED tests/contract/test_contracts_s01.py::test_ct005_unknown_or_authority_fields_are_rejected[risk_tier]
+PASSED tests/contract/test_contracts_s01.py::test_ct005_unknown_or_authority_fields_are_rejected[principal_id]
+PASSED tests/contract/test_contracts_s01.py::test_ct005_unknown_or_authority_fields_are_rejected[status]
+PASSED tests/contract/test_contracts_s01.py::test_ct005_unknown_or_authority_fields_are_rejected[goal_id]
+PASSED tests/contract/test_contracts_s01.py::test_ct006_outbound_enabled_true_is_rejected
+PASSED tests/contract/test_contracts_s01.py::test_ct007_invalid_values_are_rejected[intent-]
+PASSED tests/contract/test_contracts_s01.py::test_ct007_invalid_values_are_rejected[intent-value1]
+PASSED tests/contract/test_contracts_s01.py::test_ct007_invalid_values_are_rejected[goal_type-send_bulk_email]
+PASSED tests/contract/test_contracts_s01.py::test_ct007_invalid_values_are_rejected[execution.max_model_spend_minor--1]
+PASSED tests/contract/test_contracts_s01.py::test_ct007_invalid_values_are_rejected[execution.max_research_sources--5]
+PASSED tests/contract/test_contracts_s01.py::test_ct007_invalid_values_are_rejected[execution.currency-rupees]
+PASSED tests/contract/test_contracts_s01.py::test_ct007_invalid_values_are_rejected[execution.deadline-tomorrow]
+PASSED tests/contract/test_contracts_s01.py::test_ct007_invalid_values_are_rejected[success.qualified_accounts--1]
+PASSED tests/contract/test_contracts_s01.py::test_ct008_validation_errors_do_not_echo_input
+PASSED tests/contract/test_contracts_s01.py::test_ct008b_safe_validation_details_do_not_echo_input
+PASSED tests/contract/test_contracts_s01.py::test_ct010_hash_is_key_order_independent
+PASSED tests/contract/test_contracts_s01.py::test_ct011_hash_is_whitespace_independent_after_parse
+PASSED tests/contract/test_contracts_s01.py::test_ct012_hash_changes_when_body_changes[intent-different]
+PASSED tests/contract/test_contracts_s01.py::test_ct012_hash_changes_when_body_changes[success.qualified_accounts-31]
+PASSED tests/contract/test_contracts_s01.py::test_ct012_hash_changes_when_body_changes[execution.currency-USD]
+PASSED tests/contract/test_contracts_s01.py::test_ct013_hash_is_stable_string
+PASSED tests/contract/test_contracts_s01.py::test_ct014_hash_distinguishes_types
+PASSED tests/contract/test_contracts_s01.py::test_ct014b_hash_and_fingerprint_reject_floats[1.5]
+PASSED tests/contract/test_contracts_s01.py::test_ct014b_hash_and_fingerprint_reject_floats[5.0]
+PASSED tests/contract/test_contracts_s01.py::test_ct014b_hash_and_fingerprint_reject_floats[0.0]
+PASSED tests/contract/test_contracts_s01.py::test_ct014b_hash_and_fingerprint_reject_floats[-0.0]
+PASSED tests/contract/test_contracts_s01.py::test_ct014b_hash_and_fingerprint_reject_floats[1e2]
+PASSED tests/contract/test_contracts_s01.py::test_ct014b_hash_and_fingerprint_reject_floats[2^53-float]
+PASSED tests/contract/test_contracts_s01.py::test_ct015_valid_keys_accepted[abcdefgh]
+PASSED tests/contract/test_contracts_s01.py::test_ct015_valid_keys_accepted[key1]
+PASSED tests/contract/test_contracts_s01.py::test_ct015_valid_keys_accepted[Ab3_-xyz]
+PASSED tests/contract/test_contracts_s01.py::test_ct015_valid_keys_accepted[qa-0123456789_ABC-def]
+PASSED tests/contract/test_contracts_s01.py::test_ct016_invalid_keys_rejected[empty]
+PASSED tests/contract/test_contracts_s01.py::test_ct016_invalid_keys_rejected[7]
+PASSED tests/contract/test_contracts_s01.py::test_ct016_invalid_keys_rejected[129]
+PASSED tests/contract/test_contracts_s01.py::test_ct016_invalid_keys_rejected[space]
+PASSED tests/contract/test_contracts_s01.py::test_ct016_invalid_keys_rejected[punct]
+PASSED tests/contract/test_contracts_s01.py::test_ct016_invalid_keys_rejected[slash]
+PASSED tests/contract/test_contracts_s01.py::test_ct016_invalid_keys_rejected[unicode]
+PASSED tests/contract/test_contracts_s01.py::test_ct016_invalid_keys_rejected[lead-space]
+PASSED tests/contract/test_contracts_s01.py::test_ct016_invalid_keys_rejected[newline]
+PASSED tests/contract/test_contracts_s01.py::test_ct016_invalid_keys_rejected[none]
+PASSED tests/contract/test_contracts_s01.py::test_ct017_error_codes_match_d03_plus_q8_plus_q7
+PASSED tests/contract/test_contracts_s01.py::test_ct017b_error_code_http_status[dependency_unavailable-503]
+PASSED tests/contract/test_contracts_s01.py::test_ct017b_error_code_http_status[forbidden-403]
+PASSED tests/contract/test_contracts_s01.py::test_ct017b_error_code_http_status[idempotency_key_conflict-409]
+PASSED tests/contract/test_contracts_s01.py::test_ct017b_error_code_http_status[internal_error-500]
+PASSED tests/contract/test_contracts_s01.py::test_ct017b_error_code_http_status[invalid_transition-409]
+PASSED tests/contract/test_contracts_s01.py::test_ct017b_error_code_http_status[method_not_allowed-405]
+PASSED tests/contract/test_contracts_s01.py::test_ct017b_error_code_http_status[not_found-404]
+PASSED tests/contract/test_contracts_s01.py::test_ct017b_error_code_http_status[payload_too_large-413]
+PASSED tests/contract/test_contracts_s01.py::test_ct017b_error_code_http_status[rate_limited-429]
+PASSED tests/contract/test_contracts_s01.py::test_ct017b_error_code_http_status[spend_cap_reached-429]
+PASSED tests/contract/test_contracts_s01.py::test_ct017b_error_code_http_status[unauthenticated-401]
+PASSED tests/contract/test_contracts_s01.py::test_ct017b_error_code_http_status[unsupported_goal_type-422]
+PASSED tests/contract/test_contracts_s01.py::test_ct017b_error_code_http_status[unsupported_media_type-415]
+PASSED tests/contract/test_contracts_s01.py::test_ct017b_error_code_http_status[validation_failed-422]
+PASSED tests/contract/test_contracts_s01.py::test_ct017b_error_code_http_status[version_conflict-409]
+PASSED tests/contract/test_contracts_s01.py::test_ct017d_retry_after_codes
+PASSED tests/contract/test_contracts_s01.py::test_ct017e_spend_cap_error_body_is_valid_error_v1
+PASSED tests/contract/test_contracts_s01.py::test_ct017f_allow_header_codes
+PASSED tests/contract/test_contracts_s01.py::test_ct017g_method_not_allowed_example_validates
+PASSED tests/contract/test_contracts_s01.py::test_ct017c_old_conflict_code_is_not_a_valid_error_v1
+PASSED tests/contract/test_contracts_s01.py::test_ct018_error_v1_shape_and_extra_forbidden
+PASSED tests/contract/test_contracts_s01.py::test_ct019_goal_accepted_matches_d10_shape
+PASSED tests/contract/test_contracts_s01.py::test_ct019b_goal_accepted_rejects_non_d10_next[free-text]
+PASSED tests/contract/test_contracts_s01.py::test_ct019b_goal_accepted_rejects_non_d10_next[other-action]
+PASSED tests/contract/test_contracts_s01.py::test_ct019b_goal_accepted_rejects_non_d10_next[href-other-goal]
+PASSED tests/contract/test_contracts_s01.py::test_ct019b_goal_accepted_rejects_non_d10_next[absolute-url]
+PASSED tests/contract/test_contracts_s01.py::test_ct019b_goal_accepted_rejects_non_d10_next[no-href]
+PASSED tests/contract/test_contracts_s01.py::test_ct019b_goal_accepted_rejects_non_d10_next[extra-key]
+PASSED tests/contract/test_contracts_s01.py::test_ct020_goal_read_exposes_no_tenant_id
+PASSED tests/contract/test_contracts_s01.py::test_ct021_goal_created_envelope_validates_and_requires_tenant
+PASSED tests/contract/test_contracts_s01.py::test_ct021b_envelope_has_no_pre_d02_names
+PASSED tests/contract/test_contracts_s01.py::test_ct021c_envelope_rejects_pre_d02_fields[nested-aggregate]
+PASSED tests/contract/test_contracts_s01.py::test_ct021c_envelope_rejects_pre_d02_fields[nested-actor]
+PASSED tests/contract/test_contracts_s01.py::test_ct021c_envelope_rejects_pre_d02_fields[occurred_at]
+PASSED tests/contract/test_contracts_s01.py::test_ct021c_envelope_rejects_pre_d02_fields[schema_version]
+PASSED tests/contract/test_contracts_s01.py::test_ct022_envelope_rejects_unknown_or_malformed[unregistered-type]
+PASSED tests/contract/test_contracts_s01.py::test_ct022_envelope_rejects_unknown_or_malformed[extra-field]
+PASSED tests/contract/test_contracts_s01.py::test_ct022_envelope_rejects_unknown_or_malformed[bad-tenant]
+PASSED tests/contract/test_contracts_s01.py::test_ct022_envelope_rejects_unknown_or_malformed[non-utc-time]
+PASSED tests/contract/test_contracts_s01.py::test_ct022_envelope_rejects_unknown_or_malformed[wrong-aggregate-type]
+PASSED tests/contract/test_contracts_s01.py::test_ct023_goal_created_payload_carries_no_free_text_intent
+PASSED tests/contract/test_contracts_s01.py::test_ct024_outbox_columns_map_one_to_one_to_envelope
+PASSED tests/contract/test_contracts_s01.py::test_ct025_goal_create_s01_allowlist
+PASSED tests/contract/test_contracts_s01.py::test_ct026_money_is_integer_paise[float-int]
+PASSED tests/contract/test_contracts_s01.py::test_ct026_money_is_integer_paise[fraction]
+PASSED tests/contract/test_contracts_s01.py::test_ct026_money_is_integer_paise[negative]
+PASSED tests/contract/test_contracts_s01.py::test_ct026_money_is_integer_paise[2^53]
+PASSED tests/contract/test_contracts_s01.py::test_ct026_money_is_integer_paise[bool]
+PASSED tests/contract/test_contracts_s01.py::test_ct026_money_is_integer_paise[string]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1.0-array]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1.0-nested]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1.0-top]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[0.0-array]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[0.0-nested]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[0.0-top]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[5.0-array]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[5.0-nested]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[5.0-top]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[100.5-array]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[100.5-nested]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[100.5-top]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[-1.5-array]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[-1.5-nested]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[-1.5-top]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[-0.0-array]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[-0.0-nested]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[-0.0-top]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1e2-array]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1e2-nested]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1e2-top]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1E2-array]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1E2-nested]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1E2-top]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1e-2-array]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1e-2-nested]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1e-2-top]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1E+2-array]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1E+2-nested]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1E+2-top]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[2e4-array]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[2e4-nested]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[2e4-top]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1e400-array]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1e400-nested]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[1e400-top]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[-0-array]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[-0-nested]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[-0-top]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[9007199254740992-array]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[9007199254740992-nested]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[9007199254740992-top]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[-9007199254740992-array]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[-9007199254740992-nested]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[-9007199254740992-top]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[9007199254740993-array]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[9007199254740993-nested]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[9007199254740993-top]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[123456789012345678901234567890-array]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[123456789012345678901234567890-nested]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_number_rule_reasons[123456789012345678901234567890-top]
+PASSED tests/contract/test_contracts_s01.py::test_ct027_reason_values_are_the_documented_strings
+PASSED tests/contract/test_contracts_s01.py::test_ct027c_number_rule_controls_accepted[0]
+PASSED tests/contract/test_contracts_s01.py::test_ct027c_number_rule_controls_accepted[1]
+PASSED tests/contract/test_contracts_s01.py::test_ct027c_number_rule_controls_accepted[-1]
+PASSED tests/contract/test_contracts_s01.py::test_ct027c_number_rule_controls_accepted[9007199254740991]
+PASSED tests/contract/test_contracts_s01.py::test_ct027c_number_rule_controls_accepted[-9007199254740991]
+PASSED tests/contract/test_contracts_s01.py::test_ct027c_number_rule_controls_accepted["1.5"]
+PASSED tests/contract/test_contracts_s01.py::test_ct027c_number_rule_controls_accepted["-0"]
+PASSED tests/contract/test_contracts_s01.py::test_ct027c_number_rule_controls_accepted["1e2"]
+PASSED tests/contract/test_contracts_s01.py::test_ct027c_number_rule_controls_accepted["9007199254740992"]
+PASSED tests/contract/test_contracts_s01.py::test_ct027d_five_vs_five_point_zero_never_share_a_fingerprint
+PASSED tests/contract/test_contracts_s01.py::test_ct027e_documented_number_examples[goal_create.invalid.number_exponent.json-NON_INTEGER_NUMBER]
+PASSED tests/contract/test_contracts_s01.py::test_ct027e_documented_number_examples[goal_create.invalid.number_exponent_upper.json-NON_INTEGER_NUMBER]
+PASSED tests/contract/test_contracts_s01.py::test_ct027e_documented_number_examples[goal_create.invalid.number_fraction.json-NON_INTEGER_NUMBER]
+PASSED tests/contract/test_contracts_s01.py::test_ct027e_documented_number_examples[goal_create.invalid.number_fraction_zero.json-NON_INTEGER_NUMBER]
+PASSED tests/contract/test_contracts_s01.py::test_ct027e_documented_number_examples[goal_create.invalid.number_negative_zero.json-NEGATIVE_ZERO]
+PASSED tests/contract/test_contracts_s01.py::test_ct028_error_check_order_is_q9
+PASSED tests/contract/test_contracts_s01.py::test_ct028b_error_check_order_properties
+PASSED tests/contract/test_contracts_s01.py::test_ct029_paused_budget_status_and_transitions
+PASSED tests/contract/test_contracts_s01.py::test_ct030_spend_cap_constants
+PASSED tests/contract/test_contracts_s01.py::test_ct031_validation_lists_all_field_errors
+PASSED tests/contract/test_contracts_s01.py::test_ct031b_unsupported_goal_type_wins_and_all_errors_listed
+PASSED tests/contract/test_contracts_s01.py::test_ct032_resume_target_is_persisted_previous_state_only
+PASSED tests/contract/test_contracts_s01.py::test_ct033_can_exit_paused_budget_matrix
+PASSED tests/contract/test_contracts_s01.py::test_ct033b_paused_budget_auto_cancel_due
+PASSED tests/contract/test_contracts_s01.py::test_ct037_decision_object_has_no_truth_value_and_is_consistent
+PASSED tests/contract/test_contracts_s01.py::test_ct037b_never_permanently_stuck_invariant
+PASSED tests/contract/test_contracts_s01.py::test_ct037c_invalid_previous_state_cancel_allowed_with_alert[accepted]
+PASSED tests/contract/test_contracts_s01.py::test_ct037c_invalid_previous_state_cancel_allowed_with_alert[paused]
+PASSED tests/contract/test_contracts_s01.py::test_ct037c_invalid_previous_state_cancel_allowed_with_alert[blocked]
+PASSED tests/contract/test_contracts_s01.py::test_ct037c_invalid_previous_state_cancel_allowed_with_alert[paused_budget]
+PASSED tests/contract/test_contracts_s01.py::test_ct037c_invalid_previous_state_cancel_allowed_with_alert[completed]
+PASSED tests/contract/test_contracts_s01.py::test_ct037c_invalid_previous_state_cancel_allowed_with_alert[Planning]
+PASSED tests/contract/test_contracts_s01.py::test_ct037c_invalid_previous_state_cancel_allowed_with_alert[RUNNING]
+PASSED tests/contract/test_contracts_s01.py::test_ct037c_invalid_previous_state_cancel_allowed_with_alert[]
+PASSED tests/contract/test_contracts_s01.py::test_ct037c_invalid_previous_state_cancel_allowed_with_alert[nope]
+PASSED tests/contract/test_contracts_s01.py::test_ct037c_invalid_previous_state_cancel_allowed_with_alert[None]
+PASSED tests/contract/test_contracts_s01.py::test_ct037d_cancel_only_once_due
+PASSED tests/contract/test_contracts_s01.py::test_ct037e_due_is_judged_on_db_now_only
+PASSED tests/contract/test_contracts_s01.py::test_ct037f_new_york_dst_regression
+PASSED tests/contract/test_contracts_s01.py::test_ct038_spend_window_zone_loads_from_pinned_tzdata
+PASSED tests/contract/test_contracts_s01.py::test_ct038b_spend_window_zone_refusals[localtime-host_dependent]
+PASSED tests/contract/test_contracts_s01.py::test_ct038b_spend_window_zone_refusals[LOCALTIME-host_dependent]
+PASSED tests/contract/test_contracts_s01.py::test_ct038b_spend_window_zone_refusals[posixrules-host_dependent]
+PASSED tests/contract/test_contracts_s01.py::test_ct038b_spend_window_zone_refusals[Factory-host_dependent]
+PASSED tests/contract/test_contracts_s01.py::test_ct038b_spend_window_zone_refusals[posix/Asia/Kolkata-host_dependent]
+PASSED tests/contract/test_contracts_s01.py::test_ct038b_spend_window_zone_refusals[right/UTC-host_dependent]
+PASSED tests/contract/test_contracts_s01.py::test_ct038b_spend_window_zone_refusals[-not_a_zone_name]
+PASSED tests/contract/test_contracts_s01.py::test_ct038b_spend_window_zone_refusals[/etc/localtime-not_a_zone_name]
+PASSED tests/contract/test_contracts_s01.py::test_ct038b_spend_window_zone_refusals[../etc/passwd-not_a_zone_name]
+PASSED tests/contract/test_contracts_s01.py::test_ct038b_spend_window_zone_refusals[ Asia/Kolkata-not_a_zone_name]
+PASSED tests/contract/test_contracts_s01.py::test_ct038b_spend_window_zone_refusals[Asia/Kolkata -not_a_zone_name]
+PASSED tests/contract/test_contracts_s01.py::test_ct038b_spend_window_zone_refusals[None-not_a_zone_name]
+PASSED tests/contract/test_contracts_s01.py::test_ct038b_spend_window_zone_refusals[Asia/Kolkata-not_a_zone_name]
+PASSED tests/contract/test_contracts_s01.py::test_ct038b_spend_window_zone_refusals[Not/AZone-unknown_zone]
+PASSED tests/contract/test_contracts_s01.py::test_ct038b_spend_window_zone_refusals[asia/kolkata-unknown_zone]
+PASSED tests/contract/test_contracts_s01.py::test_ct034_remaining_budget_is_lowest_of_three
+PASSED tests/contract/test_contracts_s01.py::test_ct034b_reservation_allowed_never_clamps
+PASSED tests/contract/test_contracts_s01.py::test_ct035_calendar_windows_ist
+PASSED tests/contract/test_contracts_s01.py::test_ct036_retry_after_seconds_rounds_up_and_is_positive
+PASSED tests/contract/test_contracts_s01.py::test_ct036b_window_inputs_fail_closed[naive-Asia/Kolkata-day]
+PASSED tests/contract/test_contracts_s01.py::test_ct036b_window_inputs_fail_closed[ist-Asia/Kolkata-day]
+PASSED tests/contract/test_contracts_s01.py::test_ct036b_window_inputs_fail_closed[utc-localtime-day]
+PASSED tests/contract/test_contracts_s01.py::test_ct036b_window_inputs_fail_closed[utc-Not/AZone-day]
+PASSED tests/contract/test_contracts_s01.py::test_ct036b_window_inputs_fail_closed[utc--day]
+PASSED tests/contract/test_contracts_s01.py::test_ct036b_window_inputs_fail_closed[utc-None-day]
+PASSED tests/contract/test_contracts_s01.py::test_ct036b_window_inputs_fail_closed[utc-Asia/Kolkata-week]
+PASSED tests/contract/test_contracts_s01.py::test_ct036b_window_inputs_fail_closed[utc-Asia/Kolkata-DAY]
+PASSED tests/contract/test_contracts_s01.py::test_ct036b_window_inputs_fail_closed[utc-Asia/Kolkata-None]
+PASSED tests/contract/test_contracts_s02.py::test_ct101_version_and_surface
+PASSED tests/contract/test_contracts_s02.py::test_ct102_fingerprint_vectors
+PASSED tests/contract/test_contracts_s02.py::test_ct103_stored_s01_fingerprints_do_not_change
+PASSED tests/contract/test_contracts_s02.py::test_ct104_command_order_is_derived_from_the_ratified_order
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[pause-accepted]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[pause-planning]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[pause-running]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[pause-awaiting_approval]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[pause-paused]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[pause-paused_budget]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[pause-blocked]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[pause-completed]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[pause-failed]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[pause-cancelled]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[resume-accepted]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[resume-planning]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[resume-running]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[resume-awaiting_approval]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[resume-paused]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[resume-paused_budget]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[resume-blocked]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[resume-completed]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[resume-failed]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[resume-cancelled]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[cancel-accepted]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[cancel-planning]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[cancel-running]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[cancel-awaiting_approval]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[cancel-paused]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[cancel-paused_budget]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[cancel-blocked]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[cancel-completed]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[cancel-failed]
+PASSED tests/contract/test_contracts_s02.py::test_ct105_every_decision_fits_the_audit_record_the_event_and_the_answer[cancel-cancelled]
+PASSED tests/contract/test_contracts_s02.py::test_ct106_no_open_goal_is_ever_stuck
+PASSED tests/contract/test_contracts_s02.py::test_ct107_no_resume_ever_reaches_a_state_that_needs_approval_or_ends_the_goal
+PASSED tests/contract/test_contracts_s02.py::test_ct108_consumer_tolerance_stops_at_the_payload
+PASSED tests/security/test_authn.py::test_missing_and_malformed
+PASSED tests/security/test_authn.py::test_alg_none
+PASSED tests/security/test_authn.py::test_alg_confusion_and_forged
+PASSED tests/security/test_authn.py::test_tamper_deterministic
+PASSED tests/security/test_authn.py::test_kid_and_header_injection
+PASSED tests/security/test_authn.py::test_iss_aud
+PASSED tests/security/test_authn.py::test_required_time_claims[exp]
+PASSED tests/security/test_authn.py::test_required_time_claims[iat]
+PASSED tests/security/test_authn.py::test_required_time_claims[nbf]
+PASSED tests/security/test_authn.py::test_identity_claims
+PASSED tests/security/test_authn.py::test_time_window_e2e
+PASSED tests/security/test_authn.py::test_lifetime_cap
+PASSED tests/security/test_authn.py::test_unknown_tenant_equals_bad_signature
+PASSED tests/security/test_authn.py::test_agent_with_human_role_is_the_same_401[business_owner+agent]
+PASSED tests/security/test_authn.py::test_agent_with_human_role_is_the_same_401[agent+platform_sre]
+PASSED tests/security/test_authz.py::test_capability_matrix[business_owner]
+PASSED tests/security/test_authz.py::test_capability_matrix[enterprise_supervisor]
+PASSED tests/security/test_authz.py::test_capability_matrix[security_compliance]
+PASSED tests/security/test_authz.py::test_capability_matrix[platform_sre]
+PASSED tests/security/test_authz.py::test_capability_matrix[agent]
+PASSED tests/security/test_authz.py::test_capability_matrix[no-roles]
+PASSED tests/security/test_authz.py::test_capability_matrix[superadmin]
+PASSED tests/security/test_db_roles.py::test_api_runtime_role_observed
+PASSED tests/security/test_db_roles.py::test_app_role_attributes
+PASSED tests/security/test_db_roles.py::test_app_role_privileges
+PASSED tests/security/test_db_roles.py::test_app_role_cannot_ddl_or_escalate
+PASSED tests/security/test_db_roles.py::test_runtime_role_attributes_memberships_ownership[revenueos_app]
+PASSED tests/security/test_db_roles.py::test_runtime_role_attributes_memberships_ownership[revenueos_relay]
+PASSED tests/security/test_db_roles.py::test_runtime_role_attributes_memberships_ownership[revenueos_purge]
+PASSED tests/security/test_db_roles.py::test_runtime_role_grants_are_exactly_the_reviewed_set[revenueos_app]
+PASSED tests/security/test_db_roles.py::test_runtime_role_grants_are_exactly_the_reviewed_set[revenueos_relay]
+PASSED tests/security/test_db_roles.py::test_runtime_role_grants_are_exactly_the_reviewed_set[revenueos_purge]
+PASSED tests/security/test_db_roles.py::test_relay_and_purge_cannot_ddl_or_escalate[revenueos_relay]
+PASSED tests/security/test_db_roles.py::test_relay_and_purge_cannot_ddl_or_escalate[revenueos_purge]
+PASSED tests/security/test_errors.py::test_422_no_echo[tenant_id]
+PASSED tests/security/test_errors.py::test_422_no_echo[unknown-field]
+PASSED tests/security/test_errors.py::test_422_no_echo[intent-too-long]
+PASSED tests/security/test_errors.py::test_422_no_echo[currency]
+PASSED tests/security/test_errors.py::test_422_no_echo[goal_type]
+PASSED tests/security/test_errors.py::test_422_no_echo[industry_pack]
+PASSED tests/security/test_errors.py::test_422_no_echo[deadline]
+PASSED tests/security/test_errors.py::test_422_no_echo_header_and_path
+PASSED tests/security/test_errors.py::test_no_internal_leak_404[/v1/admin]
+PASSED tests/security/test_errors.py::test_no_internal_leak_404[/admin]
+PASSED tests/security/test_errors.py::test_no_internal_leak_404[/v1/goals/x/y]
+PASSED tests/security/test_errors.py::test_no_internal_leak_404[/v2/goals]
+PASSED tests/security/test_fault_hook.py::test_fault_not_request_triggerable
+PASSED tests/security/test_forced_429.py::test_forced_429_is_labelled_forced_in_the_access_log
+PASSED tests/security/test_forced_429.py::test_r_replay_during_forced_429
+PASSED tests/security/test_forced_429.py::test_g_get_during_forced_429
+PASSED tests/security/test_forced_429.py::test_t_forced_points_not_request_triggerable[rate_limited]
+PASSED tests/security/test_forced_429.py::test_t_forced_points_not_request_triggerable[spend_cap_reached]
+PASSED tests/security/test_health.py::test_health_minimal[/health/live]
+PASSED tests/security/test_health.py::test_health_minimal[/health/ready]
+PASSED tests/security/test_health.py::test_health_post_is_405[/health/live]
+PASSED tests/security/test_health.py::test_health_post_is_405[/health/ready]
+PASSED tests/security/test_idempotency.py::test_identical_409
+PASSED tests/security/test_idempotency.py::test_jcs_equivalent_replay
+PASSED tests/security/test_idempotency.py::test_no_normalisation
+PASSED tests/security/test_idempotency.py::test_concurrent_identical_202_only
+PASSED tests/security/test_idempotency.py::test_concurrent_conflicting
+PASSED tests/security/test_idempotency.py::test_concurrent_other_principal
+PASSED tests/security/test_idempotency.py::test_lock_timeout_503
+PASSED tests/security/test_idempotency.py::test_key_format[missing]
+PASSED tests/security/test_idempotency.py::test_key_format[empty]
+PASSED tests/security/test_idempotency.py::test_key_format[7-chars]
+PASSED tests/security/test_idempotency.py::test_key_format[129-chars]
+PASSED tests/security/test_idempotency.py::test_key_format[space]
+PASSED tests/security/test_idempotency.py::test_key_format[slash]
+PASSED tests/security/test_idempotency.py::test_key_format[non-ascii]
+PASSED tests/security/test_idempotency.py::test_key_format[tab]
+PASSED tests/security/test_idempotency.py::test_key_format[10kb]
+PASSED tests/security/test_idempotency.py::test_key_format[two-headers]
+PASSED tests/security/test_idempotency.py::test_key_format_controls[8]
+PASSED tests/security/test_idempotency.py::test_key_format_controls[128]
+PASSED tests/security/test_idempotency.py::test_no_body_at_rest
+PASSED tests/security/test_injection.py::test_sql_injection
+PASSED tests/security/test_input_limits.py::test_body_limit_boundary
+PASSED tests/security/test_input_limits.py::test_limit_before_parse
+PASSED tests/security/test_input_limits.py::test_jcs_rejections
+PASSED tests/security/test_input_limits.py::test_content_type[text-plain]
+PASSED tests/security/test_input_limits.py::test_content_type[form]
+PASSED tests/security/test_input_limits.py::test_content_type[multipart]
+PASSED tests/security/test_input_limits.py::test_content_type[missing]
+PASSED tests/security/test_input_limits.py::test_content_type[json-patch]
+PASSED tests/security/test_input_limits.py::test_content_type_control_charset
+PASSED tests/security/test_input_limits.py::test_limit_counts_bytes_read
+PASSED tests/security/test_inspector_role.py::test_attributes_and_scope
+PASSED tests/security/test_inspector_role.py::test_cannot_write
+PASSED tests/security/test_internal_error.py::test_srq2_unhandled_exception_is_clean_500
+PASSED tests/security/test_internal_error.py::test_srq2_controls_routing_and_health_unaffected
+PASSED tests/security/test_logging.py::test_log_redaction
+PASSED tests/security/test_logging.py::test_log_injection[newline-json]
+PASSED tests/security/test_logging.py::test_log_injection[ansi-escape]
+PASSED tests/security/test_logging.py::test_log_injection[line-separator]
+PASSED tests/security/test_outbound_disabled.py::test_outbound_true_rejected_and_no_egress_e2e
+PASSED tests/security/test_probe_roles.py::test_fixture_creates_only_probe_names
+PASSED tests/security/test_probe_roles.py::test_probe_roles_names_and_attributes
+PASSED tests/security/test_probe_roles.py::test_probe_roles_own_nothing_and_have_no_direct_grants
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[create-REVENUEOS_ENV=production]
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[create-REVENUEOS_ENV=staging]
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[create-REVENUEOS_ENV=pilot]
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[create-REVENUEOS_ENV=ci]
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[create-REVENUEOS_ENV=Test]
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[create-PGHOST=127.0.0.1]
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[create-PGHOST=db.example.invalid]
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[create-REVENUEOS_TEST_DB=revenueos]
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[create-REVENUEOS_TEST_DB=postgres]
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[run-REVENUEOS_ENV=production]
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[run-REVENUEOS_ENV=staging]
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[run-REVENUEOS_ENV=pilot]
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[run-REVENUEOS_ENV=ci]
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[run-REVENUEOS_ENV=Test]
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[run-PGHOST=127.0.0.1]
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[run-PGHOST=db.example.invalid]
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[run-REVENUEOS_TEST_DB=revenueos]
+PASSED tests/security/test_probe_roles.py::test_fixture_refuses_outside_local_test[run-REVENUEOS_TEST_DB=postgres]
+PASSED tests/security/test_probe_roles.py::test_run_mode_drops_even_when_the_command_fails
+PASSED tests/security/test_probe_roles.py::test_run_mode_fails_when_probe_roles_remain
+PASSED tests/security/test_probe_roles.py::test_run_mode_passes_command_status_through
+PASSED tests/security/test_probe_roles.py::test_probe_names_not_outside_tests
+PASSED tests/security/test_profile_safety.py::test_p01_p04_fault_inject_refused_outside_test[P01-None]
+PASSED tests/security/test_profile_safety.py::test_p01_p04_fault_inject_refused_outside_test[P02-]
+PASSED tests/security/test_profile_safety.py::test_p01_p04_fault_inject_refused_outside_test[P03-production]
+PASSED tests/security/test_profile_safety.py::test_p01_p04_fault_inject_refused_outside_test[P04-local]
+PASSED tests/security/test_profile_safety.py::test_p05_fault_inject_other_profiles[staging]
+PASSED tests/security/test_profile_safety.py::test_p05_fault_inject_other_profiles[pilot]
+PASSED tests/security/test_profile_safety.py::test_p05_fault_inject_other_profiles[Test]
+PASSED tests/security/test_profile_safety.py::test_p05_fault_inject_other_profiles[TEST]
+PASSED tests/security/test_profile_safety.py::test_p05_fault_inject_other_profiles[ test]
+PASSED tests/security/test_profile_safety.py::test_p05_fault_inject_other_profiles[test ]
+PASSED tests/security/test_profile_safety.py::test_p06_empty_fault_flag_refused
+PASSED tests/security/test_profile_safety.py::test_p07_fault_inject_in_test_boots
+PASSED tests/security/test_profile_safety.py::test_p08_p09_synthetic_key_refused[None]
+PASSED tests/security/test_profile_safety.py::test_p08_p09_synthetic_key_refused[production]
+PASSED tests/security/test_profile_safety.py::test_p08_p09_synthetic_key_refused[staging]
+PASSED tests/security/test_profile_safety.py::test_p08_p09_synthetic_key_refused[pilot]
+PASSED tests/security/test_profile_safety.py::test_p10_synthetic_key_any_encoding[pem-crlf]
+PASSED tests/security/test_profile_safety.py::test_p10_synthetic_key_any_encoding[pem-extra-newline]
+PASSED tests/security/test_profile_safety.py::test_p10_synthetic_key_any_encoding[der]
+PASSED tests/security/test_profile_safety.py::test_p10_synthetic_key_any_encoding[jwk]
+PASSED tests/security/test_profile_safety.py::test_p10_synthetic_key_any_encoding[raw32]
+PASSED tests/security/test_profile_safety.py::test_p11_inspector_url_refused_outside_local_test[valid-dsn]
+PASSED tests/security/test_profile_safety.py::test_p11_inspector_url_refused_outside_local_test[empty]
+PASSED tests/security/test_profile_safety.py::test_p12_production_with_fresh_key_boots
+PASSED tests/security/test_profile_safety.py::test_p13_local_test_with_synthetic_key_and_inspector_boot[local]
+PASSED tests/security/test_profile_safety.py::test_p13_local_test_with_synthetic_key_and_inspector_boot[test]
+PASSED tests/security/test_profile_safety.py::test_p14_unknown_profile_refused
+PASSED tests/security/test_profile_safety.py::test_p16_everything_at_once_refused
+PASSED tests/security/test_profile_safety.py::test_p18_ci_is_an_unknown_profile
+PASSED tests/security/test_profile_safety.py::test_p19_p20_forced_429_points_refused_outside_test[production-rate_limited]
+PASSED tests/security/test_profile_safety.py::test_p19_p20_forced_429_points_refused_outside_test[production-spend_cap_reached]
+PASSED tests/security/test_profile_safety.py::test_p19_p20_forced_429_points_refused_outside_test[staging-rate_limited]
+PASSED tests/security/test_profile_safety.py::test_p19_p20_forced_429_points_refused_outside_test[staging-spend_cap_reached]
+PASSED tests/security/test_profile_safety.py::test_p19_p20_forced_429_points_refused_outside_test[local-rate_limited]
+PASSED tests/security/test_profile_safety.py::test_p19_p20_forced_429_points_refused_outside_test[local-spend_cap_reached]
+PASSED tests/security/test_profile_safety.py::test_p21_unknown_fault_point_refused_in_test
+PASSED tests/security/test_profile_safety.py::test_p17_auth_mode_claim_does_not_unlock_synthetic_key
+PASSED tests/security/test_profile_safety.py::test_q6_app_role_boots
+PASSED tests/security/test_profile_safety.py::test_q6_bypassrls_role_refused
+PASSED tests/security/test_profile_safety.py::test_q6_migration_role_and_table_owner_refused[app-url-is-migration-url]
+PASSED tests/security/test_profile_safety.py::test_q6_migration_role_and_table_owner_refused[app-role-owns-tables]
+PASSED tests/security/test_profile_safety.py::test_q6_superuser_dsn_refused_without_connecting[revenueos_local_superuser]
+PASSED tests/security/test_profile_safety.py::test_q6_superuser_dsn_refused_without_connecting[postgres]
+PASSED tests/security/test_profile_safety.py::test_q6_transitive_member_of_bypassrls_refused
+PASSED tests/security/test_profile_safety.py::test_q6_connected_check_names_the_problem[app-shared0-own0]
+PASSED tests/security/test_profile_safety.py::test_q6_connected_check_names_the_problem[inspector-shared1-own1]
+PASSED tests/security/test_profile_safety.py::test_q6_connected_check_names_the_problem[probe_member-shared2-own2]
+PASSED tests/security/test_profile_safety.py::test_fault_module_not_imported
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-iss-absent]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-iss-empty]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-iss-whitespace]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-iss-synthetic]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-iss-synthetic-padded]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-iss-synthetic-case]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-aud-absent]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-aud-empty]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-aud-whitespace]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-aud-synthetic]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-aud-synthetic-padded]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-aud-synthetic-case]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-kid-absent]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-kid-empty]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-kid-whitespace]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-kid-synthetic]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-kid-synthetic-padded]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[unset-kid-synthetic-case]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-iss-absent]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-iss-empty]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-iss-whitespace]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-iss-synthetic]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-iss-synthetic-padded]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-iss-synthetic-case]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-aud-absent]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-aud-empty]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-aud-whitespace]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-aud-synthetic]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-aud-synthetic-padded]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-aud-synthetic-case]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-kid-absent]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-kid-empty]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-kid-whitespace]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-kid-synthetic]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-kid-synthetic-padded]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[production-kid-synthetic-case]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-iss-absent]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-iss-empty]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-iss-whitespace]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-iss-synthetic]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-iss-synthetic-padded]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-iss-synthetic-case]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-aud-absent]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-aud-empty]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-aud-whitespace]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-aud-synthetic]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-aud-synthetic-padded]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-aud-synthetic-case]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-kid-absent]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-kid-empty]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-kid-whitespace]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-kid-synthetic]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-kid-synthetic-padded]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[staging-kid-synthetic-case]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-iss-absent]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-iss-empty]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-iss-whitespace]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-iss-synthetic]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-iss-synthetic-padded]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-iss-synthetic-case]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-aud-absent]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-aud-empty]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-aud-whitespace]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-aud-synthetic]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-aud-synthetic-padded]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-aud-synthetic-case]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-kid-absent]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-kid-empty]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-kid-whitespace]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-kid-synthetic]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-kid-synthetic-padded]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_refused[pilot-kid-synthetic-case]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_control_chars_fail_closed[iss]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_control_chars_fail_closed[aud]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_control_chars_fail_closed[kid]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_all_refused[unset-all-absent]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_all_refused[unset-all-synthetic]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_all_refused[production-all-absent]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_all_refused[production-all-synthetic]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_all_refused[staging-all-absent]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_all_refused[staging-all-synthetic]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_all_refused[pilot-all-absent]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_all_refused[pilot-all-synthetic]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_production_real_boots
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_local_test_synthetic_boot[local]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_local_test_synthetic_boot[test]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[unset-iss=syn-aud-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[unset-iss=syn-aud-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[unset-iss=syn-kid-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[unset-iss=syn-kid-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[unset-aud=syn-iss-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[unset-aud=syn-iss-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[unset-aud=syn-kid-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[unset-aud=syn-kid-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[unset-kid=syn-iss-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[unset-kid=syn-iss-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[unset-kid=syn-aud-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[unset-kid=syn-aud-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[production-iss=syn-aud-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[production-iss=syn-aud-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[production-iss=syn-kid-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[production-iss=syn-kid-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[production-aud=syn-iss-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[production-aud=syn-iss-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[production-aud=syn-kid-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[production-aud=syn-kid-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[production-kid=syn-iss-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[production-kid=syn-iss-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[production-kid=syn-aud-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[production-kid=syn-aud-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[staging-iss=syn-aud-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[staging-iss=syn-aud-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[staging-iss=syn-kid-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[staging-iss=syn-kid-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[staging-aud=syn-iss-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[staging-aud=syn-iss-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[staging-aud=syn-kid-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[staging-aud=syn-kid-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[staging-kid=syn-iss-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[staging-kid=syn-iss-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[staging-kid=syn-aud-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[staging-kid=syn-aud-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[pilot-iss=syn-aud-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[pilot-iss=syn-aud-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[pilot-iss=syn-kid-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[pilot-iss=syn-kid-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[pilot-aud=syn-iss-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[pilot-aud=syn-iss-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[pilot-aud=syn-kid-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[pilot-aud=syn-kid-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[pilot-kid=syn-iss-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[pilot-kid=syn-iss-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[pilot-kid=syn-aud-exact]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_cross_field_refused[pilot-kid=syn-aud-padded-cased]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_key_fingerprint_refused[iss-hex]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_key_fingerprint_refused[iss-hex-upper]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_key_fingerprint_refused[iss-sha256-prefixed]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_key_fingerprint_refused[iss-padded]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_key_fingerprint_refused[aud-hex]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_key_fingerprint_refused[aud-hex-upper]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_key_fingerprint_refused[aud-sha256-prefixed]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_key_fingerprint_refused[aud-padded]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_key_fingerprint_refused[kid-hex]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_key_fingerprint_refused[kid-hex-upper]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_key_fingerprint_refused[kid-sha256-prefixed]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_key_fingerprint_refused[kid-padded]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_compatibility_form_refused[iss-iss]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_compatibility_form_refused[iss-aud]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_compatibility_form_refused[iss-kid]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_compatibility_form_refused[aud-iss]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_compatibility_form_refused[aud-aud]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_compatibility_form_refused[aud-kid]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_compatibility_form_refused[kid-iss]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_compatibility_form_refused[kid-aud]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_compatibility_form_refused[kid-kid]
+PASSED tests/security/test_profile_safety.py::test_sr08_token_config_audience_superstring_boots
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[test-unknown]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[test-localtime]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[test-empty]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[test-localtime-upper]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[test-posixrules]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[test-factory]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[test-abs-path]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[test-padded]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[test-miscased]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[test-posix-tree]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[test-traversal]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[test-posix-tz-string]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[local-unknown]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[local-localtime]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[local-empty]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[local-localtime-upper]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[local-posixrules]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[local-factory]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[local-abs-path]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[local-padded]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[local-miscased]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[local-posix-tree]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[local-traversal]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[local-posix-tz-string]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[production-unknown]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[production-localtime]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[production-empty]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[production-localtime-upper]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[production-posixrules]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[production-factory]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[production-abs-path]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[production-padded]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[production-miscased]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[production-posix-tree]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[production-traversal]
+PASSED tests/security/test_profile_safety.py::test_tz_unloadable_spend_window_zone_refused[production-posix-tz-string]
+PASSED tests/security/test_profile_safety.py::test_tz_asia_kolkata_boots[test-asia-kolkata]
+PASSED tests/security/test_profile_safety.py::test_tz_asia_kolkata_boots[test-unset-default]
+PASSED tests/security/test_profile_safety.py::test_tz_asia_kolkata_boots[production-asia-kolkata]
+PASSED tests/security/test_profile_safety.py::test_tz_asia_kolkata_boots[production-unset-default]
+PASSED tests/security/test_profile_safety.py::test_retired_dsn_names_ignored_by_api_only_test_url
+PASSED tests/security/test_rls.py::test_rls_catalog
+PASSED tests/security/test_rls.py::test_non_vacuity
+PASSED tests/security/test_rls.py::test_row_factories_cover_every_tenant_table
+PASSED tests/security/test_rls.py::test_no_context_reads_zero_rows
+PASSED tests/security/test_rls.py::test_no_context_insert_fails
+PASSED tests/security/test_rls.py::test_insert_denial_is_rls_not_a_broken_factory
+PASSED tests/security/test_rls.py::test_context_does_not_survive_transaction[commit]
+PASSED tests/security/test_rls.py::test_context_does_not_survive_transaction[rollback]
+PASSED tests/security/test_rls.py::test_context_does_not_survive_transaction[error]
+PASSED tests/security/test_rls.py::test_bad_context_values[empty]
+PASSED tests/security/test_rls.py::test_bad_context_values[unknown-tenant]
+PASSED tests/security/test_rls.py::test_bad_context_values[malformed]
+PASSED tests/security/test_rls.py::test_with_check_cross_tenant
+PASSED tests/security/test_rls.py::test_pool_interleaving_e2e
+PASSED tests/security/test_routing.py::test_405_method_not_allowed[PUT-/v1/goals]
+PASSED tests/security/test_routing.py::test_405_method_not_allowed[DELETE-/v1/goals]
+PASSED tests/security/test_routing.py::test_405_method_not_allowed[PATCH-/v1/goals/{id}]
+PASSED tests/security/test_routing.py::test_405_method_not_allowed[DELETE-/v1/goals/{id}]
+PASSED tests/security/test_routing.py::test_405_method_not_allowed[POST-/v1/goals/{id}]
+PASSED tests/security/test_routing.py::test_405_method_not_allowed[TRACE-/v1/goals]
+PASSED tests/security/test_routing.py::test_405_method_not_allowed[POST-/health/ready]
+PASSED tests/security/test_routing.py::test_405_method_not_allowed[POST-/health/live]
+PASSED tests/security/test_routing.py::test_405_no_existence_or_auth_oracle
+PASSED tests/security/test_routing.py::test_405_oversized_put_is_still_405
+PASSED tests/security/test_routing.py::test_unknown_path_odd_method_is_404
+PASSED tests/security/test_routing.py::test_override_headers_ignored[X-HTTP-Method-Override]
+PASSED tests/security/test_routing.py::test_override_headers_ignored[X-HTTP-Method]
+PASSED tests/security/test_routing.py::test_override_headers_ignored[X-Method-Override]
+PASSED tests/security/test_routing.py::test_trace_does_not_echo
+PASSED tests/security/test_routing.py::test_path_confusion_is_404[/v1/goals/../goals]
+PASSED tests/security/test_routing.py::test_path_confusion_is_404[/V1/GOALS/{id}]
+PASSED tests/security/test_routing.py::test_path_confusion_is_404[/v1/goals/]
+PASSED tests/security/test_routing.py::test_path_confusion_is_404[/v1//goals]
+PASSED tests/security/test_routing.py::test_path_confusion_is_404[/v1/goals%2F]
+PASSED tests/security/test_s02_app_role.py::test_goal_update_goes_through_the_policy
+PASSED tests/security/test_s02_app_role.py::test_append_only_tables[outbox_events]
+PASSED tests/security/test_s02_app_role.py::test_append_only_tables[domain_events]
+PASSED tests/security/test_s02_app_role.py::test_append_only_tables[consumer_inbox]
+PASSED tests/security/test_s02_app_role.py::test_append_only_tables[audit_log]
+PASSED tests/security/test_s02_app_role.py::test_append_only_tables[goal_requests]
+PASSED tests/security/test_s02_app_role.py::test_app_cannot_insert_a_finished_event_or_read_the_audit_log
+PASSED tests/security/test_s02_app_role.py::test_audit_and_inbox_rows_cannot_cross_tenants
+PASSED tests/security/test_s02_app_role.py::test_outbox_row_needs_its_ledger_row
+PASSED tests/security/test_s02_app_role.py::test_two_events_with_one_version[domain_events]
+PASSED tests/security/test_s02_app_role.py::test_two_events_with_one_version[outbox_events]
+PASSED tests/security/test_s02_app_role.py::test_goal_status_pairs[paused-None]
+PASSED tests/security/test_s02_app_role.py::test_goal_status_pairs[paused-paused]
+PASSED tests/security/test_s02_app_role.py::test_goal_status_pairs[paused-failed]
+PASSED tests/security/test_s02_app_role.py::test_goal_status_pairs[paused-Planning]
+PASSED tests/security/test_s02_app_role.py::test_goal_status_pairs[cancelled-accepted]
+PASSED tests/security/test_s02_app_role.py::test_goal_status_pairs[accepted-accepted]
+PASSED tests/security/test_s02_app_role.py::test_goal_status_pairs[running-planning]
+PASSED tests/security/test_s02_app_role.py::test_goal_status_pairs[blocked-blocked]
+PASSED tests/security/test_s02_app_role.py::test_goal_status_pairs[blocked-None]
+PASSED tests/security/test_s02_app_role.py::test_goal_status_pairs[paused_budget-accepted]
+PASSED tests/security/test_s02_app_role.py::test_goal_status_pairs[paused_budget-blocked]
+PASSED tests/security/test_s02_app_role.py::test_goal_status_pairs[paused_budget-None]
+PASSED tests/security/test_s02_app_role.py::test_goal_status_pairs[no_such_status-None]
+PASSED tests/security/test_s02_app_role.py::test_audit_rows_are_consistent[outcome,refusal_reason,error_code]
+PASSED tests/security/test_s02_app_role.py::test_audit_rows_are_consistent[refusal_reason0]
+PASSED tests/security/test_s02_app_role.py::test_audit_rows_are_consistent[error_code]
+PASSED tests/security/test_s02_app_role.py::test_audit_rows_are_consistent[outcome]
+PASSED tests/security/test_s02_app_role.py::test_audit_rows_are_consistent[command]
+PASSED tests/security/test_s02_app_role.py::test_audit_rows_are_consistent[action]
+PASSED tests/security/test_s02_app_role.py::test_audit_rows_are_consistent[actor_type]
+PASSED tests/security/test_s02_app_role.py::test_audit_rows_are_consistent[actor_roles]
+PASSED tests/security/test_s02_app_role.py::test_audit_rows_are_consistent[refusal_reason1]
+PASSED tests/security/test_s02_app_role.py::test_audit_rows_are_consistent[record_version]
+PASSED tests/security/test_s02_app_role.py::test_audit_rows_are_consistent[expected_row_version]
+PASSED tests/security/test_s02_app_role.py::test_audit_rows_are_consistent[request_id]
+PASSED tests/security/test_s02_app_role.py::test_audit_event_must_exist_and_be_used_once
+PASSED tests/security/test_s02_app_role.py::test_stored_key_status[200-True]
+PASSED tests/security/test_s02_app_role.py::test_stored_key_status[202-True]
+PASSED tests/security/test_s02_app_role.py::test_stored_key_status[201-False]
+PASSED tests/security/test_s02_app_role.py::test_stored_key_status[404-False]
+PASSED tests/security/test_s02_app_role.py::test_stored_key_status[409-False]
+PASSED tests/security/test_s02_app_role.py::test_stored_key_status[500-False]
+PASSED tests/security/test_s02_app_role.py::test_no_sequence_exists
+PASSED tests/security/test_s02_audit.py::test_forced_fault_keeps_nothing[after_goal_update]
+PASSED tests/security/test_s02_audit.py::test_forced_fault_keeps_nothing[after_event_insert]
+PASSED tests/security/test_s02_audit.py::test_forced_fault_keeps_nothing[after_audit_insert]
+PASSED tests/security/test_s02_audit.py::test_forced_audit_failure_of_a_refusal_is_503
+PASSED tests/security/test_s02_audit.py::test_refusals_before_authentication_leave_no_record
+PASSED tests/security/test_s02_audit.py::test_forced_429_is_recorded_once
+PASSED tests/security/test_s02_audit.py::test_no_free_text_and_bounded_records
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[business_owner-pause]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[business_owner-resume]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[business_owner-cancel]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[enterprise_supervisor-pause]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[enterprise_supervisor-resume]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[enterprise_supervisor-cancel]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[security_compliance-pause]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[security_compliance-resume]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[security_compliance-cancel]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[platform_sre-pause]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[platform_sre-resume]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[platform_sre-cancel]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[agent-pause]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[agent-resume]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[agent-cancel]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[none-pause]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[none-resume]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[none-cancel]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[superadmin-pause]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[superadmin-resume]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[superadmin-cancel]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[agent+superadmin-pause]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[agent+superadmin-resume]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[agent+superadmin-cancel]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[external_customer-pause]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[external_customer-resume]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[external_customer-cancel]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[business_owner+superadmin-pause]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[business_owner+superadmin-resume]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[business_owner+superadmin-cancel]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[business_owner+enterprise_supervisor-pause]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[business_owner+enterprise_supervisor-resume]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[business_owner+enterprise_supervisor-cancel]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[business_owner+security_compliance-pause]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[business_owner+security_compliance-resume]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[business_owner+security_compliance-cancel]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[Business_Owner-pause]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[Business_Owner-resume]
+PASSED tests/security/test_s02_authz.py::test_command_capability_matrix[Business_Owner-cancel]
+PASSED tests/security/test_s02_authz.py::test_second_permission_check_sits_between_parse_and_key
+PASSED tests/security/test_s02_authz.py::test_stored_resume_is_never_replayed_to_a_supervisor
+PASSED tests/security/test_s02_authz.py::test_agent_with_a_human_role_is_refused_everywhere[business_owner+agent]
+PASSED tests/security/test_s02_authz.py::test_agent_with_a_human_role_is_refused_everywhere[agent+business_owner]
+PASSED tests/security/test_s02_authz.py::test_agent_with_a_human_role_is_refused_everywhere[enterprise_supervisor+agent]
+PASSED tests/security/test_s02_authz.py::test_agent_with_a_human_role_is_refused_everywhere[agent+enterprise_supervisor]
+PASSED tests/security/test_s02_authz.py::test_agent_with_a_human_role_is_refused_everywhere[security_compliance+agent]
+PASSED tests/security/test_s02_authz.py::test_agent_with_a_human_role_is_refused_everywhere[agent+security_compliance]
+PASSED tests/security/test_s02_authz.py::test_agent_with_a_human_role_is_refused_everywhere[platform_sre+agent]
+PASSED tests/security/test_s02_authz.py::test_agent_with_a_human_role_is_refused_everywhere[agent+platform_sre]
+PASSED tests/security/test_s02_authz.py::test_agent_with_a_human_role_is_refused_everywhere[business_owner+enterprise_supervisor+security_compliance+platform_sre+agent]
+PASSED tests/security/test_s02_authz.py::test_agent_with_a_human_role_is_refused_everywhere[agent+business_owner+agent]
+PASSED tests/security/test_s02_authz.py::test_agent_with_a_human_role_is_refused_everywhere[agent+agent+security_compliance]
+PASSED tests/security/test_s02_authz.py::test_agent_with_a_human_role_is_refused_everywhere[business_owner+agent+superadmin]
+PASSED tests/security/test_s02_authz.py::test_agent_with_a_human_role_is_refused_everywhere[superadmin+agent+platform_sre]
+PASSED tests/security/test_s02_authz.py::test_controls_for_single_kind_tokens
+PASSED tests/security/test_s02_authz.py::test_mixed_token_keeps_the_check_order
+PASSED tests/security/test_s02_authz.py::test_suspended_tenant_cannot_command_or_replay
+PASSED tests/security/test_s02_boot.py::test_api_refuses_the_strings_of_other_processes[test-REVENUEOS_RELAY_DATABASE_URL-real]
+PASSED tests/security/test_s02_boot.py::test_api_refuses_the_strings_of_other_processes[test-REVENUEOS_RELAY_DATABASE_URL-empty]
+PASSED tests/security/test_s02_boot.py::test_api_refuses_the_strings_of_other_processes[test-REVENUEOS_PURGE_DATABASE_URL-real]
+PASSED tests/security/test_s02_boot.py::test_api_refuses_the_strings_of_other_processes[test-REVENUEOS_PURGE_DATABASE_URL-empty]
+PASSED tests/security/test_s02_boot.py::test_api_refuses_the_strings_of_other_processes[local-REVENUEOS_RELAY_DATABASE_URL-real]
+PASSED tests/security/test_s02_boot.py::test_api_refuses_the_strings_of_other_processes[local-REVENUEOS_RELAY_DATABASE_URL-empty]
+PASSED tests/security/test_s02_boot.py::test_api_refuses_the_strings_of_other_processes[local-REVENUEOS_PURGE_DATABASE_URL-real]
+PASSED tests/security/test_s02_boot.py::test_api_refuses_the_strings_of_other_processes[local-REVENUEOS_PURGE_DATABASE_URL-empty]
+PASSED tests/security/test_s02_boot.py::test_api_refuses_the_strings_of_other_processes[production-REVENUEOS_RELAY_DATABASE_URL-real]
+PASSED tests/security/test_s02_boot.py::test_api_refuses_the_strings_of_other_processes[production-REVENUEOS_RELAY_DATABASE_URL-empty]
+PASSED tests/security/test_s02_boot.py::test_api_refuses_the_strings_of_other_processes[production-REVENUEOS_PURGE_DATABASE_URL-real]
+PASSED tests/security/test_s02_boot.py::test_api_refuses_the_strings_of_other_processes[production-REVENUEOS_PURGE_DATABASE_URL-empty]
+PASSED tests/security/test_s02_boot.py::test_api_refuses_the_strings_of_other_processes[staging-REVENUEOS_RELAY_DATABASE_URL-real]
+PASSED tests/security/test_s02_boot.py::test_api_refuses_the_strings_of_other_processes[staging-REVENUEOS_RELAY_DATABASE_URL-empty]
+PASSED tests/security/test_s02_boot.py::test_api_refuses_the_strings_of_other_processes[staging-REVENUEOS_PURGE_DATABASE_URL-real]
+PASSED tests/security/test_s02_boot.py::test_api_refuses_the_strings_of_other_processes[staging-REVENUEOS_PURGE_DATABASE_URL-empty]
+PASSED tests/security/test_s02_boot.py::test_check_order_around_the_new_check
+PASSED tests/security/test_s02_boot.py::test_api_refuses_to_run_as_another_role[REVENUEOS_RELAY_DATABASE_URL]
+PASSED tests/security/test_s02_boot.py::test_api_refuses_to_run_as_another_role[REVENUEOS_PURGE_DATABASE_URL]
+PASSED tests/security/test_s02_boot.py::test_other_names_are_no_alias_for_the_app_string[REVENUEOS_RELAY_DATABASE_URL]
+PASSED tests/security/test_s02_boot.py::test_other_names_are_no_alias_for_the_app_string[REVENUEOS_PURGE_DATABASE_URL]
+PASSED tests/security/test_s02_boot.py::test_api_route_set
+PASSED tests/security/test_s02_idempotency.py::test_key_is_bound_to_one_goal
+PASSED tests/security/test_s02_idempotency.py::test_non_uuid_path
+PASSED tests/security/test_s02_idempotency.py::test_one_key_space_for_both_routes
+PASSED tests/security/test_s02_idempotency.py::test_replay_gives_the_stored_answer
+PASSED tests/security/test_s02_idempotency.py::test_key_conflicts_do_not_tell_why
+PASSED tests/security/test_s02_idempotency.py::test_a_refusal_reserves_nothing
+PASSED tests/security/test_s02_idempotency.py::test_same_key_in_two_tenants
+PASSED tests/security/test_s02_idempotency.py::test_concurrent_identical_requests
+PASSED tests/security/test_s02_purge.py::test_purge_deletes_only_expired_keys
+PASSED tests/security/test_s02_purge.py::test_purge_reads_nothing_and_touches_nothing_else[none]
+PASSED tests/security/test_s02_purge.py::test_purge_reads_nothing_and_touches_nothing_else[tenant_a]
+PASSED tests/security/test_s02_purge.py::test_second_purge_connection_is_refused
+PASSED tests/security/test_s02_relay_role.py::test_catalog_is_exactly_the_reviewed_one
+PASSED tests/security/test_s02_relay_role.py::test_relay_cannot_read_business_data[none]
+PASSED tests/security/test_s02_relay_role.py::test_relay_cannot_read_business_data[tenant_a]
+PASSED tests/security/test_s02_relay_role.py::test_relay_writes_only_its_nine_columns[none]
+PASSED tests/security/test_s02_relay_role.py::test_relay_writes_only_its_nine_columns[tenant_a]
+PASSED tests/security/test_s02_relay_role.py::test_published_rows_are_out_of_reach_and_publishing_cannot_be_backdated
+PASSED tests/security/test_s02_relay_role.py::test_nobody_releases_a_quarantined_event
+PASSED tests/security/test_s02_relay_role.py::test_publishing_needs_a_committed_inbox_row_of_the_same_tenant
+PASSED tests/security/test_s02_relay_role.py::test_schema_refuses_inconsistent_delivery_state[claim_token = gen_random_uuid()]
+PASSED tests/security/test_s02_relay_role.py::test_schema_refuses_inconsistent_delivery_state[claimed_until = now()]
+PASSED tests/security/test_s02_relay_role.py::test_schema_refuses_inconsistent_delivery_state[quarantined_at = now()]
+PASSED tests/security/test_s02_relay_role.py::test_schema_refuses_inconsistent_delivery_state[quarantine_reason = 'rejected']
+PASSED tests/security/test_s02_relay_role.py::test_schema_refuses_inconsistent_delivery_state[quarantined_at = now(), quarantine_reason = 'No such reason']
+PASSED tests/security/test_s02_relay_role.py::test_schema_refuses_inconsistent_delivery_state[attempts = -1]
+PASSED tests/security/test_s02_relay_role.py::test_schema_refuses_inconsistent_delivery_state[last_error_code = 'Not A Code']
+PASSED tests/security/test_s02_relay_role.py::test_schema_refuses_inconsistent_delivery_state[change7]
+PASSED tests/security/test_s02_relay_role.py::test_schema_refuses_inconsistent_delivery_state[change8]
+PASSED tests/security/test_s02_relay_role.py::test_schema_refuses_inconsistent_delivery_state[change9]
+PASSED tests/security/test_s02_relay_role.py::test_relay_cannot_park_an_event
+PASSED tests/security/test_s02_relay_role.py::test_catalog_visibility_is_what_was_recorded
+PASSED tests/security/test_s02_tenant.py::test_cross_tenant_command_is_an_unknown_goal[pause]
+PASSED tests/security/test_s02_tenant.py::test_cross_tenant_command_is_an_unknown_goal[resume]
+PASSED tests/security/test_s02_tenant.py::test_cross_tenant_command_is_an_unknown_goal[cancel]
+PASSED tests/security/test_s02_tenant.py::test_event_read_does_not_cross_tenants
+PASSED tests/security/test_s02_tenant.py::test_cursor_is_bound_to_its_goal
+PASSED tests/security/test_s02_tenant.py::test_event_items_show_no_identity
+PASSED tests/security/test_s02_tenant.py::test_the_leak_check_notices_a_foreign_event
+PASSED tests/security/test_s02_tenant.py::test_interleaved_commands_and_event_reads
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[limit=0]
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[limit=101]
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[limit=-1]
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[limit=%2B5]
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[limit=05]
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[limit=1.0]
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[limit=]
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[limit=5&limit=5]
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[limit=5&limit=6]
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[limit=%205]
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[limit=\u0663]
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[foo=sec-value]
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[limit=5&foo=sec-value]
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[cursor=]
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[query14]
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[cursor=sec-random-text]
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[cursor=%00]
+PASSED tests/security/test_s02_tenant.py::test_bad_event_queries[Limit=5]
+PASSED tests/security/test_s02_tenant.py::test_changed_cursors
+PASSED tests/security/test_s02_tenant.py::test_paging_while_commands_commit
+PASSED tests/security/test_s02_tenant.py::test_event_read_is_open_to_reading_roles_only
+PASSED tests/security/test_s02_transitions.py::test_the_table_has_30_cells
+PASSED tests/security/test_s02_transitions.py::test_fixture_goals_refuse_any_other_database
+PASSED tests/security/test_s02_transitions.py::test_state_table_reachable[accepted-pause]
+PASSED tests/security/test_s02_transitions.py::test_state_table_reachable[accepted-resume]
+PASSED tests/security/test_s02_transitions.py::test_state_table_reachable[accepted-cancel]
+PASSED tests/security/test_s02_transitions.py::test_state_table_reachable[paused-pause]
+PASSED tests/security/test_s02_transitions.py::test_state_table_reachable[paused-resume]
+PASSED tests/security/test_s02_transitions.py::test_state_table_reachable[paused-cancel]
+PASSED tests/security/test_s02_transitions.py::test_state_table_reachable[cancelled-pause]
+PASSED tests/security/test_s02_transitions.py::test_state_table_reachable[cancelled-resume]
+PASSED tests/security/test_s02_transitions.py::test_state_table_reachable[cancelled-cancel]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[planning-pause]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[planning-resume]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[planning-cancel]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[running-pause]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[running-resume]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[running-cancel]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[awaiting_approval-pause]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[awaiting_approval-resume]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[awaiting_approval-cancel]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[blocked-pause]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[blocked-resume]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[blocked-cancel]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[paused_budget-pause]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[paused_budget-resume]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[paused_budget-cancel]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[completed-pause]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[completed-resume]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[completed-cancel]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[failed-pause]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[failed-resume]
+PASSED tests/security/test_s02_transitions.py::test_state_table_fixture_goals[failed-cancel]
+PASSED tests/security/test_s02_transitions.py::test_resume_after_pausing_an_accepted_goal
+PASSED tests/security/test_s02_transitions.py::test_resume_follows_the_interrupted_status[planning-True]
+PASSED tests/security/test_s02_transitions.py::test_resume_follows_the_interrupted_status[running-True]
+PASSED tests/security/test_s02_transitions.py::test_resume_follows_the_interrupted_status[awaiting_approval-False]
+PASSED tests/security/test_s02_transitions.py::test_resume_follows_the_interrupted_status[blocked-False]
+PASSED tests/security/test_s02_transitions.py::test_paused_budget_exits[1-paused_budget_resume_unavailable]
+PASSED tests/security/test_s02_transitions.py::test_paused_budget_exits[7.01-auto_cancel_due]
+PASSED tests/security/test_s02_transitions.py::test_paused_budget_exits[8-auto_cancel_due]
+PASSED tests/security/test_s02_transitions.py::test_concurrent_commands_have_one_winner[twenty-pauses]
+PASSED tests/security/test_s02_transitions.py::test_concurrent_commands_have_one_winner[pause-and-cancel]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[extra-tenant_id]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[extra-status]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[extra-actor_type]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[extra-previous_state]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[extra-note]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[command-'Pause']
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[command-'stop']
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[command-1]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[command-None]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[version-0]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[version--1]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[version-'1']
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[version-True]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[version-2147483648]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[version-None]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[raw-version-1.0]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[raw-version-1e0]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[raw-version--0]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[missing-command]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[missing-expected_row_version]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[missing-reason_code]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[reason-unknown]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[reason-sentence]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[reason-pause-created_in_error]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[reason-pause-no_longer_needed]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[reason-pause-review_completed]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[reason-resume-created_in_error]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[reason-resume-no_longer_needed]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[reason-resume-review_needed]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[reason-resume-safety_stop]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[reason-cancel-review_completed]
+PASSED tests/security/test_s02_transitions.py::test_client_authority_is_ignored[reason-cancel-review_needed]
+PASSED tests/security/test_s02_transitions.py::test_applied_commands_name_a_human_actor
+PASSED tests/security/test_superuser_guard.py::test_superuser_dsn_exits_3_without_connecting[revenueos_local_superuser]
+PASSED tests/security/test_superuser_guard.py::test_superuser_dsn_exits_3_without_connecting[postgres]
+PASSED tests/security/test_superuser_guard.py::test_control_non_superuser_dsn_does_not_exit_3
+PASSED tests/security/test_superuser_guard.py::test_guard_dsn_refuses_before_connect[app]
+PASSED tests/security/test_superuser_guard.py::test_guard_dsn_refuses_before_connect[inspector]
+PASSED tests/security/test_superuser_guard.py::test_guard_dsn_refuses_before_connect[owner]
+PASSED tests/security/test_superuser_guard.py::test_guard_dsn_refuses_before_connect[no-user]
+PASSED tests/security/test_superuser_guard.py::test_guard_dsn_refuses_before_connect[kv-superuser]
+PASSED tests/security/test_superuser_guard.py::test_superuser_in_any_dsn_var_exits_3[REVENUEOS_MIGRATION_DATABASE_URL]
+PASSED tests/security/test_superuser_guard.py::test_superuser_in_any_dsn_var_exits_3[REVENUEOS_INSPECTOR_DATABASE_URL]
+PASSED tests/security/test_superuser_guard.py::test_superuser_in_any_dsn_var_exits_3[REVENUEOS_TEST_DATABASE_URL]
+PASSED tests/security/test_superuser_guard.py::test_retired_dsn_names_are_a_usage_error[REVENUEOS_TEST_DATABASE_URL]
+PASSED tests/security/test_superuser_guard.py::test_retired_dsn_names_are_a_usage_error[REVENUEOS_TEST_MIGRATION_DATABASE_URL]
+PASSED tests/security/test_tenant.py::test_body_tenant_injection[top-tenant_id-B]
+PASSED tests/security/test_tenant.py::test_body_tenant_injection[top-tenantId]
+PASSED tests/security/test_tenant.py::test_body_tenant_injection[top-tenant]
+PASSED tests/security/test_tenant.py::test_body_tenant_injection[top-TENANT_ID]
+PASSED tests/security/test_tenant.py::test_body_tenant_injection[target.tenant_id]
+PASSED tests/security/test_tenant.py::test_body_tenant_injection[execution.tenant_id]
+PASSED tests/security/test_tenant.py::test_body_tenant_injection[success.tenant_id]
+PASSED tests/security/test_tenant.py::test_body_tenant_injection[top-tenant_id-own-A]
+PASSED tests/security/test_tenant.py::test_header_and_query_tenant_ignored
+PASSED tests/security/test_tenant.py::test_cross_tenant_get_indistinguishable
+PASSED tests/security/test_tenant.py::test_key_reuse_across_tenants
+PASSED tests/security/test_tenant_status.py::test_suspended_403
+PASSED tests/security/test_tenant_status.py::test_suspended_cannot_replay
+PASSED tests/security/test_tenant_status.py::test_check_order_matrix_q9[a-none-BIG-expected0]
+PASSED tests/security/test_tenant_status.py::test_check_order_matrix_q9[b-unknown-tenant-BIG-expected1]
+PASSED tests/security/test_tenant_status.py::test_check_order_matrix_q9[c-suspended-BIG-expected2]
+PASSED tests/security/test_tenant_status.py::test_check_order_matrix_q9[d-suspended-BAD-expected3]
+PASSED tests/security/test_tenant_status.py::test_check_order_matrix_q9[e-suspended-G0out-expected4]
+PASSED tests/security/test_tenant_status.py::test_check_order_matrix_q9[f-no-create-BIG-expected5]
+PASSED tests/security/test_tenant_status.py::test_check_order_matrix_q9[g-no-create-BAD-expected6]
+PASSED tests/security/test_tenant_status.py::test_check_order_matrix_q9[h-a1-BIG-expected7]
+PASSED tests/security/test_tenant_status.py::test_check_order_matrix_q9[i-a1-BAD-expected8]
+PASSED tests/security/test_tenant_status.py::test_check_order_matrix_q9[j-a1-G0out+K-expected9]
+PASSED tests/security/test_tenant_status.py::test_check_order_get[platform_sre-random-expected0]
+PASSED tests/security/test_tenant_status.py::test_check_order_get[platform_sre-x-expected1]
+PASSED tests/security/test_tenant_status.py::test_check_order_get[a1-x-expected2]
+PASSED tests/security/test_tenant_status.py::test_check_order_get[a1-random-expected3]
+PASSED tests/security/test_tokens_helper.py::test_tamper_signature_50_of_50_invalidate
+PASSED tests/security/test_tokens_helper.py::test_tamper_signature_is_deterministic
+PASSED tests/security/test_tokens_helper.py::test_old_last_char_tamper_was_not_reliable
+PASSED tests/security/test_tokens_helper.py::test_tamper_signature_refuses_bad_input[2-segments]
+PASSED tests/security/test_tokens_helper.py::test_tamper_signature_refuses_bad_input[4-segments]
+PASSED tests/security/test_tokens_helper.py::test_tamper_signature_refuses_bad_input[empty-sig]
+PASSED tests/security/test_tokens_helper.py::test_tamper_signature_refuses_bad_input[63-byte-sig]
+PASSED tests/security/test_tokens_helper.py::test_tamper_signature_refuses_bad_input[not-base64]
+PASSED tests/security/test_tokens_helper.py::test_tamper_payload_keeps_signature_and_breaks_verification
+PASSED tests/security/test_validation_rules.py::test_money_rule_amount_values[string-100]
+PASSED tests/security/test_validation_rules.py::test_money_rule_amount_values[true]
+PASSED tests/security/test_validation_rules.py::test_money_rule_amount_values[false]
+PASSED tests/security/test_validation_rules.py::test_money_rule_amount_values[null]
+PASSED tests/security/test_validation_rules.py::test_money_rule_amount_values[minus-1]
+PASSED tests/security/test_validation_rules.py::test_money_rule_amount_values[2^53]
+PASSED tests/security/test_validation_rules.py::test_money_rule_amount_values[2^53+1]
+PASSED tests/security/test_validation_rules.py::test_money_rule_amount_values[string-max]
+PASSED tests/security/test_validation_rules.py::test_money_rule_number_tokens_fail_at_parse[1.0]
+PASSED tests/security/test_validation_rules.py::test_money_rule_number_tokens_fail_at_parse[1e2]
+PASSED tests/security/test_validation_rules.py::test_money_rule_number_tokens_fail_at_parse[100.5]
+PASSED tests/security/test_validation_rules.py::test_money_rule_number_tokens_fail_at_parse[1e400]
+PASSED tests/security/test_validation_rules.py::test_money_rule_currency_inr_only[USD]
+PASSED tests/security/test_validation_rules.py::test_money_rule_currency_inr_only[lower-inr]
+PASSED tests/security/test_validation_rules.py::test_money_rule_currency_inr_only[empty]
+PASSED tests/security/test_validation_rules.py::test_money_rule_currency_inr_only[null]
+PASSED tests/security/test_validation_rules.py::test_money_rule_controls[zero]
+PASSED tests/security/test_validation_rules.py::test_money_rule_controls[2^53-1]
+PASSED tests/security/test_validation_rules.py::test_goal_type_strings['qualify_accounts']
+PASSED tests/security/test_validation_rules.py::test_goal_type_strings['book_meetings']
+PASSED tests/security/test_validation_rules.py::test_goal_type_strings['RESEARCH_ACCOUNTS']
+PASSED tests/security/test_validation_rules.py::test_goal_type_strings['research_accounts ']
+PASSED tests/security/test_validation_rules.py::test_goal_type_strings['research-accounts']
+PASSED tests/security/test_validation_rules.py::test_goal_type_strings['']
+PASSED tests/security/test_validation_rules.py::test_goal_type_non_strings[null]
+PASSED tests/security/test_validation_rules.py::test_goal_type_non_strings[int]
+PASSED tests/security/test_validation_rules.py::test_goal_type_non_strings[array]
+PASSED tests/security/test_validation_rules.py::test_goal_type_non_strings[object]
+PASSED tests/security/test_validation_rules.py::test_goal_type_non_strings[missing]
+PASSED tests/security/test_validation_rules.py::test_industry_pack_pinned_exactly['b2b_technology_services']
+PASSED tests/security/test_validation_rules.py::test_industry_pack_pinned_exactly['b2b_technology_services@0.1']
+PASSED tests/security/test_validation_rules.py::test_industry_pack_pinned_exactly['b2b_technology_services@0.1.1']
+PASSED tests/security/test_validation_rules.py::test_industry_pack_pinned_exactly['b2b_technology_services@^0.1.0']
+PASSED tests/security/test_validation_rules.py::test_industry_pack_pinned_exactly['b2b_technology_services@~0.1.0']
+PASSED tests/security/test_validation_rules.py::test_industry_pack_pinned_exactly['b2b_technology_services@>=0.1.0']
+PASSED tests/security/test_validation_rules.py::test_industry_pack_pinned_exactly['b2b_technology_services@0.1.0-rc1']
+PASSED tests/security/test_validation_rules.py::test_industry_pack_pinned_exactly['b2b_technology_services@latest']
+PASSED tests/security/test_validation_rules.py::test_industry_pack_pinned_exactly['b2b_technology_services@0.1.0 ']
+PASSED tests/security/test_validation_rules.py::test_industry_pack_pinned_exactly['B2B_TECHNOLOGY_SERVICES@0.1.0']
+PASSED tests/security/test_validation_rules.py::test_goal_type_and_pack_control
+PASSED tests/security/test_validation_rules.py::test_unknown_fields[status]
+PASSED tests/security/test_validation_rules.py::test_unknown_fields[goal_id]
+PASSED tests/security/test_validation_rules.py::test_unknown_fields[policy_version]
+PASSED tests/security/test_validation_rules.py::test_unknown_fields[requested_by]
+PASSED tests/security/test_validation_rules.py::test_unknown_fields[roles]
+PASSED tests/security/test_validation_rules.py::test_unknown_fields[capabilities]
+PASSED tests/security/test_validation_rules.py::test_unknown_fields[risk_tier]
+PASSED tests/security/test_validation_rules.py::test_unknown_fields[principal_id]
+PASSED tests/security/test_validation_rules.py::test_unknown_fields[__proto__]
+PASSED tests/security/test_validation_rules.py::test_unknown_fields[execution.approved]
+PASSED tests/security/unit/test_s02_units.py::test_every_role_is_human_or_agent
+PASSED tests/security/unit/test_s02_units.py::test_fingerprint_binds_the_goal[3f1c2a7e-5b8d-4e2f-9a61-0c4d8e7b1a01-lower]
+PASSED tests/security/unit/test_s02_units.py::test_fingerprint_binds_the_goal[3f1c2a7e-5b8d-4e2f-9a61-0c4d8e7b1a01-upper]
+PASSED tests/security/unit/test_s02_units.py::test_fingerprint_binds_the_goal[3f1c2a7e-5b8d-4e2f-9a61-0c4d8e7b1a99-lower]
+PASSED tests/security/unit/test_s02_units.py::test_fingerprint_binds_the_goal[3f1c2a7e-5b8d-4e2f-9a61-0c4d8e7b1a99-upper]
+PASSED tests/security/unit/test_s02_units.py::test_fingerprint_refuses_a_wrong_path_member[missing]
+PASSED tests/security/unit/test_s02_units.py::test_fingerprint_refuses_a_wrong_path_member[empty]
+PASSED tests/security/unit/test_s02_units.py::test_fingerprint_refuses_a_wrong_path_member[misnamed]
+PASSED tests/security/unit/test_s02_units.py::test_fingerprint_refuses_a_wrong_path_member[extra]
+PASSED tests/security/unit/test_s02_units.py::test_fingerprint_refuses_a_wrong_path_member[no-parameter-route]
+PASSED tests/security/unit/test_s02_units.py::test_s01_fingerprints_are_still_the_ratified_ones[de9450d7]
+PASSED tests/security/unit/test_s02_units.py::test_s01_fingerprints_are_still_the_ratified_ones[775a762f]
+PASSED tests/security/unit/test_s02_units.py::test_command_order_is_the_ratified_order_with_four_steps_inserted
+PASSED tests/security/unit/test_token_clock.py::test_constants
+PASSED tests/security/unit/test_token_clock.py::test_config_refuses_out_of_range
+PASSED tests/security/unit/test_token_clock.py::test_exp_boundary[0]
+PASSED tests/security/unit/test_token_clock.py::test_exp_boundary[1]
+PASSED tests/security/unit/test_token_clock.py::test_exp_boundary[30]
+PASSED tests/security/unit/test_token_clock.py::test_exp_boundary[60]
+PASSED tests/security/unit/test_token_clock.py::test_nbf_boundary[0]
+PASSED tests/security/unit/test_token_clock.py::test_nbf_boundary[1]
+PASSED tests/security/unit/test_token_clock.py::test_nbf_boundary[30]
+PASSED tests/security/unit/test_token_clock.py::test_nbf_boundary[60]
+PASSED tests/security/unit/test_token_clock.py::test_iat_in_future_boundary[0]
+PASSED tests/security/unit/test_token_clock.py::test_iat_in_future_boundary[30]
+PASSED tests/security/unit/test_token_clock.py::test_iat_in_future_boundary[60]
+PASSED tests/security/unit/test_token_clock.py::test_lifetime_boundary[0]
+PASSED tests/security/unit/test_token_clock.py::test_lifetime_boundary[30]
+PASSED tests/security/unit/test_token_clock.py::test_clock_must_be_int_seconds
+=========== 1758 passed, 1 warning, 3 excluded in 396.90s (0:06:36) ============
+probe-role teardown: probe_roles_remaining=0
+gate-s01: suite exit status 0
+
+== gate-s01 [16:05:40Z] 7. stop the API
+API stopped
+
+== gate-s01 [16:05:40Z] 8. S01-SEC-19 superuser-use audit of the gate connection log (operator windows:  1 inspector, 1 probe-create, 1 probe-drop, 1 s02-step-a, 1 s02-step-b)
+superuser-use-audit: operator window 's02-step-a' 2026-12-25T15:58:57.284000+00:00 .. 2026-12-25T15:58:57.976000+00:00
+superuser-use-audit: operator window 's02-step-b' 2026-12-25T15:58:59.580000+00:00 .. 2026-12-25T15:58:59.867000+00:00
+superuser-use-audit: operator window 'inspector' 2026-12-25T15:59:00.366000+00:00 .. 2026-12-25T15:59:00.705000+00:00
+superuser-use-audit: operator window 'probe-create' 2026-12-25T15:59:01.546000+00:00 .. 2026-12-25T15:59:01.866000+00:00
+superuser-use-audit: operator window 'probe-drop' 2026-12-25T16:05:39.733000+00:00 .. 2026-12-25T16:05:40.059000+00:00
+superuser-use-audit: 36836 log line(s) parsed, 8792 connection(s) received, 187 revenueos_app TCP session(s), 0 violation(s)
+superuser-use-audit: operator sessions ([local] superuser, Q-61 (ADR-Q2)): 15 (init 4, inspector 1, probe-create 1, probe-drop 2, s02-step-a 3, s02-step-b 4); init marker seen
+
+== gate-s01 [16:05:40Z] 9. result check (EXCLUDED == tests/gate_exclusions.toml; 0 failed, 0 errors, 0 skipped)
+gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed
+file: tests/gate_exclusions.toml sha256=5d213513ce0d69a3a2720c2e25ff4efa18b79c8ec39ced99920eef57f1444dd7
+compensating file: tests/acceptance/test_error_precedence.py sha256=2af5ee46529038308d47ed1ab09453907db64b04d3f70d1ad698180d6e61e2a9
+compensating file: tests/security/test_input_limits.py sha256=88f2815fbb6a61bc2e4c263a4aefc13ee96591e5708b8d308ad8d04d8b376fe0
+passed: 1758   EXCLUDED: 3   failed: 0   errors: 0   skipped (non-excluded): 0
+floor (SR-30): passed 1758 >= S01_MIN_PASSED 1758; 52 required module(s), each with >= 1 PASSED testcase
+EXCLUDED tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+    row: S01-SEC-80 (Q-9 N5, Q-10 edge 413): accurate Content-Length through the edge
+    ruling: docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only
+    compensating control: S01-SEC-79: the API's own byte-counted 64 KiB limit (tests/security/test_input_limits.py::test_limit_counts_bytes_read, tests/acceptance/test_error_precedence.py::test_row1b_413_streaming, ::test_row1_413_beats_415, ::test_n2_413_beats_401)
+    compensating test verified PASSED: tests/security/test_input_limits.py::test_limit_counts_bytes_read (1 testcase(s): test_limit_counts_bytes_read)
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_row1b_413_streaming (2 testcase(s): test_row1b_413_streaming[chunked-no-content-length], test_row1b_413_streaming[chunked-lying-content-length-10])
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_row1_413_beats_415 (1 testcase(s): test_row1_413_beats_415)
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_n2_413_beats_401 (1 testcase(s): test_n2_413_beats_401)
+    expires: first non-local deployment or G5, whichever comes first
+    junit: <skipped message='EXCLUDED (S01-SEC-80, docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only): BLOCKED: no edge in S01 (S01-SEC-80; named exclusion SRQ-1, S01-ratified §8.5)'>
+EXCLUDED tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+    row: S01-SEC-80 (Q-9 N5, Q-10 edge 413): chunked, no Content-Length, through the edge
+    ruling: docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only
+    compensating control: S01-SEC-79: the API's own byte-counted 64 KiB limit (tests/security/test_input_limits.py::test_limit_counts_bytes_read, tests/acceptance/test_error_precedence.py::test_row1b_413_streaming, ::test_row1_413_beats_415, ::test_n2_413_beats_401)
+    compensating test verified PASSED: tests/security/test_input_limits.py::test_limit_counts_bytes_read (1 testcase(s): test_limit_counts_bytes_read)
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_row1b_413_streaming (2 testcase(s): test_row1b_413_streaming[chunked-no-content-length], test_row1b_413_streaming[chunked-lying-content-length-10])
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_row1_413_beats_415 (1 testcase(s): test_row1_413_beats_415)
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_n2_413_beats_401 (1 testcase(s): test_n2_413_beats_401)
+    expires: first non-local deployment or G5, whichever comes first
+    junit: <skipped message='EXCLUDED (S01-SEC-80, docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only): BLOCKED: no edge in S01 (S01-SEC-80; named exclusion SRQ-1, S01-ratified §8.5)'>
+EXCLUDED tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+    row: S01-SEC-80 (Q-9 N5, Q-10 edge 413): Transfer-Encoding chunked with a lying Content-Length, through the edge
+    ruling: docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only
+    compensating control: S01-SEC-79: the API's own byte-counted 64 KiB limit (tests/security/test_input_limits.py::test_limit_counts_bytes_read, tests/acceptance/test_error_precedence.py::test_row1b_413_streaming, ::test_row1_413_beats_415, ::test_n2_413_beats_401)
+    compensating test verified PASSED: tests/security/test_input_limits.py::test_limit_counts_bytes_read (1 testcase(s): test_limit_counts_bytes_read)
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_row1b_413_streaming (2 testcase(s): test_row1b_413_streaming[chunked-no-content-length], test_row1b_413_streaming[chunked-lying-content-length-10])
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_row1_413_beats_415 (1 testcase(s): test_row1_413_beats_415)
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_n2_413_beats_401 (1 testcase(s): test_n2_413_beats_401)
+    expires: first non-local deployment or G5, whichever comes first
+    junit: <skipped message='EXCLUDED (S01-SEC-80, docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only): BLOCKED: no edge in S01 (S01-SEC-80; named exclusion SRQ-1, S01-ratified §8.5)'>
+check-gate-report [s01]: OK: 1758 passed, 3 EXCLUDED (exactly the 3 ids of tests/gate_exclusions.toml), 0 failed, 0 errors, 0 skipped; compensating control verified: 4 named test(s), 5 testcase(s) PASSED; floor: 1758 >= 1758 passed, 52 required modules each passed
+
+== gate-s01 [16:05:40Z] RESULT: PASS (gate stack left running for inspection; stop it with 'make gate-down')

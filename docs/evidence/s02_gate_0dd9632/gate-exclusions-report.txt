@@ -1,0 +1,36 @@
+gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed
+file: tests/gate_exclusions.toml sha256=5d213513ce0d69a3a2720c2e25ff4efa18b79c8ec39ced99920eef57f1444dd7
+compensating file: tests/acceptance/test_error_precedence.py sha256=2af5ee46529038308d47ed1ab09453907db64b04d3f70d1ad698180d6e61e2a9
+compensating file: tests/security/test_input_limits.py sha256=88f2815fbb6a61bc2e4c263a4aefc13ee96591e5708b8d308ad8d04d8b376fe0
+passed: 1758   EXCLUDED: 3   failed: 0   errors: 0   skipped (non-excluded): 0
+floor (SR-30): passed 1758 >= S01_MIN_PASSED 1758; 52 required module(s), each with >= 1 PASSED testcase
+EXCLUDED tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+    row: S01-SEC-80 (Q-9 N5, Q-10 edge 413): accurate Content-Length through the edge
+    ruling: docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only
+    compensating control: S01-SEC-79: the API's own byte-counted 64 KiB limit (tests/security/test_input_limits.py::test_limit_counts_bytes_read, tests/acceptance/test_error_precedence.py::test_row1b_413_streaming, ::test_row1_413_beats_415, ::test_n2_413_beats_401)
+    compensating test verified PASSED: tests/security/test_input_limits.py::test_limit_counts_bytes_read (1 testcase(s): test_limit_counts_bytes_read)
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_row1b_413_streaming (2 testcase(s): test_row1b_413_streaming[chunked-no-content-length], test_row1b_413_streaming[chunked-lying-content-length-10])
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_row1_413_beats_415 (1 testcase(s): test_row1_413_beats_415)
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_n2_413_beats_401 (1 testcase(s): test_n2_413_beats_401)
+    expires: first non-local deployment or G5, whichever comes first
+    junit: <skipped message='EXCLUDED (S01-SEC-80, docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only): BLOCKED: no edge in S01 (S01-SEC-80; named exclusion SRQ-1, S01-ratified §8.5)'>
+EXCLUDED tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+    row: S01-SEC-80 (Q-9 N5, Q-10 edge 413): chunked, no Content-Length, through the edge
+    ruling: docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only
+    compensating control: S01-SEC-79: the API's own byte-counted 64 KiB limit (tests/security/test_input_limits.py::test_limit_counts_bytes_read, tests/acceptance/test_error_precedence.py::test_row1b_413_streaming, ::test_row1_413_beats_415, ::test_n2_413_beats_401)
+    compensating test verified PASSED: tests/security/test_input_limits.py::test_limit_counts_bytes_read (1 testcase(s): test_limit_counts_bytes_read)
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_row1b_413_streaming (2 testcase(s): test_row1b_413_streaming[chunked-no-content-length], test_row1b_413_streaming[chunked-lying-content-length-10])
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_row1_413_beats_415 (1 testcase(s): test_row1_413_beats_415)
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_n2_413_beats_401 (1 testcase(s): test_n2_413_beats_401)
+    expires: first non-local deployment or G5, whichever comes first
+    junit: <skipped message='EXCLUDED (S01-SEC-80, docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only): BLOCKED: no edge in S01 (S01-SEC-80; named exclusion SRQ-1, S01-ratified §8.5)'>
+EXCLUDED tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+    row: S01-SEC-80 (Q-9 N5, Q-10 edge 413): Transfer-Encoding chunked with a lying Content-Length, through the edge
+    ruling: docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only
+    compensating control: S01-SEC-79: the API's own byte-counted 64 KiB limit (tests/security/test_input_limits.py::test_limit_counts_bytes_read, tests/acceptance/test_error_precedence.py::test_row1b_413_streaming, ::test_row1_413_beats_415, ::test_n2_413_beats_401)
+    compensating test verified PASSED: tests/security/test_input_limits.py::test_limit_counts_bytes_read (1 testcase(s): test_limit_counts_bytes_read)
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_row1b_413_streaming (2 testcase(s): test_row1b_413_streaming[chunked-no-content-length], test_row1b_413_streaming[chunked-lying-content-length-10])
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_row1_413_beats_415 (1 testcase(s): test_row1_413_beats_415)
+    compensating test verified PASSED: tests/acceptance/test_error_precedence.py::test_n2_413_beats_401 (1 testcase(s): test_n2_413_beats_401)
+    expires: first non-local deployment or G5, whichever comes first
+    junit: <skipped message='EXCLUDED (S01-SEC-80, docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only): BLOCKED: no edge in S01 (S01-SEC-80; named exclusion SRQ-1, S01-ratified §8.5)'>

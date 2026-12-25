@@ -1,0 +1,96 @@
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+echo "== scan-pins: pin-check self-test, then repository"
+python3 -I .github/scripts/check_pins.py --self-test
+python3 -I .github/scripts/check_pins.py
+echo "== scan-pins: superuser-use audit tool self-test (S01-SEC-19)"
+.venv/bin/python -I infra/local/audit_pg_connections.py --self-test
+== scan-pins: pin-check self-test, then repository
+FINDING infra/ci/docker-compose.override.yml:3: image-digest: redis:7
+FINDING infra/local/docker-compose.yml:5: image-digest: postgres:17.12-bookworm
+FINDING .github/workflows/bad.yml:4: image-digest: node:22
+FINDING .github/workflows/bad.yml:6: action-sha: actions/checkout@v4
+FINDING .github/workflows/bad.yml:7: action-sha: actions/setup-python@main
+FINDING Dockerfile:1: image-digest: FROM python:3.13-slim
+FINDING Makefile:2: volume-delete: compose down with -v/--volumes
+FINDING infra/local/wipe.sh:1: volume-delete: compose down with -v/--volumes
+pin-check: 6 file(s) scanned, 8 finding(s)
+pin-check self-test: ok (expected 8 findings, got 8)
+pin-check: 12 file(s) scanned, 0 finding(s)
+== scan-pins: superuser-use audit tool self-test (S01-SEC-19)
+self-test ok   clean: app over TCP, superuser only over [local] during init: exit 0 (want 0)
+self-test ok   superuser session over TCP: exit 1 (want 1)
+self-test ok   failed superuser attempt over TCP: exit 1 (want 1)
+self-test ok   'postgres' user over TCP: exit 1 (want 1)
+self-test ok   positive control: no app TCP session: exit 2 (want 2)
+self-test ok   positive control: logging off (no lines): exit 2 (want 2)
+self-test ok   SR-12: [local] superuser after init, no operator window: exit 1 (want 1)
+self-test ok   SR-12: [local] superuser inside the inspector window (psql): exit 0 (want 0)
+self-test ok   SR-12: [local] superuser outside the window: exit 1 (want 1)
+self-test ok   SR-12: inside the window, other application_name: exit 1 (want 1)
+self-test ok   SR-12: inside the window, no application_name: exit 1 (want 1)
+self-test ok   SR-12: [local] superuser, no init marker in the log: exit 1 (want 1)
+self-test ok   SR-12: non-UTC timestamp after init: exit 1 (want 1)
+superuser-use-audit self-test: 13/13 ok
+GITLEAKS=.tools/bin/gitleaks .github/scripts/secret_scan.sh
+secret-scan: gitleaks 8.30.1 (/home/user/crm/.tools/bin/gitleaks), config .gitleaks.toml
+== secret-scan [synthetic key] pinned path apps/api/src/revenueos_api/dev/SYNTHETIC_TEST_ONLY_ed25519_PRIVATE_key.pem, fingerprint 083c1a2cd84567929b31df5182ff8bdf0eba67dd79702a634c42cd27c056d679
+files with a PRIVATE KEY block: 1 apps/api/src/revenueos_api/dev/SYNTHETIC_TEST_ONLY_ed25519_PRIVATE_key.pem
+synthetic key at pinned path: fingerprint matches (083c1a2cd84567929b31df5182ff8bdf0eba67dd79702a634c42cd27c056d679)
+== secret-scan [working tree] 449 tracked + untracked-not-ignored file(s), docs/** included
+4:15PM INF scanned ~5764294 bytes (5.76 MB) in 470ms
+4:15PM INF no leaks found
+== secret-scan [history] every commit of every ref; Q-83 (ADR 1) baseline .gitleaks-baseline.json (by fingerprint); full history required (SR-23)
+  baseline  1: docs/evidence/S01_TEST_PLAN.md  rule=revenueos-password-assignment  line=185  commit=acbfb6a92332
+  baseline  2: infra/local/.env.example  rule=revenueos-password-assignment  line=21  commit=33ed92e1e96a
+  baseline  3: infra/local/.env.example  rule=revenueos-password-assignment  line=25  commit=33ed92e1e96a
+  baseline  4: infra/local/.env.example  rule=revenueos-password-assignment  line=30  commit=33ed92e1e96a
+  baseline  5: infra/local/.env.example  rule=revenueos-postgres-url-password  line=37  commit=33ed92e1e96a
+  baseline  6: infra/local/.env.example  rule=revenueos-postgres-url-password  line=38  commit=33ed92e1e96a
+  baseline  7: infra/local/.env.example  rule=revenueos-password-assignment  line=38  commit=7ac2c2f892f4
+  baseline  8: infra/local/.env.example  rule=revenueos-postgres-url-password  line=39  commit=33ed92e1e96a
+  baseline  9: infra/local/.env.example  rule=revenueos-postgres-url-password  line=40  commit=33ed92e1e96a
+  baseline 10: infra/local/.env.example  rule=revenueos-password-assignment  line=50  commit=33ed92e1e96a
+  baseline 11: packages/persistence/tests/test_migrations_db.py  rule=revenueos-postgres-url-password  line=209  commit=b81718203f07
+  baseline 12: tests/fixtures/create_inspector_role.sh  rule=revenueos-password-assignment  line=22  commit=acbfb6a92332
+history baseline: 12 entries, fingerprint-set sha256 034b6fe853f953082bbb2f7b708693ae8a285e5296f34ab7944e08613b968535
+history preflight: full clone (not shallow, not partial, no grafts or replace refs); 8 ref(s), 54 reachable commit(s); 4 distinct baseline commit(s), all reachable (their ancestry: 19 commit(s))
+gitleaks: 53 commits scanned
+gitleaks: leaks found: 12
+history: 12 finding(s): 12 baselined (by fingerprint), 0 new; 0 baseline entries not seen in this scan
+history: gitleaks scanned 53 commit(s) with a text diff, of 54 reachable
+== secret-scan [self-test (a)] S01-SEC-73 (4)(i)-(iv): runtime-generated findings in a throwaway directory
+secret-scan self-test (a): ok: findings by file {'leak.py': ['revenueos-postgres-url-password'], 'leak.txt': ['aws-access-token'], 'old-convention.env': ['revenueos-password-assignment', 'revenueos-postgres-url-password']} (exit 1, redacted; (i),(ii),(iv) reported, (iii) example-* not reported)
+== secret-scan [self-test (v)] S01-SEC-73 (4)(v): another key at the synthetic-key path fails the fingerprint check
+secret-scan self-test (v): ok: pinned key exit 0; a fresh Ed25519 key (fingerprint dc286858e37b...) exit 1; a non-key file exit 1
+== secret-scan [self-test (b)-(f)] history baseline + SR-23 full-history checks, throwaway git repository
+secret-scan history self-test (b): ok: 3 findings in commits 1-2, 1 baselined, 2 new (incl. 1 on the baselined file/line/rule in a new commit); baselined-only exit 0, with new findings exit 1, wrong pinned count exit 2
+secret-scan history self-test (c): ok: shallow clone (every baseline commit present) exit 2: shallow clone (git rev-parse --is-shallow-repository = true)
+secret-scan history self-test (d): ok: baseline commit 764211b94be4 absent from the repository exit 2
+secret-scan history self-test (e): ok: same baseline exit 0 with the branch, exit 2 once commit 08e48badb3b3 is unreachable
+secret-scan history self-test (f): ok: reachable commit 2b420c295fed, entry never seen in the scan, exit 2
+secret-scan: PASS (working tree clean; history: no finding outside the 12 baselined fingerprints)
+command -v uv >/dev/null || { echo "make: prerequisite missing: uv 0.11.32 (https://docs.astral.sh/uv/)" >&2; exit 2; }
+uv --version | grep -q "^uv 0.11.32\b" || { echo "make: uv 0.11.32 required, found '$(uv --version)'" >&2; exit 2; }
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+mkdir -p build/audit
+uv lock --check
+uv export --frozen --all-packages --all-extras --no-emit-workspace --format requirements.txt \
+  -o build/audit/requirements-locked.txt >/dev/null
+.venv/bin/pip-audit --strict --require-hashes --disable-pip -r build/audit/requirements-locked.txt
+# tests/requirements-test.txt has exact pins but no hashes yet (QA-owned).
+.venv/bin/pip-audit --strict --disable-pip --no-deps -r tests/requirements-test.txt
+echo "== scan: dependency-audit self-test: a known-vulnerable pin (generated now, never installed) must fail"
+printf 'jinja2==2.10\n' > build/audit/selftest-vulnerable.txt
+if .venv/bin/pip-audit --disable-pip --no-deps -r build/audit/selftest-vulnerable.txt >build/audit/selftest.out 2>&1; then
+cat build/audit/selftest.out; echo "scan: dependency-audit self-test FAILED (no vulnerability reported)" >&2; exit 1
+fi
+echo "dependency-audit self-test: ok ($(grep -c '^jinja2' build/audit/selftest.out) jinja2 advisory line(s) reported)"
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+Resolved 67 packages in 2ms
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+No known vulnerabilities found
+WARNING:pip_audit._cli:--no-deps is supported, but users are encouraged to fully hash their pinned dependencies
+WARNING:pip_audit._cli:Consider using a tool like `pip-compile`: https://pip-tools.readthedocs.io/en/latest/#using-hashes
+No known vulnerabilities found
+== scan: dependency-audit self-test: a known-vulnerable pin (generated now, never installed) must fail
+dependency-audit self-test: ok (12 jinja2 advisory line(s) reported)

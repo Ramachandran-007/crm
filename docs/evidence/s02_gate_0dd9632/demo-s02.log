@@ -1,0 +1,203 @@
+Revenue OS - S02 demo: pause, resume and cancel a goal; events; audit records; the relay
+Synthetic tenants only, on a throwaway stack of its own (revenueos-demo-s02, 127.0.0.1:57283, data in memory).
+Your local database is not touched. Nothing is sent to anyone.
+
+Setup (details in build/demo-s02/setup.log)
+  [ok] blank PostgreSQL started (first run downloads the image)
+  [ok] relay and purge roles created (operator step, before the migration)
+  [ok] schema migrated from blank (owner role)
+  [ok] purge role may delete expired keys (operator step, after the migration)
+  [ok] synthetic tenants seeded
+  [ok] read-only inspector role provisioned (used to count the rows)
+  [ok] API started on http://127.0.0.1:35411 (app role only)
+
+Step 1  Create a goal, pause it, cancel it (goal 1)
+  1.1  did:      tenant A creates a goal
+       expected: yes (HTTP 202), the goal is now "accepted"
+       actual:   yes (HTTP 202), the goal is now "accepted"
+       result:   PASS
+  1.2  did:      read the event list
+       expected: goal.created
+       actual:   goal.created
+       result:   PASS
+  1.3  did:      tenant A pauses the goal
+       expected: yes (HTTP 200), the goal is now "paused"
+       actual:   yes (HTTP 200), the goal is now "paused"
+       result:   PASS
+  1.4  did:      read the event list
+       expected: goal.created, goal.paused
+       actual:   goal.created, goal.paused
+       result:   PASS
+  1.5  did:      tenant A cancels the goal
+       expected: yes (HTTP 200), the goal is now "cancelled"
+       actual:   yes (HTTP 200), the goal is now "cancelled"
+       result:   PASS
+  1.6  did:      read the event list
+       expected: goal.created, goal.paused, goal.cancelled
+       actual:   goal.created, goal.paused, goal.cancelled
+       result:   PASS
+
+Step 2  A step that is not allowed is refused and changes nothing
+  2.1  did:      tenant A tries to resume the cancelled goal 1
+       expected: refused (HTTP 409), reason invalid_transition
+       actual:   refused (HTTP 409), reason invalid_transition
+       result:   PASS
+  2.2  did:      read goal 1 again: nothing changed
+       expected: "cancelled", version 3, events: goal.created, goal.paused, goal.cancelled
+       actual:   "cancelled", version 3, events: goal.created, goal.paused, goal.cancelled
+       result:   PASS
+  2.3  did:      tenant A creates goal 2 and pauses it
+       expected: yes (HTTP 200), the goal is now "paused"
+       actual:   yes (HTTP 200), the goal is now "paused"
+       result:   PASS
+  2.4  did:      tenant A tries to resume the paused goal 2
+       expected: refused (HTTP 409), reason invalid_transition
+       actual:   refused (HTTP 409), reason invalid_transition
+       note:     why: in S02 nothing starts work on a goal yet, so there is no work to go back to; that comes with S03 (D-45)
+       result:   PASS
+  2.5  did:      read goal 2 again: nothing changed
+       expected: "paused", version 2, events: goal.created, goal.paused
+       actual:   "paused", version 2, events: goal.created, goal.paused
+       result:   PASS
+
+Step 3  The same command sent twice has one effect (goal 3)
+  3.1  did:      tenant A creates goal 3 and pauses it
+       expected: yes (HTTP 200), the goal is now "paused"
+       actual:   yes (HTTP 200), the goal is now "paused"
+       result:   PASS
+  3.2  did:      send exactly the same pause again (same key)
+       expected: the same answer as the first time
+       actual:   the same answer as the first time
+       result:   PASS
+  3.3  did:      read goal 3: paused once, not twice
+       expected: "paused", version 2, events: goal.created, goal.paused
+       actual:   "paused", version 2, events: goal.created, goal.paused
+       result:   PASS
+
+Step 4  A command based on an outdated version is refused
+  4.1  did:      tenant A cancels goal 3, but names version 1 (it is at version 2)
+       expected: refused (HTTP 409), reason version_conflict
+       actual:   refused (HTTP 409), reason version_conflict
+       result:   PASS
+  4.2  did:      read goal 3 again: nothing changed
+       expected: "paused", version 2, events: goal.created, goal.paused
+       actual:   "paused", version 2, events: goal.created, goal.paused
+       result:   PASS
+
+Step 5  Another tenant cannot see or change the goal
+  5.1  did:      tenant B reads goal 3 of tenant A, then a goal that does not exist
+       expected: refused (HTTP 404), reason not_found
+                 both answers are the same
+       actual:   refused (HTTP 404), reason not_found
+                 both answers are the same
+       result:   PASS
+  5.2  did:      tenant B reads the events of goal 3 of tenant A, then a goal that does not exist
+       expected: refused (HTTP 404), reason not_found
+                 both answers are the same
+       actual:   refused (HTTP 404), reason not_found
+                 both answers are the same
+       result:   PASS
+  5.3  did:      tenant B cancels goal 3 of tenant A, then a goal that does not exist
+       expected: refused (HTTP 404), reason not_found
+                 both answers are the same
+       actual:   refused (HTTP 404), reason not_found
+                 both answers are the same
+       result:   PASS
+  5.4  did:      tenant A reads goal 3: nothing changed
+       expected: "paused", version 2, events: goal.created, goal.paused
+       actual:   "paused", version 2, events: goal.created, goal.paused
+       result:   PASS
+
+Step 6  Each command leaves one audit record, also a refused one
+  6.1  did:      look up the audit record of every command sent above
+       expected: pause goal 1: 1 record, applied
+                 cancel goal 1: 1 record, applied
+                 resume goal 1 (cancelled): 1 record, refused
+                 pause goal 2: 1 record, applied
+                 resume goal 2 (paused): 1 record, refused
+                 pause goal 3: 1 record, applied
+                 the same pause of goal 3, sent again: 0 records
+                 cancel goal 3 with old version 1: 1 record, refused
+                 tenant B cancels goal 3: 1 record, refused
+                 tenant B cancels an unknown goal: 1 record, refused
+       actual:   pause goal 1: 1 record, applied
+                 cancel goal 1: 1 record, applied
+                 resume goal 1 (cancelled): 1 record, refused
+                 pause goal 2: 1 record, applied
+                 resume goal 2 (paused): 1 record, refused
+                 pause goal 3: 1 record, applied
+                 the same pause of goal 3, sent again: 0 records
+                 cancel goal 3 with old version 1: 1 record, refused
+                 tenant B cancels goal 3: 1 record, refused
+                 tenant B cancels an unknown goal: 1 record, refused
+       note:     the repeated pause is the same command, so it keeps the one record of the first time
+       result:   PASS
+  6.2  did:      count all audit records
+       expected: 9 audit records
+       actual:   9 audit records
+       result:   PASS
+
+Step 7  The relay delivers each waiting event once
+  The relay is the program that passes events on. The receiver writes one inbox row per event it handled.
+  7.1  did:      count before the relay runs
+       expected: 7 waiting, 0 delivered, 0 inbox rows
+       actual:   7 waiting, 0 delivered, 0 inbox rows
+       result:   PASS
+  7.2  did:      run the relay
+       expected: the relay finished normally, events delivered: 7
+       actual:   the relay finished normally, events delivered: 7
+       result:   PASS
+  7.3  did:      count again
+       expected: 0 waiting, 7 delivered, 7 inbox rows
+       actual:   0 waiting, 7 delivered, 7 inbox rows
+       result:   PASS
+  7.4  did:      run the relay a second time
+       expected: the relay finished normally, events delivered: 0
+       actual:   the relay finished normally, events delivered: 0
+       result:   PASS
+  7.5  did:      count the inbox rows of each event
+       expected: events with exactly 1 inbox row: 7, with none: 0, with more than 1: 0
+       actual:   events with exactly 1 inbox row: 7, with none: 0, with more than 1: 0
+       result:   PASS
+
+Step 8  The relay is killed in the middle of a delivery
+  8.1  did:      create goal 4 (one new event); kill the relay after the receiver got it, before the relay noted that
+       expected: the relay was killed, events delivered: 0
+       actual:   the relay was killed, events delivered: 0
+       result:   PASS
+  8.2  did:      look at that event
+       expected: not marked as delivered, inbox rows: 1
+       actual:   not marked as delivered, inbox rows: 1
+       result:   PASS
+  8.3  did:      run the relay again, normally: it takes the same event once more
+       expected: the relay finished normally, events delivered: 1
+       actual:   the relay finished normally, events delivered: 1
+       result:   PASS
+  8.4  did:      look at that event: still recorded exactly once
+       expected: marked as delivered, inbox rows: 1
+       actual:   marked as delivered, inbox rows: 1
+       result:   PASS
+  8.5  did:      count the inbox rows of each event, all goals
+       expected: events with exactly 1 inbox row: 8, with none: 0, with more than 1: 0
+       actual:   events with exactly 1 inbox row: 8, with none: 0, with more than 1: 0
+       result:   PASS
+
+Step 9  No event is stuck
+  9.1  did:      ask the operator check's question, read-only: which events are stopped, late or without inbox row?
+       expected: stuck events: 0
+       actual:   stuck events: 0
+       note:     the operator's own command runs below, after the demo steps
+       result:   PASS
+
+Checks: 33 as expected, 0 different from expected.
+
+Safety checks after the demo steps
+  did:      run the operator check for stuck events (s02-operator.sh check-events, all tenants)
+  expected: 0 finding(s), exit code 0
+  actual:   0 finding(s), exit code 0
+  result:   PASS
+
+  [ok] superuser audit: no superuser session over the network, and none in the container outside the operator steps
+
+Clean-up: API stopped, throwaway stack revenueos-demo-s02 removed (its data was in memory only). Nothing of this demo is left running.
+DEMO RESULT: PASS (every check gave the expected result)

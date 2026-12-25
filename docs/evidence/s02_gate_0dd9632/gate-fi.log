@@ -1,0 +1,264 @@
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+test -x tests/.venv/bin/pytest || { echo "make: tests/.venv missing; run 'make bootstrap'" >&2; exit 2; }
+test -x infra/local/gate-fi.sh || { echo "make: infra/local/gate-fi.sh missing or not executable" >&2; exit 2; }
+infra/local/gate-fi.sh
+
+== gate-fi [16:06:07Z] 0. prerequisites
+commit: 0dd963257351cfbe94922418587c34e61cadc891
+context: CI= GITHUB_ACTIONS= RUNNER_ENVIRONMENT= REVENUEOS_FI_ALLOW_CI=
+
+== gate-fi [16:06:07Z] 1. fi_stack.sh up (throwaway project revenueos-fi)
+== fi_stack [16:06:08Z] 1. PostgreSQL: project revenueos-fi, 127.0.0.1:55441, named volume revenueos-fi_pgdata
+ Network revenueos-fi_default Creating 
+ Volume revenueos-fi_pgdata Creating 
+ Volume revenueos-fi_pgdata Created 
+ Network revenueos-fi_default Created 
+ Container revenueos-fi-postgres-1 Creating 
+ Container revenueos-fi-postgres-1 Created 
+ Container revenueos-fi-postgres-1 Starting 
+ Container revenueos-fi-postgres-1 Started 
+ Container revenueos-fi-postgres-1 Waiting 
+ Container revenueos-fi-postgres-1 Healthy 
+== fi_stack [16:06:14Z] 2. S02 step A (relay and purge roles), migrate (owner role, migration URL only), S02 step B
+s02-operator: step A done: revenueos_relay and revenueos_purge exist (no table privilege given); next: migrate
+s02-operator: step B done: revenueos_purge may delete expired goal_requests rows in database revenueos_test
+== fi_stack [16:06:15Z] 3. seed
+seed: tenant A 019b1a00-5eed-7000-8000-00000000000a active created
+seed: tenant B 019b1a00-5eed-7000-8000-00000000000b active created
+seed: tenant S 019b1a00-5eed-7000-8000-00000000000c suspended created
+seed: tenant R 019b1a00-5eed-7000-8000-00000000000d active created
+seed: wrote /home/user/crm/build/fi/revenueos-fi/seed.env
+== fi_stack [16:06:16Z] 4. inspector (Q-61 (ADR-Q2) operator step, Unix socket)
+rolname|rolsuper|rolbypassrls|rolcreaterole|rolcreatedb|rolreplication|rolinherit|rolcanlogin|memberships|members|role_settings|readable_tables
+revenueos_qa_inspector|f|t|f|f|f|f|t|0|0|{default_transaction_read_only=on}|8
+(1 row)
+inspector role 'revenueos_qa_inspector' provisioned on database revenueos_test (read-only, BYPASSRLS, no superuser).
+== fi_stack [16:06:16Z] 5. Q-100 (SRQ-3) probe chain (Q-84 (PROBE-01) operator step, Unix socket)
+NOTICE:  role "probe_app" does not exist, skipping
+NOTICE:  role "probe_app_ctl" does not exist, skipping
+NOTICE:  role "probe_app_free" does not exist, skipping
+NOTICE:  role "probe_a" does not exist, skipping
+NOTICE:  role "probe_a_ctl" does not exist, skipping
+NOTICE:  role "probe_b" does not exist, skipping
+NOTICE:  role "probe_b_ctl" does not exist, skipping
+NOTICE:  role "probe_su" does not exist, skipping
+rolname|rolsuper|rolcanlogin|string_agg
+probe_a|f|f|probe_b
+probe_a_ctl|f|f|probe_b_ctl
+probe_app|f|t|probe_a
+probe_app_ctl|f|t|probe_a_ctl
+probe_app_free|f|t|
+probe_b|f|f|probe_su
+probe_b_ctl|f|f|
+probe_su|t|f|
+(8 rows)
+== fi_stack [16:06:16Z] 6. APIs
+== fi_stack [16:06:17Z] api API ready on 127.0.0.1:58101 (pid 1229)
+== fi_stack [16:06:18Z] faulty API ready on 127.0.0.1:58102 (pid 1243, REVENUEOS_FAULT_INJECT=after_goal_insert)
+== fi_stack [16:06:18Z] up: revenueos-fi ready (state /home/user/crm/build/fi/revenueos-fi; credentials are throwaway and stay in that mode-600 file)
+
+== gate-fi [16:06:18Z] 2. failure injection (FI 5/5) + Q-100 (SRQ-3), gate mode, on revenueos-fi only
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/user/crm
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 153 items
+
+tests/failure_injection/test_atomic_rollback.py ...                      [  1%]
+tests/failure_injection/test_db_outage.py .                              [  2%]
+tests/failure_injection/test_restart_persistence.py .                    [  3%]
+tests/failure_injection/test_s02_processes.py .......................... [ 20%]
+.......                                                                  [ 24%]
+tests/failure_injection/test_s02_relay_crash.py ................         [ 35%]
+tests/failure_injection/test_s02_relay_delivery.py ..................    [ 47%]
+tests/failure_injection/test_s02_scratch_cluster.py .................... [ 60%]
+.............................................                            [ 89%]
+tests/throwaway/test_srq3_indirect_superuser.py ................         [100%]
+
+==================================== PASSES ====================================
+_______ test_random_command_mix_leaves_a_complete_history[seed-20261225] _______
+----------------------------- Captured stdout call -----------------------------
+S02-SEC-17: seed=20261225
+S02-SEC-17: {'version_conflict': 81, 'invalid_transition': 74, 'no change': 44, 'applied': 52, 'replayed': 32, 'key conflict': 30, 'not_found': 7}
+-------- generated xml file: /home/user/crm/build/gate-fi/fi-junit.xml ---------
+== gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+file: /home/user/crm/tests/gate_exclusions.toml sha256=5d213513ce0d69a3a2720c2e25ff4efa18b79c8ec39ced99920eef57f1444dd7
+EXCLUDED: 0
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+=========================== short test summary info ============================
+PASSED tests/failure_injection/test_atomic_rollback.py::test_fi001_failure_after_goal_insert_rolls_back_everything
+PASSED tests/failure_injection/test_atomic_rollback.py::test_fi002_failed_attempt_does_not_poison_idempotency_key
+PASSED tests/failure_injection/test_atomic_rollback.py::test_fi003_healthy_api_does_not_honour_fault_header
+PASSED tests/failure_injection/test_db_outage.py::test_postgres_stopped_gives_503_without_leak
+PASSED tests/failure_injection/test_restart_persistence.py::test_fi010_goal_readable_after_api_and_db_restart
+PASSED tests/failure_injection/test_s02_processes.py::test_only_the_ruled_strings
+PASSED tests/failure_injection/test_s02_processes.py::test_each_string_names_its_own_role
+PASSED tests/failure_injection/test_s02_processes.py::test_settings_that_break_a_rule
+PASSED tests/failure_injection/test_s02_processes.py::test_profiles_and_test_variables
+PASSED tests/failure_injection/test_s02_processes.py::test_exactly_one_consumer[none]
+PASSED tests/failure_injection/test_s02_processes.py::test_exactly_one_consumer[two]
+PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[relay-bypassrls]
+PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[relay-membership]
+PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[relay-owns-a-table]
+PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[relay-reads-payload]
+PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[app-updates-audit]
+PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[receipt-key-missing]
+PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[receipt-check-missing]
+PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[receipt-key-not-validated]
+PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[receipt-check-not-validated]
+PASSED tests/failure_injection/test_s02_processes.py::test_purge_refuses_an_unsound_role_or_policy[purge-bypassrls]
+PASSED tests/failure_injection/test_s02_processes.py::test_purge_refuses_an_unsound_role_or_policy[purge-membership]
+PASSED tests/failure_injection/test_s02_processes.py::test_purge_refuses_an_unsound_role_or_policy[purge-owns-a-table]
+PASSED tests/failure_injection/test_s02_processes.py::test_purge_refuses_an_unsound_role_or_policy[purge-reads-keys]
+PASSED tests/failure_injection/test_s02_processes.py::test_purge_refuses_an_unsound_role_or_policy[goal_requests_purge-missing]
+PASSED tests/failure_injection/test_s02_processes.py::test_purge_refuses_an_unsound_role_or_policy[goal_requests_purge-altered]
+PASSED tests/failure_injection/test_s02_processes.py::test_purge_refuses_an_unsound_role_or_policy[goal_requests_purge_limit-missing]
+PASSED tests/failure_injection/test_s02_processes.py::test_purge_refuses_an_unsound_role_or_policy[goal_requests_purge_limit-altered]
+PASSED tests/failure_injection/test_s02_processes.py::test_two_databases_are_refused
+PASSED tests/failure_injection/test_s02_processes.py::test_every_session_of_both_processes
+PASSED tests/failure_injection/test_s02_processes.py::test_purge_never_breaks_a_live_key
+PASSED tests/failure_injection/test_s02_processes.py::test_a_wrong_host_clock_changes_nothing[1]
+PASSED tests/failure_injection/test_s02_processes.py::test_a_wrong_host_clock_changes_nothing[-1]
+PASSED tests/failure_injection/test_s02_processes.py::test_corrupt_stored_status[paused]
+PASSED tests/failure_injection/test_s02_processes.py::test_corrupt_stored_status[paused_budget]
+PASSED tests/failure_injection/test_s02_processes.py::test_a_wrong_api_clock_changes_no_paused_budget_exit[30]
+PASSED tests/failure_injection/test_s02_processes.py::test_a_wrong_api_clock_changes_no_paused_budget_exit[-30]
+PASSED tests/failure_injection/test_s02_processes.py::test_no_egress_and_no_listener
+PASSED tests/failure_injection/test_s02_relay_crash.py::test_kill_points[relay_kill_before_claim]
+PASSED tests/failure_injection/test_s02_relay_crash.py::test_kill_points[relay_kill_before_claim_commit]
+PASSED tests/failure_injection/test_s02_relay_crash.py::test_kill_points[relay_kill_after_claim]
+PASSED tests/failure_injection/test_s02_relay_crash.py::test_kill_points[consumer_kill_before_commit]
+PASSED tests/failure_injection/test_s02_relay_crash.py::test_kill_points[relay_kill_after_deliver]
+PASSED tests/failure_injection/test_s02_relay_crash.py::test_kill_points[relay_kill_before_ack_commit]
+PASSED tests/failure_injection/test_s02_relay_crash.py::test_kill_points[relay_kill_after_ack]
+PASSED tests/failure_injection/test_s02_relay_crash.py::test_a_real_lease_ends_by_itself
+PASSED tests/failure_injection/test_s02_relay_crash.py::test_postgresql_killed_during_relay_work
+PASSED tests/failure_injection/test_s02_relay_crash.py::test_poison_event_costs_the_others_one_attempt
+PASSED tests/failure_injection/test_s02_relay_crash.py::test_late_acknowledgement_changes_nothing[taken-over]
+PASSED tests/failure_injection/test_s02_relay_crash.py::test_late_acknowledgement_changes_nothing[alone]
+PASSED tests/failure_injection/test_s02_relay_crash.py::test_api_killed_between_goal_update_and_event_insert
+PASSED tests/failure_injection/test_s02_relay_crash.py::test_purge_killed_before_commit_deletes_nothing
+PASSED tests/failure_injection/test_s02_relay_crash.py::test_four_relays_during_writes[normal-lease]
+PASSED tests/failure_injection/test_s02_relay_crash.py::test_four_relays_during_writes[lease-20ms]
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_delivery_changes_no_goal
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_events_of_a_suspended_tenant_are_delivered
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_events_are_readable_while_no_relay_runs
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_interleaved_tenants_with_the_relay_running
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_random_command_mix_leaves_a_complete_history[seed-20261225]
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_copies_of_one_event_at_the_same_moment_have_one_effect
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_event_reaches_the_consumer_unchanged
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_unknown_fields_and_invalid_events
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_unknown_envelope_field_is_refused
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_a_pair_that_does_not_belong_together_is_refused
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_a_relay_with_a_wrong_pair_quarantines_it
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_one_claimer_wins_every_round
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_only_the_live_token_can_end_a_claim
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_batch_order_and_share
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_always_failing_event_is_quarantined_at_the_limit
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_false_success_is_a_missing_receipt
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_every_state_change_is_logged_and_nothing_else_is
+PASSED tests/failure_injection/test_s02_relay_delivery.py::test_reconciliation_at_start_and_end_finds_a_lost_inbox_row
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_upgrade_copies_every_event_and_leaves_nothing_temporary
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_upgrade_of_a_blank_database
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_upgrade_without_the_copy_policies_fails
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_upgrade_with_a_published_s01_row_stops
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_downgrade_refuses_to_lose_a_record[audit]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_downgrade_refuses_to_lose_a_record[inbox]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_downgrade_refuses_to_lose_a_record[quarantine]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_downgrade_refuses_to_lose_a_record[goal]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_downgrade_refuses_to_lose_a_record[command-key]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_clean_downgrade_takes_every_right_away
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_step_b_before_the_migration_grants_nothing
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_step_b_refuses_an_altered_policy[ALTER POLICY goal_requests_purge ON goal_requests USING (true)]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_step_b_refuses_an_altered_policy[ALTER POLICY goal_requests_purge_limit ON goal_requests USING (true)]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_step_b_refuses_an_altered_policy[change2]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_step_b_refuses_an_altered_policy[ALTER POLICY goal_requests_purge ON goal_requests TO PUBLIC]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_step_b_refuses_an_altered_policy[DROP POLICY goal_requests_purge_limit ON goal_requests]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_step_b_refuses_an_altered_policy[DROP POLICY goal_requests_purge ON goal_requests]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[relay-superuser]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[relay-bypassrls]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[relay-member-of-owner]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[relay-member-of-owner-indirect]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[relay-member-of-unrelated-role]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[purge-superuser]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[purge-bypassrls]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[purge-member-of-owner]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[purge-member-of-owner-indirect]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[purge-member-of-unrelated-role]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[app-member-of-owner]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_relay_checks_notice_a_removed_control[04-relay-sees-published-rows]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_relay_checks_notice_a_removed_control[04-relay-limit-dropped]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_relay_checks_notice_a_removed_control[05-release-allowed]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_relay_checks_notice_a_removed_control[06-receipt-fk]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_relay_checks_notice_a_removed_control[06-receipt-check]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_purge_check_notices_removed_policies[both-dropped]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_purge_check_notices_removed_policies[limit-dropped]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[GRANT SELECT (payload) ON outbox_events TO revenueos_relay-payload]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[GRANT SELECT ON goals TO revenueos_relay-goals]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[GRANT UPDATE ON goals TO revenueos_app-goals]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[GRANT SELECT ON audit_log TO revenueos_app-audit_log]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[GRANT SELECT ON tenants TO PUBLIC-tenants]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[REVOKE UPDATE (attempts) ON outbox_events FROM revenueos_relay-attempts]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[CREATE POLICY extra ON audit_log FOR SELECT TO revenueos_relay USING (true)-extra]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[DROP POLICY goal_requests_purge_limit ON goal_requests-goal_requests_purge_limit]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[DROP POLICY goal_requests_purge ON goal_requests-goal_requests_purge]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[ALTER POLICY outbox_events_relay_limit ON outbox_events USING (true)-outbox_events_relay_limit]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[ALTER POLICY goals_tenant_isolation ON goals USING (true)-goals_tenant_isolation]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[DROP POLICY outbox_events_relay_bounded_wait ON outbox_events-outbox_events_relay_bounded_wait]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[ALTER TABLE outbox_events DROP CONSTRAINT outbox_events_receipt_fk-outbox_events_receipt_fk]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[ALTER TABLE outbox_events DROP CONSTRAINT outbox_events_published_needs_receipt-outbox_events_published_needs_receipt]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_both_checks_name_every_held_event
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_suppressed_event_is_impossible_then_found
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[55432]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[55433]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[8000]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[8001]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[58000]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[80]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[70000]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[x]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_no_parent_stack_may_be_named_s02[revenueos-fi-s02]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_no_parent_stack_may_be_named_s02[revenueos-fi-qa-s02]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_no_parent_stack_may_be_named_s02[revenueos-fi-s02-qa]
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_the_state_of_another_script
+PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_upgrade_without_step_a_fails
+PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_srq3_chain_is_provisioned_and_not_vacuous
+PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_srq3_indirect_superuser_member_refused_db_role
+PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_srq3_chain_broken_before_superuser_still_refused_any_membership
+PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_srq3_control_chain_broken_at_first_link_boots
+PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_srq3_connected_check_names_the_problem[probe_app-shared0-own0]
+PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_srq3_connected_check_names_the_problem[probe_app_ctl-shared1-own1]
+PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_srq3_connected_check_names_the_problem[probe_app_free-shared2-own2]
+PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_table_owner_connected_check_names_the_problem
+PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_app_role_with_a_fault_is_refused_and_boots_without_it[bypassrls]
+PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_app_role_with_a_fault_is_refused_and_boots_without_it[transitive-member-of-bypassrls]
+PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_app_role_with_a_fault_is_refused_and_boots_without_it[member-of-migration-role]
+PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_app_role_with_a_fault_is_refused_and_boots_without_it[owns-tenant-table]
+PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_app_role_with_a_fault_is_refused_and_boots_without_it[createrole]
+PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_app_role_with_a_fault_is_refused_and_boots_without_it[createdb]
+PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_app_role_with_a_fault_is_refused_and_boots_without_it[replication]
+PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_app_role_with_superuser_attribute_is_named_by_the_rule
+======================= 153 passed in 495.47s (0:08:15) ========================
+gate-fi: suite exit status 0
+
+== gate-fi [16:14:35Z] 3. result check (0 failed / errors / skipped / excluded; every FI and throwaway module passed)
+check-gate-report [fi]: OK: 153 passed, 0 failed, 0 errors, 0 skipped, 0 excluded; every module under tests/failure_injection, tests/throwaway passed; floor: 153 >= 153 passed, 8 modules each with its pinned count
+
+== gate-fi [16:14:35Z] 4. fi_stack.sh down (always)
+== fi_stack [16:14:39Z] probe-role teardown: probe_roles_remaining=0
+ Container revenueos-fi-postgres-1 Stopping 
+ Container revenueos-fi-postgres-1 Stopped 
+ Container revenueos-fi-postgres-1 Removing 
+ Container revenueos-fi-postgres-1 Removed 
+ Network revenueos-fi_default Removing 
+ Network revenueos-fi_default Removed 
+s02_scratch: down revenueos-fi-s02 containers=0 volumes=0
+== fi_stack [16:14:40Z] down: revenueos-fi removed (containers=0, volume revenueos-fi_pgdata present=0)
+
+== gate-fi [16:14:40Z] RESULT: PASS

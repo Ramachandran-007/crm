@@ -1704,3 +1704,119 @@ All test runs were on a copy with my own fi stack `revenueos-fi-rv2`, which is r
    - `test_gate_report.py`: 73 passed.
 
 **No new finding.** Next finding ID: SR-115.
+
+## 29. Independent gate run on `0dd9632`, the coordinator's logs, and open findings, 2026-12-25
+
+1. **My own run: all PASS.**
+   - **Set-up.** I made my own git worktree at `0dd963257351cfbe94922418587c34e61cadc891` and ran `make bootstrap` there, offline.
+     - It had its own `infra/local/.env`, generated from `.env.example` with fresh random passwords, mode 600, and later shredded.
+     - Ports were free and random. I changed only two project names: `run-with-env.sh` uses `revenueos-gate-rv` and `gate-fi.sh` uses `revenueos-fi-rv3`, one line each.
+   - **Order.** gate-s01, then gate-a07, then gate-fi on its own.
+
+     | Gate | Result |
+     |---|---|
+     | gate-s01 | PASS: 1758 passed, 3 EXCLUDED, compensating control 4 tests / 5 testcases, floor 1758 ≥ 1758 in 52 modules, audit 8809 connections and 0 violations |
+     | gate-a07 | PASS: 14 passed, audit 0 violations |
+     | gate-fi | PASS: 153 passed, floor 153 ≥ 153 with 8 pinned modules |
+     | `make scan-secrets` | PASS, with the pinned gitleaks 8.30.1 binary of the main checkout |
+
+   - **Clean-up.** The worktree and both of my stacks are removed.
+2. **The coordinator's logs match their claims.** The s01 and fi logs show commit `0dd9632`.
+   - s01: 1758 passed, 3 EXCLUDED, floor 1758 in 52 modules, audit 0 violations.
+   - a07: 14 passed, 0 violations. It prints no commit line, and neither did mine.
+   - fi: 153 passed, floor 153.
+   - **The pinned floors are the reviewed ones** (§28): `S01_MIN_PASSED` 1758, 52 modules; `FI_MIN_PASSED` 153 = sum(`FI_MODULE_CASES`), with 33, 18 and 65 for the S02 modules.
+3. **Correction to my last report: SR-106 is closed** (§24, T13). It is not open.
+4. **Findings from SR-64 on that are open or accepted.** Every other ID from SR-64 to SR-114 is closed in this record. SR-87 and SR-93 were closed by owner actions: the coordinator read back the protect-main setting, and the tag `audit/frozen-manifest-7dccbfd` → `7dccbfd` is present locally.
+
+   | Finding | State | Due |
+   |---|---|---|
+   | SR-75 | accepted (row 59) | first non-local deployment |
+   | SR-83 | accepted (row 58) | first non-local deployment |
+   | SR-82 | residual (row 61) | before a pilot with more than one real tenant |
+   | SR-84 limit (one receipt per consumer), SR-85 item 2 (monitor outside the relay) | deferred (row 62) | before S03 |
+   | SR-102, SR-103 | open, low | before the pilot profile |
+   | SR-108 | open, low | before S03 |
+   | SR-114 | open, low | before the demo is used again |
+
+5. **Nothing from security blocks the owner's decision.**
+   - The gate record must list the table above.
+   - It must carry the D-45 sentence: resume succeeds on fixture goals only.
+   - It must record the hashes of the exclusion file and `revenueos_gate.py`, as in SR-40.
+   - I will review the draft.
+
+Next finding ID: SR-115.
+
+## 30. The draft gate record `S02_GATE.md` and its two evidence folders, 2026-12-25
+
+**Verdict: approved to commit once changes (a) and (b) below are made.** I recommend (c) and (d), and (e) is optional. Nothing here blocks the owner's decision. I did not edit `S02_GATE.md`.
+
+1. **The numbers match the logs.**
+   - **Checksums.** `sha256sum -c` passes for all 12 files in `s02_gate_0dd9632/` and both files in `s02_owner_demo/`, and the folder holds no file outside `SHA256SUMS`. The three gate logs are byte-identical to the ones I compared in §29.
+   - **G1 to G6.** Every figure is in its log:
+     - G1: 1758 passed, 3 excluded, 52 modules, 0 violations.
+     - G2: 153 passed, 8 pinned modules.
+     - G3: 14 passed, 0 violations.
+     - G4, `test.log`: 1826, 354, 1134 and 101 passed; the QA suite 884 passed and 1030 skipped; "all suites passed".
+     - G5: the scan, lint and typecheck lines.
+     - G6, the demo: 33 checks as expected, 0 different; `check-events` 0 findings, exit 0.
+   - **Other claims.**
+     - The state table has 30 cells (21 + 9 PASSED).
+     - The §8 hashes equal the files at `0dd9632`. The two compensating-control files last changed in `98d0a8a`.
+     - §5 matches my §29.
+     - Hosted CI is shown as NOT RUN in the status line, in §3 and in §6.
+   - **One claim has no log:** "no uncommitted file before and after the runs".
+     - The secret scan read 449 files, which is exactly the number of files the commit tracks. So no untracked file was present, but a changed tracked file would not show there.
+     - Only gate-s01 and gate-fi print the commit. See change (a).
+2. **Section 7 is complete and correct.** It has every row of my §29 table. Its plain descriptions match SR-75, SR-82, SR-83, SR-84, SR-85 item 2, SR-102, SR-103, SR-108 and SR-114 as issued, and rows 58 to 62 match the test list §7.
+   - **SR-114:** I agree with "before the demo is used again after this gate". The owner's run 3 ended with its clean-up line.
+   - **The Docker message:** the §7 sentence is right, but the cause is in the demo script, not in `need_docker`.
+     - The message comes from `demo-s02.sh` line 184, which runs `docker info` and discards its error.
+     - `need_docker` passes, because `docker compose version` does not contact the daemon.
+     - I add this to the scope of SR-114: the fix must print Docker's own error, so that a permission problem is not reported as an unreachable daemon.
+3. **Section 9 is right.**
+   - The condition is in the owner's words from `S01_GATE.md` (SR-54, SR-63), and it is stated as not met.
+   - Every box and the name and date fields are blank. Nothing reads as the owner's decision.
+   - I read the state back with `gh api` (read-only), and it is as written:
+     - The sessions use the owner's account, which has admin rights.
+     - The second account has the Write role and no admin rights.
+     - `protect-main` requires 0 approvals and the two checks named in §6.
+   - The second account's login appears in no committed file yet, and the repository is public. See change (b).
+4. **The owner's demo folder is consistent.**
+   - **Run 3** differs from the orchestrator's `demo-s02.log` only in the two random port numbers. It runs from the first demo line to the result line, with no prompt line, host name or user name.
+   - **Run 1** holds the two lines that the demo and make print at `0dd9632`. Makefile line 276 is the `demo-s02` recipe.
+   - See (c).
+5. **ROWS.md and `check_rows.py` are right.**
+   - **ROWS.md.** Compared with the QA source (`309efe8456aa`), only four places differ: the basis paragraph, row 57, section 6 and the last sentence of the §7 intro. Each new text is true, apart from the word "clean" (see (a)).
+   - **`check_rows.py`.**
+     - Code: standard-library imports, one per line; one `noqa: S314` with its reason; the default rows file is the `ROWS.md` beside the script. ruff passes.
+     - On the JUnit files in `build/`, it printed "502 testcase IDs and 188 table entries checked, 0 problem(s)" and exited 0. The start times of those files, 15:59:02 and 16:06:19, match the logs.
+     - Two broken copies, one with a test marked failed and one with a test removed, each gave exit 1.
+   - See (d).
+6. **No secret or personal detail, apart from (b).**
+   - `make scan-secrets`: rc 0, PASS, 466 files, which is the 449 plus the 17 new ones.
+   - The new files hold no connection string, password, e-mail address or non-loopback address.
+   - `/home/user/crm` is this sandbox's path, as in the S01 evidence.
+7. **FROZEN.toml is right.**
+   - Only the two append-only records moved, both to `0dd9632`:
+     - this file: 174253 bytes, `0a9db548…`;
+     - `ADR_QUESTIONS.md`: 109215 bytes, `d79f375e…`.
+   - Both entries equal the files at the commit, and they equal the leading bytes of the working tree.
+   - All five append-only prefixes check.
+8. **One file had no hash in my reviews:** `infra/local/README.md` at `0dd9632` (`0635820e59ed`).
+   - I read its diff since `62066a3` now. The S02 demo section and the new step 3 sentence are true.
+   - Approved.
+
+**Changes to make (the orchestrator makes them):**
+- **(a) Required.**
+  - In the §1 table, "Commit under test" row: replace "no uncommitted file before and after the runs" with "the gate-s01 and gate-fi logs print this commit; the secret scan read 449 files, the number the commit tracks (no untracked file)".
+  - If the orchestrator did run `git status` before and after the runs, it may keep the claim instead, with "(the orchestrator's `git status`, not logged)" added.
+  - In the ROWS.md basis paragraph, change "the clean commit" to "the commit" in the same way, then regenerate `SHA256SUMS`.
+- **(b) Required.** In §9, replace "[second account's login] has write access and is not an administrator" with "a second GitHub account for the agent sessions has the Write role and no admin rights (read back by the security reviewer with `gh api`, read-only)".
+- **(c) Recommended, in §2.1.**
+  - After "The output is what the owner pasted;", insert "the shell prompt lines are left out. Who ran it, and on which machine, is the owner's statement; the owner confirms it in §9.".
+  - After "the terminal had no permission to use it", add "(the owner's account; the output does not say so)".
+- **(d) Recommended, in §3.** After the `check_rows.py` sentence, add "The JUnit files are not committed: `build/gate-s01/s01-gate-junit.xml` sha256 `71b2a54652b06fd36a49779d602093c875abe69377c3270198a94975314d1c5e`, `build/gate-fi/fi-junit.xml` sha256 `65399d12c39d545558b52524658da69453993cea10005ceb7ec9f3c6eed9594a`."
+- **(e) Optional.** For the S02-SEC-60 row in §7, use "Database changes in two steps (expand, then contract), so the old API keeps working during a migration".
+
+Next finding ID: SR-115.

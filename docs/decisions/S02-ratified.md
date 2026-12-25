@@ -1,0 +1,41 @@
+# S02 Ratified Decision Record (D-26 … D-42)
+
+- **Source:** owner, 2026-12-25, via session chat. The orchestrator listed the decisions that block the start of S02 (`docs/roadmap/README.md` §5, rows marked "Blocks S02 start: Yes", on branch `claude/roadmap-s02-plus` at `ed6cbd1`), summarised the main ones in plain words, linked the full list and asked whether to use the recommended choice for all of them. The owner answered: "Use recommended choices".
+- **Status:** D-26 … D-42 **RATIFIED**. Each can be changed later by the owner in an appended, dated section.
+- **Binding for:** every agent working on S02. `docs/decisions/S01-ratified.md` (D-01 … D-25 and its §8) stays in force; this record adds to it.
+- **Growth rule:** append-only (S01-ratified §8.6). Nothing below is edited after it is committed.
+
+The first of the 18 rows was not a choice: the S01 gate had to be signed. The owner signed it in `212312c` (`docs/evidence/S01_GATE.md` §11, decision "Approved", with conditions) and merged pull request 1 into `main` as `4b242b7`.
+
+## 1. Rulings
+
+| ID | Question | Ratified rule |
+|---|---|---|
+| **D-26** Relay database access | Q-11, Q-74 | One dedicated relay role with SELECT and limited UPDATE on `outbox_events` only, through one documented and audited row-level-security policy (the registered default of Q-11). No other role gets a cross-tenant exception for event delivery, and S02 has no separate consumer role. Nothing is built until the security reviewer has approved the role design and it has been shown on the pinned PostgreSQL that the relay role cannot read business data. |
+| **D-27** New connection strings | Q-139 | Allowed. This amends "exactly three" in S01-ratified §8.2. Each new string is named, with its role and its limits, in a dated section that the owner appends to this record **before** the migration that needs it. The three existing strings keep their names and limits. |
+| **D-28** Resume from an early pause | Q-140 (related: Q-52) | A goal paused while `accepted` or `awaiting_approval` cannot be resumed; the request is refused. It can be cancelled. This holds until the owner rules on the two extra transitions. |
+| **D-29** Unknown event fields | Q-51 | Consumers accept unknown fields inside `payload` only. The envelope stays closed. Producers stay strict. |
+| **D-30** Event storage | Q-141 | Two tables: a permanent `domain_events` ledger and `outbox_events` as the delivery queue. S02 deletes nothing from either. |
+| **D-31** Event read cursor | Q-142 | The cursor is an opaque string in S02. Whether a separate per-goal counter stands behind it is decided before S03. |
+| **D-32** Audit row | Q-143 | Written in the same transaction as the state change, never by a consumer afterwards. |
+| **D-33** First consumer, automatic changes | Q-144 | The first consumer only proves delivery and dedupe. No goal changes state automatically in S02: every transition comes from a person's command. |
+| **D-34** Command errors | Q-145 | Two new error codes: one for a transition that is not allowed, one for a stale version. Asking for the state a goal is already in (for example pausing a paused goal) succeeds, returns the current state and adds no event, and writes one audit record. A stale version is still refused. If the command body carries a `reason_code`, it takes only values from a fixed list, never free text; the security reviewer confirms the list. |
+| **D-35** Supervisor resume | Q-146 | A supervisor may not resume a goal until step-up authentication exists. |
+| **D-36** Refused commands | Q-147 | Each refused command writes one audit record with a reason from a fixed list. |
+| **D-37** Idempotency purge | Q-67 | The purge job is built in S02 (retention 7 days, D-01 and D-23). It runs as its own role with DELETE on `goal_requests` only, granted by an operator step and never by a migration. The app role's DELETE allowlist stays empty. How the purge role reaches every tenant's rows under FORCE RLS is not ruled here: Q-74 (purge part) stays open, and its default applies (per-tenant runs or one narrow policy, either with security-reviewer approval). |
+| **D-38** Which document wins | Q-148 | Where the blueprint and a ratified owner ruling disagree, the ratified record wins until the blueprint is amended. The rule in `AGENTS.md` that the blueprint wins over the kickoff is unchanged. |
+| **D-39** Decision records | Q-149 | The architecture decision records that D-24 calls for and that do not exist yet are written in the first S02 design work. |
+| **D-40** Process | Q-150 | Frozen records are listed in `docs/process/FROZEN.toml`, tickets live under `docs/process/`, and the orchestrator assigns ticket IDs. The list adds to S01-ratified §8.6 and never narrows it: a record that §8.6 freezes stays frozen whether or not it is listed. |
+| **D-41** Security test numbering | Q-151 | S02 security tests are `S02-SEC-nn` in their own list file. One list per stage; IDs are never reused. |
+| **D-42** Work from other areas | Q-152 | Documents and types only from other areas may be done during S02, after the core contracts are settled and never on the gate's critical path. |
+
+## 2. Conditions carried over from the S01 sign-off
+
+From `docs/evidence/S01_GATE.md` §11, in the owner's words: "before any S02 work is merged to main, agent sessions get their own GitHub account without admin rights, and main requires my approval (SR-54, SR-63)."
+
+This blocks **merging** S02 work. It does not block design or work on a branch.
+
+## 3. What this record does not decide
+
+- The roadmap's other proposals stay proposals: the rows of its §5 that do not block the start, and every recommendation in its §4 that is not restated above. S02 designs may use them as a starting point and must say so.
+- Nothing here changes what `AGENTS.md` authorizes. S02 sends no messages, calls no model, uses synthetic data only and provisions nothing.

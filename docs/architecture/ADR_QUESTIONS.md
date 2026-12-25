@@ -452,3 +452,28 @@ Appended 2026-12-24 on top of HEAD `b225beb`. Nothing above this section is chan
 
 **Next free ID.** As of 2026-12-24 (after Q-138): next free ID is **Q-139**. (This supersedes the note above, which is left as written.)
 
+
+## Questions registered 2026-12-25 (S02 start decisions), permanent IDs
+
+Appended 2026-12-25 on top of HEAD `4b242b7`. Nothing above this section is changed. Source of every row: `docs/roadmap/README.md` §5 on branch `claude/roadmap-s02-plus` at `ed6cbd1`. The owner took these questions up on 2026-12-25; the rulings are in `docs/decisions/S02-ratified.md`.
+
+| ID | Decision question | Status | Owner |
+|---|---|---|---|
+| Q-139 | May new database connection strings be added to the ratified "exactly three"? | Resolved D-27 | OWN |
+| Q-140 | Where does a goal paused in `accepted` or `awaiting_approval` resume to? (Related to Q-52, not the same question.) | Resolved for S02 by D-28: resume refused, cancel allowed. The two extra transitions stay unruled. | OWN |
+| Q-141 | Is the outbox permanent, or a queue beside a permanent `domain_events` table? | Resolved D-30 | OWN |
+| Q-142 | What is the event read cursor: the goal version or a new per-goal counter? | Resolved for S02 by D-31 (opaque string); the counter is open until before S03. | OWN |
+| Q-143 | Is the audit row written with the transition or by a consumer? | Resolved D-32 | OWN |
+| Q-144 | What does the first S02 consumer do, and does anything move goals automatically in S02? | Resolved D-33 | OWN |
+| Q-145 | One new command error code or two, and is pausing a paused goal an error? | Resolved D-34 | OWN |
+| Q-146 | May a supervisor resume a goal before step-up exists? | Resolved D-35: no | OWN |
+| Q-147 | Are refused commands audited? | Resolved D-36: yes | OWN |
+| Q-148 | Which document wins when the blueprint and a ratified ruling disagree? | Resolved D-38 | OWN |
+| Q-149 | Which overdue decision records are written now, and by whom? | Resolved D-39 (timing); the author is not ruled | OWN |
+| Q-150 | Which records are frozen, where do tickets live, and who assigns ticket IDs? | Resolved D-40 | OWN |
+| Q-151 | How are the S02 security tests numbered? | Resolved D-41 | OWN |
+| Q-152 | May contract-only work from other areas be scheduled inside S02? | Resolved D-42 | OWN |
+
+Earlier questions answered by the same rulings (their rows above are left as written): Q-11 and Q-74 (relay part) by D-26; Q-51 by D-29; Q-67 by D-37; Q-74 (purge part) only in part, because the cross-tenant mechanism stays open. Q-16 was answered earlier by D-01 and D-23 (7 days). Q-52 stays open.
+
+**Next free ID.** As of 2026-12-25: next free ID is **Q-153**. (This supersedes the note above, which is left as written.)

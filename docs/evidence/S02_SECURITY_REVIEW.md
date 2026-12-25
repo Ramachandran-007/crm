@@ -1884,3 +1884,32 @@ Next finding ID: SR-115.
    - **The §9 row** "…, or none exists (§10.1)" is fine, and its box stays blank.
 
 Next finding ID: SR-115.
+
+## 32. Merge condition read back after the owner's GitHub changes, and gate record §9 and §11, 2026-12-25
+
+I read the settings back with `gh api`, read-only, with this session's credential. I did not try to merge, approve or change anything.
+
+1. **What I read back.**
+   - **Account.** This session's login is the second account, not the owner's. On `Ramachandran-007/crm` it has pull, triage and push, and no maintain or admin.
+   - **Rulesets.** Two, both active: `protect-main` (30478315, branch `refs/heads/main`) and `protect-audit-tags`. `rules/branches/main` returns only rules of 30478315:
+     - deletion and non_fast_forward;
+     - pull_request: 1 approval, `require_code_owner_review` true, `dismiss_stale_reviews_on_push` true, `require_last_push_approval` true, `require_extra_approval_for_unattributed_changes` true;
+     - the two required checks, unchanged.
+   - **Bypass.** `current_user_can_bypass` is "never". The list of bypass actors is not returned to this account, which is not an admin.
+   - **State of `main`.** `main` is protected at `4b242b7`. No pull request is open.
+2. **§11 matches what I read, with one point I cannot see: "no bypass actor".**
+   - That can only be read with an admin credential. It holds if the orchestrator read it at 16:56 with the owner's account.
+   - What I can confirm is the account's own state: it can never bypass.
+3. **SR-54 is met for the S02 merge once two things are true:**
+   - **The owner confirms that "Allow GitHub Actions to create and approve pull requests" is off.** With it on, a workflow token could give the one approval.
+   - **The S02 pull request is opened by the second account.** No pull request is open now. One opened from the owner's account could be approved by the second account, because code-owner review on `main` covers only `main`'s short list.
+
+   Also:
+   - **The owner is the only other account with write access.** That is the orchestrator's statement; the collaborator list is refused to me.
+   - **`require_extra_approval_for_unattributed_changes` stays UNVERIFIED** (§31 (f)). Look at the pull request's merge box.
+4. **SR-63 is met for the S02 pull request on the same terms.** `main`'s CODEOWNERS does not list `/.github/workflows/`. A change to `ci.yml` in that pull request therefore needs one approval that is not the author's, and that can only be the owner's. It is met in full once the S02 merge brings the longer list and the catch-all line to `main`.
+5. **One change to §9.** The new state sentence does not say whether the condition is met.
+   - Replace "State: the settings are in place since 2026-12-25 (§11). One setting is still to be checked by the owner." with: "State: the settings are in place since 2026-12-25 (§11). **Met once the owner confirms that GitHub Actions cannot create or approve pull requests, and the S02 pull request is opened by the second account.**"
+   - Optional in §11, in the row about `main`: after "no bypass actor", add "(read with the owner's account; for the second account `current_user_can_bypass` is never)". Do this only if the read was made with the owner's account.
+
+Next finding ID: SR-115.

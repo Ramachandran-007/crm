@@ -130,7 +130,7 @@ The 3 excluded tests are reported as EXCLUDED, never as passed. The exclusion en
 
 ## 9. Human sign-off (owner)
 
-**Before any S02 work is merged to `main`** (the owner's condition from S01, SR-54 and SR-63): agent sessions use their own GitHub account without admin rights, and `main` requires the owner's approval. State on 2026-12-25: a second GitHub account for the agent sessions has the Write role and no admin rights (read back by the security reviewer with `gh api`, read-only); the sessions still use the owner's account; `main` requires two checks and no approval yet. **Not met.**
+**Before any S02 work is merged to `main`** (the owner's condition from S01, SR-54 and SR-63): agent sessions use their own GitHub account without admin rights, and `main` requires the owner's approval. State: the settings are in place since 2026-12-25 (§11). **Met once the owner confirms that GitHub Actions cannot create or approve pull requests, and the S02 pull request is opened by the second account.**
 
 | Item | Decision |
 |---|---|
@@ -157,3 +157,16 @@ This section does not sign anything. §9 stays blank until the owner decides.
 ### 10.1 Local database on the owner's computer
 
 On 2026-12-25 the owner listed all Docker containers and volumes on their computer and pasted the output into the session: both lists were empty (on the Docker daemon that terminal reaches). So there is no local database to update for S02. A new one is set up with step A, `make migrate`, step B and the inspector script, in that order: `infra/local/README.md`, "S02 roles: operator steps".
+
+## 11. Merge condition: accounts and the rule for `main` (appended 2026-12-25)
+
+The owner changed the settings on GitHub. The orchestrator read them back with `gh api`, read-only.
+
+| Part of the condition | Read back | UTC |
+|---|---|---|
+| Agent sessions use their own GitHub account without admin rights | This session now uses the second account. Rights on the repository: read, triage and write (push); not maintain, not admin | 16:59 |
+| `main` requires the owner's approval | `protect-main` is active: 1 approval, review from code owners, stale approvals dismissed on a new push, approval of the last push, no bypass actor (read with the owner's account; for the second account `current_user_can_bypass` is never). The two required checks are unchanged | 16:56 |
+
+- **Not checked:** whether GitHub Actions may create and approve pull requests. This session cannot read that setting. The owner checks that it is off.
+- **Code owners:** `main` still has the shorter list from S01; the line for every file arrives with the S02 merge. For the S02 pull request this is harmless if the second account opens it, because an author cannot approve their own pull request (review §31).
+- Whether the session can merge or change the rule was not tried.

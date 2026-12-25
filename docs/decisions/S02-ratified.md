@@ -73,3 +73,9 @@ Appended by the owner. Nothing above this section is changed. I approve these tw
 | `REVENUEOS_PURGE_DATABASE_URL` | `revenueos_purge` | The purge command only | DELETE of expired `goal_requests` rows only. The DELETE is granted by operator step B after migration 0003, never by a migration. No SELECT, INSERT or UPDATE on any table. At most 1 connection. |
 
 The three existing strings keep their names and limits. The relay process also receives `REVENUEOS_APP_DATABASE_URL` for the dispatcher (accepted risk SR-83, local S02 only).
+
+## 6. The edge-413 exclusion in S02 (D-52, Q-173), 2026-12-25
+
+Appended by the owner. Nothing above this section is changed, and S01-ratified §8.5 (Q-98 (SRQ-1)) stays as written.
+
+**D-52.** The named exclusion of S01-SEC-80 is extended to S02. It covers the same three tests in `tests/gate_exclusions.toml` (`tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1`, cases `content-length`, `chunked` and `chunked-lying-content-length`). They stay reported as EXCLUDED, never as passed. The compensating control is unchanged: S01-SEC-79, the API's own byte-counted 64 KiB limit, which is tested in every gate run. The expiry is unchanged: the first non-local deployment or G5, whichever comes first. The extension ends with S02. It does not carry over to S03: from `docs/evidence/S03_GATE.md` on, the exclusion is invalid unless the owner rules again.

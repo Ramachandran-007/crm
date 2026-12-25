@@ -61,3 +61,15 @@ Appended 2026-12-25. Nothing above this section is changed.
 | **D-51** API and database together | 9 | Q-162 | The S01 API cannot create goals on schema 0003, so the API and the migration are updated together. Accepted only while everything runs locally. |
 
 Not yet done, and needed from the owner: the dated section that names the two new connection strings (D-27), written from the final text of `S02_DB_RELAY_DESIGN.md` §1.6 (the SR-84 receipt changes the relay's column list). Migration 0003 is not written before it exists. The owner also adds the two new passwords to their own `infra/local/.env` (DB design OQ-9) before the new roles are used there.
+
+
+## 5. New connection strings (D-27), 2026-12-25
+
+Appended by the owner. Nothing above this section is changed. I approve these two new connection strings:
+
+| Name | Role | May be given to | Limits |
+|---|---|---|---|
+| `REVENUEOS_RELAY_DATABASE_URL` | `revenueos_relay` | The relay process only | SELECT on 15 columns and UPDATE on 9 columns of `outbox_events` (`S02_DB_RELAY_DESIGN.md` §1.2), on unpublished rows only. Quarantined rows are read-only. An event can be marked published only with a delivery receipt that names a committed inbox row. No INSERT or DELETE, and nothing on any other table. At most 5 connections. |
+| `REVENUEOS_PURGE_DATABASE_URL` | `revenueos_purge` | The purge command only | DELETE of expired `goal_requests` rows only. The DELETE is granted by operator step B after migration 0003, never by a migration. No SELECT, INSERT or UPDATE on any table. At most 1 connection. |
+
+The three existing strings keep their names and limits. The relay process also receives `REVENUEOS_APP_DATABASE_URL` for the dispatcher (accepted risk SR-83, local S02 only).

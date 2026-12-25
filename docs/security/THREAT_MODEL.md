@@ -178,7 +178,7 @@ Legend: **S**poofing, **T**ampering, **R**epudiation, **I**nformation disclosure
 | S | Synthetic test key accepted outside local profile | Startup guard refusing synthetic issuer/key unless `ENV=local|test`; distinct issuer string (e.g. `revenueos-synthetic-test`) | SEC-006 |
 | T | Tenant injection via body/header | `tenant_id` only from token; extra fields forbidden | SEC-007, SEC-008 |
 | T | Same idempotency key, altered payload | SHA-256 over canonical JSON; mismatch → `409 idempotency_conflict`, no mutation | SEC-011 |
-| T | Canonicalization tricks (key order, whitespace, duplicate keys, unicode forms, number forms) | Defined canonical form (proposal: RFC 8785 JCS over the parsed request); duplicate JSON keys → `422`; no silent Unicode normalization in the hash (see ADR-Q3) | SEC-016, SEC-017 |
+| T | Canonicalization tricks (key order, whitespace, duplicate keys, unicode forms, number forms) | Defined canonical form (proposal: RFC 8785 JCS over the parsed request); duplicate JSON keys → `422`; no silent Unicode normalization in the hash (see Q-45 (ADR-Q3)) | SEC-016, SEC-017 |
 | T | Mass assignment of server fields (`status`, `goal_id`, `policy_version`, `requested_by`) | Pydantic `extra="forbid"`; server-generated fields never accepted | SEC-019, SEC-020 |
 | T | `outbound_enabled=true` sneaks external effect | Contract restricts to `false` in S01 → `422` | SEC-018 |
 | R | Goal creator not attributable | `requested_by`/`principal_id` from token stored in `goals` and `goal_requests` | SEC-024 |
@@ -322,7 +322,7 @@ References: OWASP AI Agent Security Cheat Sheet, OWASP MCP Security Cheat Sheet,
 | S01-R3 | `tenant_id` only from token. Body tenant fields → `422`; tenant headers ignored. |
 | S01-R4 | Capability check `goal.create` / `goal.read` per `CAPABILITY_POLICY.md`; failure → `403 forbidden`. |
 | S01-R5 | Cross-tenant or nonexistent goal → identical `404 not_found`. |
-| S01-R6 | Idempotency: unique `(tenant_id, idempotency_key)` DB constraint; SHA-256 over canonical JSON; same key + same hash → original response; same key + different hash → `409 idempotency_conflict`; concurrent duplicates → exactly one goal and one outbox event. See ADR-Q1 for principal handling. |
+| S01-R6 | Idempotency: unique `(tenant_id, idempotency_key)` DB constraint; SHA-256 over canonical JSON; same key + same hash → original response; same key + different hash → `409 idempotency_conflict`; concurrent duplicates → exactly one goal and one outbox event. See Q-02 (ADR-Q1) for principal handling. |
 | S01-R7 | Request schema `extra="forbid"`; server-owned fields rejected; `outbound_enabled` must be `false` (→ `422` otherwise). |
 | S01-R8 | Body size limit enforced before parsing; strict `Content-Type`. |
 | S01-R9 | Errors use the structured envelope in `docs/contracts/schemas/error.v1.json` (stable `code`, correlation `request_id`; blueprint §10.1 calls this RFC 9457 style); validation details list field locations only, never rejected input values; no stack traces, SQL, file paths, library versions, or echo of rejected sensitive values. |
@@ -338,15 +338,15 @@ References: OWASP AI Agent Security Cheat Sheet, OWASP MCP Security Cheat Sheet,
 
 | ID | Question | Security default until resolved |
 |---|---|---|
-| ADR-Q1 | Blueprint §9.2 uses `PRIMARY KEY (tenant_id, principal_id, idempotency_key)`; shared convention is unique per `(tenant_id, key)`. | Use `(tenant_id, idempotency_key)` uniqueness (shared convention) **and** store `principal_id`. Replay returns the stored response only when both request hash **and** principal match; a different principal reusing the key in the same tenant → `409 idempotency_conflict` (prevents intra-tenant response disclosure). `OWNER DECISION REQUIRED` to confirm. |
-| ADR-Q2 | Canonical JSON definition for request hash. | RFC 8785 (JCS) over the parsed JSON object; duplicate keys rejected with `422` before hashing; no Unicode normalization (NFC/NFKC) applied before hashing, so visually identical but code-point-different payloads hash differently and conflict safely (`409`). Hash input includes method + route template + canonical body; excludes headers. |
-| ADR-Q3 | Should text fields be Unicode-normalized for storage? | Store as received after validation (reject control characters except `\n`/`\t` in `intent`, reject unpaired surrogates / invalid UTF-8 → `422`). Normalization for display/search is a later decision. |
-| ADR-Q4 | Status code for oversized body. | `413` with code `payload_too_large` is standard but not in the shared error list; if contracts agent prefers the shared set, use `422 validation_failed`. Either way: no DB write, no partial parse. `OWNER DECISION REQUIRED`. |
-| ADR-Q5 | Status for `outbound_enabled=true` in S01. | `422 validation_failed` (schema constrains to `false`). Alternative `403 forbidden` rejected because it implies a grant could enable it in S01. |
-| ADR-Q6 | Signing algorithm for synthetic token. | Asymmetric (Ed25519/EdDSA or RS256) test keypair generated locally per environment, never committed except a clearly labeled throwaway test key in fixtures; algorithm allowlist of exactly one. |
-| ADR-Q7 | Token lifetime and skew. | Max lifetime 15 min for synthetic tokens; skew ≤ 60 s. |
-| ADR-Q8 | Tenant `status` `suspended`/`closed` behavior. | `403 forbidden` for all requests from that tenant's principals; reads included. `OWNER DECISION REQUIRED` for read access during suspension. |
-| ADR-Q9 | Replay window of idempotency records. | Retain at least 24 h (proposal); after expiry a reused key behaves as new only if Owner approves — default: keep records for goal lifetime (no reuse). |
+| Q-02 (ADR-Q1) | Blueprint §9.2 uses `PRIMARY KEY (tenant_id, principal_id, idempotency_key)`; shared convention is unique per `(tenant_id, key)`. | Use `(tenant_id, idempotency_key)` uniqueness (shared convention) **and** store `principal_id`. Replay returns the stored response only when both request hash **and** principal match; a different principal reusing the key in the same tenant → `409 idempotency_conflict` (prevents intra-tenant response disclosure). `OWNER DECISION REQUIRED` to confirm. |
+| Q-03 (ADR-Q2) | Canonical JSON definition for request hash. | RFC 8785 (JCS) over the parsed JSON object; duplicate keys rejected with `422` before hashing; no Unicode normalization (NFC/NFKC) applied before hashing, so visually identical but code-point-different payloads hash differently and conflict safely (`409`). Hash input includes method + route template + canonical body; excludes headers. |
+| Q-45 (ADR-Q3) | Should text fields be Unicode-normalized for storage? | Store as received after validation (reject control characters except `\n`/`\t` in `intent`, reject unpaired surrogates / invalid UTF-8 → `422`). Normalization for display/search is a later decision. |
+| Q-46 (ADR-Q4) | Status code for oversized body. | `413` with code `payload_too_large` is standard but not in the shared error list; if contracts agent prefers the shared set, use `422 validation_failed`. Either way: no DB write, no partial parse. `OWNER DECISION REQUIRED`. |
+| Q-14 (ADR-Q5) | Status for `outbound_enabled=true` in S01. | `422 validation_failed` (schema constrains to `false`). Alternative `403 forbidden` rejected because it implies a grant could enable it in S01. |
+| Q-47 (ADR-Q6) | Signing algorithm for synthetic token. | Asymmetric (Ed25519/EdDSA or RS256) test keypair generated locally per environment, never committed except a clearly labeled throwaway test key in fixtures; algorithm allowlist of exactly one. |
+| Q-48 (ADR-Q7) | Token lifetime and skew. | Max lifetime 15 min for synthetic tokens; skew ≤ 60 s. |
+| Q-49 (ADR-Q8) | Tenant `status` `suspended`/`closed` behavior. | `403 forbidden` for all requests from that tenant's principals; reads included. `OWNER DECISION REQUIRED` for read access during suspension. |
+| Q-16 (ADR-Q9) | Replay window of idempotency records. | Retain at least 24 h (proposal); after expiry a reused key behaves as new only if Owner approves — default: keep records for goal lifetime (no reuse). |
 
 ---
 
@@ -377,7 +377,7 @@ Severity: Critical / High / Medium / Low (likelihood × impact after proposed co
 
 ## 11. Human decisions required (collected)
 
-- `OWNER DECISION REQUIRED` — ADR-Q1 (idempotency principal handling), ADR-Q4 (413 vs 422), ADR-Q8 (suspended tenant reads).
+- `OWNER DECISION REQUIRED` — Q-02 (ADR-Q1) (idempotency principal handling), Q-46 (ADR-Q4) (413 vs 422), Q-49 (ADR-Q8) (suspended tenant reads).
 - `OWNER DECISION REQUIRED` — Body size limit value (proposal 64 KiB). `intent` max length follows the Contracts draft (`docs/contracts/schemas/goal_create.v1.json`: 2,000 characters).
 - `OWNER DECISION REQUIRED` — Approving roles for R2/R3 and whether R3 requires two approvers (OPEN-08).
 - `OWNER DECISION REQUIRED` — Break-glass procedure and admin MFA standard.

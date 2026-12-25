@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# Revenue OS — run one command with the LOCAL stack's environment (ROS-001). Used by the Makefile.
+#
+#   infra/local/run-with-env.sh [--stack local|gate] [--db dev|test] [--profile local|test]
+#                               [--dsns LIST] [--] COMMAND [ARGS...]
+#   infra/local/run-with-env.sh [--stack local|gate] compose [DOCKER COMPOSE ARGS...]
+#
+# Database URLs (S01-ratified §8.2): exactly three, named by ROLE, never by environment:
+#   REVENUEOS_APP_DATABASE_URL        revenueos_app          (API / workers / app-role tests)
+#   REVENUEOS_MIGRATION_DATABASE_URL  revenueos_owner        (ONLY revenueos-migrate / revenueos-seed)
+#   REVENUEOS_INSPECTOR_DATABASE_URL  revenueos_qa_inspector (test-only read role, D-06)
+# `--db` selects the VALUE (which database: dev -> REVENUEOS_DB, test -> REVENUEOS_TEST_DB); `--stack`
+# selects the port. `--dsns` (comma list of app,migration,inspector; default none) selects WHICH URLs
+# the command receives, so each command gets only the credentials it needs: the API never sees the
+# migration or inspector URL, the QA suite never sees the migration URL, and so on.
+#
+# Always exported (not secrets): REVENUEOS_ENV (= --profile), COMPOSE_PROJECT_NAME, REVENUEOS_STACK,
+# REVENUEOS_PG_HOST_PORT, REVENUEOS_COMPOSE_FILE, REVENUEOS_COMPOSE_ENV_FILE, REVENUEOS_OWNER_USER,
+# REVENUEOS_APP_USER, REVENUEOS_DB, REVENUEOS_TEST_DB, REVENUEOS_MIGRATION_DB_ROLE (the migration
+# role NAME, which the API's startup check compares against; Q-65 (ADR-Q6) / §8.2).
+# `--dsns inspector` also exports REVENUEOS_INSPECTOR_PASSWORD (needed by the Q-61 (ADR-Q2) fixture).
+#
+# Why a wrapper instead of `set -a; . infra/local/.env`:
+#   * Allowlist, not source. The env file is PARSED (never executed) and only the keys below are
+#     read. POSTGRES_SUPERUSER / POSTGRES_SUPERUSER_PASSWORD are never exported to any command;
+#     only `docker compose` reads them, from --env-file (A-13, S01-SEC-23). Every inherited
+#     *DATABASE_URL / password variable is unset first, so a stale URL from the caller's shell can
+#     never leak into a run.
+#   * URLs are DERIVED (user, password, 127.0.0.1, port, database), so one .env serves the dev
+#     stack (port 55432) and the dedicated gate stack (port 55433).
+#   * Loopback only; identifier and password charsets checked; REVENUEOS_ENV in the file must be
+#     `local`. Anything else fails closed with exit 2 and a one-line reason (never a secret value).
+#
+# Stacks:  local = project revenueos-local, docker-compose.yml, host port POSTGRES_HOST_PORT,
+#                  named volume revenueos_local_pgdata.
+#          gate  = project revenueos-gate, + docker-compose.gate.yml (tmpfs data, connection
+#                  logging H-SEC-10), host port REVENUEOS_GATE_PG_PORT (default 55433).
+set -euo pipefail
+
+die() { echo "run-with-env: $*" >&2; exit 2; }
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT"
+
+stack=local db=dev profile=local dsns=""
+while (($#)); do
+  case "$1" in
+    --stack) stack="${2:?}"; shift 2 ;;
+    --db) db="${2:?}"; shift 2 ;;
+    --profile) profile="${2:?}"; shift 2 ;;
+    --dsns) dsns="${2?}"; shift 2 ;;
+    --) shift; break ;;
+    -*) die "unknown option $1" ;;
+    *) break ;;
+  esac
+done
+(($#)) || die "no command given"
+case "$stack" in local|gate) ;; *) die "--stack must be local or gate" ;; esac
+case "$db" in dev|test) ;; *) die "--db must be dev or test" ;; esac
+case "$profile" in local|test) ;; *) die "--profile must be local or test (this wrapper never runs production)" ;; esac
+want_app=0 want_mig=0 want_insp=0
+IFS=',' read -r -a _dsn_list <<<"$dsns"
+for d in "${_dsn_list[@]}"; do
+  case "$d" in
+    app) want_app=1 ;; migration) want_mig=1 ;; inspector) want_insp=1 ;; ""|none) ;;
+    *) die "--dsns accepts app,migration,inspector (got '$d')" ;;
+  esac
+done
+if ((want_insp)) && [[ "$db" != test ]]; then
+  die "the inspector exists only in the test database: use --db test with --dsns inspector"
+fi
+
+BASE_COMPOSE="infra/local/docker-compose.yml"
+GATE_COMPOSE="infra/local/docker-compose.gate.yml"
+ENV_FILE="${REVENUEOS_COMPOSE_ENV_FILE:-infra/local/.env}"
+[[ -f "$ENV_FILE" ]] || die "missing $ENV_FILE. Create it once with: cp infra/local/.env.example infra/local/.env"
+
+ALLOWED_KEYS=(REVENUEOS_ENV POSTGRES_HOST_PORT REVENUEOS_GATE_PG_PORT
+  REVENUEOS_OWNER_USER REVENUEOS_OWNER_PASSWORD REVENUEOS_APP_USER REVENUEOS_APP_PASSWORD
+  REVENUEOS_DB REVENUEOS_TEST_DB REVENUEOS_INSPECTOR_PASSWORD)
+declare -A cfg=()
+while IFS= read -r line || [[ -n "$line" ]]; do
+  [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+  [[ "$line" =~ ^([A-Z][A-Z0-9_]*)=(.*)$ ]] || die "unparseable line in $ENV_FILE (expected KEY=VALUE)"
+  key="${BASH_REMATCH[1]}" val="${BASH_REMATCH[2]}"
+  for k in "${ALLOWED_KEYS[@]}"; do [[ "$k" == "$key" ]] && cfg[$key]="$val"; done
+done < "$ENV_FILE"
+
+need() { [[ -n "${cfg[$1]:-}" ]] || die "$1 is not set in $ENV_FILE (see infra/local/.env.example)"; }
+for k in REVENUEOS_ENV POSTGRES_HOST_PORT REVENUEOS_OWNER_USER REVENUEOS_OWNER_PASSWORD \
+         REVENUEOS_APP_USER REVENUEOS_APP_PASSWORD REVENUEOS_DB REVENUEOS_TEST_DB; do need "$k"; done
+((want_insp)) && need REVENUEOS_INSPECTOR_PASSWORD
+[[ "${cfg[REVENUEOS_ENV]}" == local ]] || die "REVENUEOS_ENV in $ENV_FILE must be 'local' (this stack is local-only)"
+for k in REVENUEOS_OWNER_USER REVENUEOS_APP_USER REVENUEOS_DB REVENUEOS_TEST_DB; do
+  [[ "${cfg[$k]}" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || die "$k is not a safe identifier"
+done
+for k in REVENUEOS_OWNER_PASSWORD REVENUEOS_APP_PASSWORD REVENUEOS_INSPECTOR_PASSWORD; do
+  [[ -z "${cfg[$k]:-}" || "${cfg[$k]}" =~ ^[A-Za-z0-9._~-]{12,128}$ ]] \
+    || die "$k must match ^[A-Za-z0-9._~-]{12,128}\$ (URL-safe local placeholder)"
+done
+[[ "${cfg[REVENUEOS_OWNER_USER]}" != "${cfg[REVENUEOS_APP_USER]}" ]] \
+  || die "REVENUEOS_APP_USER equals REVENUEOS_OWNER_USER: the app role must not be the migration role (§8.2)"
+for u in "${cfg[REVENUEOS_OWNER_USER]}" "${cfg[REVENUEOS_APP_USER]}"; do
+  case ",${REVENUEOS_FORBIDDEN_DB_USERS:-revenueos_local_superuser,postgres}," in
+    *",$u,"*) die "role '$u' is a forbidden DB user (A-13)" ;;
+  esac
+done
+
+if [[ "$stack" == gate ]]; then
+  port="${cfg[REVENUEOS_GATE_PG_PORT]:-55433}"
+  project=revenueos-gate
+  compose_files=(-f "$BASE_COMPOSE" -f "$GATE_COMPOSE")
+  export REVENUEOS_GATE_PG_PORT="$port"
+else
+  port="${cfg[POSTGRES_HOST_PORT]}"
+  project=revenueos-local
+  compose_files=(-f "$BASE_COMPOSE")
+fi
+[[ "$port" =~ ^[0-9]{4,5}$ ]] || die "database host port must be numeric"
+if [[ "$stack" == gate && "$port" == "${cfg[POSTGRES_HOST_PORT]}" ]]; then
+  die "gate port equals the dev port ${cfg[POSTGRES_HOST_PORT]}; set REVENUEOS_GATE_PG_PORT to a free port"
+fi
+
+# Clean slate: nothing URL-like, password-like or superuser-like survives from the caller.
+while IFS= read -r var; do unset "$var"; done < <(compgen -e \
+  | grep -E '(DATABASE_URL$|^POSTGRES_SUPERUSER|^PGPASSWORD$|^PGUSER$|^PGHOST$|^REVENUEOS_[A-Z_]*PASSWORD$|^REVENUEOS_MIGRATION_DB_ROLE$)' || true)
+
+target_db="${cfg[REVENUEOS_DB]}"; [[ "$db" == test ]] && target_db="${cfg[REVENUEOS_TEST_DB]}"
+url() { printf 'postgresql://%s:%s@127.0.0.1:%s/%s' "$1" "$2" "$port" "$3"; }
+
+export REVENUEOS_ENV="$profile"
+export COMPOSE_PROJECT_NAME="$project"
+export REVENUEOS_STACK="$stack"
+export REVENUEOS_PG_HOST_PORT="$port"
+export REVENUEOS_COMPOSE_FILE="$BASE_COMPOSE"          # read by tests/fixtures/create_inspector_role.sh
+export REVENUEOS_COMPOSE_ENV_FILE="$ENV_FILE"
+export REVENUEOS_OWNER_USER="${cfg[REVENUEOS_OWNER_USER]}" REVENUEOS_APP_USER="${cfg[REVENUEOS_APP_USER]}"
+export REVENUEOS_DB="${cfg[REVENUEOS_DB]}" REVENUEOS_TEST_DB="${cfg[REVENUEOS_TEST_DB]}"
+export REVENUEOS_MIGRATION_DB_ROLE="${cfg[REVENUEOS_OWNER_USER]}"
+if ((want_app)); then
+  REVENUEOS_APP_DATABASE_URL="$(url "${cfg[REVENUEOS_APP_USER]}" "${cfg[REVENUEOS_APP_PASSWORD]}" "$target_db")"
+  export REVENUEOS_APP_DATABASE_URL
+fi
+if ((want_mig)); then
+  REVENUEOS_MIGRATION_DATABASE_URL="$(url "${cfg[REVENUEOS_OWNER_USER]}" "${cfg[REVENUEOS_OWNER_PASSWORD]}" "$target_db")"
+  export REVENUEOS_MIGRATION_DATABASE_URL
+fi
+if ((want_insp)); then
+  export REVENUEOS_INSPECTOR_PASSWORD="${cfg[REVENUEOS_INSPECTOR_PASSWORD]}"
+  REVENUEOS_INSPECTOR_DATABASE_URL="$(url revenueos_qa_inspector "$REVENUEOS_INSPECTOR_PASSWORD" "$target_db")"
+  export REVENUEOS_INSPECTOR_DATABASE_URL
+fi
+
+if [[ "$1" == compose ]]; then
+  shift
+  command -v docker >/dev/null || die "docker not found (prerequisite: Docker Engine + Compose v2)"
+  exec docker compose "${compose_files[@]}" --env-file "$ENV_FILE" "$@"
+fi
+exec "$@"

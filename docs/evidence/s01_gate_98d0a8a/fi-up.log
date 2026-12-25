@@ -1,0 +1,46 @@
+== fi_stack [12:47:38Z] 1. PostgreSQL: project revenueos-fi, 127.0.0.1:55441, named volume revenueos-fi_pgdata
+ Network revenueos-fi_default Creating 
+ Volume revenueos-fi_pgdata Creating 
+ Volume revenueos-fi_pgdata Created 
+ Network revenueos-fi_default Created 
+ Container revenueos-fi-postgres-1 Creating 
+ Container revenueos-fi-postgres-1 Created 
+ Container revenueos-fi-postgres-1 Starting 
+ Container revenueos-fi-postgres-1 Started 
+ Container revenueos-fi-postgres-1 Waiting 
+ Container revenueos-fi-postgres-1 Healthy 
+== fi_stack [12:47:44Z] 2. migrate (owner role, migration URL only)
+== fi_stack [12:47:45Z] 3. seed
+seed: tenant A 019b1a00-5eed-7000-8000-00000000000a active created
+seed: tenant B 019b1a00-5eed-7000-8000-00000000000b active created
+seed: tenant S 019b1a00-5eed-7000-8000-00000000000c suspended created
+seed: tenant R 019b1a00-5eed-7000-8000-00000000000d active created
+seed: wrote /home/user/crm/build/fi/revenueos-fi/seed.env
+== fi_stack [12:47:45Z] 4. inspector (Q-61 (ADR-Q2) operator step, Unix socket)
+rolname|rolsuper|rolbypassrls|rolcreaterole|rolcreatedb|rolreplication|rolinherit|rolcanlogin|memberships|role_settings|readable_tables
+revenueos_qa_inspector|f|t|f|f|f|f|t|0|{default_transaction_read_only=on}|5
+(1 row)
+inspector role 'revenueos_qa_inspector' provisioned on database revenueos_test (read-only, BYPASSRLS, no superuser).
+== fi_stack [12:47:45Z] 5. Q-100 (SRQ-3) probe chain (Q-84 (PROBE-01) operator step, Unix socket)
+NOTICE:  role "probe_app" does not exist, skipping
+NOTICE:  role "probe_app_ctl" does not exist, skipping
+NOTICE:  role "probe_app_free" does not exist, skipping
+NOTICE:  role "probe_a" does not exist, skipping
+NOTICE:  role "probe_a_ctl" does not exist, skipping
+NOTICE:  role "probe_b" does not exist, skipping
+NOTICE:  role "probe_b_ctl" does not exist, skipping
+NOTICE:  role "probe_su" does not exist, skipping
+rolname|rolsuper|rolcanlogin|string_agg
+probe_a|f|f|probe_b
+probe_a_ctl|f|f|probe_b_ctl
+probe_app|f|t|probe_a
+probe_app_ctl|f|t|probe_a_ctl
+probe_app_free|f|t|
+probe_b|f|f|probe_su
+probe_b_ctl|f|f|
+probe_su|t|f|
+(8 rows)
+== fi_stack [12:47:46Z] 6. APIs
+== fi_stack [12:47:46Z] api API ready on 127.0.0.1:58101 (pid 22970)
+== fi_stack [12:47:47Z] faulty API ready on 127.0.0.1:58102 (pid 22984, REVENUEOS_FAULT_INJECT=after_goal_insert)
+== fi_stack [12:47:47Z] up: revenueos-fi ready (state /home/user/crm/build/fi/revenueos-fi; credentials are throwaway and stay in that mode-600 file)

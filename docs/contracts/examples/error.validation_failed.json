@@ -10,8 +10,8 @@
           "execution",
           "outbound_enabled"
         ],
-        "msg": "Value error, outbound_enabled must be false in V1 (ADR-009: sandbox-only, no outbound contact)",
-        "type": "value_error"
+        "type": "value_error",
+        "msg": "Value error, outbound_enabled must be false in V1 (ADR-009: sandbox-only, no outbound contact)"
       }
     ]
   }

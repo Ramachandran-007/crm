@@ -5,6 +5,8 @@ Blueprint §10.2, §19.3 items 4-5, §19.4 row "New goal"; kickoff EXIT S01 "Val
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from revenueos_testlib import (
@@ -23,7 +25,7 @@ pytestmark = [pytest.mark.needs_impl, pytest.mark.acceptance]
 
 
 def test_acc001_valid_post_returns_202_goal_accepted(api_a: Api, db: Db) -> None:
-    """ACC-001: valid POST /v1/goals -> 202 with GoalAcceptedV1 body."""
+    """ACC-001: valid POST /v1/goals -> 202 with the D-10 GoalAcceptedV1 body."""
     resp = api_a.post_goal(valid_goal_body(new_marker()), new_key())
     assert resp.status_code == 202, resp.text[:500]
     data = body_json(resp)
@@ -31,7 +33,9 @@ def test_acc001_valid_post_returns_202_goal_accepted(api_a: Api, db: Db) -> None
     assert data.get("status") == "accepted", data
     assert data.get("outbound_enabled") is False, data
     assert is_uuid(data.get("event_id")), data
-    assert "tenant_id" not in data or is_uuid(data["tenant_id"]), data
+    # D-10: exact 202 shape; ``next`` is the structured poll object, never free text.
+    assert set(data) == {"goal_id", "status", "event_id", "outbound_enabled", "next"}, sorted(data)
+    assert data["next"] == {"action": "poll", "href": f"/v1/goals/{data['goal_id']}"}, data["next"]
 
 
 def test_acc002_exactly_one_goal_request_and_outbox_row(api_a: Api, db: Db, env) -> None:
@@ -57,7 +61,11 @@ def test_acc002_exactly_one_goal_request_and_outbox_row(api_a: Api, db: Db, env)
     r = SCHEMA["goal_requests"]
     assert str(reqs[0][r["goal_id"]]) == goal_id
     assert str(reqs[0][r["tenant_id"]]) == tenant_id
-    assert reqs[0][r["request_hash"]], "request_hash must be stored"
+    fp = reqs[0][r["request_fingerprint"]]
+    assert isinstance(fp, str) and re.fullmatch(r"[0-9a-f]{64}", fp), "request_fingerprint must be stored (64 hex)"
+    assert reqs[0][r["response_status"]] == 202
+    summary = reqs[0][r["response_summary"]]
+    assert isinstance(summary, dict) and str(summary.get("goal_id")) == goal_id, summary
 
     events = db.outbox_for_aggregate(goal_id)
     assert len(events) == 1, events

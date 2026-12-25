@@ -1,0 +1,10 @@
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+infra/local/run-with-env.sh --stack gate compose down
+ Container revenueos-gate-postgres-1 Stopping 
+ Container revenueos-gate-postgres-1 Stopped 
+ Container revenueos-gate-postgres-1 Removing 
+ Container revenueos-gate-postgres-1 Removed 
+ Network revenueos-gate_default Removing 
+ Network revenueos-gate_default Removed 

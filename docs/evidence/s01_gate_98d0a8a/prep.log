@@ -1,0 +1,47 @@
+test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+infra/local/run-with-env.sh --stack local compose ps --status running --services 2>/dev/null | grep -qx postgres || { echo "make: PostgreSQL (local stack) is not running; run 'make up STACK=local'" >&2; exit 2; }
+infra/local/run-with-env.sh --stack local --db test --dsns migration .venv/bin/revenueos-migrate upgrade head
+infra/local/run-with-env.sh --stack local --db test --dsns migration .venv/bin/revenueos-migrate current
+0002_paused_budget (head)
+test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+infra/local/run-with-env.sh --stack local compose ps --status running --services 2>/dev/null | grep -qx postgres || { echo "make: PostgreSQL (local stack) is not running; run 'make up STACK=local'" >&2; exit 2; }
+mkdir -p infra/local/.state && chmod 700 infra/local/.state
+infra/local/run-with-env.sh --stack local --db test --dsns migration .venv/bin/revenueos-seed --env-file infra/local/.state/seed-local-test.env
+echo "seed: ids written to infra/local/.state/seed-local-test.env"
+seed: tenant A 019b1a00-5eed-7000-8000-00000000000a active unchanged
+seed: tenant B 019b1a00-5eed-7000-8000-00000000000b active unchanged
+seed: tenant S 019b1a00-5eed-7000-8000-00000000000c suspended unchanged
+seed: tenant R 019b1a00-5eed-7000-8000-00000000000d active unchanged
+seed: wrote infra/local/.state/seed-local-test.env
+REVENUEOS_TENANT_A_ID=019b1a00-5eed-7000-8000-00000000000a
+REVENUEOS_TENANT_B_ID=019b1a00-5eed-7000-8000-00000000000b
+REVENUEOS_TENANT_S_ID=019b1a00-5eed-7000-8000-00000000000c
+REVENUEOS_TENANT_R_ID=019b1a00-5eed-7000-8000-00000000000d
+seed: ids written to infra/local/.state/seed-local-test.env
+test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+infra/local/run-with-env.sh --stack local compose ps --status running --services 2>/dev/null | grep -qx postgres || { echo "make: PostgreSQL (local stack) is not running; run 'make up STACK=local'" >&2; exit 2; }
+test -x tests/fixtures/create_inspector_role.sh || { echo "make: tests/fixtures/create_inspector_role.sh missing" >&2; exit 2; }
+# SR-12: record the operator window from the container's clock for `make audit-superuser`, in the
+# file bound to this container (SR-22: fresh per container, never accumulated across stack runs).
+opwin_cid="$(infra/local/run-with-env.sh --stack local compose ps -q postgres)"
+[[ "$opwin_cid" =~ ^[0-9a-f]{12,64}$ ]] || { echo "make: cannot identify the local postgres container" >&2; exit 2; }
+mkdir -p build/test
+if [[ "$(head -n 1 build/test/operator-windows-local.txt 2>/dev/null || true)" != "# container $opwin_cid" ]]; then
+printf '# container %s\n' "$opwin_cid" > build/test/operator-windows-local.txt
+echo "operator windows: build/test/operator-windows-local.txt started fresh for container ${opwin_cid:0:12} (SR-22)"
+fi
+t0="$(infra/local/run-with-env.sh --stack local compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
+infra/local/run-with-env.sh --stack local --db test --dsns inspector tests/fixtures/create_inspector_role.sh
+echo "inspector $t0 $(infra/local/run-with-env.sh --stack local compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> build/test/operator-windows-local.txt
+rolname|rolsuper|rolbypassrls|rolcreaterole|rolcreatedb|rolreplication|rolinherit|rolcanlogin|memberships|role_settings|readable_tables
+revenueos_qa_inspector|f|t|f|f|f|f|t|0|{default_transaction_read_only=on}|5
+(1 row)
+inspector role 'revenueos_qa_inspector' provisioned on database revenueos_test (read-only, BYPASSRLS, no superuser).

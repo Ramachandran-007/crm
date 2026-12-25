@@ -1,0 +1,152 @@
+"""Per-table synthetic row factories for the A-07 DB-level rows (S01-SEC-04/05/06/07).
+
+QA-owned. THE ONE PLACE TO ADJUST when the tenant-table columns change.
+
+Rules (S01_SECURITY_TEST_LIST §4.1, S01-SEC-04):
+  * Every TENANT_TABLE discovered from the catalog must have a factory here.
+    A tenant table with no factory FAILS the test (``factory_for``).
+  * Each factory builds a minimal VALID row for the given tenant. Validity is
+    checked against the live catalog (``check_factory_against_catalog``): a
+    column the table does not have, or a NOT NULL column without a default that
+    the factory omits, fails the test, so a schema change cannot make the
+    INSERT probes fail for the wrong reason (NOT NULL / unknown column instead
+    of row-level security).
+  * The rows are only ever written inside transactions that are rolled back.
+  * All values are synthetic. Text values carry the ``sec-s01-`` marker.
+
+Column knowledge comes from packages/persistence migration 0001_a07
+(tenants, goals, goal_requests, outbox_events).
+"""
+
+from __future__ import annotations
+
+import secrets
+import uuid
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+MARKER_PREFIX = "sec-s01-"
+
+
+def new_marker() -> str:
+    return f"{MARKER_PREFIX}{uuid.uuid4().hex}"
+
+
+def _jsonb(value: dict) -> Any:
+    from psycopg.types.json import Jsonb
+
+    return Jsonb(value)
+
+
+def _key() -> str:
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
+    return "sec-" + "".join(secrets.choice(alphabet) for _ in range(36))
+
+
+# Each factory: (tenant_id, parents, marker) -> {column: value}. ``tenant_id`` is
+# the value for the table's tenant KEY column (``id`` for ``tenants``).
+# ``parents`` maps a parent table name to a row id already inserted in the same
+# transaction (positive controls); negative probes pass {} and get random ids,
+# because RLS WITH CHECK runs before constraint and (deferred) FK checks.
+Factory = Callable[[uuid.UUID, dict[str, uuid.UUID], str], dict[str, Any]]
+
+
+def _tenants(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str) -> dict[str, Any]:
+    return {"id": tenant_id, "legal_name": f"Synthetic Tenant {marker}", "region": "local", "status": "active"}
+
+
+def _goals(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str) -> dict[str, Any]:
+    return {
+        "id": uuid.uuid4(),
+        "tenant_id": tenant_id,
+        "goal_type": "research_accounts",
+        "industry_pack": "b2b_technology_services@0.1.0",
+        "requested_by": "sec-probe-principal",
+        "original_intent": f"Synthetic RLS probe {marker}",
+        "goal_spec": _jsonb({"probe": marker}),
+        "max_model_spend_minor": 0,
+        "currency": "INR",
+        "deadline": datetime.now(UTC) + timedelta(days=30),
+        "policy_version": "policy@0.1.0",
+    }
+
+
+def _goal_requests(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str) -> dict[str, Any]:
+    return {
+        "id": uuid.uuid4(),
+        "tenant_id": tenant_id,
+        "idempotency_key": _key(),
+        "principal_id": "sec-probe-principal",
+        "request_fingerprint": secrets.token_hex(32),
+        "goal_id": parents.get("goals", uuid.uuid4()),
+        "response_status": 202,
+        "response_summary": _jsonb({"probe": marker}),
+    }
+
+
+def _outbox_events(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str) -> dict[str, Any]:
+    return {
+        "id": uuid.uuid4(),
+        "tenant_id": tenant_id,
+        "event_type": "goal.created",
+        "event_version": 1,
+        "aggregate_type": "goal",
+        "aggregate_id": parents.get("goals", uuid.uuid4()),
+        "aggregate_version": 1,
+        "correlation_id": uuid.uuid4(),
+        "actor_type": "human",
+        "actor_id": "sec-probe-principal",
+        "payload": _jsonb({"probe": marker}),
+    }
+
+
+FACTORIES: dict[str, Factory] = {
+    "tenants": _tenants,
+    "goals": _goals,
+    "goal_requests": _goal_requests,
+    "outbox_events": _outbox_events,
+}
+
+# Parents a positive-control row needs inserted first, in the same transaction.
+PARENTS: dict[str, tuple[str, ...]] = {
+    "tenants": (),
+    "goals": (),
+    "goal_requests": ("goals",),
+    "outbox_events": ("goals",),
+}
+
+
+class MissingFactoryError(AssertionError):
+    pass
+
+
+def factory_for(table: str) -> Factory:
+    try:
+        return FACTORIES[table]
+    except KeyError:
+        raise MissingFactoryError(
+            f"tenant table {table!r} has no row factory in tests/security/_rows.py; "
+            "every TENANT_TABLE needs one (S01-SEC-04)"
+        ) from None
+
+
+def build_row(table: str, tenant_id: uuid.UUID, parents: dict[str, uuid.UUID] | None = None) -> dict[str, Any]:
+    return factory_for(table)(tenant_id, parents or {}, new_marker())
+
+
+def check_factory_against_catalog(table: str, columns: list[dict[str, Any]]) -> list[str]:
+    """Problems with the factory for ``table`` given its catalog columns.
+
+    ``columns``: dicts with name, not_null, has_default, generated, identity.
+    """
+    row = build_row(table, uuid.uuid4())
+    names = {c["name"] for c in columns}
+    problems = [f"{table}: factory sets unknown column {c!r}" for c in sorted(set(row) - names)]
+    for c in columns:
+        required = c["not_null"] and not c["has_default"] and not c["generated"] and not c["identity"]
+        if required and c["name"] not in row:
+            problems.append(f"{table}: factory omits required column {c['name']!r}")
+        if (c["generated"] or c["identity"] == "a") and c["name"] in row:
+            problems.append(f"{table}: factory sets generated/identity column {c['name']!r}")
+    return problems

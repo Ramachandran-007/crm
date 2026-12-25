@@ -1,0 +1,14 @@
+# Code owners (owner ruling SR-40, S01-ratified §8.8).
+# Changes to these paths need approval from the security reviewer. Until a separate security
+# reviewer account exists, the repository owner holds this role; replace the handle when one is named.
+# Takes effect only with branch protection "Require review from Code Owners" on main.
+
+# Security test suite (S01 security test list rows).
+/tests/security/                         @ramachandran-007
+# The Q-98 (SRQ-1) exclusion, its compensating control (S01-SEC-79) and the gate report check.
+/tests/gate_exclusions.toml              @ramachandran-007
+/tests/revenueos_gate.py                 @ramachandran-007
+/tests/acceptance/test_error_precedence.py @ramachandran-007
+/tests/ci/check_gate_report.py           @ramachandran-007
+# This file.
+/.github/CODEOWNERS                      @ramachandran-007

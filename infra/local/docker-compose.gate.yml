@@ -1,0 +1,44 @@
+# Revenue OS — GATE / CI override for infra/local/docker-compose.yml (ROS-001; H-SEC-10).
+#
+# Used by `make gate-a07`, `make ... STACK=gate` and .github/workflows/ci.yml. Never used for the
+# everyday developer stack. Always combined with the base file and its own project name:
+#
+#   COMPOSE_PROJECT_NAME=revenueos-gate docker compose \
+#     -f infra/local/docker-compose.yml -f infra/local/docker-compose.gate.yml \
+#     --env-file infra/local/.env up -d --wait postgres
+#
+# (infra/local/run-with-env.sh --stack gate does exactly this.) What it changes, and why:
+#   * EPHEMERAL DATA. PGDATA is a tmpfs, not a named volume. Every `up` after a `down` starts from
+#     a blank cluster (db/init runs again), so a gate run always migrates from blank and nothing
+#     ever needs `down -v` or `docker volume rm`. The developer volume revenueos_local_pgdata is
+#     never mounted here.
+#   * Own project (`revenueos-gate`) and host port (REVENUEOS_GATE_PG_PORT, default 55433), so it
+#     never collides with the dev stack on 55432.
+#   * Connection logging (H-SEC-10, S01-SEC-19, A-13): every connection is logged with client host
+#     (%h) and role (%u); infra/local/audit_pg_connections.py proves that no superuser session was
+#     opened over TCP. `[local]` = Unix socket inside the container (container init and the
+#     inspector fixture only, Q-61 (ADR-Q2)).
+#   * The project name must also come from COMPOSE_PROJECT_NAME: tests/fixtures/create_inspector_role.sh
+#     calls compose with the base file only, and the env var is what routes it to this container.
+#
+# Same digest-pinned image and the same db/init role model as local.
+
+name: revenueos-gate
+
+services:
+  postgres:
+    restart: "no"
+    command:
+      - postgres
+      - -c
+      - log_connections=on
+      - -c
+      - log_disconnections=on
+      - -c
+      - "log_line_prefix=%m [%p] %h %u@%d "
+    ports: !override
+      - "127.0.0.1:${REVENUEOS_GATE_PG_PORT:-55433}:5432"
+    volumes: !override
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    tmpfs:
+      - /var/lib/postgresql/data:rw,size=1g,mode=0700

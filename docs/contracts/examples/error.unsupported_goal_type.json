@@ -1,0 +1,17 @@
+{
+  "code": "unsupported_goal_type",
+  "message": "goal_type is not supported in this release.",
+  "request_id": "req-synthetic-0010",
+  "details": {
+    "errors": [
+      {
+        "loc": [
+          "body",
+          "goal_type"
+        ],
+        "type": "unsupported_goal_type",
+        "msg": "goal_type is not supported in this release; supported: research_accounts"
+      }
+    ]
+  }
+}

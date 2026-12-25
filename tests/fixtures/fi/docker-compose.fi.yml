@@ -1,0 +1,33 @@
+# Revenue OS: DISPOSABLE failure-injection stack override (QA-owned test fixture; S01-ratified §8.5
+# "S01 gate conditions": failure injection 5/5 on a throwaway PostgreSQL with persistent storage).
+#
+# Never used directly. tests/fixtures/fi_stack.sh combines it with the UNCHANGED platform base file:
+#
+#   docker compose -p revenueos-fi -f infra/local/docker-compose.yml \
+#     -f tests/fixtures/fi/docker-compose.fi.yml --env-file build/fi/revenueos-fi/compose.env ...
+#
+# What it changes, and why:
+#   * Own project (`-p revenueos-fi`; fi_stack.sh refuses revenueos-local / revenueos-gate), so `stop`,
+#     `start` and `down` can only ever touch this project's container.
+#   * Own host port (REVENUEOS_FI_PG_PORT; fi_stack.sh refuses the dev 55432 and gate 55433 ports).
+#   * PERSISTENT data in its OWN named volume (REVENUEOS_FI_VOLUME, e.g. revenueos-fi_pgdata), so a
+#     PostgreSQL stop/start (FI-010, the DB-outage row) keeps the data, unlike the tmpfs gate stack. The
+#     developer volume revenueos_local_pgdata is never mounted. fi_stack.sh removes ONLY this volume, by
+#     exact name, and never runs `down -v` (the base file also declares the developer volumes).
+#   * restart "no": a stopped PostgreSQL stays stopped until the test starts it again.
+# Same digest-pinned image, same db/init role model (relative paths resolve from infra/local).
+
+name: revenueos-fi
+
+services:
+  postgres:
+    restart: "no"
+    ports: !override
+      - "127.0.0.1:${REVENUEOS_FI_PG_PORT:?set by tests/fixtures/fi_stack.sh}:5432"
+    volumes: !override
+      - fi_pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+
+volumes:
+  fi_pgdata:
+    name: ${REVENUEOS_FI_VOLUME:?set by tests/fixtures/fi_stack.sh}

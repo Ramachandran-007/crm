@@ -143,7 +143,7 @@ The approval card MUST answer, in this order and with these visible headings (he
 **Decision rules**
 
 - `Approve once` → authorizes exactly this action's `scope` (recipient_ids, channel, message_hashes) one time.
-- `Approve within scope` → shown **only** if the server object explicitly offers a scope-level variant (field name owned by Domain agent; see §15 gap G-5). Tapping it opens an R7 confirmation dialog listing every scope dimension the server returns (audience, purpose, geography, channel, schedule, rate, budget, expiry). Must be confirmed with a second explicit action. **Never offered for R3**; R3 shows only `Approve once` + `Reject` and always requires step-up. R4 never produces an approval card (it produces a policy-blocked card, §5.8).
+- `Approve within scope` → shown **only** if the server object explicitly offers a scope-level variant (field name owned by Domain agent; see §15 gap Q-37 (G-5)). Tapping it opens an R7 confirmation dialog listing every scope dimension the server returns (audience, purpose, geography, channel, schedule, rate, budget, expiry). Must be confirmed with a second explicit action. **Never offered for R3**; R3 shows only `Approve once` + `Reject` and always requires step-up. R4 never produces an approval card (it produces a policy-blocked card, §5.8).
 - `Reject` → optional free-text reason (not required); one tap + confirm in-place ("Reject this request? Nothing will be sent.").
 - `requires_step_up: true` (and always for R3) → the decision is **not** posted until fresh authentication completes (§9.6). The card shows "Re-authentication required" before the buttons.
 - Double-submit prevention: buttons disable on first press; the decision POST carries a client-generated `Idempotency-Key` bound to `(approval_id, decision)`.
@@ -209,7 +209,7 @@ Rendered when an action or goal is `blocked` by policy (blueprint §9.4, WF-05, 
 | Control | Behaviour | Confirmation | Endpoint |
 |---|---|---|---|
 | **`Pause`** (this goal) | Immediately requests pause of the focused/selected goal. Restrictive direction → **no confirmation dialog** (one tap). | None; an undo-style "Resume" is *not* offered inline (resume expands authority). | `POST /v1/goals/{id}/commands` `{command: "pause"}` with `Idempotency-Key` |
-| **`Pause all`** (all my active work) | Pauses every active goal visible to the user. | None. | **GAP G-1:** no tenant/principal-wide command endpoint in §10.1. Interim: client issues one `pause` command per active goal and shows per-goal results (non-atomic — disclosed). Must be resolved before S06 sign-off. |
+| **`Pause all`** (all my active work) | Pauses every active goal visible to the user. | None. | **GAP Q-33 (G-1):** no tenant/principal-wide command endpoint in §10.1. Interim: client issues one `pause` command per active goal and shows per-goal results (non-atomic — disclosed). Must be resolved before S06 sign-off. |
 | **`Stop`** | Cancels the goal (terminal). | R7 dialog: "Stop this goal? Queued actions will be cancelled. Messages already accepted by the provider cannot be recalled." Buttons `Stop goal` / `Keep running`. | `POST /v1/goals/{id}/commands` `{command: "cancel"}` |
 | **`Resume`** | Shown on paused goals (task card and R2). Expands authority → confirmation dialog listing what will restart; step-up if server requires. | Yes | `POST /v1/goals/{id}/commands` `{command: "resume"}` |
 
@@ -272,7 +272,7 @@ Flow (blueprint §8.4):
 3. All state-changing requests carry an `Idempotency-Key` (client-generated UUIDv4, reused only for the identical retry) and, where the server provides them, `If-Match`/expected-version values.
 
 ### 9.2 Tokens and sessions
-4. Tokens MUST NOT be stored in `localStorage`, `IndexedDB`, Cache Storage or service-worker scope, and MUST NOT appear in URLs. Exact pattern (backend-for-frontend with `HttpOnly; Secure; SameSite` session cookie **vs** in-memory OIDC PKCE tokens) is an **ADR question for Architecture/Security** (gap G-6). If cookies are used, CSRF protection is mandatory on every state-changing call (§10.1).
+4. Tokens MUST NOT be stored in `localStorage`, `IndexedDB`, Cache Storage or service-worker scope, and MUST NOT appear in URLs. Exact pattern (backend-for-frontend with `HttpOnly; Secure; SameSite` session cookie **vs** in-memory OIDC PKCE tokens) is an **ADR question for Architecture/Security** (gap Q-38 (G-6)). If cookies are used, CSRF protection is mandatory on every state-changing call (§10.1).
 5. Sign-out clears in-memory state, sessionStorage drafts, and any notification subscriptions for that identity on the device.
 
 ### 9.3 Caching and offline
@@ -306,15 +306,15 @@ Flow (blueprint §8.4):
 
 | Interaction | Endpoint(s) | Method | Idempotency-Key | Notes |
 |---|---|---|---|---|
-| Open workspace / load history | **GAP G-2** (no history endpoint in §10.1) | — | — | Proposed: `GET /v1/conversations/{id}/messages?cursor=` scoped to principal+tenant. Needs Domain/Backend agreement. |
+| Open workspace / load history | **GAP Q-34 (G-2)** (no history endpoint in §10.1) | — | — | Proposed: `GET /v1/conversations/{id}/messages?cursor=` scoped to principal+tenant. Needs Domain/Backend agreement. |
 | Send text message / question / "pause everything" phrase | `/v1/conversations/{id}/messages` | POST | Required | Typed text intent; server performs intent extraction (WF-01). |
-| Confirm interpreted goal (goal-confirmation card) | `/v1/goals` | POST | Required | Body = server-proposed spec echoed **unchanged** + proposal reference; server revalidates fully. Whether confirmation should instead be a conversation action is **ADR question G-3**. The UI never builds goal JSON from form fields. |
+| Confirm interpreted goal (goal-confirmation card) | `/v1/goals` | POST | Required | Body = server-proposed spec echoed **unchanged** + proposal reference; server revalidates fully. Whether confirmation should instead be a conversation action is **ADR question Q-35 (G-3)**. The UI never builds goal JSON from form fields. |
 | Push-to-talk upload | `/v1/voice/transcriptions` | POST | Required | Then text goes through the messages endpoint after user confirmation. |
 | Goal status / task card refresh | `/v1/goals/{id}` | GET | N/A | |
-| Live progress, reconnect, backfill | `/v1/goals/{id}/events` | GET / SSE | N/A | Resume with `Last-Event-ID` / cursor. **GAP G-4:** no conversation-level stream; one SSE per active goal does not scale well and cannot announce new approval cards for goals not yet known to the client. Proposed: `GET /v1/conversations/{id}/events` (SSE). |
-| Pause / Resume / Stop goal | `/v1/goals/{id}/commands` | POST | Required | Deterministic, never via the model (§6). Pause-all: **GAP G-1**. |
+| Live progress, reconnect, backfill | `/v1/goals/{id}/events` | GET / SSE | N/A | Resume with `Last-Event-ID` / cursor. **GAP Q-36 (G-4):** no conversation-level stream; one SSE per active goal does not scale well and cannot announce new approval cards for goals not yet known to the client. Proposed: `GET /v1/conversations/{id}/events` (SSE). |
+| Pause / Resume / Stop goal | `/v1/goals/{id}/commands` | POST | Required | Deterministic, never via the model (§6). Pause-all: **GAP Q-33 (G-1)**. |
 | Approve once / Approve within scope / Reject | `/v1/approvals/{id}/decision` | POST | Required | Step-up when required (§9.6). Body carries `approval_id`, decision, scope variant, and the server's version/ETag of the approval object. |
-| Render approval card details | **GAP G-5** | — | — | §10.1 has no `GET /v1/approvals/{id}`; card data currently only implied via envelope `action_card_ids` + `GET /v1/actions/{id}`. Proposed: `GET /v1/approvals/{id}` returning §10.3 shape + offered decision variants + `viewer_can_decide` hint. |
+| Render approval card details | **GAP Q-37 (G-5)** | — | — | §10.1 has no `GET /v1/approvals/{id}`; card data currently only implied via envelope `action_card_ids` + `GET /v1/actions/{id}`. Proposed: `GET /v1/approvals/{id}` returning §10.3 shape + offered decision variants + `viewer_can_decide` hint. |
 | Receipt card / action detail | `/v1/actions/{id}` | GET | N/A | |
 | Evidence chip / R6 sheet | `/v1/evidence/{id}` | GET | N/A | Redacted server-side. |
 | Supervisor asks for audit export (later) | `/v1/audit/exports` | POST | Required | Auditor role, MFA + purpose; step-up dialog. Not in S06 scope. |
@@ -472,14 +472,14 @@ Screen-reader columns (NVDA, TB, VO) are **N**: Playwright can run automated acc
 
 | ID | Gap | Owner to resolve | Proposed |
 |---|---|---|---|
-| G-1 | No deterministic tenant/principal-wide pause command | Domain + Backend + Security | `POST /v1/commands` (scope: principal's active goals / campaign) — atomic, idempotent |
-| G-2 | No conversation history endpoint | Domain + Backend | `GET /v1/conversations/{id}/messages?cursor=` |
-| G-3 | How a server-proposed goal is confirmed (POST `/v1/goals` echo vs conversation action) | Architecture + Domain | Prefer a server-held proposal ID so the client never transmits the spec |
-| G-4 | No conversation-level event stream | Domain + Backend | `GET /v1/conversations/{id}/events` (SSE, cursor resume) |
-| G-5 | No `GET /v1/approvals/{id}`; no field for offered decision variants / `viewer_can_decide` | Domain + Security | Extend §10.3 shape |
-| G-6 | Browser token storage pattern (BFF cookie vs in-memory PKCE) and CSRF | Architecture + Security | BFF with HttpOnly cookie + CSRF token |
-| G-7 | Envelope `kind` enum for each card type in §5 | Domain (`packages/contracts/`) | Enumerate: `user_message`, `agent_reply`, `task`, `goal_confirmation`, `approval`, `progress`, `receipt`, `error`, `policy_blocked`, `system_notice` |
-| G-8 | Status label copy & i18n source of truth | Frontend + Domain | Keys in §5.9 |
+| Q-33 (G-1) | No deterministic tenant/principal-wide pause command | Domain + Backend + Security | `POST /v1/commands` (scope: principal's active goals / campaign) — atomic, idempotent |
+| Q-34 (G-2) | No conversation history endpoint | Domain + Backend | `GET /v1/conversations/{id}/messages?cursor=` |
+| Q-35 (G-3) | How a server-proposed goal is confirmed (POST `/v1/goals` echo vs conversation action) | Architecture + Domain | Prefer a server-held proposal ID so the client never transmits the spec |
+| Q-36 (G-4) | No conversation-level event stream | Domain + Backend | `GET /v1/conversations/{id}/events` (SSE, cursor resume) |
+| Q-37 (G-5) | No `GET /v1/approvals/{id}`; no field for offered decision variants / `viewer_can_decide` | Domain + Security | Extend §10.3 shape |
+| Q-38 (G-6) | Browser token storage pattern (BFF cookie vs in-memory PKCE) and CSRF | Architecture + Security | BFF with HttpOnly cookie + CSRF token |
+| Q-39 (G-7) | Envelope `kind` enum for each card type in §5 | Domain (`packages/contracts/`) | Enumerate: `user_message`, `agent_reply`, `task`, `goal_confirmation`, `approval`, `progress`, `receipt`, `error`, `policy_blocked`, `system_notice` |
+| Q-40 (G-8) | Status label copy & i18n source of truth | Frontend + Domain | Keys in §5.9 |
 
 ---
 

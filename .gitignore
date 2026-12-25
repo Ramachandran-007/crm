@@ -6,3 +6,6 @@ __pycache__/
 .ruff_cache/
 .env
 node_modules/
+.tools/
+build/
+infra/local/.state/

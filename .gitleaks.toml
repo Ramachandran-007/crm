@@ -1,0 +1,73 @@
+# Revenue OS — gitleaks configuration (S01-SEC-73, register A-04). Owner: Platform agent.
+# Pinned tool: gitleaks 8.30.1 (release tarball verified by SHA-256 in .github/scripts/install_tool.sh).
+# Run through .github/scripts/secret_scan.sh (`make scan-secrets`, CI job `secret-scan`), which scans
+#   (1) the WORKING TREE: every tracked and untracked-not-ignored file, docs/** INCLUDED, and
+#   (2) the full git history (all refs),
+# and verifies the synthetic key fingerprint below before trusting allowlist (a).
+#
+# Owner ruling 2026-12-12 ("Secret scan scope", docs/decisions/S01-ratified.md §8): scan everything,
+# no docs/** exclusion. The ONLY allowlisted findings are:
+#   (a) the committed synthetic Ed25519 test key, by exact PATH + public-key FINGERPRINT;
+#   (b) placeholders explicitly marked `example-*`.
+# Any new allowlist entry needs Security Reviewer approval and must be as narrow as these.
+#
+# HISTORY ONLY (owner ruling Q-83 (ADR 1), S01-ratified §8.4: "baseline file; no history squash"):
+#   (c) .gitleaks-baseline.json lists exactly the 12 known history findings (11 old-convention
+#       `local-*-not-a-secret` placeholders + 1 fake literal in a negative-test DSN to port 1), keyed by
+#       gitleaks FINGERPRINT `<commit>:<file>:<rule>:<line>`. It is NOT an allowlist in this file and
+#       never applies to the working-tree scan. secret_scan.sh applies it with
+#       .github/scripts/gitleaks_baseline.py (gitleaks' own --baseline-path does not key on the
+#       fingerprint), pins the entry count (12) and the SHA-256 of the sorted fingerprint set below,
+#       and fails on every finding whose fingerprint is not listed (a new commit, even one touching
+#       the same file/line, has a new fingerprint).
+# history-baseline-path: .gitleaks-baseline.json
+# history-baseline-sha256: 034b6fe853f953082bbb2f7b708693ae8a285e5296f34ab7944e08613b968535
+#
+# synthetic-key-path: apps/api/src/revenueos_api/dev/SYNTHETIC_TEST_ONLY_ed25519_PRIVATE_key.pem
+# synthetic-key-fingerprint-sha256: 083c1a2cd84567929b31df5182ff8bdf0eba67dd79702a634c42cd27c056d679
+#   (= SHA-256 of the raw 32-byte Ed25519 public key derived from that private key:
+#      openssl pkey -in <path> -pubout -outform DER | tail -c 32 | sha256sum
+#    The D-11 startup guard refuses this key outside local/test.) secret_scan.sh FAILS if a key at
+#    that path has any other fingerprint, so path (a) cannot be reused for a different key.
+
+title = "Revenue OS"
+
+[extend]
+useDefault = true
+
+# ---- Project rules (in addition to the built-in set) -------------------------------------------
+# A password inside a PostgreSQL URL (postgres://, postgresql://, postgresql+driver://). Template
+# references (`{x}`, `${X}`, `$X`, `<x>`) and redaction markers (`***`, `…`) are not literals.
+[[rules]]
+id = "revenueos-postgres-url-password"
+description = "Password literal in a PostgreSQL connection URL"
+regex = '''(?i)postgres(?:ql)?(?:\+[a-z0-9]+)?://[^\s:/@'"`]+:([^\s@'"`{}$<>*…]+)@'''
+secretGroup = 1
+keywords = ["postgres"]
+
+# A literal assigned to a *PASSWORD* variable or key (env files, shell, YAML, TOML, Python kwargs).
+[[rules]]
+id = "revenueos-password-assignment"
+description = "Literal value assigned to a password variable"
+regex = '''(?i)\b[A-Z0-9_]*PASSWORD[A-Z0-9_]*["']?[:=]\s*["']?([A-Za-z0-9._~+/!%^&-]{6,})'''
+secretGroup = 1
+keywords = ["password"]
+
+# ---- Allowlists ---------------------------------------------------------------------------------
+# (a) Synthetic Ed25519 test key (D-11): exact path, private-key rule only. Fingerprint enforced by
+#     secret_scan.sh (pinned above). A key at any other path, or another rule on this file, is a finding.
+[[allowlists]]
+description = "(a) synthetic Ed25519 test key, exact path (fingerprint pinned and checked by secret_scan.sh)"
+targetRules = ["private-key"]
+paths = [
+  '''^apps/api/src/revenueos_api/dev/SYNTHETIC_TEST_ONLY_ed25519_PRIVATE_key\.pem$''',
+]
+
+# (b) Placeholders explicitly marked `example-*`, anywhere in the repository. The WHOLE matched
+#     secret must be an example-* token.
+[[allowlists]]
+description = "(b) placeholders explicitly marked example-*"
+regexTarget = "secret"
+regexes = [
+  '''^example-[A-Za-z0-9._~-]*$''',
+]

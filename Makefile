@@ -1,0 +1,317 @@
+# Revenue OS — command contract (blueprint §15.4; ROS-001, plus the CI parts of ROS-009).
+# Owner: Platform agent. Local and CI profiles only: nothing here deploys, provisions cloud
+# resources, sends messages or uses real data. `make help` lists the targets.
+#
+# Variables
+#   STACK=local|gate   local = developer stack (project revenueos-local, port 55432, volume revenueos_local_pgdata)
+#                      gate  = dedicated gate/CI DB (project revenueos-gate, port 55433, tmpfs data,
+#                              connection logging on). CI uses STACK=gate.
+#   DB=dev|test        database for migrate / seed / api (revenueos | revenueos_test). Test suites always use test.
+#   GATE=1             gate mode for test / test-security: REVENUEOS_REQUIRE_IMPLEMENTATION=1, so a missing
+#                      implementation is a hard error, never a skip.
+#   GITLEAKS=path      gitleaks binary (default: .tools/bin/gitleaks from `make tools`, else PATH)
+#   KEEP=1             `make demo` only: leave the gate PostgreSQL running afterwards (stop it with `make gate-down`)
+#
+# Database URLs: exactly three, named by role (S01-ratified §8.2): REVENUEOS_APP_DATABASE_URL,
+# REVENUEOS_MIGRATION_DATABASE_URL, REVENUEOS_INSPECTOR_DATABASE_URL. infra/local/run-with-env.sh derives
+# them from infra/local/.env and hands each command ONLY the ones it needs (--dsns). The superuser
+# credentials are read by `docker compose` alone (A-13).
+#
+# Every target checks its prerequisites first and stops with exit 2 and a one-line reason.
+# There is deliberately NO reset/clean target, and `down` never removes volumes (blueprint §15.4).
+
+SHELL := bash
+.SHELLFLAGS := -euo pipefail -c
+.ONESHELL:
+.DEFAULT_GOAL := help
+MAKEFLAGS += --no-builtin-rules
+
+STACK ?= local
+DB ?= dev
+GATE ?= 0
+
+UV_VERSION := 0.11.32
+PYTHON_VERSION := 3.13
+TOOLS_BIN := .tools/bin
+GITLEAKS ?= $(if $(wildcard $(TOOLS_BIN)/gitleaks),$(TOOLS_BIN)/gitleaks,gitleaks)
+
+RUN := infra/local/run-with-env.sh --stack $(STACK)
+VENV := .venv/bin
+BUILD := build
+ART := $(BUILD)/test
+GATE_FLAG := $(if $(filter 1,$(GATE)),REVENUEOS_REQUIRE_IMPLEMENTATION=1,)
+, := ,
+TYPECHECK_SRC := packages/contracts/src packages/persistence/src $(wildcard apps/api/src)
+# SR-12 operator windows for `make audit-superuser`, written by `make inspector`. SR-22(b): the file is
+# bound to ONE postgres container (the one whose log the audit reads): line 1 is `# container <id>`,
+# and it starts fresh whenever `make up` / `make inspector` find a different container, so it never
+# grows across stack runs. The audit ignores a file recorded for another container (fail closed).
+OPWIN := $(ART)/operator-windows-$(STACK).txt
+
+# ---- prerequisite checks (each fails loudly with exit 2) ------------------------------------------
+define need_uv
+	command -v uv >/dev/null || { echo "make: prerequisite missing: uv $(UV_VERSION) (https://docs.astral.sh/uv/)" >&2; exit 2; }
+	uv --version | grep -q "^uv $(UV_VERSION)\b" || { echo "make: uv $(UV_VERSION) required, found '$$(uv --version)'" >&2; exit 2; }
+endef
+define need_docker
+	command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+	docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+endef
+define need_envfile
+	test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+endef
+define need_venv
+	test -x $(VENV)/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+endef
+define need_testvenv
+	test -x tests/.venv/bin/pytest || { echo "make: tests/.venv missing; run 'make bootstrap'" >&2; exit 2; }
+endef
+define need_postgres
+	$(RUN) compose ps --status running --services 2>/dev/null | grep -qx postgres \
+	  || { echo "make: PostgreSQL ($(STACK) stack) is not running; run 'make up STACK=$(STACK)'" >&2; exit 2; }
+endef
+define opwin_bind
+	opwin_cid="$$($(RUN) compose ps -q postgres)"
+	[[ "$$opwin_cid" =~ ^[0-9a-f]{12,64}$$ ]] || { echo "make: cannot identify the $(STACK) postgres container" >&2; exit 2; }
+	mkdir -p $(ART)
+	if [[ "$$(head -n 1 $(OPWIN) 2>/dev/null || true)" != "# container $$opwin_cid" ]]; then
+	  printf '# container %s\n' "$$opwin_cid" > $(OPWIN)
+	  echo "operator windows: $(OPWIN) started fresh for container $${opwin_cid:0:12} (SR-22)"
+	fi
+endef
+
+.PHONY: help bootstrap tools up down migrate seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-down demo \
+        lint typecheck sbom scan scan-pins scan-secrets scan-deps audit-superuser rotate-local-passwords \
+        test-rotation
+
+help: ## List targets
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
+
+bootstrap: ## Install pinned deps from uv.lock (root .venv) and the QA venv (tests/.venv); never upgrades
+	$(need_uv)
+	uv sync --locked --all-packages --all-extras \
+	  || { echo "make: uv sync failed. If uv reports 'Workspace members must be declared as workspace sources', a member (apps/api) still uses a path source; it must use { workspace = true } (see pyproject.toml)." >&2; exit 1; }
+	uv venv --allow-existing --python $(PYTHON_VERSION) tests/.venv
+	mkdir -p $(BUILD)
+	# QA venv: tests/requirements-test.txt pins, constrained to the versions in uv.lock so both agree.
+	uv export --frozen --all-packages --all-extras --no-emit-workspace --no-hashes --format requirements.txt \
+	  -o $(BUILD)/lock-constraints.txt >/dev/null
+	uv pip install --python tests/.venv/bin/python -c $(BUILD)/lock-constraints.txt -r tests/requirements-test.txt
+	# All three workspace packages: contracts for the schema tests, and api (with persistence, which it needs)
+	# for tests/security/unit, which imports revenueos_api and is a hard error in gate mode without it.
+	uv pip install --python tests/.venv/bin/python -c $(BUILD)/lock-constraints.txt \
+	  -e packages/contracts -e packages/persistence -e apps/api
+	echo "bootstrap: Python done. JS (pnpm) dependencies: not applicable until S06."
+
+tools: ## Download pinned, SHA-256-verified gitleaks and actionlint into .tools/bin
+	.github/scripts/install_tool.sh gitleaks $(TOOLS_BIN)
+	.github/scripts/install_tool.sh actionlint $(TOOLS_BIN)
+
+up: ## Start PostgreSQL (STACK=local|gate) and wait until healthy
+	$(need_docker)
+	$(need_envfile)
+	$(RUN) compose up -d --wait --wait-timeout 180 postgres
+	$(RUN) compose ps
+	$(opwin_bind)
+
+down: ## Stop the stack; named volumes (your data) are KEPT (the gate stack's tmpfs data is discarded)
+	$(need_docker)
+	$(need_envfile)
+	$(RUN) compose --profile workflow down
+
+migrate: ## Apply migrations as the owner role (DB=dev|test); migration URL only
+	$(need_envfile)
+	$(need_venv)
+	$(need_docker)
+	$(need_postgres)
+	$(RUN) --db $(DB) --dsns migration $(VENV)/revenueos-migrate upgrade head
+	$(RUN) --db $(DB) --dsns migration $(VENV)/revenueos-migrate current
+
+seed: ## Create/converge the synthetic tenants as the owner (DB=dev|test); ids -> infra/local/.state/
+	$(need_envfile)
+	$(need_venv)
+	$(need_docker)
+	$(need_postgres)
+	mkdir -p infra/local/.state && chmod 700 infra/local/.state
+	$(RUN) --db $(DB) --dsns migration $(VENV)/revenueos-seed --env-file infra/local/.state/seed-$(STACK)-$(DB).env
+	echo "seed: ids written to infra/local/.state/seed-$(STACK)-$(DB).env"
+
+inspector: ## Provision the D-06 read-only inspector on revenueos_test (Q-61 (ADR-Q2); after the LAST migration)
+	$(need_envfile)
+	$(need_docker)
+	$(need_postgres)
+	test -x tests/fixtures/create_inspector_role.sh || { echo "make: tests/fixtures/create_inspector_role.sh missing" >&2; exit 2; }
+	# SR-12: record the operator window from the container's clock for `make audit-superuser`, in the
+	# file bound to this container (SR-22: fresh per container, never accumulated across stack runs).
+	$(opwin_bind)
+	t0="$$($(RUN) compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
+	$(RUN) --db test --dsns inspector tests/fixtures/create_inspector_role.sh
+	echo "inspector $$t0 $$($(RUN) compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> $(OPWIN)
+
+api: ## Run the API (`revenueos-api` console script) as the app role against DB=dev|test; app URL only
+	$(need_envfile)
+	$(need_venv)
+	test -f apps/api/pyproject.toml || { echo "make: BLOCKED: apps/api does not exist yet" >&2; exit 2; }
+	test -x $(VENV)/revenueos-api || { echo "make: revenueos-api not installed; run 'make bootstrap'" >&2; exit 2; }
+	$(need_docker)
+	$(need_postgres)
+	$(RUN) --db $(DB) --dsns app $(VENV)/revenueos-api
+
+test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), apps/api, QA suite (GATE=1: gate mode)
+	$(need_envfile)
+	$(need_venv)
+	$(need_testvenv)
+	$(need_docker)
+	$(need_postgres)
+	mkdir -p $(ART)
+	# Every suite runs even if an earlier one fails; the target fails if ANY suite failed.
+	failed=()
+	echo "== test: packages/contracts"
+	$(VENV)/pytest -c packages/contracts/pyproject.toml packages/contracts/tests -q -p no:cacheprovider || failed+=(contracts)
+	echo "== test: packages/persistence (revenueos_test on the $(STACK) stack; downgrades/upgrades it)"
+	$(RUN) --db test --profile test --dsns app,migration \
+	  $(VENV)/pytest -c packages/persistence/pyproject.toml packages/persistence/tests -q -p no:cacheprovider \
+	  || failed+=(persistence)
+	if compgen -G 'apps/api/tests/test_*.py' >/dev/null; then
+	  echo "== test: apps/api"
+	  $(RUN) --db test --profile test --dsns app $(VENV)/pytest -c apps/api/pyproject.toml apps/api/tests -q -p no:cacheprovider \
+	    || failed+=(api)
+	else
+	  echo "== test: apps/api: no tests present (apps/api/tests/test_*.py) - nothing run"
+	fi
+	# QA suite. Dev mode: no DB URLs, so the DB-level rows skip with their documented reason (the
+	# persistence suite above re-creates the tables, which drops the inspector's grants; the A-07 rows
+	# run in `make gate-a07`). GATE=1: app + inspector URLs, every missing precondition is an error.
+	echo "== test: QA suite tests/ $(if $(GATE_FLAG),(GATE MODE),(dev mode: unavailable implementation is skipped))"
+	$(RUN) --db test --profile test --dsns $(if $(GATE_FLAG),app$(,)inspector,none) env $(GATE_FLAG) \
+	  tests/.venv/bin/pytest tests -v -rA -p no:cacheprovider --junitxml=$(ART)/s01-junit.xml 2>&1 \
+	  | tee $(ART)/s01-pytest.log || failed+=(qa)
+	if (( $${#failed[@]} )); then echo "make test: FAILED suites: $${failed[*]}" >&2; exit 1; fi
+	echo "make test: all suites passed"
+
+test-security: ## Security + CI rows (tests/security, tests/ci) from the S01 security test list (GATE=1: gate mode)
+	$(need_envfile)
+	$(need_testvenv)
+	mkdir -p $(ART)
+	$(RUN) --db test --profile test --dsns app,inspector env $(GATE_FLAG) \
+	  tests/.venv/bin/pytest tests/security tests/ci -rA -p no:cacheprovider --junitxml=$(ART)/security-junit.xml 2>&1 \
+	  | tee $(ART)/security-pytest.log
+
+gate-a07: ## A-07 GATE on a fresh ephemeral DB: migrate from blank -> seed -> inspector -> (API) -> rows -> audit
+	$(need_envfile)
+	$(need_docker)
+	$(need_venv)
+	$(need_testvenv)
+	infra/local/gate-a07.sh
+
+gate-s01: ## S01 gate G1-G3 on the GATE stack (blank tmpfs DB): migrate, seed, inspector, API, full QA suite in gate mode, audit; EXCLUDED == gate_exclusions.toml
+	$(need_envfile)
+	$(need_docker)
+	$(need_venv)
+	$(need_testvenv)
+	test -x infra/local/gate-s01.sh || { echo "make: infra/local/gate-s01.sh missing or not executable" >&2; exit 2; }
+	infra/local/gate-s01.sh
+
+gate-fi: ## S01 gate G4: failure injection 5/5 + Q-100 (SRQ-3) on the THROWAWAY stack (fi_stack.sh up/run/down; always torn down)
+	$(need_docker)
+	$(need_venv)
+	$(need_testvenv)
+	test -x infra/local/gate-fi.sh || { echo "make: infra/local/gate-fi.sh missing or not executable" >&2; exit 2; }
+	infra/local/gate-fi.sh
+
+demo: ## S01 demo (ROS-009) on the GATE stack (blank tmpfs DB, synthetic tenants): 202, replay, 409, tenant isolation, API restart, PostgreSQL rows; expected vs actual; always torn down (KEEP=1: DB left up)
+	@# quiet recipe (.ONESHELL: the prefix covers every line), so the demo output starts at its own first line
+	$(need_envfile)
+	$(need_docker)
+	$(need_venv)
+	test -x infra/local/demo-s01.sh || { echo "make: infra/local/demo-s01.sh missing or not executable" >&2; exit 2; }
+	infra/local/demo-s01.sh
+
+rotate-local-passwords: ## Rotate stale role passwords in infra/local/.env and the running LOCAL cluster (Q-83 (ADR 1); ALL=1: every one)
+	$(need_docker)
+	$(need_envfile)
+	$(need_venv)
+	test "$(STACK)" = local || { echo "make: rotate-local-passwords targets the local stack only (STACK=local)" >&2; exit 2; }
+	$(need_postgres)
+	infra/local/rotate-local-passwords.sh $(if $(filter 1,$(ALL)),--all,)
+
+test-rotation: ## SR-22: rotation-tool test on a DISPOSABLE tmpfs project + env copy (never infra/local/.env or a shared stack)
+	$(need_docker)
+	$(need_venv)
+	.venv/bin/python -I infra/local/rotation_selftest.py
+
+gate-down: ## Stop the gate stack (tmpfs data is discarded; no volume is ever removed)
+	$(need_docker)
+	$(need_envfile)
+	infra/local/run-with-env.sh --stack gate compose down
+
+lint: ## Ruff (rules in pyproject.toml) over the whole repository
+	$(need_venv)
+	$(VENV)/ruff --version
+	$(VENV)/ruff check .
+
+typecheck: ## mypy --strict over shipped source (contracts, persistence, apps/api when present)
+	$(need_venv)
+	$(VENV)/mypy --version
+	$(VENV)/mypy $(TYPECHECK_SRC)
+
+sbom: ## CycloneDX 1.5 SBOM of the runtime dependency set from uv.lock -> build/sbom/
+	$(need_uv)
+	mkdir -p $(BUILD)/sbom
+	uv export --frozen --all-packages --no-dev --preview-features sbom-export --format cyclonedx1.5 \
+	  -o $(BUILD)/sbom/revenueos-runtime.cdx.json >/dev/null
+	python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); assert d['bomFormat']=='CycloneDX'; \
+	print(f\"sbom: {sys.argv[1]}: CycloneDX {d['specVersion']}, {len(d['components'])} components\")" \
+	  $(BUILD)/sbom/revenueos-runtime.cdx.json
+
+scan: scan-pins scan-secrets scan-deps ## All supply-chain scans: pins, secrets, dependencies (each with a self-test)
+
+scan-pins: ## S01-SEC-75 digest/SHA pin check + no `down -v`; plus the superuser-audit tool self-test
+	$(need_venv)
+	echo "== scan-pins: pin-check self-test, then repository"
+	python3 -I .github/scripts/check_pins.py --self-test
+	python3 -I .github/scripts/check_pins.py
+	echo "== scan-pins: superuser-use audit tool self-test (S01-SEC-19)"
+	$(VENV)/python -I infra/local/audit_pg_connections.py --self-test
+
+scan-secrets: ## S01-SEC-73 gitleaks 8.30.1: working tree incl. docs/** + all history (Q-83 (ADR 1) baseline by fingerprint) + self-tests
+	GITLEAKS=$(GITLEAKS) .github/scripts/secret_scan.sh
+
+scan-deps: ## S01-SEC-74 lock freshness + pip-audit (hash-pinned uv.lock; QA requirements) + self-test
+	$(need_uv)
+	$(need_venv)
+	mkdir -p $(BUILD)/audit
+	uv lock --check
+	uv export --frozen --all-packages --all-extras --no-emit-workspace --format requirements.txt \
+	  -o $(BUILD)/audit/requirements-locked.txt >/dev/null
+	$(VENV)/pip-audit --strict --require-hashes --disable-pip -r $(BUILD)/audit/requirements-locked.txt
+	# tests/requirements-test.txt has exact pins but no hashes yet (QA-owned).
+	$(VENV)/pip-audit --strict --disable-pip --no-deps -r tests/requirements-test.txt
+	echo "== scan: dependency-audit self-test: a known-vulnerable pin (generated now, never installed) must fail"
+	printf 'jinja2==2.10\n' > $(BUILD)/audit/selftest-vulnerable.txt
+	if $(VENV)/pip-audit --disable-pip --no-deps -r $(BUILD)/audit/selftest-vulnerable.txt >$(BUILD)/audit/selftest.out 2>&1; then
+	  cat $(BUILD)/audit/selftest.out; echo "scan: dependency-audit self-test FAILED (no vulnerability reported)" >&2; exit 1
+	fi
+	echo "dependency-audit self-test: ok ($$(grep -c '^jinja2' $(BUILD)/audit/selftest.out) jinja2 advisory line(s) reported)"
+
+audit-superuser: ## S01-SEC-19 + SR-12: no TCP superuser session; [local] operator sessions only at init / in recorded windows
+	$(need_docker)
+	$(need_envfile)
+	$(need_venv)
+	test "$(STACK)" = gate || { echo "make: audit-superuser needs STACK=gate (connection logging is on only there)" >&2; exit 2; }
+	mkdir -p $(ART)
+	$(RUN) compose logs --no-color --no-log-prefix postgres > $(ART)/postgres-connections.log
+	# SR-12: [local] superuser (operator) sessions are counted; outside container init they must fall in a
+	# window recorded by `make inspector` ($(OPWIN)), else the audit fails. SR-22: only windows recorded
+	# for THIS container are used; a file recorded for another container is ignored (fail closed).
+	audit_cid="$$($(RUN) compose ps -aq postgres)"
+	opwin_args=()
+	if [[ -f $(OPWIN) ]]; then
+	  if [[ -n "$$audit_cid" && "$$(head -n 1 $(OPWIN))" == "# container $$audit_cid" ]]; then
+	    opwin_args=(--operator-windows $(OPWIN))
+	  else
+	    echo "audit-superuser: $(OPWIN) was recorded for another container; ignored (fail closed)"
+	  fi
+	fi
+	$(VENV)/python -I infra/local/audit_pg_connections.py $(ART)/postgres-connections.log --operator-app-names psql \
+	  "$${opwin_args[@]}"

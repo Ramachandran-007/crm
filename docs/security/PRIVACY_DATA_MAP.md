@@ -59,7 +59,7 @@ S01 uses **synthetic data only**. The inventory still treats fields as if real, 
 | Field | Class | Purpose | Retention proposal | Location | Who can read |
 |---|---|---|---|---|---|
 | `tenant_id` | Internal-Tenant | Isolation, uniqueness | See below | PostgreSQL | Server only |
-| `principal_id` | Personal (pseudonymous) | Attribution; replay authorization (ADR-Q1) | See below | PostgreSQL | Server only; audit |
+| `principal_id` | Personal (pseudonymous) | Attribution; replay authorization (Q-02 (ADR-Q1)) | See below | PostgreSQL | Server only; audit |
 | `idempotency_key` | Internal-Tenant (client-generated; could be abused to carry data) | Deduplication | Life of goal (default; OD for shorter, e.g. ≥ 24 h) | PostgreSQL; logs record only a hash prefix | Server only |
 | `request_hash` | Internal-Tenant | Same-key conflict detection | Same as key | PostgreSQL | Server only |
 | `goal_id` | Internal-Tenant | Link to goal | Same as key | PostgreSQL | Server only |

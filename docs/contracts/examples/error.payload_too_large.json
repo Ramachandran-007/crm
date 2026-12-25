@@ -1,0 +1,6 @@
+{
+  "code": "payload_too_large",
+  "message": "Request body exceeds the size limit.",
+  "request_id": "req-synthetic-0005",
+  "details": null
+}

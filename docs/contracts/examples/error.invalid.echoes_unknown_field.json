@@ -1,0 +1,7 @@
+{
+  "code": "not_found",
+  "message": "Goal not found.",
+  "request_id": "req-synthetic-0003",
+  "details": null,
+  "stack": "Traceback ..."
+}

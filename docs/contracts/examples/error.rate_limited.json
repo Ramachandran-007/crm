@@ -1,0 +1,6 @@
+{
+  "code": "rate_limited",
+  "message": "Too many requests. Retry later.",
+  "request_id": "req-synthetic-0007",
+  "details": null
+}

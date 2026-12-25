@@ -1,0 +1,6 @@
+{
+  "code": "spend_cap_reached",
+  "message": "Spend cap reached. New goals are paused until the cap allows them.",
+  "request_id": "req-synthetic-0012",
+  "details": null
+}

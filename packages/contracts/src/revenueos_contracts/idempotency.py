@@ -1,22 +1,31 @@
-"""``Idempotency-Key`` header validation (blueprint §10.1/§10.2).
+"""``Idempotency-Key`` header validation (blueprint §10.1/§10.2, ratified D-01/D-23).
 
 A key is 8-128 characters from ``[A-Za-z0-9_-]``. Uniqueness scope is
-``(tenant_id, idempotency_key)`` where ``tenant_id`` comes only from the
-authenticated principal (see docs/contracts/README.md).
+``UNIQUE (tenant_id, idempotency_key)`` where ``tenant_id`` comes only from the
+authenticated principal. Each record stores ``principal_id`` and the
+``request_fingerprint`` (``hashing.request_fingerprint``). Same key with a
+different principal OR a different fingerprint returns one identical 409
+``idempotency_key_conflict`` body. Records are kept ``IDEMPOTENCY_RETENTION_DAYS``
+(7, D-23) and hold only the fingerprint and a response summary, never the
+request body.
 """
 
 from __future__ import annotations
 
 import re
+from typing import Final
 
 __all__ = [
     "IDEMPOTENCY_KEY_MAX_LENGTH",
     "IDEMPOTENCY_KEY_MIN_LENGTH",
     "IDEMPOTENCY_KEY_PATTERN",
+    "IDEMPOTENCY_RETENTION_DAYS",
     "InvalidIdempotencyKeyError",
     "is_valid_idempotency_key",
     "validate_idempotency_key",
 ]
+
+IDEMPOTENCY_RETENTION_DAYS: Final = 7
 
 IDEMPOTENCY_KEY_MIN_LENGTH = 8
 IDEMPOTENCY_KEY_MAX_LENGTH = 128

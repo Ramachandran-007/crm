@@ -45,10 +45,10 @@ def _wait_ready(api: Api, timeout_s: float) -> None:
     raise AssertionError(f"API not ready {timeout_s}s after restart (last: {last})")
 
 
+@pytest.mark.requires_env("REVENUEOS_RESTART_CMD")
 def test_fi010_goal_readable_after_api_and_db_restart(env, api_a: Api, api_b: Api, db: Db) -> None:
-    """FI-010: create goal, restart API+DB, same goal readable with same status; rows unchanged; isolation kept."""
-    if not env.restart_cmd:
-        pytest.skip("S01 implementation not available: REVENUEOS_RESTART_CMD unset (manual procedure in test plan §7.2)")
+    """FI-010: create goal, restart API+DB, same goal readable with same status; rows unchanged; isolation kept.
+    REVENUEOS_RESTART_CMD unset -> skip (dev) / FAIL (gate mode, SR-06); manual procedure in test plan §7.2."""
     goal = create_goal(api_a, db)
     before = snapshot(db, goal.goal_id, goal.key)
     before.pop("counts")

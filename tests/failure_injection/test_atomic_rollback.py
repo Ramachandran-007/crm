@@ -14,8 +14,10 @@ ONLY when it also runs in test mode (e.g. REVENUEOS_ENV=test) and must refuse to
 start if the variable is set in any other mode. When honoured, POST /v1/goals
 raises an exception *inside the transaction* after the goals row (and the
 goal_requests row, if inserted first) is written and before the outbox row is
-written. The request must then fail with a 5xx ErrorV1 body and the
-transaction must roll back.
+written. The transaction must roll back and the request must fail with EXACTLY
+503 ``dependency_unavailable`` + ``Retry-After`` (SR-05, S01-ratified §8.4; API_DESIGN §7.1),
+with nothing committed and the Idempotency-Key not reserved (a retry on a healthy
+instance gets 202).
 
 The suite reaches that instance through REVENUEOS_FAULTY_API_URL: a second API
 process started with the hook, sharing the same PostgreSQL database as
@@ -28,8 +30,8 @@ from __future__ import annotations
 
 import pytest
 
+from revenueos_e2e import assert_one_error
 from revenueos_testlib import (
-    ERROR_KEYS,
     LEAK_MARKERS,
     Api,
     Db,
@@ -40,45 +42,70 @@ from revenueos_testlib import (
 )
 
 pytestmark = [pytest.mark.needs_impl, pytest.mark.failure_injection]
+needs_faulty = pytest.mark.requires_env("REVENUEOS_FAULTY_API_URL")
+
+# Words that would reveal the fault hook in a client-visible body (SR-05: "the client sees a normal
+# 503", API_DESIGN §7.1).
+FAULT_LEAKS = ("injectedfault", "after_goal_insert", "fault", "traceback")
 
 
 @pytest.fixture
 def faulty_api(env, make_api) -> Api:
-    if not env.faulty_api_url:
-        pytest.skip(
-            "S01 implementation not available: REVENUEOS_FAULTY_API_URL unset "
-            "(start an API with REVENUEOS_FAULT_INJECT=after_goal_insert in test mode)"
-        )
+    """The operator-started instance with REVENUEOS_FAULT_INJECT=after_goal_insert (test profile).
+    ``REVENUEOS_FAULTY_API_URL`` unset -> skip (dev) / FAIL (gate mode), via ``requires_env`` (SR-05)."""
     return make_api(env.token_a, env.faulty_api_url)
 
 
+def _assert_fault_503(resp, token: str) -> dict:
+    data = assert_one_error(resp, 503, "dependency_unavailable", secrets=(token,))
+    lowered = resp.text.lower()
+    assert not any(m in lowered for m in LEAK_MARKERS), f"503 body leaks internals: {resp.text[:300]}"
+    assert not any(m in lowered for m in FAULT_LEAKS), f"503 body reveals the fault hook: {resp.text[:300]}"
+    return data
+
+
+def _assert_nothing_committed(db: Db, before: dict, marker: str, key: str, point: str) -> None:
+    assert db.table_counts() == before, f"half-commit detected at fault point {point}"
+    for table in ("goals", "goal_requests", "outbox_events"):
+        assert db.count_rows_containing(table, marker) == 0, f"{table} row survived rollback"
+    assert db.goal_requests_for_key(key) == [], "the Idempotency-Key was recorded by the failed attempt"
+
+
+@needs_faulty
+@pytest.mark.S01_SEC_67
+@pytest.mark.S01_SEC_61  # case (a): the faulty instance -> exactly 503, NOLEAK, NOWRITE
 def test_fi001_failure_after_goal_insert_rolls_back_everything(faulty_api: Api, db: Db, env) -> None:
-    """FI-001: forced error after goal insert -> 5xx, and neither goal, request nor outbox row persists."""
+    """FI-001 (SR-05): forced error after goal insert -> EXACTLY 503 dependency_unavailable with
+    Retry-After (ErrorV1, details null, nothing about the fault), and neither goal, request nor
+    outbox row persists."""
     marker, key = new_marker(), new_key()
     before = db.table_counts()
     resp = faulty_api.post_goal(valid_goal_body(marker), key)
-    assert 500 <= resp.status_code < 600, f"fault hook not active? got {resp.status_code}: {resp.text[:300]}"
-    data = body_json(resp)
-    assert ERROR_KEYS <= set(data), data
-    lowered = resp.text.lower()
-    assert not any(m in lowered for m in LEAK_MARKERS), f"5xx body leaks internals: {resp.text[:300]}"
-    assert db.table_counts() == before, f"half-commit detected at fault point {env.fault_point}"
-    for table in ("goals", "goal_requests", "outbox_events"):
-        assert db.count_rows_containing(table, marker) == 0, f"{table} row survived rollback"
-    assert db.goal_requests_for_key(key) == []
+    assert resp.status_code != 202, "fault hook not active on REVENUEOS_FAULTY_API_URL (got 202)"
+    _assert_fault_503(resp, env.token_a)
+    _assert_nothing_committed(db, before, marker, key, env.fault_point)
 
 
-def test_fi002_failed_attempt_does_not_poison_idempotency_key(faulty_api: Api, api_a: Api, db: Db) -> None:
-    """FI-002: after a rolled-back attempt, the same key+body on a healthy API -> 202, exactly one goal/event."""
+@needs_faulty
+@pytest.mark.S01_SEC_67
+def test_fi002_failed_attempt_does_not_poison_idempotency_key(faulty_api: Api, api_a: Api, db: Db, env) -> None:
+    """FI-002 (SR-05): the key is not reserved by a rolled-back attempt. The same key+body again on the
+    faulty instance -> 503 again (not 409, not a replay); then on the healthy API -> 202 with exactly
+    one goal, request row and event; a further replay on the healthy API returns the same goal."""
     marker, key = new_marker(), new_key()
     body = valid_goal_body(marker)
-    assert faulty_api.post_goal(body, key).status_code >= 500
+    before = db.table_counts()
+    _assert_fault_503(faulty_api.post_goal(body, key), env.token_a)
+    _assert_fault_503(faulty_api.post_goal(body, key), env.token_a)
+    _assert_nothing_committed(db, before, marker, key, env.fault_point)
     resp = api_a.post_goal(body, key)
     assert resp.status_code == 202, resp.text[:300]
     goal_id = str(body_json(resp)["goal_id"])
     assert db.count_rows_containing("goals", marker) == 1
     assert len(db.goal_requests_for_key(key)) == 1
     assert len(db.outbox_for_aggregate(goal_id)) == 1
+    again = api_a.post_goal(body, key)
+    assert again.status_code == 202 and str(body_json(again)["goal_id"]) == goal_id
 
 
 def test_fi003_healthy_api_does_not_honour_fault_header(api_a: Api, db: Db) -> None:

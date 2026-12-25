@@ -13,6 +13,7 @@ import uuid
 
 import pytest
 
+from security._tokens import tamper_signature
 from revenueos_testlib import (
     Api,
     Db,
@@ -21,6 +22,7 @@ from revenueos_testlib import (
     body_json,
     new_key,
     new_marker,
+    require_env,
     valid_goal_body,
 )
 
@@ -28,8 +30,12 @@ pytestmark = [pytest.mark.needs_impl, pytest.mark.acceptance, pytest.mark.securi
 
 
 def _tamper(token: str) -> str:
-    last = token[-1]
-    return token[:-1] + ("A" if last != "A" else "B")
+    """REV-13 fix: deterministic signature tamper (S01_SECURITY_TEST_LIST §3.4).
+
+    Flips one bit of signature byte 32 after a strict, canonical decode, and
+    fails (never skips) unless the decoded signature bytes actually changed.
+    """
+    return tamper_signature(token)
 
 
 BAD_AUTH = {
@@ -145,8 +151,7 @@ def test_acc036_client_authority_fields_are_422(api_a: Api, db: Db, field: str, 
 
 def test_acc037_principal_without_goal_create_is_403(env, make_api, db: Db) -> None:
     """ACC-037: authenticated principal lacking goal.create -> 403 forbidden, no write (optional token)."""
-    if not env.token_a_no_create:
-        pytest.skip("REVENUEOS_TOKEN_TENANT_A_NO_CREATE not set (no read-only synthetic principal provided)")
+    require_env("REVENUEOS_TOKEN_TENANT_A_NO_CREATE")  # dev: skip; gate mode: FAIL (SR-06)
     marker, key = new_marker(), new_key()
     before = db.table_counts()
     resp = make_api(env.token_a_no_create).post_goal(valid_goal_body(marker), key)

@@ -16,7 +16,6 @@ from revenueos_testlib import (
     Db,
     assert_error_v1,
     assert_no_write,
-    body_json,
     new_key,
     new_marker,
     valid_goal_body,
@@ -68,7 +67,10 @@ INVALID = {
     "intent-empty": _set("intent", ""),
     "intent-whitespace": _set("intent", "   \t  "),
     "intent-not-string": _set("intent", 12345),
-    "intent-100k-chars": _set("intent", "x" * 100_000),
+    # Q-71 (Q-9): 413 (body size) is checked before 422, so the long-intent case stays BELOW the 64 KiB
+    # body limit (D-21); the >64 KiB variant is test_acc041b (413).
+    "intent-2001-chars": _set("intent", "x" * 2_001),
+    "intent-60k-chars": _set("intent", "x" * 60_000),
     "goal_type-missing": _drop("goal_type"),
     "goal_type-unknown": _set("goal_type", "send_bulk_email"),
     "target-not-object": _set("target", "everyone"),
@@ -91,13 +93,27 @@ INVALID = {
 
 @pytest.mark.parametrize("case", list(INVALID))
 def test_acc041_invalid_input_is_422_error_v1(api_a: Api, db: Db, case: str) -> None:
-    """ACC-041: invalid field values -> 422 validation_failed, ErrorV1 shape, no write."""
+    """ACC-041: invalid field values -> 422 validation_failed (unsupported_goal_type per D-14), ErrorV1, no write."""
     marker = new_marker()
     body = valid_goal_body(marker)
     INVALID[case](body)
-    data = _reject(api_a, db, body, new_key(), marker)
-    if case == "intent-100k-chars":
+    # D-14: a goal_type STRING outside the S01 allowlist has its own 422 code.
+    code = "unsupported_goal_type" if case == "goal_type-unknown" else "validation_failed"
+    data = _reject(api_a, db, body, new_key(), marker, code=code)
+    if case.startswith("intent-") and case.endswith("k-chars"):
+        assert len(json.dumps(body).encode()) < 65_536, "case must stay below the body limit (else Q-71 (Q-9) -> 413)"
         assert len(json.dumps(data)) < 10_000, "error body must not echo huge input back"
+
+
+def test_acc041b_oversize_intent_body_is_413(api_a: Api, db: Db) -> None:
+    """ACC-041b (Q-71 (Q-9) row 1 order, D-21): a 100k-character intent makes the body exceed 64 KiB,
+    so the answer is 413 payload_too_large (body size beats validation), with no echo and no write."""
+    marker = new_marker()
+    body = valid_goal_body(marker)
+    body["intent"] = marker + " " + "x" * 100_000
+    assert len(json.dumps(body).encode()) > 65_536
+    data = _reject(api_a, db, body, new_key(), marker, status=413, code="payload_too_large")
+    assert len(json.dumps(data)) < 10_000, "error body must not echo huge input back"
 
 
 @pytest.mark.parametrize(
@@ -114,14 +130,13 @@ def test_acc042_non_object_or_malformed_body_is_422(api_a: Api, db: Db, raw: byt
 
 
 def test_acc043_wrong_content_type_is_rejected(api_a: Api, db: Db) -> None:
-    """ACC-043: explicit content type required (blueprint §10.1) -> 415 or 422, ErrorV1, no write."""
+    """ACC-043: explicit content type required (blueprint §10.1) -> 415 unsupported_media_type (D-03), no write."""
     marker, key = new_marker(), new_key()
     before = db.table_counts()
     resp = api_a.post_goal(
         raw=json.dumps(valid_goal_body(marker)).encode(), key=key, headers={"Content-Type": "text/plain"}
     )
-    assert resp.status_code in (415, 422), resp.text[:300]
-    assert_error_v1(resp, resp.status_code, body_json(resp)["code"])
+    assert_error_v1(resp, 415, "unsupported_media_type")
     assert_no_write(db, before, marker=marker, key=key)
 
 

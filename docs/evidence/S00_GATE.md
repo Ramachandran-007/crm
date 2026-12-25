@@ -68,3 +68,11 @@ Legal review items (DPDP IN-1..12, GDPR EU-1..11) are not gate decisions for S01
 - Owner decision: ☒ APPROVE WITH CHANGES for D-01…D-14, D-16…D-19, D-21, D-22, D-24, D-25 and D-23 (audit retention value deferred to legal before G5). ☐ D-15 amended definition pending. ☐ D-20 register pending (blocks S01 start).
 - Approval identity, date, version and linked evidence: repository owner via session chat, 2026-12-12; evidence `docs/decisions/S01-ratified.md`. ⚠ Chat approval is not an attributable signature. The owner should confirm by signing this line (name/date) in a commit they author.
 - Objections:
+
+## 6. Owner signature (appended 2026-12-25)
+
+- Signed by: ramachandran-007, repository owner
+- Decision: I confirm the S00 decision recorded in §5, APPROVE WITH CHANGES.
+- D-15 and D-20, shown as pending in §5, were ratified later. See `docs/decisions/S01-ratified.md` on the S01 branch.
+- Objections: none
+- Teach-back, in my own words:

@@ -103,9 +103,9 @@ ruling = "S01-ratified §8.8: append-only until the owner signs S01_GATE.md §7,
 [[record]]
 path = "docs/architecture/ADR_QUESTIONS.md"
 mode = "append_only"
-commit = "0dd9632"
-bytes = 109215
-sha256 = "d79f375e8fd90fbc256d25f4ca572dd30eb51b7f6a5b8f8e02016b395309b610"
+commit = "f506c97"
+bytes = 110761
+sha256 = "93ea30954805106c3fc9f447abb784ced14ca96a5df19210852272c9e2a812b7"
 ruling = "S02-ratified D-40 (the list adds to §8.6); ADR_QUESTIONS.md rule 2 and its 'left as written' notes; AGENTS.md: new IDs are added, records are not edited"
 
 # ---- S00 deliverables ----

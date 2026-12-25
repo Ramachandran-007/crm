@@ -1002,3 +1002,90 @@ Not run by me: `make test STACK=gate`, `audit-superuser`, `gate-a07` (the orches
 **APPROVE FOR COMMIT** of the three files as they stand (this section included). The fix restores the CI-equals-local property without weakening any gate. I reproduced both causes. With the patch, a venv built only by `make bootstrap` passes `gate-s01` (exactly 1286 / 3, 0 violations, checksums equal §8) and `gate-fi`. SR-51 is closed as a record condition (§16.5). SR-54 is an owner action to take before relying on GitHub-side controls. SR-55 is a record sentence; SR-56 and SR-57 are later or informational. Branch only, never `main`. This is not an S01 pass: the hosted run must be green on the new head, and `S01_GATE.md` §7 must be signed.
 
 Cleanup (05:00Z): `docker ps -a` shows only `revenueos-local-postgres-1`. It is Up and healthy, with StartedAt 04:42:38Z, before this round, and 0 restarts; I did not touch it. The gate and fi stacks I started are removed, the `revenueos-fi` volume is gone, ports 55433 and 58000 are free (bind test), and no `revenueos-api` process runs. I did not read or change `infra/local/.env`. My clone and logs are in my session scratchpad. Nothing was committed or pushed; the only file I changed in `/home/user/crm` is this one (append).
+
+## 17. Hosted-CI evidence (`S01_GATE.md` §9, logs, README): pre-commit re-check (2026-12-25, 05:09–05:15Z)
+
+Base: HEAD `78668fe`. Uncommitted: `docs/evidence/S01_GATE.md` `60 0` (one hunk, `@@ -101,0 +102,60 @@`), `README.md` `1 1`, and the untracked `docs/evidence/s01_gate_hosted_78668fe/` (11 files). No code, test, CI or infra file changed, so I ran no gate. I made no change on GitHub and only read from it.
+
+### 17.1 §9 against GitHub and my own download of the logs
+- **Run `51728748315`.**
+  - `pull_request` event, attempt 1, head `78668fe7ca60…`, conclusion `success`, 05:02:18–05:07:34Z, PR `[1]`. PR 1 is draft=true, base `87036fa`.
+  - `main` = `87036fa7ddcc…`.
+  - The G1-G3 log prints `commit: b11983d8f51d…`. GitHub gives `b11983d` the parents `87036fa`, `78668fe`. Compared with `78668fe` the only change is `docs/evidence/S00_GATE.md +8 -0`, so the SR-51 statement in §9.1 holds.
+  - `COMMIT` and `run.json` match the API.
+- **The 7 logs.**
+  - I downloaded every job log with `gh api …/actions/jobs/<id>/logs`. All 7 are **byte-identical** to the committed files (sha256), and each file name matches its job.
+  - `sha256sum -c SHA256SUMS`: 9 × OK. `artifacts.json` equals the API values (5 artifacts, digests, expiry dates).
+- **Every §9.2 value is in the log:**
+  - G1-G3: `1286 passed, 1 warning, 3 excluded in 273.11s`; `check-gate-report [s01]: OK …`; audit `14201 … 0 violation(s)`; `probe_roles_remaining=0`; `RESULT: PASS`.
+  - G4: `9 passed in 18.47s`, made of failure_injection 3+1+1 = 5 and throwaway SRQ-3 4; `check-gate-report [fi]: OK`.
+  - A-07: `14 passed in 5.73s`; audit 0 violations.
+  - db-tests: `1195 passed`, `150 passed`, `776 passed, 1 warning`, `695 passed, 603 skipped`, `make test: all suites passed`; audit 0 violations.
+  - static: `All checks passed!`; `Success: no issues found in 46 source files`; `pin-check: 10 file(s) scanned, 0 finding(s)` (the `8 finding(s)` line is the self-test); `405 passed`.
+  - secret-scan: `12 baselined …, 0 new`, PASS.
+  - dependency-audit: `No known vulnerabilities found` × 2.
+  - All 7 jobs ran on `ubuntu-24.04`, and the GITHUB_TOKEN permissions in each were `Contents: read, Metadata: read`.
+- **SR-44.** The log has the three values in full, each equal to §8:
+  - `7a3c66e9e1e6…87433208`
+  - `88f2815fbb6a…8b376fe0`
+  - `2af5ee465290…6e61e2a9`
+
+  §9.3 states the comparison explicitly, so SR-44's condition is met.
+- **SR-51, SR-54, SR-55 as recorded in §9.**
+  - SR-51 (§9.1): correct.
+  - SR-55 (§9.5.2): correct. The §1 runs on 2026-12-12 12:43–12:50Z postdate the hand install (10:27Z).
+  - SR-54 (§9.5.3): correct as worded there; it is the attribution half only (see 17.4).
+- **§9.6 against S01-ratified.** Every row matches §8.6 / §8.8 / §8.10: SR-24 acknowledged once and option (a); SR-27; the SR-25 tag created by the owner and protected; SR-22 local-only; `OD-` labels via the mapping table; owner actions (`.env`, demo, teach-back, §7 after CI is green).
+
+### 17.2 Artifact not opened: does the log satisfy §8?
+**Yes. The owner does not need to open the artifact for §8.**
+- In `check_gate_report.py:478-482`, one string `text = report_text(...)` is printed and then passed to `args.report.write_text(text)` in the same process. A failed write raises, the exit code is non-zero, and `gate-s01.sh:156` (`|| rc=1`) turns the result into FAIL. The log shows `RESULT: PASS`.
+- `gate-s01.sh:156` passes `--report "$ART/gate-exclusions-report.txt"`, which is `build/gate-s01/`.
+- The checked-out `check_gate_report.py` is the head's, because the merge delta is one doc file.
+- The upload step found 6 files and printed digest `e5a41a3b…f0776`, equal to the API digest.
+
+The log therefore carries the file's checksum lines by construction. Opening the zip before 2027-01-24 is an optional extra confirmation, not a condition.
+
+### 17.3 Is anything in the logs unfit for permanent public storage?
+**No.** Checked on all 7 logs:
+- Credential patterns: 0 hits each for `gh?_`/`github_pat_` tokens, `eyJ` JWTs, `Bearer` tokens, private-key headers, URL passwords, AWS/Slack/OpenAI/Google key shapes.
+- Masking: the 20 `***` occurrences are GitHub's masking (`token: ***`, `AUTHORIZATION: basic ***`); there are 0 unmasked basic-auth headers.
+- The only "password" lines are the 12 baseline listings: file, rule, line and commit, no values.
+- Personal data: 0 e-mail addresses, 0 private IP addresses, 0 occurrences of the owner's commit-author name; only the public handle appears.
+- The working-tree secret scan, which includes the 11 new files, gives `secret-scan: PASS …` (339 files, 35 commits), exit 0.
+
+### 17.4 Correction to SR-54 (§16.7), with the evidence I have
+In §16.7, "the git proxy's 403 does not apply to the REST API" is **too broad**, and I withdraw it.
+- The agent proxy filters GitHub API calls by path. In this round, read-only `GET`s on `actions/secrets`, `actions/variables` and `environments` were refused with HTTP 403 ("not permitted through this proxy").
+- The orchestrator reports that creating a tag ref through REST was refused with "Write access to this GitHub API path is not permitted through this proxy".
+- `convert_to_draft` was allowed.
+- Merge and ruleset writes are untested, on purpose; I did not test them.
+
+Corrected statement:
+- The session's credential is the owner's account with `admin=true`. What a session can do with it is limited by proxy path rules. Those rules are outside the repository, are not evidenced controls, and I have not mapped them.
+- `protect-main` alone (0 approvals) would not stop a merge by that credential.
+- The attribution half of SR-54 stands unchanged.
+
+SR-54 stays **Medium, owner action**, with the same remedy: a separate agent account or App with the Write role, plus 1 required approval.
+
+### 17.5 Append-only and "not passed"
+- `S01_GATE.md`: 0 removed lines; §1–§8 unchanged. §9 says "**S01 is still NOT passed until the owner signs §7**", and §7 stays unticked.
+- `README.md` now says "hosted CI green, gate awaiting the owner's sign-off". That is true for `78668fe` and does not claim a pass.
+
+### 17.6 Findings and runs
+| ID | Severity | Location | Finding | Action |
+|---|---|---|---|---|
+| SR-58 | Info (record) | `S01_GATE.md` §9.1 "no repository secrets" | I can confirm that `ci.yml` references no `secrets.*` (the one hit is a comment, line 11) and that every job's token is read-only. I cannot list the repository's secrets (proxy 403). As a statement about the run it is true: no secret was exposed to it. | None. Optionally write "the workflow references no secrets". |
+| SR-59 | Info | `README.md:8`; §9.5.4 | The evidence commit moves the head. CI runs again, and `protect-main` evaluates the newest head. | If that run is not green, append to §9 and correct the README. |
+
+Runs:
+- My log downloads and checks above.
+- `make scan-secrets`: exit 0, PASS.
+- `pytest tests/ci -q`: `404 passed in 26.81s`.
+- `make lint`: `All checks passed!`
+
+Not run by me this round: any gate (no code changed), `scan-pins`.
+
+At 05:12Z `docker ps` could not reach the Docker daemon. I did not start or stop dockerd in this round and ran no container.
+
+**Verdict: APPROVE FOR COMMIT** of `S01_GATE.md` §9, `README.md` and the 11 evidence files as they stand. SR-44 is met. SR-51 is closed as recorded. SR-54 is corrected (17.4) and remains an owner action. Branch only, never `main`. This is not an S01 pass: `S01_GATE.md` §7 must be signed. Nothing was committed or pushed; the only file I changed is this one (append).

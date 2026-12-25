@@ -99,3 +99,63 @@ Appended only; §1–§7 are unchanged. The hosted CI run (§9, to be appended w
 | `tests/acceptance/test_error_precedence.py` | Compensating control S01-SEC-79 (`test_row1b_413_streaming` ×2, `test_row1_413_beats_415`, `test_n2_413_beats_401`) | `2af5ee46529038308d47ed1ab09453907db64b04d3f70d1ad698180d6e61e2a9` |
 
 SR-40 (accepted residual, S01-ratified §8.8): a same-count replacement of a compensating case is not detected by the report check. For this gate it is bounded by the three checksums above, which the §9 record compares with the hosted run's `gate-exclusions-report.txt`, and by the security review (`S01_SECURITY_REVIEW.md` §12–§13). `.github/CODEOWNERS` adds a merge-time control only once `main` requires Code Owner review and the code owner is an account other than the PR author; until then it is advisory.
+
+## 9. Hosted CI run (appended 2026-12-25)
+
+Appended only; §1–§8 are unchanged. **Result: green, all 7 jobs, on the first attempt for this head.** This section supersedes three earlier entries without editing them: the §2 row "CI passes" (BLOCKED), the §5 row (BLOCKED) and the header line that says one exit item is BLOCKED. **S01 is still NOT passed until the owner signs §7.**
+
+### 9.1 What was tested
+
+| Field | Value |
+|---|---|
+| Run | https://github.com/Ramachandran-007/crm/actions/runs/51728748315 (`pull_request`, attempt 1, 2026-12-25 05:02–05:07Z), draft pull request 1 |
+| Head commit | `78668fe7ca605c4bcb0978877f71bf568c63abcc`, branch `claude/loving-feynman-dqvv4d` |
+| Commit the runner checked out | `b11983d8f51d21a8839dc9e05e30eddbd0fd2217`, GitHub's trial merge of the head into `main` |
+| `main` | `87036fa7ddccbbe7b460395b10d708cb42ae62b3` (the owner's S00 signature commit) |
+| SR-51 | The checked-out tree differs from the head tree by one file only: `docs/evidence/S00_GATE.md`, 8 lines added, 0 removed. No test, script or application file reads it (`S01_SECURITY_REVIEW.md` §16.5), so the result is valid for the head commit. |
+| Runner | GitHub-hosted `ubuntu-24.04`, `contents: read` token, the workflow references no secrets, synthetic data only |
+
+### 9.2 Results
+
+| Job | Result (actual output) | Log |
+|---|---|---|
+| S01 gate G1-G3 | **`1286 passed, 1 warning, 3 excluded in 273.11s`**; `check-gate-report [s01]: OK`: 0 failed, 0 errors, 0 skipped; audit 0 violations; `probe_roles_remaining=0` | `gate-g1-g3.log` |
+| S01 gate G4 | **`9 passed in 18.47s`** (failure injection 5/5 + 4 Q-100 (SRQ-3) rows); `check-gate-report [fi]: OK` | `gate-g4-failure-injection.log` |
+| A-07 gate | **`14 passed in 5.73s`**; audit 0 violations | `gate-a07.log` |
+| All suites + superuser-use audit | contracts `1195 passed`; persistence `150 passed`; apps/api `776 passed`; QA dev mode `695 passed, 603 skipped`; audit 0 violations | `db-tests.log` |
+| Lint, typecheck, pin-check, CI rows | ruff `All checks passed!`; mypy `no issues found in 46 source files`; pin-check `0 finding(s)`; `405 passed` | `static.log` |
+| Secret scan | PASS: 12 baselined history findings, 0 new | `secret-scan.log` |
+| Dependency audit + SBOM | `No known vulnerabilities found` (2 audits) | `dependency-audit.log` |
+
+The 3 EXCLUDED cases are S01-SEC-80 under Q-98 (SRQ-1). They are reported as EXCLUDED, not as passed. The 603 dev-mode skips are by design: those rows run in the G1-G3 job in gate mode, where a skip is a failure.
+
+### 9.3 Checksums against §8
+
+The hosted run reports exactly the three §8 values: `tests/gate_exclusions.toml` `7a3c66e9…3208`, `tests/security/test_input_limits.py` `88f2815f…6fe0`, `tests/acceptance/test_error_precedence.py` `2af5ee46…e2a9`. This satisfies SR-44 and bounds SR-40.
+
+**Source, stated exactly:** they were read from the job log, where `check_gate_report.py` prints the same report that it writes to `gate-exclusions-report.txt`. The `s01-gate-artifacts` download itself was **not opened**: this session's network does not allow GitHub's artifact storage. Its digest in the log and in the GitHub API is the same: `sha256:e5a41a3bfaebc935e0cb507ef227a5ec6e7675853dfb04b429b0dbb85b5f0776`. The owner can open it from the run page until 2027-01-24.
+
+### 9.4 Evidence files
+
+`docs/evidence/s01_gate_hosted_78668fe/`: the 7 job logs, `COMMIT`, `run.json`, `artifacts.json` (artifact digests and expiry dates) and `SHA256SUMS`.
+
+### 9.5 Notes for the record
+
+1. **The first hosted run failed** (`51726010700`, head `c078d90`, 4 of 7 jobs). Causes: a CI colour setting that made test output unreadable to the checks, and a `make bootstrap` that did not install two workspace packages into `tests/.venv`. Fixed in `78668fe`; no gate, check, exclusion or test was changed (`S01_SECURITY_REVIEW.md` §16).
+2. **SR-55.** The earlier local G1–G3 runs, including §1, used a `tests/.venv` that had been extended by hand. The results stand, but `make bootstrap` alone did not reproduce them until `78668fe`. This hosted run used an environment built only by `make bootstrap`.
+3. **SR-54 (open, owner action).** Agent sessions act on GitHub through the owner's account. GitHub records therefore show which credential made a change (tag, `main`, rulesets, pull request), not whether a person or a session did.
+4. The commit that adds this section changes documentation and evidence files only, so the head moves after the run recorded here. CI runs again on the new head.
+
+### 9.6 State of the §6 and §7 items
+
+| Item | State |
+|---|---|
+| CI evidence | Hosted run green (this section) |
+| SR-24 | Acknowledged by the owner; option (a) restored in `c9d6301` (S01-ratified §8.6, §8.8) |
+| SR-27 | Confirmed by the owner: no non-local deployment (S01-ratified §8.6) |
+| SR-25 | Tag `audit/secret-baseline-7ac2c2f` is pushed and protected (S01-ratified §8.10) |
+| SR-22 | Ruled: local-only until the first deployment (S01-ratified §8.6) |
+| `OD-` labels | Ruled: permanent IDs through the mapping table (S01-ratified §8.6) |
+| Local `.env` rotated | **Owner to do** |
+| ROS-009 demo on a fresh clone, ROS-010 teach-back | **Owner to do** |
+| §7 signature | **Owner to do** |

@@ -90,7 +90,8 @@ def _log(summary: str, listed: list[str] | None = None, count: int | None = None
 # modules and added 14, so the sum and the floor became 1706 in 52 modules; the fi floor
 # (SR-105) adds 8 testcases here and row S02-SEC-37 adds 1 to test_s02_tenant.py (1715); D-52 adds
 # 6 to test_gate_exclusions.py (1721) and SR-106 adds 34 there (1755);
-# S02-T14 adds 3 to test_s02_units.py: now 1758. The SEC-79
+# S02-T14 adds 3 to test_s02_units.py (1758); SR-108 adds 27 to test_gate_exclusions.py and SR-114 the module
+# test_demo_s02.py with 9 (1794); SR-125 adds 3 there: now 1797 in 53 modules. The SEC-79
 # compensating testcases carry their real node ids (14 = all 10 of test_input_limits.py + the 4 named
 # test_error_precedence.py cases); every other testcase gets a synthetic name in its real module.
 REAL_SHAPE: dict[str, int] = {
@@ -106,7 +107,8 @@ REAL_SHAPE: dict[str, int] = {
     "tests/ci/test_check_migrations_reviewed.py": 36,
     "tests/ci/test_ci_checks.py": 43,
     "tests/ci/test_fi_stack_refusals.py": 236,
-    "tests/ci/test_gate_exclusions.py": 88,  # 48 until D-52; 54 until SR-106
+    "tests/ci/test_demo_s02.py": 12,  # 9 until SR-125
+    "tests/ci/test_gate_exclusions.py": 115,  # 48 until D-52; 54 until SR-106; 88 until SR-108
     "tests/ci/test_gate_report.py": 73,  # 27 at b3a77b9; 52 after SR-30 (§12.3 R3); 65 after SR-35/36; 73 after SR-105
     "tests/ci/test_p18_ci_profile.py": 12,
     "tests/ci/test_records_guard.py": 53,
@@ -271,7 +273,7 @@ def _without(cases, drop: set[str], pad_module: str | None = None):
 
 def test_real_shape_is_the_reviewed_run_and_the_floor_is_defined_once() -> None:
     assert sum(REAL_SHAPE.values()) == cgr.S01_MIN_PASSED  # C1 / SR-35: the floor IS the reviewed count
-    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 52
+    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 53
     assert len(SEC79_ALL) == len(set(SEC79_ALL)) == 14 and len(SEC79_MODULE_REST) + 1 == REAL_SHAPE[_IL]
     refs = cgr.parse_node_refs(EXCL.entries[0].compensating_control)
     assert refs == [f"{_IL}::test_limit_counts_bytes_read", f"{_EP}::test_row1b_413_streaming",

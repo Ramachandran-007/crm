@@ -78,7 +78,7 @@ EXCLUDED_ID_RE = re.compile(r"^EXCLUDED (tests/\S+)$")
 #    is changed in review) UNION every test module (``test_*.py`` or ``*_test.py``, pytest's default
 #    ``python_files``; SR-38) found under ``tests/`` outside the directories the s01 run ignores (so a NEW
 #    module that is ``--ignore``d or ``collect_ignore``d also fails). The pinned list is the 38 modules of
-#    the reviewed S01 gate run (S01_SECURITY_REVIEW §11.3 R2/R3, §12.3 R3) plus the 14 that S02 added.
+#    the reviewed S01 gate run (S01_SECURITY_REVIEW §11.3 R2/R3, §12.3 R3) plus the 14 that S02 added and ``test_demo_s02.py`` (SR-114).
 # 2. Minimum passed: S01_MIN_PASSED = the REVIEWED passed count of ``make gate-s01`` on the commit under
 #    test, with NO margin (ruling S01_SECURITY_REVIEW §12.5(1), condition C1 / SR-35). Derivation: the
 #    reviewer reproduced ``1273 passed, 3 excluded`` on ``b3a77b9`` + the SR-30 diff (§12.3 R3; QA R43);
@@ -100,6 +100,9 @@ EXCLUDED_ID_RE = re.compile(r"^EXCLUDED (tests/\S+)$")
 #    ``test_gate_exclusions.py`` 48 -> 54).
 #    Then from 1721 to 1755: 34 self-testcases of the gate record names (SR-106; the same module 54 -> 88).
 #    Then from 1755 to 1758: 3 testcases for S02-SEC-26 and -40 (S02-T14; tests/security/unit/test_s02_units.py 10 -> 13).
+#    Then from 1758 to 1794: 27 self-testcases of the gate record names (SR-108; ``test_gate_exclusions.py`` 88 -> 115)
+#    and the 9 of the new module ``test_demo_s02.py`` (SR-114). Counted by collection (1797 - 3 exclusions).
+#    Then from 1794 to 1797: 3 testcases of SR-125 (``test_demo_s02.py`` 9 -> 12).
 # 3. Compensating testcases: S01_COMPENSATING_CASES pins, per test reference, the exact number of PASSED
 #    testcases the Q-98 (SRQ-1) compensating control (S01-SEC-79) must have in the run (SR-36). The
 #    references parsed from every exclusion's ``compensating_control`` must EQUAL the map's keys (an
@@ -119,6 +122,7 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/acceptance/test_validation.py",
     "tests/ci/test_check_migrations_reviewed.py",
     "tests/ci/test_ci_checks.py",
+    "tests/ci/test_demo_s02.py",
     "tests/ci/test_fi_stack_refusals.py",
     "tests/ci/test_gate_exclusions.py",
     "tests/ci/test_gate_report.py",
@@ -161,7 +165,7 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/security/unit/test_s02_units.py",
     "tests/security/unit/test_token_clock.py",
 )
-S01_MIN_PASSED = 1758
+S01_MIN_PASSED = 1797
 _EP = "tests/acceptance/test_error_precedence.py"
 S01_COMPENSATING_CASES: dict[str, int] = {
     "tests/security/test_input_limits.py::test_limit_counts_bytes_read": 1,

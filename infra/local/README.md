@@ -132,16 +132,21 @@ and removes it at the end. Your local database is not touched and can keep runni
 |---|---|
 | `DEMO RESULT: PASS` | Every check gave the expected result |
 | `DEMO RESULT: FAIL` | Something was different, or the demo was stopped. The lines marked `FAIL` or `FAILED` say what; details are in `build/demo-s02/` |
-| `demo: prerequisite missing: …` | The demo did not start. The line says what is missing and what to do |
+| `demo: prerequisite missing: …` | The demo did not start. The line says what is missing. If Docker does not answer, the lines below it say what to do and how to see Docker's own message |
 
 **To stop it early,** press Ctrl-C once and wait a few seconds. It cleans up and ends with
 `DEMO RESULT: FAIL (interrupted before the end)`. That is normal.
 
-**If it was cut off hard** (power cut, computer restarted, or the program was killed), it could not clean up. The next
-`make demo-s02` may then refuse to start and say that the project already exists. Run these two commands:
+**If the program was killed,** it still cleans up by itself. That takes a few seconds and ends with
+`DEMO RESULT: FAIL (killed before the end)`.
+
+**If everything stopped at once** (power cut, computer restarted), just run `make demo-s02` again. It removes what the
+earlier run left, says so, and then starts. It does this only if it can prove that the earlier run was its own: started
+from this folder, with the port that run noted down. Otherwise it leaves everything alone and refuses to start.
+Then run these two commands:
 
 ```bash
-docker compose -p revenueos-demo-s02 down    # removes only what is left of this demo
+docker compose -p revenueos-demo-s02 down    # removes only what has the name of this demo
 make demo-s02
 ```
 

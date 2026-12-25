@@ -22,9 +22,13 @@
 # Two processes. The outer one only waits, obeys Ctrl-C and cleans up. The demo itself is this script started again
 # with the argument `body`, in a session of its own, which the outer one stops as a whole. In one process an
 # interrupt could be lost: bash mishandles a trap that fires inside $(...) (SR-107).
+# A third one, the guard (argument `guard`), does nothing until the outer one is killed the hard way (kill -9). Then the
+# kernel ends the body too, and the guard cleans up and prints the result line (SR-114). If all of them are cut off at
+# once (a power cut), the next start removes what is left.
 #
 # Every expected value is written by hand in this file. None is computed from an answer.
-# It refuses to start (exit 2) while its own project exists, so it never discards another run's database.
+# While its project exists, it removes only a stack that is provably left over from an earlier run in this folder (see
+# stack_is_ours) and says so. Any other one is left alone and it refuses to start (exit 2).
 #
 # Exit codes: 0 PASS; 1 FAIL (a setup step, a check, the operator check, the audit or the clean-up);
 #             2 prerequisite missing.
@@ -33,8 +37,9 @@
 set -euo pipefail
 
 MODE="${1:-demo}"
-# The body needs its outer process, which holds the lock on descriptor 9: without it nobody would clean up.
-[[ $# -eq 0 || ( $# -eq 1 && "$MODE" == body && -e "/proc/$$/fd/9" ) ]] || { echo "usage: infra/local/demo-s02.sh" >&2; exit 2; }
+# The body and the guard need their outer process, which holds the lock on descriptor 9 and names the run ($2).
+[[ $# -eq 0 || ( $# -eq 2 && "$MODE" =~ ^(body|guard)$ && -e "/proc/$$/fd/9" ) ]] || { echo "usage: infra/local/demo-s02.sh" >&2; exit 2; }
+RUN="${2:-$$-$EPOCHREALTIME}"   # this run: the process id of the outer process, and the time
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
@@ -43,7 +48,7 @@ BASE=infra/local/docker-compose.yml
 ART=build/demo-s02
 STACK_ENV="$ART/stack.env"
 SEED_ENV="$ART/seed.env"
-STARTED="$ART/started"   # written by the body when it starts the stack: the outer process id and the port
+STARTED="$ART/started"   # written by the body when it starts the stack: the run, the port, the body's process id
 OPWIN="$ART/operator-windows.txt"
 ALL_CHECKS="33 as expected, 0 different from expected"   # a check that did not run is a FAIL too
 
@@ -62,11 +67,53 @@ os.execvp("bash", ["bash", sys.argv[1]])' "$SELF"
 fi
 
 need() { echo "demo: prerequisite missing: $*" >&2; exit 2; }
+# Docker does not answer: $1 = its own error. Only the case is named and never the text: that can repeat a login from the
+# caller's settings (DOCKER_HOST, a proxy) in many forms, and people paste terminal output (SR-125).
+docker_unusable() {
+  local what todo
+  if grep -qE 'permission denied while trying to connect|connect: permission denied' <<<"$1"; then
+    what="this terminal has no permission to use Docker"
+    todo="open a new terminal and try again; if it still fails, run: sudo usermod -aG docker \"\$USER\"   then log out and in again"
+  else
+    what="docker daemon not reachable"
+    todo="start Docker (Docker Desktop, or: sudo systemctl start docker), wait until it runs, then run 'make demo-s02' again"
+  fi
+  need "$what"$'\n'"  What to do: $todo"$'\n'"  Docker's own message is not shown here. To see it, run: docker info   (it can contain your settings: check it before you share it)"
+}
 compose() { docker compose -p "$PROJECT" -f "$BASE" -f infra/local/docker-compose.gate.yml --env-file "$STACK_ENV" "$@"; }
 # What the project still has: containers in any state, and networks.
 project_left() {
   docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" \
     && docker network ls -q --filter "label=com.docker.compose.project=$PROJECT"
+}
+# Remove the stack of this project. $1 = its port. By name only, so it needs neither stack.env nor the compose files.
+remove_stack() {
+  local left=something clean=0
+  # In a session of its own: docker does not ignore a second Ctrl-C, and it would stop half-way. 3 s are enough:
+  # the data is thrown away, and a PostgreSQL that is still being set up would not stop by itself.
+  for _ in 1 2 3 4 5; do   # twice empty in a row: a start that was cut off may still have been creating
+    setsid --wait docker compose -p "$PROJECT" down --remove-orphans --timeout 3 >>"$ART/setup.log" 2>&1 8>&- || true
+    if left="$(project_left)" && [[ -z "$left" ]]; then clean=$((clean + 1)); else clean=0; fi
+    ((clean < 2)) || break
+  done
+  ((clean == 2)) && port_free "$1"
+}
+# Ask everything in the body's process group to stop (the API too), then after 5 s force it.
+stop_body() {
+  kill -TERM -- "-$1" 2>/dev/null
+  for _ in $(seq 1 50); do kill -0 -- "-$1" 2>/dev/null || break; sleep 0.1; done
+  kill -KILL -- "-$1" 2>/dev/null
+}
+# Is the stack that exists the one that a run of this copy of the repository left behind? Only if that run's note is still
+# here, and every container was started from this folder with the port in the note (a random one for each run).
+# A network alone does not say who made it, so it is no proof. $1 = the port in the note.
+stack_is_ours() {
+  local id ids
+  [[ "$1" =~ ^[0-9]+$ ]] && ids="$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT")" && [[ -n "$ids" ]] || return 1
+  for id in $ids; do
+    [[ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{range .HostConfig.PortBindings}}{{range .}}{{.HostIp}}:{{.HostPort}}|{{end}}{{end}}' "$id")" \
+      == "$ROOT/infra/local|127.0.0.1:$1|" ]] || return 1
+  done
 }
 container_now() { compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ; }
 port_free() { python3 -I -c "import socket,sys; s=socket.socket(); sys.exit(0 if s.connect_ex(('127.0.0.1',$1)) else 1)"; }
@@ -125,36 +172,29 @@ no_time() { echo "  [FAILED] the time of operator step $1 could not be read from
 
 # ---- the outer process: wait, obey Ctrl-C, ALWAYS clean up, print the result line ---------------
 finish() {
-  local end_rc=$? body="${!:-}" owner="" pg_port="" left=something clean=0
+  local end_rc=$? body="${!:-}" owner="" pg_port=""
   trap - EXIT
-  trap '' INT TERM HUP
+  trap '' INT TERM HUP PIPE
   set +e
-  if [[ -n "$body" ]]; then   # everything the body started, the API too: ask, then after 5 s force
-    kill -TERM -- "-$body" 2>/dev/null
-    for _ in $(seq 1 50); do kill -0 -- "-$body" 2>/dev/null || break; sleep 0.1; done
-    kill -KILL -- "-$body" 2>/dev/null
-  fi
-  [[ ! -f "$STARTED" ]] || read -r owner pg_port <"$STARTED"
-  if [[ "$owner" == "$$" ]]; then   # this run started the stack; never remove the stack of another run
+  [[ -z "$body" || "$body" == "${guard:-}" ]] || stop_body "$body"
+  [[ ! -f "$STARTED" ]] || read -r owner pg_port _ <"$STARTED"
+  if [[ "$owner" == "$RUN" ]]; then   # this run started the stack; never remove the stack of another run
     echo
-    # In a session of its own: docker does not ignore a second Ctrl-C, and it would stop half-way. 3 s are enough:
-    # the data is thrown away, and a PostgreSQL that is still being set up would not stop by itself.
-    for _ in 1 2 3 4 5; do   # twice empty in a row: a start that was cut off may still have been creating
-      setsid --wait docker compose -p "$PROJECT" -f "$BASE" -f infra/local/docker-compose.gate.yml --env-file "$STACK_ENV" \
-        down --remove-orphans --timeout 3 >>"$ART/setup.log" 2>&1
-      if left="$(project_left)" && [[ -z "$left" ]]; then clean=$((clean + 1)); else clean=0; fi
-      ((clean < 2)) || break
-    done
-    if ((clean == 2)) && port_free "$pg_port"; then
+    if remove_stack "$pg_port"; then
+      rm -f "$STARTED"
       echo "Clean-up: API stopped, throwaway stack $PROJECT removed (its data was in memory only). Nothing of this demo is left running."
-    else
+    else   # the note stays: with it the next start can tell that the stack is its own
       echo "Clean-up: INCOMPLETE: $PROJECT is still there; remove it with: docker compose -p $PROJECT down" >&2
       ((end_rc == 130)) || end_rc=1
     fi
-    rm -f "$STACK_ENV" "$STARTED"   # stack.env holds the generated passwords
-  elif ((end_rc == 2)); then
-    exit 2   # a prerequisite is missing: need() said which
+    rm -f "$STACK_ENV"   # it holds the generated passwords
   fi
+  if [[ -n "${guard:-}" ]]; then   # from here on there is nothing left to guard
+    echo done 2>/dev/null >&8
+    exec 8>&-
+    wait "$guard" 2>/dev/null
+  fi
+  [[ "$owner" == "$RUN" ]] || ((end_rc != 2)) || exit 2   # a prerequisite is missing: need() said which
   case "$end_rc" in
     0) echo "DEMO RESULT: PASS (every check gave the expected result)"; exit 0 ;;
     130) echo "DEMO RESULT: FAIL (interrupted before the end)"; exit 1 ;;
@@ -169,19 +209,47 @@ if [[ "$MODE" == demo ]]; then
   flock -n 9 || need "another 'make demo-s02' is running"
   trap finish EXIT
   trap 'exit 130' INT TERM HUP
-  setsid bash "$SELF" body </dev/null &
+  exec 8> >(exec setsid bash "$SELF" guard "$RUN")   # only this process holds descriptor 8: it closes when we end
+  guard=$!
+  setsid setpriv --pdeathsig KILL bash "$SELF" body "$RUN" </dev/null 8>&- &
   body_rc=0
   wait "$!" || body_rc=$?   # `wait` is the one thing that a trap interrupts at once
   exit "$body_rc"
 fi
 
+# ---- the guard: cleans up in place of the outer process if that is killed the hard way (kill -9; SR-114) ----------
+# Its input ends when the outer process is gone, however that happened. It holds the lock until it has finished.
+if [[ "$MODE" == guard ]]; then
+  trap '' INT TERM HUP PIPE
+  set +e
+  answer="" owner="" pg_port="" body=""
+  read -r answer
+  [[ "$answer" != done ]] || exit 0
+  sleep 1   # the kernel ends the body together with the outer process: its note below is final now
+  echo "demo: the demo's main process was killed; cleaning up in its place" >&2
+  [[ ! -f "$STARTED" ]] || read -r owner pg_port body <"$STARTED"
+  if [[ "$owner" == "$RUN" ]]; then
+    stop_body "$body"
+    if remove_stack "$pg_port"; then
+      echo "Clean-up: API stopped, throwaway stack $PROJECT removed. Nothing of this demo is left running."
+      rm -f "$STARTED"
+    else
+      echo "Clean-up: INCOMPLETE: $PROJECT is still there; run 'make demo-s02' again, or: docker compose -p $PROJECT down" >&2
+    fi
+    rm -f "$STACK_ENV"
+  fi
+  echo "DEMO RESULT: FAIL (killed before the end)"
+  exit 1
+fi
+
 # ==== the body: everything from here on runs in the inner process ================================
+[[ "$PPID" == "${RUN%%-*}" ]] || exit 1   # the outer process ended before this one was tied to it
 exec 4>&2
 rc=0
 
 # ---- prerequisites (exit 2; nothing is started or changed before they pass) ---------------------
 command -v docker >/dev/null || need "docker (Engine + Compose v2)"
-docker info >/dev/null 2>&1 || need "docker daemon not reachable"
+docker_error="$(docker info 2>&1 >/dev/null)" || docker_unusable "$docker_error"
 for f in python revenueos-migrate revenueos-seed revenueos-api revenueos-dev-token revenueos-relay; do
   [[ -x ".venv/bin/$f" ]] || need ".venv/bin/$f is missing: run 'make bootstrap'"
 done
@@ -189,7 +257,13 @@ for f in tests/fixtures/create_inspector_role.sh tests/fixtures/qa_gate_env.sh i
   [[ -x "$f" ]] || need "$f missing or not executable"
 done
 existing="$(project_left)" || need "docker cannot list containers and networks"
-[[ -z "$existing" ]] || need "the project $PROJECT already exists (an earlier demo was cut off). Remove it with: docker compose -p $PROJECT down   then run 'make demo-s02' again"
+if [[ -n "$existing" ]]; then
+  old_port=""
+  [[ ! -f "$STARTED" ]] || read -r _ old_port _ <"$STARTED"
+  stack_is_ours "$old_port" || need "the project $PROJECT already exists, and nothing proves that this copy of the repository started it, so it is left alone. Remove it with: docker compose -p $PROJECT down   then run 'make demo-s02' again"
+  echo "An earlier demo from this folder was cut off. Removing what it left: project $PROJECT, 127.0.0.1:$old_port."
+  remove_stack "$old_port" || need "the project $PROJECT could not be removed. Remove it with: docker compose -p $PROJECT down   then run 'make demo-s02' again"
+fi
 pg_port="$(pick_port)" && api_port="$(pick_port)" && [[ "$pg_port" != "$api_port" ]] || need "no two free ports on 127.0.0.1; try again"
 API_URL="http://127.0.0.1:$api_port"
 rm -f "${ART:?}"/*.log "${ART:?}"/*.txt "${ART:?}"/*.env "${STARTED:?}"
@@ -510,7 +584,7 @@ echo "Your local database is not touched. Nothing is sent to anyone."
 # ---- setup --------------------------------------------------------------------------------------
 echo
 echo "Setup (details in $ART/setup.log)"
-echo "$PPID $pg_port" >"$STARTED"
+echo "$RUN $pg_port $$" >"$STARTED"
 new_password() { python3 -I -c 'import secrets; print("demo-" + secrets.token_hex(20))'; }
 superuser_pw="$(new_password)" owner_pw="$(new_password)" app_pw="$(new_password)"
 relay_pw="$(new_password)" purge_pw="$(new_password)" inspector_pw="$(new_password)"

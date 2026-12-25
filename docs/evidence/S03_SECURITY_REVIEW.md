@@ -376,3 +376,62 @@ next start removes it.
 - Until then the three files exist only in this working tree. Keep a copy outside it.
 
 Next finding ID: SR-126.
+
+## 4. SR-125 as fixed, the setup.log lines, and the floor 1794 -> 1797 (2026-12-25)
+
+Reviewed: the uncommitted diffs of `infra/local/demo-s02.sh`, `infra/local/README.md`, `tests/ci/check_gate_report.py`,
+`tests/ci/test_gate_report.py` and the untracked `tests/ci/test_demo_s02.py`, on top of `4f95f39`. I changed no code.
+
+### 4.1 SR-125: CLOSED. I agree with the simpler option and with reversing my S02 request
+
+- `docker_unusable` now prints no Docker text. It only uses Docker's error to tell the two cases apart (no permission,
+  or not reachable). It says what to do, and to run `docker info` and check its output before sharing it.
+- This is stronger than my changes (a) and (b) of §3.2, because nothing has to be recognised to be hidden.
+- It reverses my S02 request (`S02_SECURITY_REVIEW.md` §30, item 2, "the fix must print Docker's own error"). That request was
+  made so that a permission problem is not reported as an unreachable daemon. That aim is still met by the case test.
+  I withdraw the request for printing Docker's text; this section records that, and the issued S02 section stays as it is.
+- What I ran:
+  - The current module: `tests/ci/test_demo_s02.py` and `tests/ci/test_gate_report.py`, `85 passed` (12 + 73).
+  - The previous redaction, restored into a scratch copy of the script (`docker_unusable` as I tested it in §3.2) and
+    run against the same module: `6 failed, 6 passed`. The three SR-125 cases are among the 6 failures:
+    `value-ends-in-slash`, `encoded-and-decoded`, `bare-password`. The other three failures are the changed wording of
+    the message. So the new testcases catch the SR-125 leak.
+- The test file holds no address with a password: its made-up settings are put together at run time.
+
+### 4.2 The last 20 lines of setup.log after a failed setup step
+
+Can a login get out that way?
+
+- **A password: no path found.**
+  - Registry credentials are never part of an image reference, and compose does not print them. They stay in
+    `config.json` or in the credentials store.
+  - The HTTP client in Docker and compose (Go's `net/http`) strips the password from a URL in its error texts.
+  - A proxy that refuses a connection is named by its address only.
+  - `stack.env` holds the demo's own throwaway passwords. Compose names missing variables, never their values.
+  - The operator steps pass SCRAM verifiers, not passwords, as psql variables. The stack and its passwords exist only
+    during the run, on 127.0.0.1.
+- **A login name: yes, in one case.** If the daemon goes away during the run, compose prints
+  "Cannot connect to the Docker daemon at <DOCKER_HOST>", and `ssh://user@host` there shows a user name.
+  - This is a residual, not a secret, and low. I did not reproduce it, because stopping the daemon is not allowed to me.
+  - Smallest exact change, recommended and not blocking: line 157 of `demo-s02.sh` becomes
+    `tail -n 20 "$ART/setup.log" | sed -E 's#://[^/@[:space:]]+@#://(login)@#g' >&2`
+- `audit.log`, whose last lines are also printed, comes from our own audit script and holds role, database and address
+  only.
+
+### 4.3 The floor 1797: APPROVED, on one condition
+
+- The diff changes only the SR-125 count: `S01_MIN_PASSED` = 1797, `REAL_SHAPE["tests/ci/test_demo_s02.py"]` = 12
+  (9 until SR-125), and 53 modules. The comments give the steps 1758 -> 1794 -> 1797.
+- I collected 12 testcases in `test_demo_s02.py`.
+- The condition: the coordinator's gate-s01 on this tree shows `1797 passed, 3 excluded`, 0 failed, and
+  `check-gate-report [s01]: OK` with 53 modules. I have not seen that result yet.
+- I did not run `make demo-s02`, gate-s01, gate-a07 or gate-fi for this section.
+
+### 4.4 May the seven code files be committed?
+
+- Yes, once gate-s01 passes with 1797 as in §4.3, with SR-108, SR-114 and SR-125 closed: `tests/revenueos_gate.py`,
+  `tests/ci/test_gate_exclusions.py`, `tests/ci/check_gate_report.py`, `tests/ci/test_gate_report.py`,
+  `tests/ci/test_demo_s02.py`, `infra/local/demo-s02.sh` and `infra/local/README.md`.
+- The change in §4.2 may come in the same commit or later. If it comes later, no new testcase is needed for it.
+
+Next finding ID: SR-126.

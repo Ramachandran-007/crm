@@ -375,18 +375,70 @@ def _evidence_problems(tmp_path: Path, *names: str) -> list[str]:
     [
         *((n, "for S01 and S02 only (D-52)") for n in (
             "S03_GATE.md", "S3_GATE.md", "s03_gate.md", "S03_Gate.MD", "S003_GATE.md", "S100_GATE.md", "s12_gate.md",
-            "S03-GATE.md", "S03GATE.md", "S03_GATE_v2.md", "S03_GATE", "s03_gate_0123abc", "\uff33\uff10\uff13_GATE.md")),
+            "S03-GATE.md", "S03GATE.md", "S03_GATE_v2.md", "S03_GATE", "s03_gate_0123abc")),
         *((n, "G5 reached") for n in ("G5_GATE.md", "g5_gate.md", "G5_Gate.md", "G05_GATE.md", "G6_GATE.md")),
         *((n, "stage cannot be read") for n in (
             "SXX_GATE.md", "S_GATE.md", "SGATE.md", "SXXGATE.md", "S03a_GATE.md", "S2b_GATE.md", "GATE.md", "GATE_S02.md",
-            "stage-3-gate.md", "S-3_GATE.md", "Sprint3_GATE.md", "G_GATE.md", "\u040503_GATE.md")),
+            "stage-3-gate.md", "S-3_GATE.md", "Sprint3_GATE.md", "G_GATE.md")),
+        *((n, "is not plain ASCII") for n in ("\uff33\uff10\uff13_GATE.md", "\u040503_GATE.md")),
     ],
 )
 def test_sr106_gate_record_in_any_spelling_ends_the_exclusion(tmp_path: Path, name: str, why: str) -> None:
     """SR-106: any case, any number of digits; a gate record whose stage cannot be read is refused (fail closed). The S01
     and S02 records beside it do not hide it, and it is the only problem reported."""
     problems = _evidence_problems(tmp_path, "S01_GATE.md", "S02_GATE.md", name)
-    assert len(problems) == 1 and why in problems[0] and f"docs/evidence/{name} " in problems[0], problems
+    assert len(problems) == 1 and why in problems[0] and f"docs/evidence/{ascii(name)[1:-1]} " in problems[0], problems
+
+
+@pytest.mark.parametrize(
+    "name,why",
+    [
+        # the two ways around the check: a record below the top level, and a letter that only looks like ours
+        ("s03_owner/S03_GATE.md", "for S01 and S02 only (D-52)"),
+        ("s02_gate_0123abc/deep/s3_gate.md", "for S01 and S02 only (D-52)"),
+        ("s03_owner/G5_GATE.md", "G5 reached"),
+        ("s03_owner/GATE.md", "stage cannot be read"),
+        ("S03_G\u0410TE.md", "is not plain ASCII"),
+        ("s03_owner/S03_G\u0410TE.md", "is not plain ASCII"),
+        ("notes_\u0410.md", "is not plain ASCII"),
+        # names like the harmless ones below, which must stay refused
+        ("gate_s03.log", "for S01 and S02 only (D-52)"),
+        ("fi_gate_s03.log", "for S01 and S02 only (D-52)"),
+        ("gate-g1-g5.log", "G5 reached"),
+        ("gate-stage3.log", "stage cannot be read"),
+        ("gate_3.log", "stage cannot be read"),
+        ("gate-fi.md", "stage cannot be read"),
+    ],
+)
+def test_sr108_gate_record_below_the_top_level_or_with_foreign_letters(tmp_path: Path, name: str, why: str) -> None:
+    """SR-108: the whole tree is read, and a name that is not plain ASCII is refused whatever it seems to say."""
+    problems = _evidence_problems(tmp_path, "S01_GATE.md", "S02_GATE.md", name)
+    assert len(problems) == 1 and why in problems[0] and f"docs/evidence/{ascii(name)[1:-1]} " in problems[0], problems
+
+
+def test_sr108_a_symbolic_link_in_the_evidence_is_refused(tmp_path: Path) -> None:
+    """A linked directory is not walked, so a record behind it would not be seen."""
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "S03_GATE.md").touch()
+    (tmp_path / "docs" / "evidence").mkdir(parents=True)
+    (tmp_path / "docs" / "evidence" / "s02_more").symlink_to(tmp_path / "elsewhere")
+    problems = _evidence_problems(tmp_path, "S02_GATE.md")
+    assert len(problems) == 1 and "docs/evidence/s02_more is a symbolic link" in problems[0], problems
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "gate-fi.log", "gate_logs/run.log", "fi_gate_s02.log",  # the mistaken refusals that SR-108 lists
+        # logs that the S01 and S02 evidence directories hold, and the S03 review file
+        *(f"s02_gate_0123abc/{n}" for n in (
+            "gate-a07.log", "gate-fi.log", "gate-s01.log", "gate-full.log", "gate-exclusions-report.txt", "gate-g1-g3.log",
+            "gate-g4-failure-injection.log", "SHA256SUMS")),
+        "s02_gate_0123abc/api8000.log.gz", "S03_SECURITY_REVIEW.md",
+    ],
+)
+def test_sr108_harmless_names_do_not_end_the_exclusion(tmp_path: Path, name: str) -> None:
+    assert _evidence_problems(tmp_path, "S01_GATE.md", "S02_GATE.md", name) == []
 
 
 def test_sr106_records_up_to_s02_and_other_files_do_not_end_the_exclusion(tmp_path: Path) -> None:

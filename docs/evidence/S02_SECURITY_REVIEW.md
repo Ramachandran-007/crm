@@ -418,3 +418,190 @@ Both commands ran in parallel, after §5.1 to §5.5 were written:
 - `make scan-secrets` → `secret-scan: PASS (working tree clean; history: no finding outside the 12 baselined fingerprints)`, exit 0. No secret values were printed.
 
 I did not commit, did not create `S02_GATE.md`, and did not touch `infra/local/.env`.
+
+## 6. Pre-commit review: S02-ratified §4 (D-43 … D-51) and ADR_QUESTIONS Q-153 … Q-171 (2026-12-25)
+
+Reviewed: the uncommitted appended §4 of `docs/decisions/S02-ratified.md` (21 added lines) and the uncommitted appended section of `docs/architecture/ADR_QUESTIONS.md` (30 added lines), both on top of HEAD `d9d6674`, from `git diff`. Nothing above either appended section is changed (diff shows additions only). Compared with: the owner's wording as the orchestrator reported it (nine answers, "Use all nine"), contract §1.3, §2, §3, §4.2 and §11, DB design §1 and §7, `adr-011` and `adr-012` open questions, S01-ratified D-01 and §8 (Q-9 row, §8.2, §8.7), and this file §1.4, §3 to §5. Reading only; no container, no code run. I did not edit either file.
+
+### 6.1 Verdict
+
+**Approved to commit after the two required wording changes W1 and W2 (§6.3).** Every ruling matches the number the owner answered, every amendment the orchestrator flagged (1, 2, 5) is marked as such, and the question register maps every open design question once, with correct sources. W1 and W2 stop two rulings from reading wider than the words the owner saw. W3 to W7 and A2 are recommended.
+
+### 6.2 Per ruling
+
+| ID | Owner saw | Check | Result |
+|---|---|---|---|
+| D-43 | check permission a second time once the command is known; small change to the approved order: yes | Placement "after the 422 parse and before the idempotency lookup" = contract §4.2 step 6a. Amendment marked; references Q-71, S01-ratified §8 "Q-9" row and §8.2 exist and are the right ones. D-04's kept property (tenant status 403 before any idempotency lookup) still holds: step 4 is unchanged. S01 routes unchanged. | Match |
+| D-44 | tie each key to one goal; small change to the approved key rule: yes | Amends D-01 (method + route + body hash), marked. "Fingerprints of `POST /v1/goals` are unchanged" is true: contract §1.3 adds `path` only for templates with parameters, and the S01 golden vector was re-checked unchanged (contract §13, my §3.2). The three SR-72 rules are not named: W5. | Match |
+| D-45 | paused and cancelled in S02, resume not until S03, resume tested with made-up goals only: yes | Same as contract O3 default, including "the gate evidence says so". | Match |
+| D-46 | resume sent to a goal already running: refuse | `running` matches. **`planning` is not in the owner's words.** It was in the question (O4, Q-157), and refusing it is what contract §2.3 rule 6 does for every status that is not `paused`, so the outcome is the safest restrictive reading. But the record presents it as part of the owner's ruling: W1. | Match for `running`; `planning` must be marked as the design default |
+| D-47 | a login marked as both agent and human: refuse everywhere; changes S01 behaviour | Matches SR-76 as I recommended it; S01 change marked. It does not say at which step, with which answer, or what "human role" means; the designs must state that (W4). | Match |
+| D-48 | rules that only restrict the delivery login further: allowed | The owner's words are about the delivery (relay) login. The ruling's second sentence reads as general. The purge pair (`goal_requests_purge` plus `_limit`) rests on D-37's default and my approval (§4.1), not on this ruling: W2. Restrictive policies combine with AND, so they can only narrow; that claim is sound. | Match for the relay; scope must be stated |
+| D-49 | who can release a set-aside event: nobody in S02 | Matches OQ-6. Enforcement is also by grant for the app role (no UPDATE on `outbox_events`, DB design §1.2): W7. Proven for the relay in §5 (SR-79). | Match |
+| D-50 | deliver events of a suspended company: yes in S02, decide again before S03 | Matches OQ-7; Q-161 records "open again before S03". | Match |
+| D-51 | the S01 API cannot create goals on the new database, update both together: yes while local | Matches OQ-10. "Only while everything runs locally" carries the design's expand-then-contract condition for the first non-local deployment. | Match |
+
+Source line: the orchestrator's framing ("numbers 1 and 2 slightly change earlier rules and number 5 changes S01 behaviour") matches what was reported to me. No ruling claims more owner text than "Use all nine" plus the per-number wording, except W1 and W2.
+
+Register (Q-153 … Q-171): 19 rows, consecutive, none reused; next free Q-172. Q-153 is my §1.4 R3, with a restrictive default. Labels map correctly: contract 3 = O1 = Q-154, 4 = O2 = Q-155, 1 = O3 = Q-156, 2 = O4 = Q-157, SR-76 = Q-158; OQ-1, 6, 7, 10 = Q-159 … Q-162. The two questions the owner was **not** asked (my §5 gap) are now handled: OQ-4 is Q-163, open with default "no"; OQ-9 is called an owner action; the D-27 sections are in the record's footer. The `adr-011` and `adr-012` questions are quoted correctly. Contract questions 7 and 8, which I answered in §3.2, are missing from the "need no ID" line: A2.
+
+### 6.3 Wording changes (exact text)
+
+Required:
+
+- **W1** `S02-ratified.md` §4, D-46 row. Replace "The same holds for a goal in `planning`." with "The owner's words named `running` only. A goal in `planning` (also asked in Q-157) is refused as well, as the design default (contract §2.3 rule 6, the restrictive reading), until the owner rules otherwise."
+  - **A1**, same change in `ADR_QUESTIONS.md`, Q-157 status. Replace "Resolved D-46: refused" with "Resolved D-46: refused for `running`; `planning` refused as the design default"
+- **W2** `S02-ratified.md` §4, D-48 row. Append: "This ruling concerns the relay role of D-26. The purge role's pair of policies rests on D-37's default and the security reviewer's approval (review §4.1), not on this ruling."
+
+Recommended:
+
+- **W3** `S02-ratified.md` §4, after the "Appended 2026-12-25 …" line, add: "- **Status:** D-43 … D-51 **RATIFIED**. Each can be changed later by the owner in an appended, dated section." (Line 3 of the record names D-26 … D-42 only and is frozen.)
+- **W4** D-47 row, append: "It is refused before any data is read, with one identical answer on every route; the designs name the step and code and define which roles count as human."
+- **W5** D-44 row, after "is refused", insert ", under the three rules of SR-72 (contract §1.3)".
+- **W6** Footer. Replace the whole "Not yet done …" paragraph with: "Not yet done, and needed from the owner: the dated section that names the two new connection strings (D-27), written from the final text of `S02_DB_RELAY_DESIGN.md` §1.6 (the SR-84 receipt changes the relay's column list), and the two new passwords in `infra/local/.env` (DB design OQ-9). Migration 0003 is not written before both exist."
+- **W7** D-49 row. Replace "The database enforces this for the relay role." with "The database enforces this for the relay role (policy `outbox_events_relay_no_release`) and for the app role (no UPDATE on `outbox_events`)."
+- **A2** `ADR_QUESTIONS.md`, the "Security-reviewer answers need no ID" line. After "OQ-11 (review §5.2, SR-84)" insert "; contract questions 7 and 8 (review §3.2)".
+
+### 6.4 Consequences for the designs (for the designers, not these files)
+
+- Both designs still say "Owner decision pending" for O1 to O4, SR-76, OQ-1, OQ-6, OQ-7 and OQ-10. They must cite D-43 … D-51, and mark `planning` under D-46 as the design default.
+- D-47 changes contract §3 (the `[business_owner, agent]` event read and NEG-53) and S01 goal routes; the S01 tests that combine roles are widened, never dropped. This is carried into `docs/security/S02_SECURITY_TEST_LIST.md`.
+
+This section issues no finding. The next free finding ID stays **SR-85**. Nothing was committed.
+
+## 7. S02 security test list; review of contract §3.1 (D-47) and the SR-84 DB design; commit verdict (2026-12-25)
+
+**Files reviewed** (working tree on HEAD `d9d6674`). The two design hashes equal the ones the coordinator gave.
+
+| File | sha256 (prefix) | State |
+|---|---|---|
+| `docs/architecture/S02_COMMAND_CONTRACT.md` | `99c252a8f330fef6` | modified |
+| `docs/architecture/S02_DB_RELAY_DESIGN.md` | `7fab4d72d1e5c265` | modified |
+| `docs/decisions/S02-ratified.md` | `2ab74d7e26e64ce9` | modified (§4, with W1 to W7 applied) |
+| `docs/architecture/ADR_QUESTIONS.md` | `4595e7d784c0841e` | modified (Q-153 … Q-171, A1 and A2 applied) |
+| `docs/security/S02_SECURITY_TEST_LIST.md` | `7d3b073b8d07be57` | new; written by me (D-07, D-41, M5, M6) |
+
+### 7.1 Verdict
+
+- **Test list:** written. Rows S02-SEC-01 … -62: 57 S02 rows and 5 deferred. 7 rows are **DEPENDS** (19, 20, 30 in its fixture part, 31, 32, 51, 54), on the D-27 section, the fixture mechanism, the SR-85 limit and the relay log allowlist. M5 and M6 are met.
+- **Contract §3.1 (D-47):** accepted. Two text replacements (X1, X2) make the contract match W1.
+- **DB design (SR-84):** accepted. The receipt and the new downgrade guards are proven on my container (§7.3). SR-78 (c) is fixed in the design; it closes when S02-SEC-06 (N-42) passes as a product test. New findings: **SR-85** (Low, held-back events, §7.4) and **SR-86** (Low, the receipt constraints are not pinned). Both are before code merge; neither blocks design acceptance. One text replacement (Y1).
+- **§6 deviations:** both confirmed.
+  - W4: the prefix "Design default, not the owner's words:" is better than my text.
+  - W6: I agree. Migration 0003 is code and needs no password, and throwaway and gate stacks generate their own. Operator step A refuses until the passwords exist (OQ-9), so no unsafe state is possible in between.
+- **Commit:** approved for the whole working tree once X1, X2 and Y1 are made (§7.6).
+
+### 7.2 Contract §3.1 (D-47): the designer's choices
+
+| Choice | Judgement |
+|---|---|
+| Refused at step 3, as the verifier's last check, before the tenant is read | **Accepted.** It is my SR-76 preference. One place covers every route, including later ones. It runs before the database, so it adds no tenant or goal oracle. A suspended tenant gets the same 401, which says nothing new. |
+| The same 401 as a bad signature | **Accepted.** This is the S01-SEC-35 property. `[agent]` alone stays 403 at step 4, as in S01. |
+| Reason only in the access log; no audit record | **Accepted.** A token that names no single kind of actor has no principal that an audit record could truthfully name, and S01 token failures are log-only. **Recommended (R):** a validly signed mixed token means an issuer fault, so count `auth_reason` values in a metric without identifiers, so that a burst is visible. |
+| Human roles = `business_owner`, `enterprise_supervisor`, `security_compliance`, `platform_sre`; exact names; a classification test | **Accepted.** The S02-SEC-24 test prevents an unclassified role from getting past the check. |
+| "No existing test asserts the old behaviour" | **Confirmed** by `grep -rn '"agent"'` over `tests`, `apps` and `packages`. The only token with `agent` is `tests/security/test_authz.py:30` (`["agent"]` alone). The other hits are contract and lifecycle constants, not tokens. |
+
+**Required text changes** (they make the contract say what W1 now says in the record):
+- **X1**, contract §2.3 rule 6.
+  - Replace: "Ruled by D-46: resume of a `running` or `planning` goal is refused and is not a quiet success under D-34. The other statuses follow the same rule in this design."
+  - With: "Ruled by D-46 for `running`: refused, not a quiet success under D-34. `planning` and every other status that is not `paused` are refused as the design default, which D-46 records."
+- **X2**, contract §11.1, the D-46 row, Rule column.
+  - Replace: "Resume of a `running` or `planning` goal is refused"
+  - With: "Resume of a `running` goal is refused; `planning` is refused as the design default"
+
+The contract's status line (line 3) still says "§3.1 … has not been security-reviewed". After this section, it may say: "re-checked in §5 and §7: design accepted, §3.1 (D-47) included". Recommended; it is not a blocker, because the line is true as of the moment it was written.
+
+### 7.3 Spot-check on my own throwaway container (SR-84 and the downgrade guards)
+
+I used my own container `s02rev-106a334c`: pinned image `postgres:17.12-bookworm@sha256:1eff563f…`, a random loopback port, random passwords and the repository's `infra/local/db/init`. It was removed afterwards, and `state.env` was deleted. I did not touch `revenueos-local-postgres-1`.
+
+Set-up: migrations 0001 and 0002, then the S01-shaped seed of tenants A, B and S, then my step A, then the designer's current scratch 0003, then step B. The 0003 file is `/tmp/claude-0/s/832309527989/scratchpad/s02db/migrations/versions/0003_s02_events.py`, sha256 prefix `0206382e6e96f4ed`, copied unchanged. Against my §5 copy, its diff is only the `delivered_by` column, the two receipt constraints, the two new downgrade guards and the matching DROPs. My copy of step B is byte-equal to the designer's `roles_after.sql`. The probe scripts are `r11_receipt.py` and `r12_bound.py`, and the output files are `out_r11.txt` and `out_r12.txt`, all in `/tmp/claude-0/s/832309527989/scratchpad/s02review/db/`.
+
+All cases ran as the relay role unless the row says otherwise. Every write was rolled back unless the row says "committed".
+
+| Case | Result |
+|---|---|
+| Publish without a receipt | `23514 … outbox_events_published_needs_receipt` |
+| Receipt on a row left unpublished | `23514` |
+| Invented receipt (`delivery_probe`, no inbox row); the same with context A; an unknown consumer; `Delivery_probe` | `23503 … outbox_events_receipt_fk`, each. DETAIL "Key is not present in table consumer_inbox", **with no key values** |
+| Inbox row inserted by the app role, **not committed** (`lock_timeout` 3 s) | `23503`, without waiting |
+| **Another tenant's inbox row**: B's committed row for B's own event; publish A's event, with no context and with context B | `23503` both times |
+| App role in context B inserts an inbox row (B, `delivery_probe`, A's event) | `23503 … consumer_inbox … not present in table domain_events` |
+| Move A's event to tenant B; give A's row the id of B's event | `42501` both times (no grant on `tenant_id` or `id`) |
+| Controls: publish B's event with B's receipt; publish A's event after the app role committed A's inbox row | rowcount 1, each |
+| Relay SELECT on `consumer_inbox`, with no context and with context A | `42501` both times. `count(delivered_by)` on waiting rows (granted): 0 |
+| Hold back (the designer's point): `next_attempt_at = 'infinity'`, `= now() + 100 years`, quarantine | rowcount 1, each. The designer is right |
+| Downgrade with committed inbox rows | `check constraint "m0003_down_inbox_empty" … is violated`; still at `0003_s02_events (head)` |
+| Inbox emptied (superuser, throwaway only); one event quarantined by the relay (committed); downgrade | `check constraint "m0003_down_no_quarantine" … is violated`; still at head |
+| Quarantine cleared (superuser); downgrade | `0002_paused_budget`. Purge DELETE `f`, relay column privileges 0, role-bound policies 0, `delivered_by` column 0 |
+| Upgrade again, then step B | head; step B granted |
+
+### 7.4 Held-back events: the designer's question, answered (SR-85)
+
+**Finding.** The relay role can hold back any waiting event of any tenant without a trace in the database: it can set `next_attempt_at` to `infinity` or to a far date, or it can quarantine the event (proven above). Only the operator check, or the inspector in tests, would find it, and that check has no waiting-time limit yet.
+
+**Judgement.** This is a liveness gap, not an integrity gap. A relay that simply stops running holds back every event too, so no schema rule can force a taken-over relay to deliver. What matters is that nothing is lost and nothing is falsely marked delivered, and the receipt (SR-84) and the ledger guarantee both. So:
+
+1. **A limit in the operator check is required.** The operator check and the inspector check report two kinds of event:
+   - every quarantined event, whatever its age;
+   - every waiting event with `occurred_at` older than a **set** limit.
+
+   The limit must be at least `max_attempts × (lease + backoff_cap)`, which is 8 × (60 s + 300 s) = 48 minutes with the §3.1 values. I recommend **1 hour**. The relay refuses to start if its settings make that bound larger than the configured limit. The check runs before gate evidence is taken, and its output with 0 findings goes into `S02_GATE.md` (test list §7 rule 8, S02-SEC-51).
+2. **A finite bound in the schema is recommended, not required.** I proved it on my container: a fourth relay policy, `RESTRICTIVE FOR UPDATE … USING (true) WITH CHECK (next_attempt_at <= now() + interval '300 seconds')`.
+   - `infinity` and `now() + 1 day`: `42501`.
+   - A failure with the capped wait (`now() + 300 s`), a claim, and a quarantine: rowcount 1 each.
+
+   It turns a single far-future write into one that needs a relay working continuously, and it stops a bug from parking an event for good. D-48 allows it, because it only restricts. Its cost: `backoff_cap` is then fixed in the policy text, so changing the cap needs a migration. A `CHECK` on `now()` is not suitable, because a CHECK must not depend on the current time. If the bound is adopted, it joins the PINNED list and the SR-80 allowlist.
+3. **Accepted residual, for local S02 only.** A taken-over relay can delay delivery between two operator checks. In S02, delivery only writes an inbox row (D-33, D-50), so a delay has no business effect. **This expires before S03**: by then a monitor outside the relay process must alert on held events (S02-SEC-62).
+
+**SR-85** (Low). Items 1 and 3 must be in the DB design **before code merges**. Item 2 is the designer's choice. It does **not** block design acceptance.
+
+**SR-86** (Low, before code merge). The receipt constraints are the only control for SR-78 (c). Neither the catalog pin (§1.4 point 2, N-16) nor the SR-80 scan covers constraints. A later migration could therefore drop them, and only the relay's own startup check would notice. Exact text:
+- DB design §1.4 point 2. After "and the role attributes", insert ", and the two receipt constraints of §2.2, present and validated (SR-86)".
+- DB design §9.2, the SR-80 row.
+  - Replace: "with the reviewer's probe migration as a self-test that gives 6 findings."
+  - With: "with the reviewer's probe migration as a self-test that gives 8 findings: the six of review §4.2, plus dropping either receipt constraint outside the 0003 downgrade (SR-86)."
+
+These can be applied now or carried as conditions. Test rows S02-SEC-01 and -56 already require them.
+
+**Required before commit:**
+- **Y1**, DB design line 4.
+  - Replace: "SR-84 (the delivery receipt, for SR-78 (c)) is now in this text and waits for the re-check."
+  - With: "re-checked in §7: SR-84 (the delivery receipt) is fixed in this text and proven; SR-78 (c) closes when product test N-42 (S02-SEC-06) passes. New conditions SR-85 and SR-86 (review §7.4)."
+
+### 7.5 §1.6 confirmed: text for the owner's D-27 section
+
+The counts are correct. In the 0003 scratch file, `RELAY_READ` has 15 columns and `RELAY_WRITE` has 9, equal to §1.2. These rows can be pasted as they are:
+
+| Name | Role | May be given to | Limits |
+|---|---|---|---|
+| `REVENUEOS_RELAY_DATABASE_URL` | `revenueos_relay` | The relay process only | SELECT on 15 columns and UPDATE on 9 columns of `outbox_events` (`S02_DB_RELAY_DESIGN.md` §1.2), on unpublished rows only. Quarantined rows are read-only. An event can be marked published only with a delivery receipt that names a committed inbox row. No INSERT or DELETE, and nothing on any other table. At most 5 connections. |
+| `REVENUEOS_PURGE_DATABASE_URL` | `revenueos_purge` | The purge command only | DELETE of expired `goal_requests` rows only. The DELETE is granted by operator step B after migration 0003, never by a migration. No SELECT, INSERT or UPDATE on any table. At most 1 connection. |
+
+The section should also restate two things from §1.6: the three existing strings keep their names and limits, and the relay process also receives `REVENUEOS_APP_DATABASE_URL` for the dispatcher (accepted risk SR-83, local S02 only).
+
+### 7.6 Commit verdict and scope
+
+**Approved to commit once X1, X2 and Y1 are made.** All three are text only. The SR-86 insertions and the status-line update of §7.2 are optional. Stage these files by name:
+
+- `docs/architecture/ADR_QUESTIONS.md`
+- `docs/architecture/S02_COMMAND_CONTRACT.md`
+- `docs/architecture/S02_DB_RELAY_DESIGN.md`
+- `docs/decisions/S02-ratified.md`
+- `docs/evidence/S02_SECURITY_REVIEW.md`
+- `docs/security/S02_SECURITY_TEST_LIST.md`
+
+After X1, X2 and Y1, the two design hashes will differ from §7's table. Only those replacements, plus any of the optional ones, may account for the difference.
+
+Still open, outside this commit:
+- the owner's D-27 section (§7.5), which must exist before 0003 is written;
+- the passwords (OQ-9), needed before the new roles are used in the owner's local set-up;
+- SR-85 items 1 and 3, and SR-86, before code merges.
+
+This section issues SR-85 and SR-86. **The next free finding ID is SR-87.** I did not commit, did not create `S02_GATE.md`, and did not touch `infra/local/.env`. Command results follow in §7.7.
+
+### 7.7 Command results
+
+Both commands ran in parallel, after §7.1 to §7.6 and the test list were written:
+- `tests/.venv/bin/pytest tests/ci -q -p no:cacheprovider` → `404 passed in 23.53s`, exit 0.
+- `make scan-secrets` → `secret-scan: PASS (working tree clean; history: no finding outside the 12 baselined fingerprints)`, exit 0. No secret values were printed.

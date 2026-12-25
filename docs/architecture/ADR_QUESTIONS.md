@@ -477,3 +477,33 @@ Appended 2026-12-25 on top of HEAD `4b242b7`. Nothing above this section is chan
 Earlier questions answered by the same rulings (their rows above are left as written): Q-11 and Q-74 (relay part) by D-26; Q-51 by D-29; Q-67 by D-37; Q-74 (purge part) only in part, because the cross-tenant mechanism stays open. Q-16 was answered earlier by D-01 and D-23 (7 days). Q-52 stays open.
 
 **Next free ID.** As of 2026-12-25: next free ID is **Q-153**. (This supersedes the note above, which is left as written.)
+
+## Questions registered 2026-12-25 (S02 designs), permanent IDs
+
+Appended 2026-12-25 on top of HEAD `d9d6674`. Nothing above this section is changed. Local labels in the source documents: contract = `docs/architecture/S02_COMMAND_CONTRACT.md` §11.2, DB design = `docs/architecture/S02_DB_RELAY_DESIGN.md` §7, review = `docs/evidence/S02_SECURITY_REVIEW.md`. Rulings D-43 to D-51 are in `docs/decisions/S02-ratified.md` §4.
+
+| ID | Source | Decision question | Status | Owner |
+|---|---|---|---|---|
+| Q-153 | review §1.4 R3 | Does a ratified ruling win over the blueprint only where it states the override explicitly? (Follows D-38.) | Open. Default applied: a disagreement that no ruling states is brought to the owner. | OWN |
+| Q-154 | contract 3; review O1 | May the command route check permission a second time, after the 422 parse? | Resolved D-43 | OWN |
+| Q-155 | contract 4; review O2 | May the fingerprint include the goal id? | Resolved D-44 | OWN |
+| Q-156 | contract 1; review O3 | Is it accepted that no resume can succeed through the product in S02? | Resolved D-45 | OWN |
+| Q-157 | contract 2; review O4 | Is resume of a `planning` or `running` goal a success or refused? | Resolved D-46: refused for `running`; `planning` refused as the design default | OWN |
+| Q-158 | review SR-76 | Is a token with `agent` and a human role refused on every route? | Resolved D-47: yes | OWN |
+| Q-159 | DB design OQ-1 | Does D-26's "one policy" allow added restrictive policies? | Resolved D-48: yes | OWN |
+| Q-160 | DB design OQ-6 | Who may release a quarantined event? | Resolved D-49: nobody in S02 | OWN |
+| Q-161 | DB design OQ-7 | Are events of a suspended tenant delivered? | Resolved for S02 by D-50: yes; open again before S03. | OWN |
+| Q-162 | DB design OQ-10 | Is it accepted that the S01 API cannot create goals on schema 0003? | Resolved D-51: yes, while everything is local | OWN |
+| Q-163 | DB design OQ-4 | May the purge role get SELECT so that it can work in batches? | Open. Default applied: no; D-37 stands. | OWN |
+| Q-164 | contract 5 | How does a goal paused while `blocked` continue? | Open, before the stage that writes `blocked`. Default applied: resume refused, cancel allowed. | OWN |
+| Q-165 | contract 6; review SR-75 | Are refusals audited without limit when no rate limiter exists, and are a real limiter's 429s audited? | Open, before the first non-local deployment. Default applied: all are audited. | SEC; OWN |
+| Q-166 | `adr-011`, open question 1 | Is cancel correctly treated as needing no confirmation on the server? | Open. Default applied: yes; the client asks. | OWN |
+| Q-167 | `adr-011`, open question 2 | Does a supervisor's resume, once step-up exists, need a contract change or only a policy change? | Open, with the step-up design. Default applied: refused until then. | SEC; OWN |
+| Q-168 | `adr-012`, open question 1 | Must the goal-type and entity enums leave the kernel before a second pack is accepted, or only before it is released? | Open. Default applied: before it is accepted. | OWN |
+| Q-169 | `adr-012`, open question 2 | Which stage designs pack signing? | Open. Default applied: the first stage that loads a pack from a file. | SEC; OWN |
+| Q-170 | DB design OQ-8 | Are the relay's starting settings accepted? | Orchestrator default: as written; unmeasured, revisit after the first baseline. | ORC |
+| Q-171 | contract 9 | Event page size 50, maximum 100, and no `actor_id` in the event read? | Orchestrator default: as written. | ORC |
+
+Security-reviewer answers need no ID: DB design OQ-2, OQ-3, OQ-5 (review §4.5) and OQ-11 (review §5.2, SR-84); contract questions 7 and 8 (review §3.2). DB design OQ-9 is an owner action, not a question.
+
+**Next free ID.** As of 2026-12-25 (after the S02 designs): next free ID is **Q-172**. (This supersedes the note above, which is left as written.)

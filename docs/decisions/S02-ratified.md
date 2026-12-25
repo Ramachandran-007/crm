@@ -39,3 +39,25 @@ This blocks **merging** S02 work. It does not block design or work on a branch.
 
 - The roadmap's other proposals stay proposals: the rows of its §5 that do not block the start, and every recommendation in its §4 that is not restated above. S02 designs may use them as a starting point and must say so.
 - Nothing here changes what `AGENTS.md` authorizes. S02 sends no messages, calls no model, uses synthetic data only and provisions nothing.
+
+## 4. Rulings on the S02 designs (D-43 … D-51), 2026-12-25
+
+Appended 2026-12-25. Nothing above this section is changed.
+
+- **Status:** D-43 … D-51 **RATIFIED**. Each can be changed later by the owner in an appended, dated section.
+- **Source:** owner, 2026-12-25, via session chat. The orchestrator listed nine decisions in plain words with a recommended choice for each, and said that numbers 1 and 2 slightly change earlier rules and number 5 changes S01 behaviour. The owner answered: "Use all nine".
+- **Designs:** `docs/architecture/S02_COMMAND_CONTRACT.md` and `docs/architecture/S02_DB_RELAY_DESIGN.md` at `d9d6674`; security review `docs/evidence/S02_SECURITY_REVIEW.md` §3 to §5.
+
+| ID | No. | Question | Ratified rule |
+|---|---|---|---|
+| **D-43** Second permission check | 1 | Q-154 | On the command route, permission is checked a second time once the command is known: after the 422 parse and before the idempotency lookup. **Amends** the ratified check order (Q-71, S01-ratified §8 "Q-9" row and §8.2) for this route only. The order of every S01 route is unchanged. |
+| **D-44** Key bound to one goal | 2 | Q-155 | The request fingerprint also covers the goal id, so a key reused on another goal is refused, under the three rules of SR-72 (contract §1.3). **Amends** D-01 for routes that carry a goal id. Fingerprints of `POST /v1/goals` are unchanged. |
+| **D-45** Resume in S02 | 3 | Q-156 | Accepted: in S02 real goals can be paused and cancelled, but no resume can succeed through the product until S03. Resume success is tested with synthetic fixture goals only, and the gate evidence says so. |
+| **D-46** Resume of a running goal | 4 | Q-157 | Refused. It is not a quiet success under D-34. The owner's words named `running` only. A goal in `planning` (also asked in Q-157) is refused as well, as the design default (contract §2.3 rule 6, the restrictive reading), until the owner rules otherwise. |
+| **D-47** Agent and human in one login | 5 | Q-158 | A token that carries the `agent` role together with a human role is refused on every route. **Changes S01 behaviour**, where the roles were combined. Design default, not the owner's words: it is refused before any data is read, with one identical answer on every route; the designs name the step and code and define which roles count as human. |
+| **D-48** Restricting policies | 6 | Q-159 | D-26's "one policy" means one policy that grants access. Further policies are allowed if they only restrict access. This ruling concerns the relay role of D-26. The purge role's pair of policies rests on D-37's default and the security reviewer's approval (review §4.1), not on this ruling. |
+| **D-49** Quarantine release | 7 | Q-160 | Nobody may release a quarantined event in S02. The database enforces this for the relay role (policy `outbox_events_relay_no_release`) and for the app role (no UPDATE on `outbox_events`). |
+| **D-50** Suspended tenants | 8 | Q-161 | Events of a suspended tenant are delivered in S02, because delivery only records that the event arrived. The owner decides again before S03. |
+| **D-51** API and database together | 9 | Q-162 | The S01 API cannot create goals on schema 0003, so the API and the migration are updated together. Accepted only while everything runs locally. |
+
+Not yet done, and needed from the owner: the dated section that names the two new connection strings (D-27), written from the final text of `S02_DB_RELAY_DESIGN.md` §1.6 (the SR-84 receipt changes the relay's column list). Migration 0003 is not written before it exists. The owner also adds the two new passwords to their own `infra/local/.env` (DB design OQ-9) before the new roles are used there.

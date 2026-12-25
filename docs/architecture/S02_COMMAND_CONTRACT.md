@@ -1,14 +1,14 @@
 # S02 command contract: pause, resume, cancel, and the paged event read
 
-- **Status:** Design, proposed 2026-12-25. Not implemented, not tested. Security review: `docs/evidence/S02_SECURITY_REVIEW.md` §3, re-checked in §5 (2026-12-25): design accepted; SR-71 to SR-74 are fixed. Four owner decisions are pending (§11.1).
+- **Status:** Design, proposed 2026-12-25. Not implemented, not tested. Security review: `docs/evidence/S02_SECURITY_REVIEW.md` §3, re-checked in §5 and §7 (2026-12-25): design accepted, §3.1 (D-47) included; SR-71 to SR-74 are fixed. The owner ruled on the pending questions on 2026-12-25 (D-43 to D-47 and D-51, §11.1).
 - **Contract version:** 0.4.0 (from 0.3.2), see §9.
-- **Binding input:** `docs/decisions/S02-ratified.md` (D-26 … D-42) and `docs/decisions/S01-ratified.md`. Text marked *(proposal)* is not a ruling; it comes from `docs/roadmap/` or from this design, and says which.
+- **Binding input:** `docs/decisions/S02-ratified.md` (D-26 … D-51) and `docs/decisions/S01-ratified.md`. Text marked *(proposal)* is not a ruling; it comes from `docs/roadmap/` or from this design, and says which.
 - **Not here:** tables, columns, roles, grants, relay, inbox and purge are in `docs/architecture/S02_DB_RELAY_DESIGN.md`. §12 lists what this contract needs from that design.
 - **S02 stays inside the limits of `AGENTS.md`:** synthetic data, no messages, no model calls, `outbound_enabled` always false.
 
 **Words used.** *Interrupted status*: the status a goal had when it was paused, stored on the goal and never inferred (`STATE_MACHINES.md` rule 5). *Applied*: the command changed the goal. *No change*: the goal was already in the requested state (D-34). *Refused*: a 4xx answer.
 
-**A fact to know first.** Nothing in S02 moves a goal out of `accepted` except a person's pause or cancel (D-33), and a goal paused while `accepted` cannot be resumed (D-28). So **no resume can succeed through the product in S02**. The success path of resume and the event `goal.resumed` are specified here, and can be tested only with fixture rows (§11, question 1).
+**A fact to know first.** Nothing in S02 moves a goal out of `accepted` except a person's pause or cancel (D-33), and a goal paused while `accepted` cannot be resumed (D-28). So **no resume can succeed through the product in S02**. The success path of resume and the event `goal.resumed` are specified here, and can be tested only with synthetic fixture goals. The owner accepted this until S03, and the gate evidence must say so (D-45).
 
 ---
 
@@ -124,7 +124,7 @@ Three rules make this safe (SR-72):
 2. The idempotency step runs before the path id is validated (Q-71). If the path id is not a UUID, a key that is found is answered 409 **without computing a fingerprint**; an unused key goes on to 422.
 3. A UUID in any letter case is written in lower case with hyphens before hashing, so the same request with an upper-case id is a replay.
 
-Adding the goal to the fingerprint amends D-01. **Owner decision pending** (§11.1, O2).
+Ruled by D-44, which amends D-01 for routes that carry a goal id. Fingerprints of `POST /v1/goals` do not change.
 
 **Client rule.** Repeat with the same key only when the body is unchanged (lost answer, 503). After `version_conflict`: read the goal, decide again, and send a new key with the new version.
 
@@ -171,7 +171,7 @@ Count: 12 applied, 2 no change, 15 refused, 1 decided by §2.2.
 3. **`paused_budget`, pause:** refused. The pair is not in `GOAL_TRANSITIONS`, and the owner's ruling allows only resume and cancel. No provider call can start in this state.
 4. **`paused_budget`, resume:** refused in S02. The ruling requires an authorised approver and available budget, and S02 can check neither (enforcement ships with S04). Taken from `02_ARCHITECTURE.md` §4.1.2 *(proposal)*. When S04 opens it, resume also stays refused once the 7-day auto-cancel is due.
 5. Every `paused_budget` decision calls `decide_paused_budget_exit(…, actor_type="human", db_now=<database now()>)` and emits its `alert`, including on an allowed cancel. S02 only adds a refusal on top of it.
-6. **`resume` of a goal that is not paused is refused,** not *no change*. Pause and cancel name one state; resume does not. D-34 does not settle this case, so the restrictive reading is used (§11, question 2).
+6. **`resume` of a goal that is not paused is refused,** not *no change*. Pause and cancel name one state; resume does not. Ruled by D-46 for `running`: refused, not a quiet success under D-34. `planning` and every other status that is not `paused` are refused as the design default, which D-46 records.
 7. **`blocked`, resume:** refused. Clearing a block is a separate action that does not exist yet.
 8. The decision and the change use the goal as read in the same transaction. The update is conditional on status and version. Zero rows updated means another command won: answer `version_conflict`. Never loop until it succeeds.
 
@@ -216,14 +216,48 @@ Roles are those of `CAPABILITY_POLICY.md` §2. *Allowed* means the request goes 
 | `external_customer` | 403 | 403 | 403 | 403 | Not an application principal; the name is an unknown role to the API |
 | no role, or unknown roles only | 403 | 403 | 403 | 403 | Deny by default |
 
-**Several roles in one token.** S01 grants the union of the known roles. For commands two exceptions win over the union, so that a ruling cannot be bypassed by adding a role:
+**Several roles in one token.** Two rules come before the S01 union of known roles, so that a ruling cannot be bypassed by adding a role:
 
-1. a token that holds `agent` may send no command, whatever else it holds;
-2. a token that holds `enterprise_supervisor` may not resume, even if it also holds `business_owner`.
+1. **`agent` together with a human role is refused on every route** (D-47), at authentication, with 401. See §3.1. This replaces the earlier exception that covered commands only.
+2. A token that holds `enterprise_supervisor` may not resume, even if it also holds `business_owner` (D-35). It covers this one command.
 
-The security reviewer confirmed both. They cover commands only. For the event read the S01 union applies, so `[business_owner, agent]` may read events, as it may read goals today. Whether such a token should be refused everywhere is pending (§11.1, SR-76).
+Otherwise the union still applies: `[business_owner, security_compliance]` may do what either role may do. A token whose only known role is `agent` still authenticates and is then refused with 403 at step 4, as in the table and as in S01.
 
-Every 403 has the same body, code `forbidden`. It is decided before the goal is looked up, so it says nothing about whether the goal exists. The actor is always the principal in the token. `actor_type` for an applied command is always `human`.
+Every 403 has the same body, code `forbidden`. It is decided before the goal is looked up, so it says nothing about whether the goal exists. The actor is always the principal in the token. `actor_type` for an applied command is always `human`; since D-47 no token can be both.
+
+### 3.1 A token that is both agent and person (D-47)
+
+An agent is a separate service identity and never acts as a person (`CAPABILITY_POLICY.md` §2, blueprint §1.1). A token that claims both cannot be attributed to either. **This changes S01 behaviour:** today `[business_owner, agent]` authenticates and may create and read goals (run and seen, §13).
+
+| Point | Rule |
+|---|---|
+| Which tokens | The verified `roles` claim holds `agent` **and** at least one human role: `business_owner`, `enterprise_supervisor`, `security_compliance` or `platform_sre`. Order and repeats do not matter. Names are compared exactly, so an unknown name such as `Agent` or `superadmin` is neither and still grants nothing |
+| Where | Step 3 `authn`, in the token verifier (`verify_synthetic_token`), as its **last** check: after signature, claims and time. It runs before the tenant is read from the database. One place serves every route that authenticates, today's and later ones |
+| Not affected | `/health/*` takes no token. A 404 route, 405, 413 and 415 still come first. `ERROR_CHECK_ORDER` does not change |
+| Answer | 401 `unauthenticated` with `WWW-Authenticate`; body and headers identical to those for a bad signature, except the request id. It does not say that roles are the cause |
+| Reason | Only in the server's access log: `auth_reason` = `agent_with_human_role`. As for every token failure in S01, no tenant, principal or role name is logged with it |
+| Audit record | **None, on any route.** The request never becomes a refused command of a known principal (§6.4), and `actor_type` would have no true value. The access log is the record |
+| Stored results | A key stored earlier by the same principal is never replayed to such a token, because step 3 comes before step 7 |
+| New roles | `capabilities.py` states for every role whether it is human or agent. A test fails if a role in `ROLE_CAPABILITIES` is in neither set, so a new human role cannot escape the check |
+
+*Design choices, not part of the ruling:* the step, the 401 and the absence of an audit record. The ruling says only "refused on every route"; the reviewer preferred authentication (SR-76). A 403 at step 4 would allow an audit record, but it would treat the token as a valid principal and would have to be repeated for each route.
+
+**What changes in S01 code, tests and documents.** Found by searching the repository for role lists, `agent`, `auth_reason` and the role union:
+
+| Path | Change |
+|---|---|
+| `apps/api/src/revenueos_api/capabilities.py` | Add the agent role and the set of human roles; the docstring's "union over the principal's KNOWN roles" gains the exception |
+| `apps/api/src/revenueos_api/tokens.py` | The check, the new reason, and the rule in the module docstring |
+| `apps/api/src/revenueos_api/app.py` | Docstring line for step 3 only; `_authenticate` already turns the error into the identical 401 |
+| `apps/api/tests/test_tokens.py` | New verifier cases beside `test_claims`, and the test that every role is classified |
+| `apps/api/tests/test_app_unit.py` | New: both S01 routes answer 401 without touching the store |
+| `tests/security/test_authn.py` | New end-to-end cases against the reference 401 (`b401`), with the no-write check and the log reason |
+| `tests/security/test_authz.py` | `test_capability_matrix` has single-role tokens only and stays as it is, `agent` alone = 403 included. Add a two-human-roles case as a control |
+| `docs/contracts/HTTP_ERRORS.md`, `docs/architecture/API_DESIGN.md` | The 401 row and the `authn` step name the new cause |
+
+- **No existing test asserts the old behaviour.** No test, script or fixture mints a token with `agent` and another role; the only `agent` token is in `test_authz.py`. So nothing is weakened, only added. The gate floor `S01_MIN_PASSED` in `tests/ci/check_gate_report.py` is a minimum and need not change.
+- **No golden file changes.** `docs/contracts/schemas/error.v1.json`, `docs/contracts/examples/error.unauthenticated.json` and the hash vectors do not mention roles. `revenueos_contracts` does not change for D-47.
+- **Frozen, not edited:** `docs/security/CAPABILITY_POLICY.md` (§2, §4.1), `THREAT_MODEL.md` and `ADVERSARIAL_TESTS.md` are S00 deliverables. D-47 stands beside them. The new security cases go into the `S02-SEC-nn` list, not into the S01 list or test plan.
 
 ---
 
@@ -248,8 +282,8 @@ The first failing check wins and the response carries one code. The ten ratified
 | R2 | `method` | 405 | `method_not_allowed`, `Allow: POST` |
 | 1 | `body_size` | 413 | `payload_too_large` |
 | 2 | `content_type` | 415 | `unsupported_media_type` |
-| 3 | `authn` | 401 | `unauthenticated` |
-| 4 | `tenant_status_and_capability` | 403 | `forbidden`: tenant not active; then token holds `agent`; then no role that may send any command |
+| 3 | `authn` | 401 | `unauthenticated`; now also a token with `agent` and a human role (§3.1, D-47) |
+| 4 | `tenant_status_and_capability` | 403 | `forbidden`: tenant not active; then the token's only known role is `agent`; then no role that may send any command |
 | 5 | `rate_and_spend` | 429 | `rate_limited` only; `spend_cap_reached` is for new goals |
 | 6 | `parse_canonical` | 422 | `validation_failed`: body, then `Idempotency-Key` |
 | 6a | **`command_authorization`** | 403 | `forbidden`: this principal may not send this command (resume by a supervisor or by security compliance) |
@@ -261,7 +295,7 @@ The first failing check wins and the response carries one code. The ten ratified
 
 500 and 503 can occur at any step that touches a dependency.
 
-**Why step 6a exists.** The command is in the body, and the body is parsed at step 6, after step 4. So the per-command check cannot run at step 4. It runs at the first moment it can, and before the idempotency lookup, so a principal who may no longer resume cannot get a stored resume answer. It looks only at whether `command` is exactly the string `resume`; any other value goes on. This adds a second 403 after a 422, which the ratified order does not mention. **Owner decision pending** (§11.1, O1).
+**Why step 6a exists.** The command is in the body, and the body is parsed at step 6, after step 4. So the per-command check cannot run at step 4. It runs at the first moment it can, and before the idempotency lookup, so a principal who may no longer resume cannot get a stored resume answer. It looks only at whether `command` is exactly the string `resume`; any other value goes on. This adds a second 403 after a 422. Ruled by D-43, which amends the ratified order (Q-71) for this route only; the order of every S01 route is unchanged.
 
 **Why `version_conflict` comes before `invalid_transition`.** The caller judged an old state. Telling them the change is impossible could be wrong for the state they have not seen. D-34 also requires that a stale version is refused even when the goal is already in the requested state.
 
@@ -364,7 +398,7 @@ A **refused command** (D-36) is a request to this route that was authenticated f
 | `audit_id`, `tenant_id` | server-made UUID; tenant of the principal |
 | `occurred_at_utc` | database `now()` |
 | `request_id`, `correlation_id` | §5.3 |
-| `actor_type`, `actor_id` | `agent` if the token holds that role, else `human`; opaque principal id |
+| `actor_type`, `actor_id` | `agent` if the token's only known role is `agent`, else `human`; opaque principal id |
 | `actor_roles` | the token's **known** role names, sorted; unknown names are dropped |
 | `action` | `goal.command` |
 | `command` | `pause`, `resume`, `cancel`; `null` if refused before parsing or not one of the three |
@@ -415,7 +449,7 @@ For a later hash chain, the canonical form of a record is the RFC 8785 JSON of e
 | `refusal_reason` | Step | Returned code | When |
 |---|---|---|---|
 | `tenant_not_active` | 4 | `forbidden` | The tenant is suspended, at step 4 or when re-read in the transaction |
-| `agent_not_permitted` | 4 | `forbidden` | The token holds the role `agent` |
+| `agent_not_permitted` | 4 | `forbidden` | The token's only known role is `agent`. With a human role it is 401 and has no record (§3.1) |
 | `capability_missing` | 4 | `forbidden` | No role that may send any command |
 | `rate_limited` | 5 | `rate_limited` | Only by the test hook in S02 |
 | `body_invalid` | 6 | `validation_failed` | Not strict JSON, or not an object |
@@ -442,9 +476,10 @@ For `paused_budget` resume, a refusal from `decide_paused_budget_exit` gives the
 |---|---|
 | 404 route, 405, 413, 415 | Decided before authentication. No trusted tenant or actor. |
 | 401, including a valid token for an unknown tenant | No verified principal, or no tenant to own the record. The reason stays in the server log (D-04). |
+| 401 for a token with `agent` and a human role (D-47) | The signature is valid, but the token names no single kind of actor, so there is no principal to record. The reason is in the server log (§3.1). |
 | 500, 503 | Not refusals: the server did not decide. The outcome is in the log. |
 
-Everything from step 4 on is audited, including the 429, because D-36 makes no exception. Each attempt writes one record, so a signed-in user can fill the table; S02 has no rate limiter (§11, question 6).
+Everything from step 4 on is audited, including the 429, because D-36 makes no exception. Each attempt writes one record, so a signed-in user can fill the table; S02 has no rate limiter (Q-165).
 
 ---
 
@@ -574,9 +609,10 @@ Consequence of rule 2: a new value for `reason_code` in events needs the consume
 |---|---|
 | Client using `POST /v1/goals` and `GET /v1/goals/{id}` | No change in requests or bodies. It can now see `paused` and `cancelled`, which are in the 0.3.x status list |
 | Client that parses errors with the 0.3.x `ErrorV1` | Would fail on the two new codes, which only the new route returns. Any client must treat an unknown code as a generic failure for its status (D-03) |
+| Caller whose token holds `agent` and a human role | 401 on every route, `POST /v1/goals` and `GET /v1/goals/{id}` included, where it worked before (D-47, §3.1). This is a change of the API, not of the contracts package |
 | Client that uses one key on both routes | 409 on the second route, because the key space is shared |
 | 0.3.x event reader | Rejects the three new types, as it should. **Deploy readers before the API.** |
-| 0.3.x **API** on schema 0003 | Per the current DB design (`S02_DB_RELAY_DESIGN.md` §2.7), it cannot create goals: the outbox row needs a ledger row, so the insert fails (23503) and nothing is stored. API and migration then change together. The security reviewer recommends keeping this in S02 (review §4.5); owner decision pending (`S02_DB_RELAY_DESIGN.md` OQ-10) |
+| 0.3.x **API** on schema 0003 | Per the current DB design (`S02_DB_RELAY_DESIGN.md` §2.7), it cannot create goals: the outbox row needs a ledger row, so the insert fails (23503) and nothing is stored. So the API and the migration are updated together (D-51). Accepted only while everything runs locally |
 | 0.4.0 `POST /v1/goals` | Must also write the `goal.created` row to `domain_events`, before the outbox row and in the same transaction. Requests and answers do not change |
 | Schema downgrade from 0003 | Per the same design, refused once commands were used: an audit row, a goal that has left `accepted`, or a stored command key blocks it |
 | Going back to 0.3.2 after commands were used | Not safe: old readers reject the new events, and the old API answers 500 when `POST /v1/goals` reuses a key that a command stored (§10, NEG-13) |
@@ -628,7 +664,7 @@ Work that comes with the bump, for the implementer and QA: regenerate `docs/cont
 | ID | Do | Expect |
 |---|---|---|
 | NEG-25 | Every row of §3 with every command, on an existing and on an unknown goal | Exactly the table; the 403 bodies are identical in both cases |
-| NEG-26 | Tokens `[business_owner, enterprise_supervisor]` resume; `[business_owner, agent]` pause; `[business_owner, superadmin]` pause | 403 `step_up_unavailable`; 403 `agent_not_permitted`; 200 |
+| NEG-26 | Tokens `[business_owner, enterprise_supervisor]` resume; `[agent, superadmin]` pause; `[business_owner, superadmin]` pause | 403 `step_up_unavailable`; 403 `agent_not_permitted`; 200. `agent` with a human role: NEG-62 |
 | NEG-27 | `OWN_B` commands `g1`; `OWN_B` commands a random UUID | Identical 404s; `g1` unchanged; one `goal_not_found` record each in tenant **B**, none in A |
 | NEG-28 | Accepted command, suspend the tenant, replay it | 403, never the stored 200; `tenant_not_active` |
 | NEG-29 | `OWN` resumes a fixture goal (200); the same principal, now `enterprise_supervisor`, replays it | 403, never the stored 200 |
@@ -675,7 +711,7 @@ Work that comes with the bump, for the implementer and QA: regenerate `docs/cont
 |---|---|---|
 | NEG-51 | Body with two `command` members, `"pause"` then `"resume"`, sent by `SUP` | 422 at parsing, `body_invalid`; step 6a is never reached |
 | NEG-52 | `SUP` resumes a `running` goal, an unknown goal, and a goal of tenant B | Three 403s, identical except `request_id`; each `step_up_unavailable`, recorded in tenant A |
-| NEG-53 | `GET …/events` with each role of §3, and with `[business_owner, agent]` | As the table in §3. The mixed token gets 200 until SR-76 is ruled |
+| NEG-53 | `GET …/events` with each role of §3, and with `[business_owner, agent]` | As the table in §3 for single roles. The mixed token gets 401 (D-47; details in NEG-63) |
 | NEG-54 | Decode the cursors (test code only) of a goal in tenant A and a goal in tenant B, both at the same position | Each holds only the format version, the goal id and the per-goal position; the two differ only in the goal id (D-19) |
 | NEG-55 | The same `Idempotency-Key` value in tenant A and in tenant B, each for its own goal | Two independent 200s, two events |
 | NEG-56 | E1, then the same key and body with the path id in upper case | Replay: the same 200, one event. Also at unit level: both spellings give the §1.3 vector; a missing, extra or misnamed `path` key raises `ValueError`; every S01 vector is unchanged |
@@ -683,39 +719,51 @@ Work that comes with the bump, for the implementer and QA: regenerate `docs/cont
 | NEG-58 | Refused commands with a body near 64 KiB: long unknown fields, a long `reason_code`, a long `command` | The audit record is within one fixed size limit whatever the request size; values that failed validation are `null` |
 | NEG-59 | A committed event row whose payload has an unknown field (test fixture) goes through the relay | At the consumer boundary the payload is byte-equal to the committed row; the field is dropped only inside the consumer, and counted (SR-71) |
 
+**Agent and person in one token (D-47)**
+
+`MIX` is a correctly signed tenant A token with the same `sub` as `OWN` and the roles `[business_owner, agent]`. "The 401" is the response to a bad signature: same status, body and headers except the request id. In every row: no write in any table, no audit record in any tenant, and `auth_reason` = `agent_with_human_role` in the access log only.
+
+| ID | Do | Expect |
+|---|---|---|
+| NEG-60 | `POST /v1/goals` by `MIX`: a valid goal with a new key; then `OWN`'s stored key and body | The 401 both times, never the stored 202. `OWN` still gets its replay |
+| NEG-61 | `GET /v1/goals/{id}` by `MIX`: `g1`, a goal of tenant B, an unknown id, `not-a-uuid` | The 401 in all four |
+| NEG-62 | Command route by `MIX`: pause, resume and cancel on `g1` and on an unknown goal; then `OWN`'s stored key and body | The 401 each time, never the stored 200; `g1` unchanged |
+| NEG-63 | `GET …/events` by `MIX`: without a cursor, with a valid one, with a malformed one | The 401 in all three |
+| NEG-64 | On all four routes: `agent` with each human role, with all four, in both orders, with a repeated `agent`, with an added unknown role | The 401 each time |
+| NEG-65 | Controls on all four routes: `[agent]`; `[agent, superadmin]`; `[business_owner, enterprise_supervisor]` | The first two: 403. The third: not affected, except that resume stays 403 |
+| NEG-66 | Order, by `MIX`: a wrong method; a body over 64 KiB; `text/plain`; a tenant that is suspended; a body that is not JSON | 405, 413, 415, the 401, the 401. No `auth_reason` in the first three, because the token is not read |
+| NEG-67 | Add a role to `ROLE_CAPABILITIES` without calling it human or agent (test copy) | The classification test fails and names the role |
+
 ---
 
 ## 11. Open questions for the orchestrator
 
-No question IDs are assigned here. Each has a default that applies until it is ruled. O1 to O4 and SR-76 are the labels of `S02_SECURITY_REVIEW.md` §3.5.
+Question IDs are those of `docs/architecture/ADR_QUESTIONS.md`; rulings are in `docs/decisions/S02-ratified.md` §4.
 
-### 11.1 Owner decisions pending
+### 11.1 Ruled by the owner on 2026-12-25
 
-The owner has ruled on none of these. The rest of this document assumes "this design" in O1 and O2, and the default in the table.
+| Ruling | Question | Review label | Rule | Where |
+|---|---|---|---|---|
+| D-43 | Q-154 | O1 | On the command route, permission is checked a second time after the 422 parse and before the idempotency lookup. Amends Q-71 for this route only | §4.2, step 6a |
+| D-44 | Q-155 | O2 | The fingerprint also covers the goal id. Amends D-01 for routes that carry a goal id | §1.3 |
+| D-45 | Q-156 | O3 | No resume can succeed through the product until S03. Tested with synthetic fixture goals only, and the gate evidence says so | Introduction, §2.2 |
+| D-46 | Q-157 | O4 | Resume of a `running` goal is refused; `planning` is refused as the design default | §2.1, §2.3 rule 6 |
+| D-47 | Q-158 | SR-76 | A token with `agent` and a human role is refused on every route. Changes S01 behaviour | §3.1 |
+| D-51 | Q-162 | — | The API and the migration are updated together, while everything is local | §9 |
 
-**O1. A second 403 after the body is parsed (question 3): owner decision pending.** This design keeps one route and checks the right to resume at step 6a. Its cost is an amendment of the ratified Q-71 order and a second place where authorization is decided. The reviewer's alternative puts the command in the route, for example `POST /v1/goals/{goal_id}/commands/resume`, so that step 4 decides it and Q-71 stays as it is. Its cost is three routes instead of the single endpoint in `CAPABILITY_POLICY.md` §3 and blueprint §10.1, and changes to this contract's request, error and test tables. The reviewer has no objection to this design.
+**Alternatives not chosen.** For D-43: the command in the route (`POST /v1/goals/{goal_id}/commands/resume`), which would have needed three routes instead of the single endpoint of `CAPABILITY_POLICY.md` §3. For D-44: a required body field `goal_id` equal to the path. It would also have needed a change to the Q-71 order, because the replay lookup (step 7) runs before validation (step 8) and could return another goal's stored 200 (review §5.3).
 
-**O2. The goal id in the fingerprint (question 4): owner decision pending.** This design adds the `path` member of §1.3. Its cost is an amendment of D-01 and a stricter hash function, with S01 values unchanged. The reviewer's alternative needs no amendment: a required body field `goal_id` that must equal the path, so that the body hash binds the goal. Its cost is a value every client sends twice and a rule that each later route with a path id must repeat. It also leaves one gap under the ratified order: the replay lookup (step 7) runs before the equality check (step 8), so goal 1's key and body sent to goal 2's path would return goal 1's stored 200 instead of 422, unless the equality is checked earlier. The reviewer has no objection to this design with SR-72.
+### 11.2 Still open, with a default that applies
 
-| Label | Question | Status | Default applied |
+| ID | Question | Default applied | For |
 |---|---|---|---|
-| O3 | Question 1: no resume can succeed through the product in S02 | Owner decision pending | Accepted for S02. The gate evidence must say that resume success was tested on fixture rows only |
-| O4 | Question 2: `resume` of a goal that is `planning` or `running` | Owner decision pending; the reviewer agrees with the default | Refused, `invalid_transition` |
-| SR-76 | Should a token that holds `agent` together with a human role be refused at authentication on every route? It would change S01 behaviour. The reviewer prefers this. | Owner decision pending | Not refused at authentication. It may send no command (§3); it may read events, as it may read goals in S01 |
+| Q-164 | How does a goal paused while `blocked` continue? | Resume refused, cancel allowed; nothing can write `blocked` in S02 | Owner, before the stage that writes `blocked` |
+| Q-165 | Are refusals audited without limit when no rate limiter exists, and are a real limiter's 429s audited? | All are audited, as D-36 says. Accepted for local S02 as risk SR-75 (§14) | Security reviewer and owner, before the first non-local deployment |
+| Q-171 | Event page size 50, maximum 100, and no `actor_id` in the event read? | As written | Orchestrator default |
 
-### 11.2 All questions
+### 11.3 Confirmed by the security reviewer
 
-| # | Question | Default applied | For |
-|---|---|---|---|
-| 1 | D-28 and D-33 together mean that no resume can succeed through the product in S02. Is that accepted, or should the two extra transitions (open under Q-52) be ruled before the gate? | Accepted; resume success is tested with fixture rows only, and the gate evidence says so | Owner (O3) |
-| 2 | Is `resume` of a goal that is already `planning` or `running` a success under D-34? | Refused, `invalid_transition` | Owner (O4) |
-| 3 | Is the second 403 (step 6a, after 422 parse and before the idempotency lookup) an acceptable addition to the ratified order? | Yes, because the command is not known earlier | Owner (O1) |
-| 4 | D-01 defines the fingerprint as method, route and body. May the goal id be added as the path member (§1.3)? | Yes; existing fingerprints do not change | Owner (O2) |
-| 5 | How does a goal paused while `blocked` continue? | Resume refused, cancel allowed; nothing can write `blocked` in S02 | Before the stage that writes `blocked` |
-| 6 | Should refusals be audited without limit when no rate limiter exists? Should a real limiter's 429s be audited later? | All are audited, as D-36 says. Accepted for local S02 as risk SR-75 (§14) | Again before the first non-local deployment |
-| 7 | Does the reviewer confirm the `reason_code` list (D-34), is the field required, and must `security_compliance` always send `safety_stop`? | List of §1.1, required, role not tied to a value | Confirmed by the security reviewer |
-| 8 | Do the two role exceptions of §3 (agent, supervisor) win over the union of roles? | Yes | Confirmed by the security reviewer; SR-76 stays open |
-| 9 | Page size 50, maximum 100; `actor_id` left out of the event read | As written | Orchestrator |
+The `reason_code` list, required and not tied to a role (§1.1; review §3.2). `enterprise_supervisor` blocks resume whatever other role the token holds (§3; review §3.2).
 
 ---
 
@@ -740,6 +788,8 @@ Checked on 2026-12-25 by running scratch Python (outside the repository) with `/
 
 Checked again on the same day after the security review, in the same way: both goal vectors, also with the id in upper case; the S01 golden vector, unchanged; the `ValueError` cases of SR-72 rule 1 in a prototype; and that a body with two `command` members is refused by the 0.3.2 parser (`json_duplicate_key`). The other cases NEG-51 to NEG-59 have not been run.
 
+For D-47, on the same day, with `apps/api/.venv/bin/python`, the repository's `verify_synthetic_token` and a throwaway key: today `[business_owner, agent]` is accepted and holds both goal capabilities. With the check of §3.1 added in a scratch wrapper, 45 of 45 mixed role lists were refused; `[agent]`, `[agent, superadmin]`, `[business_owner, superadmin]` and `[business_owner, enterprise_supervisor]` still authenticated; a token that was expired and mixed gave the reason `expired`. NEG-60 to NEG-67 have not been run against an API.
+
 Not checked: no product code, migration or test for this contract exists. Locking, race and rollback behaviour, the audit writes, and the 404 timing are design statements until the tests of §10 run.
 
 **Where this differs from the proposals.** Pausing a paused goal succeeds (D-34), against case TR2 of `02_ARCHITECTURE.md`. An unknown `tenant_id` or `status` inside an event payload is dropped, not rejected (D-29), against part of proposed row S02-SEC-09 of `03_SECURITY.md`. The cursor is opaque (D-31), against the `after=<seq>` form of `06_REALTIME_USAGE.md`. `goal.planning_started`, `goal.blocked` and `goal.failed` are not S02 events (D-33).
@@ -758,4 +808,4 @@ From `S02_SECURITY_REVIEW.md` §3.4. The implementation tickets must carry M1 to
 | M4 | Every point in `S02_SECURITY_REVIEW.md` §3.6 is checked in the review of `S02_DB_RELAY_DESIGN.md`. |
 | M5 | The security reviewer writes the `S02-SEC-nn` test list (D-41), covering SR-71 to SR-73, before the first S02 code pull request. |
 
-**Accepted risk SR-75 (Low).** Refusals are audited without limit while no rate limiter exists. Accepted by the security reviewer for local S02 with synthetic data only. **It expires at the first non-local deployment.** By then a limiter must sit in front of the audited refusals, and how a 429 is audited must be decided (§11.2, question 6).
+**Accepted risk SR-75 (Low).** Refusals are audited without limit while no rate limiter exists. Accepted by the security reviewer for local S02 with synthetic data only. **It expires at the first non-local deployment.** By then a limiter must sit in front of the audited refusals, and how a 429 is audited must be decided (Q-165).

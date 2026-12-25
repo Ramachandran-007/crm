@@ -18,6 +18,14 @@ ruling = "S01-ratified §8.6: evidence logs"
 path = "docs/evidence/s01_owner_demo"
 ruling = "S01-ratified §8.6: evidence logs"
 
+[[closed_directory]]  # no file may be added, changed or removed
+path = "docs/evidence/s02_gate_0dd9632"
+ruling = "S01-ratified §8.6: evidence logs"
+
+[[closed_directory]]  # no file may be added, changed or removed
+path = "docs/evidence/s02_owner_demo"
+ruling = "S01-ratified §8.6: evidence logs"
+
 # ---- Signed gates ----
 
 [[record]]
@@ -65,9 +73,9 @@ ruling = "S01-ratified §8.6: review sections already issued"
 [[record]]
 path = "docs/evidence/S02_SECURITY_REVIEW.md"
 mode = "append_only"
-commit = "0dd9632"
-bytes = 174253
-sha256 = "0a9db548739a2f6c2316bf2b59daa76a352d99e60e03cd8772c1c1633f8f2b9a"
+commit = "8fb61b2"
+bytes = 183880
+sha256 = "b9845897e1f1a1f50b623654f5a51eedb6b8281e1fb1e4b6da2494384844ab18"
 ruling = "S01-ratified §8.6: review sections already issued; header of the file"
 
 # ---- Test plan ----
@@ -431,4 +439,120 @@ path = "docs/evidence/s01_owner_demo/run2-f84a471-PASS.txt"
 mode = "frozen"
 commit = "f7537cb"
 sha256 = "a79ed840dc373fcabe46086cf621c150b60188e7e6197ca4159d5cccc5e492eb"
+ruling = "S01-ratified §8.6: evidence log"
+
+# ---- Evidence logs: docs/evidence/s02_gate_0dd9632 ----
+
+[[record]]
+path = "docs/evidence/s02_gate_0dd9632/COMMIT"
+mode = "frozen"
+commit = "8fb61b2"
+sha256 = "5f912d02edc7fce85bbe413aa1708fadee1d6c46a2b1d737658ca942e3a4fd26"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s02_gate_0dd9632/ROWS.md"
+mode = "frozen"
+commit = "8fb61b2"
+sha256 = "b47fa2adc79d11949cab0e1b9a24a6e10e83687779fa21b8a6650545ad12a62c"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s02_gate_0dd9632/SHA256SUMS"
+mode = "frozen"
+commit = "8fb61b2"
+sha256 = "79c5b50dd45212768995eeddb1321a736b8ddcebfa0f226b5d5213f0e2ffdb51"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s02_gate_0dd9632/check_rows.py"
+mode = "frozen"
+commit = "8fb61b2"
+sha256 = "61ee3bb7443860775e00ffbf282ad08d4bb6fd7a52705f387c8a0698d6baa8bd"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s02_gate_0dd9632/demo-s02.log"
+mode = "frozen"
+commit = "8fb61b2"
+sha256 = "7666f96ef3eb8815f163df5ced0ca38b1d881de7db6c77deb56e52028249f7a5"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s02_gate_0dd9632/gate-a07.log"
+mode = "frozen"
+commit = "8fb61b2"
+sha256 = "db56a0a7ea25355de8294eee4d90204e6b80a140ba46551163f174e8bfe0b76e"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s02_gate_0dd9632/gate-exclusions-report.txt"
+mode = "frozen"
+commit = "8fb61b2"
+sha256 = "e802d5fb8e0a48861e5d014d12894adbd2f07e841b37cf16dd1d0f78bbc444d3"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s02_gate_0dd9632/gate-fi.log"
+mode = "frozen"
+commit = "8fb61b2"
+sha256 = "f0e8efd76cfbbd9412b4daa3507c784e20e9aaa806fb218c043a20cfa98dfc88"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s02_gate_0dd9632/gate-s01.log"
+mode = "frozen"
+commit = "8fb61b2"
+sha256 = "a65f2190328d7fc5451ef4137e3dba3866ee5aeb16a038e7994c12ccf13956e4"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s02_gate_0dd9632/lint.log"
+mode = "frozen"
+commit = "8fb61b2"
+sha256 = "1d2e5ea7a8a5833fe9567c20ee6a3fbb18095603b515f54c6c8dc815becb2b47"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s02_gate_0dd9632/scan.log"
+mode = "frozen"
+commit = "8fb61b2"
+sha256 = "cbc01a97b55452749d90a4a5c52328e16b1ecbcaee50be87a3d070948ec95400"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s02_gate_0dd9632/test.log"
+mode = "frozen"
+commit = "8fb61b2"
+sha256 = "b08837307dc7baf4b8aa9ebf74cc7003c02073a3a7576e10b81d334559c72053"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s02_gate_0dd9632/typecheck.log"
+mode = "frozen"
+commit = "8fb61b2"
+sha256 = "3e0e945d150b08db10f225491eccab55bf5f82567d6ac5199a85833e17ef401c"
+ruling = "S01-ratified §8.6: evidence log"
+
+# ---- Evidence logs: docs/evidence/s02_owner_demo ----
+
+[[record]]
+path = "docs/evidence/s02_owner_demo/SHA256SUMS"
+mode = "frozen"
+commit = "8fb61b2"
+sha256 = "fe130140d458c4439dd8808b89134eb1c705d1234a0990decf01b471628ebf55"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s02_owner_demo/run1-0dd9632-NOT-STARTED.txt"
+mode = "frozen"
+commit = "8fb61b2"
+sha256 = "de24961f3025b62a6e68a163ff0821c7b26f6116291c2b6d61a490391be9520b"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s02_owner_demo/run3-0dd9632-PASS.txt"
+mode = "frozen"
+commit = "8fb61b2"
+sha256 = "f4750ba24a06c110597923517d8c26aef3df405d38c0c7a1567fb1847aee1407"
 ruling = "S01-ratified §8.6: evidence log"

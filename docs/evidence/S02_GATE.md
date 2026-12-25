@@ -136,8 +136,24 @@ The 3 excluded tests are reported as EXCLUDED, never as passed. The exclusion en
 |---|---|
 | S02 demo seen (`make demo-s02`, own computer) | ☐ |
 | Teach-back done | ☐ |
-| Local database updated for S02 (step A, migration, step B) | ☐ |
+| Local database updated for S02 (step A, migration, step B), or none exists (§10.1) | ☐ |
 | Hosted CI on the S02 pull request | ☐ |
 | Open points in §7 accepted | ☐ |
 | **S02 gate** | ☐ APPROVED ☐ APPROVED WITH CHANGES ☐ BLOCKED |
 | Name / date | |
+
+## 10. Teach-back (appended 2026-12-25)
+
+The orchestrator asked three questions about the owner's demo output in the session. The answers are the owner's, copied word for word.
+
+1. **Step 2: why is it right for now that a paused goal cannot be resumed?** "Resuming isn't supported yet in this stage (S02), so refusing it keeps the state machine safe and prevents unexpected behavior until the resume feature is properly built and tested."
+2. **Step 5: why is "not found" better than "not allowed"?** "Returning "not allowed" would tell Tenant B that Tenant A's goal actually exists. Returning "not found" hides whether the record exists at all, keeping each tenant's data completely isolated."
+3. **Step 8: why was an event that was sent twice counted once?** "The consumer handles deliveries idempotently by tracking the event ID, so when the same event arrives a second time after the relay restarts, it recognizes it as already processed and doesn't count it again."
+
+Orchestrator's note: answers 2 and 3 match the system. Answer 1 is right about the refusal. One detail: the resume command itself is built, and tested on synthetic fixture goals (§1). It is refused because nothing starts work on a goal before S03, so there is no work to go back to.
+
+This section does not sign anything. §9 stays blank until the owner decides.
+
+### 10.1 Local database on the owner's computer
+
+On 2026-12-25 the owner listed all Docker containers and volumes on their computer and pasted the output into the session: both lists were empty (on the Docker daemon that terminal reaches). So there is no local database to update for S02. A new one is set up with step A, `make migrate`, step B and the inspector script, in that order: `infra/local/README.md`, "S02 roles: operator steps".

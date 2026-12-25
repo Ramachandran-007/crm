@@ -1820,3 +1820,67 @@ Next finding ID: SR-115.
 - **(e) Optional.** For the S02-SEC-60 row in §7, use "Database changes in two steps (expand, then contract), so the old API keeps working during a migration".
 
 Next finding ID: SR-115.
+
+## 31. Gate record §10 (teach-back), FROZEN.toml after `8fb61b2`, and the approval settings for `main`, 2026-12-25
+
+**Verdict: both uncommitted changes are approved to commit.**
+
+1. **§10, the teach-back: right.**
+   - The three answers are word for word what the owner wrote. The orchestrator's note is marked as the orchestrator's.
+   - **The note is technically right:**
+     - Answer 1 matches D-45 and demo step 2.4. The resume command is built and is tested on fixture goals. It is refused for real goals only because nothing starts work on a goal before S03.
+     - Answer 3 matches the design. The inbox key is `(tenant_id, consumer, event_id)` with `ON CONFLICT DO NOTHING`, and steps 8.3 to 8.5 show one inbox row per event.
+     - Answer 2 matches demo step 5: the answer for another tenant's goal is the same 404 as for a goal that does not exist.
+   - **Optional precision for the note:** "Isolation itself comes from row-level security; the 404 keeps the answer from revealing that the goal exists. At database level, row counts per table stay visible to every role (SR-82, §7)."
+   - **Nothing reads as a signature.** §10 says that it signs nothing, and every box in §9 stays blank.
+2. **FROZEN.toml: right.**
+   - **Closed directories.** The two directories are added as closed directories. One frozen entry per file: 13 files and 3 files, with no file missing and none extra.
+   - **Frozen entries.** Every frozen sha256 equals the file at `8fb61b2` and the file in the working tree.
+   - **The prefix of this file.** It moved to `8fb61b2`: 183880 bytes, `b9845897…`. That equals the committed file, and it equals the leading bytes of the working tree with this section.
+   - **The commit.** `8fb61b2` changes only files under `docs/`, and the second account's login appears nowhere in it or in the working files.
+3. **The approval settings for `main`.** What the `pull_request` rule holds now, read back with `gh api` (read-only):
+   - 0 approvals;
+   - `dismiss_stale_reviews_on_push` false;
+   - `require_last_push_approval` false;
+   - `require_code_owner_review` false;
+   - `require_extra_approval_for_unattributed_changes` true.
+
+   My recommendations:
+   - **(a) Needed for the SR-54 condition: dismiss stale approvals, require approval of the last push, or both.**
+     - With neither, the agent account can push new commits after the owner's approval, then merge them with its Write role. "`main` requires my approval" would then not cover what is merged.
+     - Either setting closes this. **I recommend both.**
+     - The only cost: when the owner makes the last push to a PR, the owner cannot approve that push. Someone else must, or the agent account must push last.
+   - **(b) SR-63: already done on this branch; only `main` lacks it.** (Corrected in place before commit. My first text said `/.github/` was missing, because I read only the first lines of the file.)
+     - At HEAD, `.github/CODEOWNERS` lists `/.github/workflows/`, `/.github/scripts/` and `/.github/CODEOWNERS` (since `2b9f2cb`). `origin/main` lists only `/.github/CODEOWNERS` of the three.
+     - GitHub reads CODEOWNERS from the base branch. So the S02 PR is judged by `main`'s shorter list, and its `ci.yml` changes need no code owner.
+     - **This gap is harmless for the S02 PR, provided that:**
+       - the PR is opened by the agent account, because an author cannot approve their own PR, so the one required approval must come from another account with write access;
+       - the owner is the only other such account (the coordinator's statement; the proxy refuses the collaborator list to me);
+       - (a) is set, so the approval covers the final head;
+       - (e) is off, so no workflow token can approve.
+     - If the PR were opened from the owner's account, the agent account could approve it, and nothing in `main`'s list would stop that.
+     - Until the S02 merge brings the longer list to `main`, the per-head `ci.yml` diff check in each review stays (SR-63).
+   - **(c) Advisable: a catch-all line `* @ramachandran-007` as the first entry of CODEOWNERS** (later lines still win for their paths).
+     - The Write role can approve another person's PR. For files outside CODEOWNERS, the agent account's approval would therefore satisfy "1 approval" on any PR it did not author.
+     - With the catch-all line and code-owner review, every merge needs the owner's approval.
+     - **Checked:** the uncommitted change adds `*` with `@ramachandran-007` as the first entry, after the header comments, with a comment saying why it must stay first. All later lines name the same owner, so last-match-wins changes nothing.
+     - It takes effect for PRs only once it is on `main`, so it does not cover the S02 PR itself; see (b).
+   - **(d) The condition itself.** None of this holds while the sessions use the owner's admin account. An admin can edit or bypass the ruleset.
+     - The sessions must move to the second account before these settings mean anything.
+     - The bypass list should not include that account.
+   - **(e) BLOCKED here:** the setting "Allow GitHub Actions to create and approve pull requests".
+     - The proxy refuses the Actions settings path to this session, so I could not read it.
+     - The owner should check that it is off. Otherwise a workflow token could give the approval.
+   - **(f) `require_extra_approval_for_unattributed_changes`: UNVERIFIED.**
+     - I do not know this parameter from documentation.
+     - The coordinator's web sources are mostly other projects' issues, not GitHub's own page. They say that it adds one approval when Copilot opens a PR that is not attributed to a person, and that it is on by default. They disagree on whether commit authors matter.
+     - This branch's commits are authored as `Claude <noreply@anthropic.com>`. If GitHub counts those as unattributed, a repository with one human approver might be unable to merge them.
+     - Before relying on it, the owner should look at what the draft PR's merge box asks for once the settings are saved.
+4. **Gate record §10.1 and the "Local database" row in §9: right in substance, with one sentence to fix.**
+   - **The source.** The owner's pasted output of `docker ps -a` and `docker volume ls`, both run under `sg docker`: both lists are empty.
+   - **What that proves.** The local stack keeps its data in the named volume of project `revenueos-local` (`infra/local/docker-compose.yml`; `revenueos_local_pgdata` in the README). An empty volume list therefore means that there is no local database on the Docker daemon that terminal reaches.
+   - **Change needed.** "A new one gets the S02 schema from the start" is not exact: a new local database still needs step A, `make migrate`, step B and the inspector script, in that order. Replace that sentence with: "A new one is set up with step A, `make migrate`, step B and the inspector script, in that order: `infra/local/README.md`, "S02 roles: operator steps"."
+   - **Optional.** After "both lists were empty", add "(on the Docker daemon that terminal reaches)".
+   - **The §9 row** "…, or none exists (§10.1)" is fine, and its box stays blank.
+
+Next finding ID: SR-115.

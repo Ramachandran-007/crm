@@ -3,6 +3,10 @@
 # reviewer account exists, the repository owner holds this role; replace the handle when one is named.
 # Takes effect only with branch protection "Require review from Code Owners" on main.
 
+# Every file: nothing is merged on an agent account's approval alone (S02_SECURITY_REVIEW.md section 31).
+# Must stay the first entry: for each path the last matching line wins.
+*                                        @ramachandran-007
+
 # Security test suite (S01 security test list rows).
 /tests/security/                         @ramachandran-007
 # The Q-98 (SRQ-1) exclusion, its compensating control (S01-SEC-79) and the gate report check.

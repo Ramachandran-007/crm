@@ -12,6 +12,7 @@ members = [
     "revenueos-api",
     "revenueos-contracts",
     "revenueos-persistence",
+    "revenueos-workers",
 ]
 
 [manifest.dependency-groups]
@@ -1443,6 +1444,32 @@ requires-dist = [
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.10" },
     { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },
     { name = "revenueos-contracts", marker = "extra == 'dev'", editable = "packages/contracts" },
+    { name = "sqlalchemy", specifier = "==2.1.10" },
+]
+provides-extras = ["dev"]
+
+[[package]]
+name = "revenueos-workers"
+version = "0.1.0"
+source = { editable = "apps/workers" }
+dependencies = [
+    { name = "psycopg", extra = ["binary"] },
+    { name = "revenueos-contracts" },
+    { name = "revenueos-persistence" },
+    { name = "sqlalchemy" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "psycopg", extras = ["binary"], specifier = "==3.3.10" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },
+    { name = "revenueos-contracts", editable = "packages/contracts" },
+    { name = "revenueos-persistence", editable = "packages/persistence" },
     { name = "sqlalchemy", specifier = "==2.1.10" },
 ]
 provides-extras = ["dev"]

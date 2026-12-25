@@ -349,7 +349,7 @@ WITH eligible AS (
   SELECT o.id, row_number() OVER (PARTITION BY o.tenant_id ORDER BY o.occurred_at, o.id) AS rn
     FROM outbox_events o
    WHERE o.published_at IS NULL AND o.quarantined_at IS NULL
-     AND o.attempts < :max_attempts AND o.next_attempt_at <= now()
+     AND o.attempts < :max_attempts AND (o.attempts > 0) = :retry AND o.next_attempt_at <= now()
      AND (o.claimed_until IS NULL OR o.claimed_until <= now())
      AND NOT EXISTS (SELECT 1 FROM outbox_events p            -- an earlier version is not delivered yet
                       WHERE p.tenant_id = o.tenant_id AND p.aggregate_type = o.aggregate_type
@@ -359,7 +359,7 @@ WITH eligible AS (
   SELECT o.id FROM outbox_events o JOIN eligible e ON e.id = o.id
    WHERE e.rn <= :per_tenant
      AND o.published_at IS NULL AND o.quarantined_at IS NULL  -- repeated on purpose, see below
-     AND o.attempts < :max_attempts AND o.next_attempt_at <= now()
+     AND o.attempts < :max_attempts AND (o.attempts > 0) = :retry AND o.next_attempt_at <= now()
      AND (o.claimed_until IS NULL OR o.claimed_until <= now())
    ORDER BY o.occurred_at, o.id LIMIT :batch
      FOR UPDATE OF o SKIP LOCKED
@@ -373,6 +373,8 @@ RETURNING o.id, o.tenant_id, o.aggregate_id, o.aggregate_version, o.attempts, o.
 **The conditions in `locked` must be repeated.** After it locks a row, PostgreSQL re-checks only the conditions on the locked table. Without the repetition, two or more claimers took the same event in 140 of 300 rounds; with it, in none (proven, §8.5). The earlier-version test need not be repeated: once it is true it stays true, because versions commit in order and a published event never becomes unpublished.
 
 The claim is committed before anything is delivered, so an event that kills the relay every time still uses up its attempts.
+
+**A retry is claimed alone (changed in S02-T5; needs the reviewer's check).** The claim counts an attempt for every event of the batch, also for those the relay never reached. Before this change, an event that killed the relay every time took the good events of its batch with it: after `max_attempts` crashes the sweep quarantined them all, and nobody may release them (D-49). This happened in the first test run of K9 with the real relay. Now the relay claims in turn: with `:retry` false a batch of events without an attempt, with `:retry` true one single event (`:batch` = 1) that had one. So an event can lose at most one attempt because of other events.
 
 ### 3.4 Deliver
 
@@ -484,7 +486,7 @@ Command: `infra/local/s02-operator.sh check-events`. Exit 0 is no finding, 3 is 
 | K6 | Acknowledgement and receipt sent, not committed | As K5; `published_at` and `delivered_by` both still NULL | As K5 | 2 / 1 | `relay_kill_before_ack_commit` |
 | K7 | Acknowledgement and receipt committed | Published with receipt, no lease | Nothing to do | 1 / 1 | `relay_kill_after_ack` |
 | K8 | PostgreSQL killed while a lease is held | Committed state survives WAL recovery | Runs fail until the database is back, then as K5 | 2 / 1 | `db_kill_during_lease` |
-| K9 | Relay dies on this event every time | Attempts rise by 1 per claim, no failure recorded | Sweep quarantines it at the limit | 0 / 0, alert | `relay_poison_kill` (sweep proven without real kills, §8.4) |
+| K9 | Relay dies on this event every time | Attempts rise by 1 per claim, no failure recorded | Sweep quarantines it at the limit; the other events of its first batch lose one attempt and are delivered (§3.3) | 0 / 0, alert | `relay_poison_kill` (sweep proven without real kills, §8.4) |
 | K10 | Process hangs longer than the lease | Another relay takes the event over | The late acknowledgement changes 0 rows | up to 2 / 1 | `relay_slow_past_lease` |
 | K11 | API dies between goal update and event insert | Nothing: one transaction | Client repeats with the same key | 0 / 0 | contract NEG-38 (**UNVERIFIED**) |
 | K12 | Purge dies during the DELETE | Nothing deleted: one transaction | Next run | — | `purge_kill` (**UNVERIFIED**) |
@@ -1033,3 +1035,94 @@ From `docs/evidence/S02_SECURITY_REVIEW.md` §3.4, §4.4 and §5.2. The implemen
 | SR-84 limit | The receipt proves one consumer. | The stage that adds a second consumer (§2.9) |
 | **SR-85 residual (accepted for local S02 only)** | A relay that has been taken over can hold an event back without an alert. Only the operator check finds it (§3.8). | **Expires before S03.** By then a monitor outside the relay process raises an alert on held events (S02-SEC-62) |
 | **SR-83 (Medium, accepted by the security reviewer for local S02 only)** | One relay process holds the relay and the app string. Whoever takes it over can read and write every tenant, within the app role's rights. | **Expires at the first non-local deployment.** By then the dispatcher runs as a separate process, or the owner has ruled on a separate design |
+
+---
+
+## 10. Build sketch: relay, dispatcher and purge command (S02-T5)
+
+Added 2026-12-25, before the code. Package `apps/workers`, module `revenueos_workers`. Sections 1 to 5 stay the contract. This section fixes what they left open. An item marked **(added)** is not in sections 1 to 9 and needs the reviewer's check.
+
+### 10.1 Commands
+
+| Command | Strings it must have | Any other `REVENUEOS_…DATABASE_URL` |
+|---|---|---|
+| `revenueos-relay` (loop) and `revenueos-relay --once` | `REVENUEOS_RELAY_DATABASE_URL`, and `REVENUEOS_APP_DATABASE_URL` for the dispatcher only (S02-ratified §5) | Refuses, also when the value is empty |
+| `revenueos-purge` | `REVENUEOS_PURGE_DATABASE_URL` | Refuses, also when the value is empty |
+
+Exit codes. Relay with `--once`: 0, 4, 5, 6 as in §3.6. Relay loop: 0 after SIGTERM or SIGINT. Purge: 0. Both: 1 unexpected error, 2 bad setting or usage, 3 refused by a safety check, 7 no database. A refusal prints exactly one line on stderr, `startup_refused:config:<VAR>`, `profile_safety_refused:<check>` or `startup_refused:db_unavailable`, without a value.
+
+`application_name`: `revenueos-relay`, `revenueos-relay-dispatcher` and `revenueos-purge`, one connection each.
+
+### 10.2 Startup checks, in order
+
+| # | Check | Relay | Purge |
+|---|---|---|---|
+| 1 | `unknown_profile`: not one of the five profiles; unset means `production` | yes | yes |
+| 2 | `non_local_profile`: only `local` and `test`, because SR-83 expires at the first non-local deployment **(added)** | yes | no |
+| 3 | `other_role_url`: a string that is not in §10.1 is present | yes | yes |
+| 4 | `fault_inject`: a test variable of §10.5 is present outside `test`, or is not supported | yes | yes |
+| 5 | Settings of §3.1, the lease rule, and `assert_limit_covers_settings`. The limit may not be set above 3600 s **(added)** | yes | no such settings |
+| 6 | `consumers`: exactly one consumer, and it is `delivery_probe` (N-48) | yes | — |
+| 7 | `db_role`: the user in each string is the expected role; after connecting, `assert_db_role_safe`, `current_user`, and `role_differences` is empty. For the relay this includes both receipt constraints, for the purge command both policies. The relay checks its app connection in the same way | yes | yes |
+| 8 | `different_database`: both strings lead to the same database of the same server **(added)**. Otherwise the dispatcher would find no event, and every event would be quarantined for good | yes | — |
+
+### 10.3 Dispatcher
+
+Order in one transaction of §3.4, with `transaction_timeout` = `dispatch_timeout`: read the event (`payload::text`), let the consumer validate it, insert the inbox row, check the predecessor, apply the effect, commit.
+
+- **The goal must exist in the same tenant (added).** An event whose `aggregate_id` is no goal of its tenant is rejected (S02-SEC-47). There is no foreign key for this.
+- **Reject at once** (`rejected`): `event_not_found`, `event_invalid`, `aggregate_not_found`, `predecessor_missing`. **Try again** (`failed`): `dispatch_timeout`, `db_error`, `consumer_error`.
+- **No connection for the dispatcher is not a failed attempt (added).** Nothing was tried, so the relay gives the claims back (§10.4) and treats it as an outage. Otherwise a wrong app password would quarantine every event, and nobody may release it (D-49).
+
+### 10.4 Stop and give back
+
+SIGTERM and SIGINT only set a flag. The event in hand is finished: consumer commit and acknowledgement, or a recorded failure. Then the relay gives back each claimed event that it has not started **(added)**: `claim_token` and `claimed_until` to NULL and `attempts - 1`, with the same WHERE as the acknowledgement (token, live lease, unpublished). Outcome `released`. Without this, each restart would cost those events one attempt and one lease time. An event whose delivery has started is never given back. If the process is killed instead, §4 applies.
+
+### 10.5 Test profile only
+
+| Variable | Meaning |
+|---|---|
+| `REVENUEOS_FAULT_INJECT` | One point. SIGKILL to itself: `relay_kill_before_claim`, `relay_kill_before_claim_commit`, `relay_kill_after_claim`, `consumer_kill_before_commit`, `relay_kill_after_deliver`, `relay_kill_before_ack_commit`, `relay_kill_after_ack`, `relay_poison_kill` (at the start of a delivery), `purge_kill`. Not a kill: `relay_slow_past_lease` (waits until the lease is over, between consumer commit and acknowledgement), `consumer_no_receipt`, `consumer_error` |
+| `REVENUEOS_FAULT_EVENT_ID` | Limits a point after the claim to one event, so that one bad event can be tested beside good ones |
+| `REVENUEOS_RELAY_TEST_LEASE_MS` | Lease of 10 ms to 300 s that skips the lease rule of §3.1, for tests with a short lease (N-32) |
+
+The module `revenueos_workers.fault_inject` is imported only when the first variable is set in `test`.
+
+### 10.6 Logs (answers S02 test list §8 item 4)
+
+One JSON object per line on stdout. Keys: `ts`, `level`, `logger`, `msg`, `event`, `outcome`, `event_id`, `tenant_id`, `attempts`, `error_code`, `alert`, `check`, `mode`, `profile`, `count`, `total`, `exc_type`, `sqlstate`, `fault_inject`, `batch`, `per_tenant`, `lease_ms`, `max_attempts`. Any other key is dropped. The text of `msg` is a fixed text of this package; the text of another library is replaced. No event type, no goal id, no payload, no token, no exception text.
+
+| `event` | When |
+|---|---|
+| `delivery` | One per state change. `outcome` as in §3.5, and `released` |
+| `metric.event_payload_fields_dropped` | M3: number of dropped fields, no names |
+| `reconciliation` | One per finding of §3.8, with `alert`; and one summary with `count` |
+| `purge` | One line per run, `count` = deleted rows |
+| `startup`, `stop`, `run_once`, `db_unavailable`, `startup_check` | Process records |
+
+### 10.7 Negative cases
+
+| ID | Do | Expect |
+|---|---|---|
+| N-52 | Relay or purge with a string that is not in §10.1, also empty; relay without one of its two | Exit 3; exit 2 for a missing one; no connection was made |
+| N-53 | App string in the relay variable, relay string in the app or purge variable; one extra grant; a purge policy or receipt constraint changed or gone | Exit 3 `db_role`; no event changed, no row deleted |
+| N-54 | Lease, attempts, backoff or limit outside §3.1; a test variable outside `test`; profile unset or `staging` | Exit 2 or 3 before connecting |
+| N-55 | The two strings lead to different databases | Exit 3; no event changed |
+| N-56 | Kill at each point of §10.5, then run again after the lease | The table in §4 |
+| N-57 | Four relays on one queue while events are written, with a short lease | One inbox row per event, in version order; deliveries ≤ attempts |
+| N-58 | A lease that ends during the work, with and without a second relay | The late acknowledgement changes 0 rows; `lease_lost` |
+| N-59 | SIGTERM while a batch is being delivered | Exit 0; the event in hand is published; the others have no lease and their old number of attempts |
+| N-60 | The dispatcher cannot connect | Exit 7; attempts unchanged; nothing quarantined |
+| N-61 | Marker text in intent, payload field name and payload value; run with success, rejection, failure, sweep and purge | No marker, password or string in any output; every key is in §10.6 |
+| N-62 | Event of another tenant's goal; unknown type; `event_version` 2; a decimal number in an unknown field | Rejected and quarantined at once; no inbox row; next tenants go on |
+| N-63 | Read the source of the relay part for `payload`, `event_type` and actor columns; imports of the package | None; no network or model library |
+| N-64 | Purge: rows that expire 1 s ago and in 1 s; killed before commit; two at once | Only the first is deleted; nothing is deleted; one of the two is refused |
+| N-65 | An event that kills the relay every time, claimed together with a good one | Only the bad one is quarantined; the good one is delivered with 2 attempts (§3.3) |
+
+### 10.8 Results with the built relay (2026-12-25)
+
+`apps/workers/tests` on its own throwaway stack (PostgreSQL 17.12, `docker-compose.gate.yml`): 101 tests. They run the real commands as processes. Covered: K1 to K7, K9, K10, K12, K14, N-28 to N-31, N-33 to N-35, N-38, N-40, N-45, N-48, N-49, N-52 to N-65. **Not run here:** K8 (PostgreSQL killed; the data of this stack is in memory, so it needs the failure-injection stack), K11 (API) and K13 (§8.1).
+
+Three changes to the code were tried and the tests found each: without `claimed_until > now()` in the acknowledgement; without the repeated conditions in `locked`, all of them and the lease condition alone; with a duplicate reported as new.
+
+With a 20 ms lease and four relays, single events needed up to 8 attempts, because a delivery takes about as long as the lease. A test with that lease must set `REVENUEOS_RELAY_MAX_ATTEMPTS` higher, for example 50 with `REVENUEOS_RELAY_BACKOFF_CAP_S=1`; otherwise an event can be quarantined correctly and the test fails. Normal settings keep the lease rule of §3.1.

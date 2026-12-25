@@ -42,7 +42,7 @@ BUILD := build
 ART := $(BUILD)/test
 GATE_FLAG := $(if $(filter 1,$(GATE)),REVENUEOS_REQUIRE_IMPLEMENTATION=1,)
 , := ,
-TYPECHECK_SRC := packages/contracts/src packages/persistence/src $(wildcard apps/api/src)
+TYPECHECK_SRC := packages/contracts/src packages/persistence/src $(wildcard apps/api/src apps/workers/src)
 # SR-12 operator windows for `make audit-superuser`, written by `make inspector`. SR-22(b): the file is
 # bound to ONE postgres container (the one whose log the audit reads): line 1 is `# container <id>`,
 # and it starts fresh whenever `make up` / `make inspector` find a different container, so it never
@@ -90,7 +90,7 @@ define s02_operator
 	if [[ $$s02_rc != 0 ]]; then exit $$s02_rc; fi
 endef
 
-.PHONY: help bootstrap tools up down migrate check-events seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-down demo \
+.PHONY: help bootstrap tools up down migrate check-events relay-once purge-keys seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-down demo \
         lint typecheck sbom scan scan-pins scan-secrets scan-deps audit-superuser rotate-local-passwords \
         test-rotation
 
@@ -110,7 +110,7 @@ bootstrap: ## Install pinned deps from uv.lock (root .venv) and the QA venv (tes
 	# All three workspace packages: contracts for the schema tests, and api (with persistence, which it needs)
 	# for tests/security/unit, which imports revenueos_api and is a hard error in gate mode without it.
 	uv pip install --python tests/.venv/bin/python -c $(BUILD)/lock-constraints.txt \
-	  -e packages/contracts -e packages/persistence -e apps/api
+	  -e packages/contracts -e packages/persistence -e apps/api -e apps/workers
 	echo "bootstrap: Python done. JS (pnpm) dependencies: not applicable until S06."
 
 tools: ## Download pinned, SHA-256-verified gitleaks and actionlint into .tools/bin
@@ -177,6 +177,20 @@ api: ## Run the API (`revenueos-api` console script) as the app role against DB=
 	$(need_postgres)
 	$(RUN) --db $(DB) --dsns app $(VENV)/revenueos-api
 
+relay-once: ## Deliver all waiting events once and stop (DB=dev|test); relay and app URLs only, no outbound call
+	$(need_envfile)
+	$(need_venv)
+	$(need_docker)
+	$(need_postgres)
+	$(RUN) --db $(DB) --profile $(if $(filter test,$(DB)),test,local) --dsns relay,app $(VENV)/revenueos-relay --once
+
+purge-keys: ## Delete expired idempotency keys (DB=dev|test); purge URL only
+	$(need_envfile)
+	$(need_venv)
+	$(need_docker)
+	$(need_postgres)
+	$(RUN) --db $(DB) --profile $(if $(filter test,$(DB)),test,local) --dsns purge $(VENV)/revenueos-purge
+
 test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), apps/api, QA suite (GATE=1: gate mode)
 	$(need_envfile)
 	$(need_venv)
@@ -206,6 +220,10 @@ test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), ap
 	else
 	  echo "== test: apps/api: no tests present (apps/api/tests/test_*.py) - nothing run"
 	fi
+	# The workers' tests start their own throwaway PostgreSQL, so they get no URL of this stack.
+	echo "== test: apps/workers"
+	$(RUN) --profile test --dsns none $(VENV)/pytest -c apps/workers/pyproject.toml apps/workers/tests -q -p no:cacheprovider \
+	  || failed+=(workers)
 	# QA suite. Dev mode: no DB URLs, so the DB-level rows skip with their documented reason (the
 	# persistence suite above re-creates the tables, which drops the inspector's grants; the A-07 rows
 	# run in `make gate-a07`). GATE=1: app + inspector URLs, every missing precondition is an error.

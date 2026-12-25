@@ -21,7 +21,7 @@ required-version = "==0.11.32"
 default-groups = ["dev"]
 
 [tool.uv.workspace]
-members = ["packages/contracts", "packages/persistence", "apps/api"]
+members = ["packages/contracts", "packages/persistence", "apps/api", "apps/workers"]
 
 [tool.uv.sources]
 revenueos-contracts = { workspace = true }

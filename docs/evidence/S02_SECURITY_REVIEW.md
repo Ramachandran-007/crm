@@ -1269,3 +1269,83 @@ In all three, the connected check `current_user = revenueos_app` passed.
 **The two design points** (the read order of the goal and the key, and the host clock of `goal.created`) are settled. The contract now states the read order, and §374 already states the clock difference. No owner question is needed.
 
 Next finding ID: SR-102.
+
+## 18. Pre-commit review of S02-T5 (relay, dispatcher, purge), 2026-12-25
+
+**Verdict: approved to commit**, together with design §3.3, K9 and §10, and the wiring (root `pyproject.toml`, `uv.lock`, `Makefile`, `tests/ci/check_no_outbound.py`). SR-102 and SR-103 do not block the commit.
+
+### 18.1 What was reviewed and run
+
+- **Files.** These are the reviewed bytes (sha256, first 12). The tree was unchanged when the review ended.
+  - Makefile `c569797acec3`; `apps/workers/pyproject.toml` `bfeabf573926`; root `pyproject.toml` `63af234d1034`; `uv.lock` `a72511453958`; `tests/ci/check_no_outbound.py` `eccd92c85944`; design `efb0e61d94fa`.
+  - `cli.py` `acfde079aae4`; `config.py` `b06cd075a9e4`; `queue.py` `60ff5c07d09d`; `relay.py` `f98bb993af6c`; `dispatcher.py` `a132c2ad20d6`; `safety.py` `5a1205aa7edd`; `purge.py` `bd15b9be6d65`.
+- **Implementer suite.** `pytest -c apps/workers/pyproject.toml apps/workers/tests` gave **101 passed** in 78 s, on its own throwaway stack.
+- **Other checks.** `check_no_outbound.py` gave 35 files and 0 findings. `uv lock --check --offline` gave exit 0.
+- **My own probes.** These ran on my own container `s02rev-30eb2279`: steps A and B, then migration to 0003. They used the real `revenueos-relay` and `revenueos-purge` commands and synthetic data only. The container and its volume were removed afterwards (0 left), and the files holding passwords were shredded.
+
+### 18.2 The changed claim
+
+**The defect was real.** I ran the product claim with the retry condition removed. Five events of one tenant were claimed, and the oldest killed the process each time. After 8 rounds, all 5 were quarantined with attempts 8, and 4 of them were good events. D-49 allows no release.
+
+**The fix ends it.** I ran the same case with the product claim, alternating as `_drain` does. Only the poison event was quarantined, at attempts 8. The 4 good events were published at attempts 2, which matches K9.
+
+**Order.**
+- The `NOT EXISTS` earlier-version test applies to both kinds of claim, so the per-aggregate order holds.
+- A later version stays unclaimed while an earlier one is unpublished. I checked this with a rejected v2: v3 was left at attempts 0.
+- Order across different aggregates was never promised.
+
+**Starvation.** None. Each turn claims one batch of first attempts and one retry, so neither kind can block the other.
+
+**Fairness.** **SR-102 (low, before the pilot profile).**
+- Retries carry no per-tenant cap. The oldest due retry is taken first across all tenants.
+- So one tenant with many failing events delays the retries of the others, by up to one dispatch timeout per event ahead of them.
+- This is limited by `max_attempts`, the backoff and the held-event limit, and first attempts keep their per-tenant cap.
+- Fix: rank retries per tenant as first attempts are ranked, or record the trade-off in §3.3.
+
+### 18.3 The nine points
+
+1. **URLs and the relay's reads.**
+   - The relay refused, with exit 3 `other_role_url`, when given the migration URL, an empty inspector or purge URL, or `REVENUEOS_X_DATABASE_URL`.
+   - The purge refused when given a relay or app URL.
+   - The relay and app URLs swapped, and an app URL on another database, gave `db_role`.
+   - `revenueos_relay` holds no SELECT on `payload`, `event_type`, `actor_*`, `correlation_id` or `trace_id`.
+   - `queue.py` and `relay.py` do not name these columns. The relay hands the dispatcher only the event and tenant ids.
+2. **Leases and races.**
+   - Two concurrent claimers took 1 and 19 of 20 events, with no overlap.
+   - After the lease ended, a late acknowledgement and a late give-back each changed 0 rows. The retry claim then took the event at attempts 2, and the old token still changed 0 rows.
+   - K1 to K7, K10 and K14 are covered by the 101 tests.
+   - **K8, run by me.** With PostgreSQL killed (SIGKILL) while a lease and its inbox row were committed, the relay exited 7. After the restart both survived. After the lease ended, the event was published at attempts 2, with 1 inbox row.
+3. **Give-back.**
+   - It runs only for claims not yet handed to the dispatcher, on a stop or when the dispatcher cannot connect. Like the acknowledgement, it needs a live lease and its own token.
+   - A connection failure during delivery is a `DeliveryFailed`, which is counted.
+   - A kill is never given back: the poison case above used up its attempts.
+   - During a long outage, run-forever claims and gives back repeatedly without bound. This is harmless, because nothing is delivered, and the held-event check shows the events. **SR-103 (low, same timing as SR-102):** pause claiming for a while after an outage, rather than claiming again on every poll.
+4. **The checks.**
+   - Another database gives `db_role`: the app URL check fails before `check_same_database` runs. That check stays as a second check.
+   - A consumer list other than exactly `delivery_probe` is refused.
+   - SR-94: batch 30 is refused by the batch check. Batch 29 is refused with the default lease, by the lease check.
+5. **Bad events.** Each was quarantined as `rejected` at attempts 1, with no inbox row:
+   - an event of tenant A naming tenant B's goal;
+   - an invalid `goal_id`;
+   - a goal that does not exist;
+   - `event_version` 99.
+
+   Tenant B's own event was delivered.
+6. **Purge.**
+   - One expired key was deleted. The two live keys stayed.
+   - A second purge, started while the role's single connection was held, exited 7 and deleted nothing.
+7. **Fault and test-lease variables.** `REVENUEOS_FAULT_INJECT`, `REVENUEOS_FAULT_EVENT_ID` and `REVENUEOS_RELAY_TEST_LEASE_MS` were refused with exit 3 in the profiles local, staging, production and empty, for both commands (24 cases).
+8. **Logs.**
+   - A marker was placed in the intent, a payload field name and value, and the actor. It appeared in no output, and neither did a password or a `postgresql://` string.
+   - Every key seen was in `LOG_KEYS`.
+9. **No outbound network and no model library.**
+   - The scan now covers `apps/workers/src` and every app's lock and project files.
+   - The dependencies are 4 pins, with no HTTP, message or model library.
+   - `uv.lock` contains no model library.
+
+### 18.4 Still open
+
+- **K11.** Only the database part was run: a client was killed after the goal update and before the event insert, and the goal stayed `accepted` at row version 1. The API case (contract NEG-38) remains **UNVERIFIED**, for QA.
+- **K8 in the product suite.** K8 has not been added to the product suite. QA should add it.
+
+Next finding ID: SR-104.

@@ -65,9 +65,9 @@ ruling = "S01-ratified §8.6: review sections already issued"
 [[record]]
 path = "docs/evidence/S02_SECURITY_REVIEW.md"
 mode = "append_only"
-commit = "f18478e"
-bytes = 107562
-sha256 = "b382beb406a12cd0ec234b5b60114152f9862b011e70a8a561f140dece535b79"
+commit = "2b9f2cb"
+bytes = 135384
+sha256 = "3cbc06297a5709d8ff799be09d034d8ffec5b431c82110456043283aadb0a7de"
 ruling = "S01-ratified §8.6: review sections already issued; header of the file"
 
 # ---- Test plan ----
@@ -84,9 +84,9 @@ ruling = "S01-ratified §8.8: append-only until the owner signs S01_GATE.md §7,
 [[record]]
 path = "docs/architecture/ADR_QUESTIONS.md"
 mode = "append_only"
-commit = "2239e8f"
-bytes = 106888
-sha256 = "4595e7d784c0841e276e2bbb8ff3284e30de4322dadea979b3cea431e220097a"
+commit = "2b9f2cb"
+bytes = 107526
+sha256 = "f7076d1619ac573c7282c8b455b264893c37214e88d40ea5d3415ccfa722de1f"
 ruling = "S02-ratified D-40 (the list adds to §8.6); ADR_QUESTIONS.md rule 2 and its 'left as written' notes; AGENTS.md: new IDs are added, records are not edited"
 
 # ---- S00 deliverables ----

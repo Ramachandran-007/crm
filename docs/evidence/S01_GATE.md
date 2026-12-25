@@ -195,3 +195,15 @@ Step 5 (a forced error leaves no half-commit) is not part of the demo. G4 covers
 | Local `.env` | `infra/local/.env` in the owner's demo clone was given new random passwords before the first run, with the command the session provided. The session has not seen the values. §6 item 5 (ADR 1) covers **every** local `infra/local/.env` the owner has used, including any earlier working copy. The owner confirms this in §7. |
 | ROS-010 teach-back | **Owner to do** |
 | §7 signature | **Owner to do** |
+
+## 11. Owner sign-off for §7 (appended 2026-12-25)
+
+- CI evidence: I accept the hosted CI runs in §9 and §10, all jobs green.
+- SR-24: acknowledged. SR-27: no non-local deployment exists.
+- SR-25: tag audit/secret-baseline-7ac2c2f, pushed and protected. SR-22: local-only until the first deployment.
+- Local .env: the only copy on my computer is in my demo clone, and it has new random passwords. The copy in the cloud workspace was not changed. It is throwaway and holds synthetic data only.
+- ROS-009: I ran make demo myself on my own computer. The first run failed, the second passed (§10.2).
+- ROS-010 teach-back: I answered 4 multiple-choice questions in the session, and all 4 matched the system. In my own words: WRITE-ONE-SENTENCE-HERE
+- S01 gate decision: WRITE-YOUR-DECISION-HERE
+- Conditions: before any S02 work is merged to main, agent sessions get their own GitHub account without admin rights, and main requires my approval (SR-54, SR-63).
+- Signed by: ramachandran-007, repository owner, 2026-12-25

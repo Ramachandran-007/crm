@@ -16,12 +16,18 @@ Points (``config.SUPPORTED_FAULT_POINTS``):
   transaction context rolls back (nothing is committed: no goal, request or outbox row) and the
   request ends with exactly **503** ``dependency_unavailable`` + ``Retry-After`` (SR-05, §8.4),
   the same response as a real DB outage at that point.
+* ``after_goal_update``, ``after_event_insert``, ``after_audit_insert`` (S02 NEG-38): the same
+  ``InjectedFault`` inside the transaction of a command, after the guarded ``UPDATE``, after both
+  event rows, and after the audit row but before COMMIT. Nothing is committed, so the same key
+  works again on a healthy instance.
+* ``refusal_audit_write`` (S02 NEG-39): ``InjectedFault`` in the separate transaction that records
+  a refused command. The answer is **503**, never the unrecorded 4xx.
 * ``rate_limited`` / ``spend_cap_reached``: the reserved step 5 of ``ERROR_CHECK_ORDER`` reports
   that limit for every request that reaches it (429 + ``Retry-After``). S01 has no limiter and
   no spend enforcement (Q-70 (Q-8) ships in S04); this exists only so QA can exercise the 429 rows of
   HTTP_ERRORS.md §2.5 instead of leaving them BLOCKED.
-* ``unhandled_exception`` (Q-99 (SRQ-2), S01-ratified §8.5): every request routed to ``POST /v1/goals`` or
-  ``GET /v1/goals/{id}`` raises ``InjectedUnhandledError``, a plain ``Exception`` subclass (NOT a
+* ``unhandled_exception`` (Q-99 (SRQ-2), S01-ratified §8.5): every request routed to one of the
+  ``/v1/goals`` routes raises ``InjectedUnhandledError``, a plain ``Exception`` subclass (NOT a
   ``DependencyUnavailable`` and not a SQLAlchemy error), as the first statement of the handler,
   before step 1. Its message deliberately holds SQL-like text, a file path and a fake
   secret-looking marker (``UNHANDLED_FAULT_CANARIES``). The response must be exactly
@@ -58,6 +64,10 @@ UNHANDLED_FAULT_CANARIES = (
     "/srv/revenueos/example-secrets/settings.py",
     "api_key=example-srq2-canary-6c1f0e",
 )
+# Points at which ``FaultHook.at`` raises: the value of the point is the place in ``store``.
+_RAISING_POINTS = frozenset(
+    {"after_goal_insert", "after_goal_update", "after_event_insert", "after_audit_insert", "refusal_audit_write"}
+)
 UNHANDLED_FAULT_MESSAGE = " ; ".join(UNHANDLED_FAULT_CANARIES)
 
 
@@ -79,7 +89,7 @@ class FaultHook:
 
     def at(self, current: str) -> None:
         """Raise ``InjectedFault`` when execution reaches the configured raising point."""
-        if current == self.point == "after_goal_insert":
+        if current == self.point and current in _RAISING_POINTS:
             raise InjectedFault()
 
     def in_request(self) -> None:

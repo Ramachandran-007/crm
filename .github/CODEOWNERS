@@ -17,6 +17,10 @@
 /tests/ci/test_records_guard.py          @ramachandran-007
 /AGENTS.md                               @ramachandran-007
 /docs/specs/                             @ramachandran-007
+# Database schema, its reviewed role catalog, and the scan that trusts migration 0003 (SR-96).
+/packages/persistence/src/revenueos_persistence/migrations/ @ramachandran-007
+/packages/persistence/src/revenueos_persistence/role_catalog.py @ramachandran-007
+/tests/ci/check_migrations.py            @ramachandran-007
 # CI workflows and pinned tools (SR-63).
 /.github/workflows/                      @ramachandran-007
 /.github/scripts/                        @ramachandran-007

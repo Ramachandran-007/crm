@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import re
 
+import psycopg
 import pytest
 from conftest import INSERT_GOAL, goal_row, run_migrate, seed_tenant
+from revenueos_contracts.columns import AUDIT_LOG_COLUMNS, CONSUMER_INBOX_COLUMNS, DOMAIN_EVENTS_COLUMNS
 from revenueos_contracts.events import OUTBOX_COLUMNS
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import IntegrityError
@@ -23,8 +25,10 @@ from revenueos_persistence import (
     tenant_transaction,
 )
 from revenueos_persistence.catalog import expected_policy_expr, rls_catalog_snapshot
+from revenueos_persistence.role_catalog import ROLE_BOUND_POLICIES, catalog_differences
 
-TENANT_TABLES = {"tenants", "goals", "goal_requests", "outbox_events"}
+S01_TENANT_TABLES = {"tenants", "goals", "goal_requests", "outbox_events"}
+TENANT_TABLES = S01_TENANT_TABLES | {"domain_events", "consumer_inbox", "audit_log"}
 
 pytestmark = pytest.mark.usefixtures("migrated")
 
@@ -60,7 +64,7 @@ def test_upgrade_downgrade_upgrade_cycle(owner_dsn: str, owner_engine: Engine) -
     assert _public_tables(owner_engine) == TENANT_TABLES | {"alembic_version"}
     cur = run_migrate("current", dsn=owner_dsn)
     assert cur.returncode == 0, cur.stderr
-    assert "0002_paused_budget (head)" in cur.stdout
+    assert "0003_s02_events (head)" in cur.stdout
 
     down = run_migrate("downgrade", "base", dsn=owner_dsn)
     assert down.returncode == 0, down.stderr
@@ -73,7 +77,7 @@ def test_upgrade_downgrade_upgrade_cycle(owner_dsn: str, owner_engine: Engine) -
     assert up.returncode == 0, up.stderr
     assert _public_tables(owner_engine) == TENANT_TABLES | {"alembic_version"}
     with owner_engine.connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0002_paused_budget"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003_s02_events"
 
 
 def test_no_sequences_and_uuid_primary_keys(owner_engine: Engine) -> None:
@@ -94,7 +98,9 @@ def test_no_sequences_and_uuid_primary_keys(owner_engine: Engine) -> None:
             ),
             {"t": sorted(TENANT_TABLES)},
         ).all()
-    assert sorted(pk_types) == sorted((t, "uuid") for t in TENANT_TABLES)
+    # consumer_inbox: one row per tenant, consumer name and event. Every other key is one uuid.
+    inbox = [("consumer_inbox", "text"), ("consumer_inbox", "uuid"), ("consumer_inbox", "uuid")]
+    assert sorted(pk_types) == sorted([(t, "uuid") for t in TENANT_TABLES - {"consumer_inbox"}] + inbox)
 
 
 def test_rls_catalog_is_compliant(owner_engine: Engine) -> None:
@@ -109,8 +115,10 @@ def test_rls_catalog_is_compliant(owner_engine: Engine) -> None:
         t = snap[name]
         assert t.rls_enabled and t.rls_forced, name
         assert t.owner == "revenueos_owner", name
-        assert len(t.policies) == 1, name
-        (p,) = t.policies
+        role_bound = {p.name for p in ROLE_BOUND_POLICIES if p.table == name}
+        assert {p["policyname"] for p in t.policies} == role_bound | {f"{name}_tenant_isolation"}, name
+        assert len(t.policies) == 1 + len(role_bound), name
+        (p,) = [p for p in t.policies if p["policyname"] not in role_bound]
         assert p["cmd"] == "ALL" and p["permissive"] == "PERMISSIVE"
         assert p["roles"] == ["public"]
         key = "id" if name == "tenants" else "tenant_id"
@@ -119,17 +127,27 @@ def test_rls_catalog_is_compliant(owner_engine: Engine) -> None:
         assert "NULLIF(current_setting('app.tenant_id'::text, true), ''::text)" in p["qual"]
 
 
-def test_outbox_columns_equal_contract(owner_engine: Engine) -> None:
-    with owner_engine.connect() as c:
-        cols = set(
+def _columns(engine: Engine, table: str) -> set[str]:
+    with engine.connect() as c:
+        return set(
             c.execute(
                 text(
-                    "SELECT attname FROM pg_attribute WHERE attrelid = 'outbox_events'::regclass "
+                    "SELECT attname FROM pg_attribute WHERE attrelid = to_regclass(:t) "
                     "AND attnum > 0 AND NOT attisdropped"
-                )
+                ),
+                {"t": table},
             ).scalars()
         )
-    assert cols == set(OUTBOX_COLUMNS)
+
+
+def test_outbox_columns_equal_contract(owner_engine: Engine) -> None:
+    assert _columns(owner_engine, "outbox_events") == set(OUTBOX_COLUMNS)
+
+
+def test_s02_table_columns_equal_contract(owner_engine: Engine) -> None:
+    assert _columns(owner_engine, "domain_events") == set(DOMAIN_EVENTS_COLUMNS)
+    assert _columns(owner_engine, "consumer_inbox") == set(CONSUMER_INBOX_COLUMNS)
+    assert _columns(owner_engine, "audit_log") == set(AUDIT_LOG_COLUMNS)
 
 
 def test_goal_status_check_matches_contract(owner_engine: Engine) -> None:
@@ -137,10 +155,13 @@ def test_goal_status_check_matches_contract(owner_engine: Engine) -> None:
 
     with owner_engine.connect() as c:
         defs = c.execute(
-            text("SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            text("SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint "
                  "WHERE conrelid = 'goals'::regclass AND contype = 'c'")
-        ).scalars().all()
-    (status_def,) = [d for d in defs if "status = ANY" in d]
+        ).all()
+    # 0003 adds interrupted-status rules that also list statuses; the value set has one CHECK.
+    others = {"goals_interrupted_status_values", "goals_interrupted_status_presence", "goals_interrupted_status_origin"}
+    ((name, status_def),) = [(n, d) for n, d in defs if "status = ANY" in d and n not in others]
+    assert name == "goals_status_check"
     for s in GoalStatus:
         assert f"'{s.value}'::text" in status_def
     assert status_def.count("::text") == len(GoalStatus) == 10  # no extra values; paused_budget included
@@ -156,13 +177,13 @@ def _status_values(engine: Engine) -> set[str]:
     return set(re.findall(r"'([a-z_]+)'::text", d))
 
 
-def _rls_and_grants(engine: Engine) -> tuple[list[str], dict[str, set[str]], list[tuple[str, str]]]:
+def _rls_and_grants(engine: Engine, tables: dict[str, set[str]]) -> tuple[list[str], dict[str, set[str]], list[tuple[str, str]]]:
     with engine.connect() as c:
         problems = rls_catalog_problems(c)
         privs = {
             t: {p for p in PRIVS if c.execute(text("SELECT has_table_privilege('revenueos_app', :t, :p)"),
                                                   {"t": t, "p": p}).scalar()}
-            for t in EXPECTED_APP_PRIVS
+            for t in tables
         }
         owners = sorted(
             (str(r[0]), str(r[1])) for r in c.execute(
@@ -178,25 +199,43 @@ def test_0002_is_reversible_and_keeps_rls_and_grants(owner_dsn: str, owner_engin
     from revenueos_contracts.lifecycle import GoalStatus
 
     contract = {s.value for s in GoalStatus}
-    at_head = _rls_and_grants(owner_engine)
+    at_head = _rls_and_grants(owner_engine, EXPECTED_APP_PRIVS)
     assert at_head[0] == [] and at_head[1] == EXPECTED_APP_PRIVS
+    assert _status_values(owner_engine) == contract
+
+    # 0003 -> 0002: the S01 schema with the S01 grants, exactly.
+    down = run_migrate("downgrade", "0002_paused_budget", dsn=owner_dsn)
+    assert down.returncode == 0, down.stderr
+    at_0002 = _rls_and_grants(owner_engine, S01_APP_PRIVS)
+    assert at_0002[0] == [] and at_0002[1] == S01_APP_PRIVS
+    assert _public_tables(owner_engine) == S01_TENANT_TABLES | {"alembic_version"}
     assert _status_values(owner_engine) == contract
 
     down = run_migrate("downgrade", "0001_a07", dsn=owner_dsn)
     assert down.returncode == 0, down.stderr
     assert _status_values(owner_engine) == contract - {"paused_budget"}
-    assert _rls_and_grants(owner_engine) == at_head
+    assert _rls_and_grants(owner_engine, S01_APP_PRIVS) == at_0002
+
+    up = run_migrate("upgrade", "0002_paused_budget", dsn=owner_dsn)
+    assert up.returncode == 0, up.stderr
+    assert _status_values(owner_engine) == contract
+    assert _rls_and_grants(owner_engine, S01_APP_PRIVS) == at_0002
 
     up = run_migrate("upgrade", "head", dsn=owner_dsn)
     assert up.returncode == 0, up.stderr
     assert _status_values(owner_engine) == contract
-    assert _rls_and_grants(owner_engine) == at_head
+    assert _rls_and_grants(owner_engine, EXPECTED_APP_PRIVS) == at_head
+    with owner_engine.connect() as c:
+        assert catalog_differences(c, purge_granted=False) == []
 
 
 def test_0002_paused_budget_accepted_and_downgrade_refused_while_used(
     owner_dsn: str, owner_engine: Engine
 ) -> None:
-    """A paused_budget goal can be stored at head; downgrading under it fails closed (no change)."""
+    """A paused_budget goal can be stored at 0002; downgrading under it fails closed (no change).
+    At 0002 on purpose: 0003 also wants an interrupted status, and has its own guard."""
+    down = run_migrate("downgrade", "0002_paused_budget", dsn=owner_dsn)
+    assert down.returncode == 0, down.stderr
     tid = seed_tenant(owner_engine)
     row = goal_row(tid)
     with tenant_transaction(owner_engine, tid) as conn:
@@ -215,6 +254,8 @@ def test_0002_paused_budget_accepted_and_downgrade_refused_while_used(
 
     with tenant_transaction(owner_engine, tid) as conn:
         conn.execute(text("UPDATE goals SET status = 'accepted' WHERE id = :id"), {"id": row["id"]})
+    up = run_migrate("upgrade", "head", dsn=owner_dsn)
+    assert up.returncode == 0, up.stderr
 
 
 def test_composite_tenant_foreign_key(owner_engine: Engine) -> None:
@@ -227,13 +268,76 @@ def test_composite_tenant_foreign_key(owner_engine: Engine) -> None:
     assert fk[1] is True and fk[2] is True
 
 
+VALUES_, PRESENCE, ORIGIN, ENTERED = (
+    "goals_interrupted_status_values",
+    "goals_interrupted_status_presence",
+    "goals_interrupted_status_origin",
+    "goals_status_entered_known",
+)
+
+
+@pytest.mark.parametrize(
+    ("status", "interrupted", "entered", "constraint"),
+    [
+        ("paused", None, "now()", PRESENCE),
+        ("paused_budget", None, "now()", PRESENCE),
+        ("blocked", None, "now()", PRESENCE),
+        ("paused", "paused", "now()", VALUES_),
+        ("paused", "cancelled", "now()", VALUES_),
+        ("paused", "failed", "now()", VALUES_),
+        ("paused", "Planning", "now()", VALUES_),
+        ("paused_budget", "cancelled", "now()", ORIGIN),
+        ("paused_budget", "accepted", "now()", ORIGIN),
+        ("blocked", "blocked", "now()", ORIGIN),
+        ("planning", "running", "now()", PRESENCE),
+        ("paused", "planning", "NULL", ENTERED),
+        ("paused_budget", "running", "NULL", ENTERED),
+    ],
+)
+def test_corrupt_goal_row_is_refused(
+    owner_engine: Engine, app_engine: Engine, status: str, interrupted: str | None, entered: str, constraint: str
+) -> None:
+    """NEG-19, NEG-22 (S02_SECURITY_REVIEW 13.3): the app role cannot store a goal whose interrupted
+    status is missing or invalid, or whose status has no start time, by INSERT or by UPDATE."""
+    tid = seed_tenant(owner_engine)
+    good, bad = goal_row(tid), goal_row(tid)
+    with tenant_transaction(app_engine, tid) as conn:
+        conn.execute(INSERT_GOAL, good)
+    changed = f"status = :s, interrupted_status = :i, status_entered_at = {entered}"
+    insert = str(INSERT_GOAL).replace("policy_version)", "policy_version, status, interrupted_status, status_entered_at)", 1)
+    insert = insert.rstrip().removesuffix(")") + f", :s, :i, {entered})"
+    values = {"s": status, "i": interrupted}
+    for sql, row in ((f"UPDATE goals SET {changed} WHERE id = :id", good), (insert, bad)):
+        with pytest.raises(IntegrityError) as ei, tenant_transaction(app_engine, tid) as conn:
+            conn.execute(text(sql), row | values)
+        assert isinstance(ei.value.orig, psycopg.errors.CheckViolation)  # 23514
+        assert ei.value.orig.diag.constraint_name == constraint
+    with tenant_transaction(app_engine, tid) as conn:  # control: valid rows by the same statements
+        for sql, row in ((f"UPDATE goals SET {changed} WHERE id = :id".replace(entered, "now()"), good),
+                         (insert.replace(entered, "now()"), bad)):  # fmt: skip
+            conn.execute(text(sql), row | {"s": "paused_budget", "i": "running"})
+        assert conn.execute(text("SELECT id, status FROM goals ORDER BY id")).all() == sorted(
+            [(good["id"], "paused_budget"), (bad["id"], "paused_budget")]
+        )
+    with tenant_transaction(owner_engine, tid) as conn:  # a moved goal would stop a later downgrade
+        conn.execute(text("DELETE FROM goals"))
+
+
 PRIVS = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
-EXPECTED_APP_PRIVS = {
+S01_APP_PRIVS = {
     "tenants": {"SELECT"},
     "goals": {"SELECT", "INSERT"},
     "goal_requests": {"SELECT", "INSERT"},
     "outbox_events": {"SELECT", "INSERT"},
     "alembic_version": {"SELECT"},
+}
+# Table-wide rights at head. has_table_privilege does not see column grants (INSERT on the outbox
+# envelope, UPDATE on five goals columns), so catalog_differences compares the full set as well.
+EXPECTED_APP_PRIVS = S01_APP_PRIVS | {
+    "outbox_events": {"SELECT"},
+    "domain_events": {"SELECT", "INSERT"},
+    "consumer_inbox": {"SELECT", "INSERT"},
+    "audit_log": {"INSERT"},
 }
 
 
@@ -246,7 +350,12 @@ def test_app_role_privileges_are_narrow(owner_engine: Engine) -> None:
                 if c.execute(text("SELECT has_table_privilege('revenueos_app', :t, :p)"), {"t": table, "p": p}).scalar()
             }
             assert got == expected, table
-        assert c.execute(text("SELECT has_schema_privilege('revenueos_app', 'public', 'CREATE')")).scalar() is False
+        for role in ("revenueos_app", "revenueos_relay", "revenueos_purge"):
+            may_create = text("SELECT has_schema_privilege(:r, 'public', 'CREATE')")
+            assert c.execute(may_create, {"r": role}).scalar() is False, role
+        # Every table and column grant of all three roles, every policy, the receipt constraints and
+        # the role attributes. Step B needs an operator and is undone by each downgrade: not here.
+        assert catalog_differences(c, purge_granted=False) == []
 
 
 def test_assert_db_role_safe_accepts_app(app_engine: Engine) -> None:
@@ -324,6 +433,15 @@ def test_migrate_refuses_bad_app_role_identifier(owner_dsn: str, owner_engine: E
     before = _snapshot(owner_engine)
     r = run_migrate("upgrade", "head", dsn=owner_dsn, extra_env={"REVENUEOS_APP_DB_ROLE": "x; drop table goals"})
     assert r.returncode != 0
+    assert _snapshot(owner_engine) == before
+
+
+@pytest.mark.parametrize("var", ["REVENUEOS_RELAY_DB_ROLE", "REVENUEOS_PURGE_DB_ROLE"])
+def test_migrate_refuses_another_relay_or_purge_role_name(owner_dsn: str, owner_engine: Engine, var: str) -> None:
+    before = _snapshot(owner_engine)
+    r = run_migrate("downgrade", "base", dsn=owner_dsn, extra_env={var: "revenueos_app"})
+    assert r.returncode == 2
+    assert f"{var.lower()}_differs_from_pinned_name" in r.stderr
     assert _snapshot(owner_engine) == before
 
 

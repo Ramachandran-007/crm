@@ -9,7 +9,8 @@
 #      port REVENUEOS_GATE_PG_PORT (55433), connection logging on. `down` first, so the cluster is
 #      initialised from blank every run. Never touches the developer stack or its volume.
 #   2  S01-SEC-16 (1)(2): no inspector and no non-superuser BYPASSRLS role before migrations
-#   3  migrate from blank (revenueos-migrate downgrade base; upgrade head) as the owner
+#   3  S02 operator step A (relay and purge roles; superuser over the container Unix socket only), migrate
+#      from blank (revenueos-migrate downgrade base; upgrade head) as the owner, S02 operator step B
 #   4  S01-SEC-16 (1)(2) again, after migrations
 #   5  seed synthetic tenants (revenueos-seed) as the owner -> infra/local/.state/gate-seed.env
 #   6  provision the inspector: tests/fixtures/create_inspector_role.sh (Q-61 (ADR-Q2) operator step,
@@ -102,11 +103,20 @@ roles_check() { # $1 expected inspector count, $2 expected non-superuser BYPASSR
 step "2. S01-SEC-16 (1)(2): roles on a blank cluster, before migrations"
 roles_check 0 "" "blank cluster"
 
+# S02 operator step with its SR-12 window (container clock). $1 = label, $2 = step.
+s02_operator() {
+  local t0; t0="$(container_now)"
+  $RUN --dsns s02-operator infra/local/s02-operator.sh "$2"
+  echo "$1 $t0 $(container_now)" >>"$OPWIN"
+}
+
 # ---- 3. migrate from blank (owner) --------------------------------------------------------------
-step "3. migrate from blank as the owner (H-SEC-2 REVENUEOS_MIGRATE_CMD)"
+step "3. S02 roles (step A), migrate from blank as the owner (H-SEC-2 REVENUEOS_MIGRATE_CMD), step B"
+s02_operator s02-step-a before-migration
 $RUN --dsns migration .venv/bin/revenueos-migrate downgrade base
 $RUN --dsns migration .venv/bin/revenueos-migrate upgrade head
 $RUN --dsns migration .venv/bin/revenueos-migrate current
+s02_operator s02-step-b after-migration
 
 step "4. S01-SEC-16 (1)(2): migrations created no inspector and no BYPASSRLS role"
 roles_check 0 "" "after migrations"

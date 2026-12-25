@@ -29,11 +29,13 @@ for ident in "$REVENUEOS_OWNER_USER" "$REVENUEOS_APP_USER" "$REVENUEOS_DB" "$REV
   fi
 done
 
-# Passwords are passed as psql variables and quoted with :'var' (never string-concatenated).
+# Passwords are read from the environment inside psql (\getenv), so they never appear in a process
+# argument list (SR-99), and are quoted with :'var' (never string-concatenated).
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres \
-  -v owner="$REVENUEOS_OWNER_USER" -v owner_pw="$REVENUEOS_OWNER_PASSWORD" \
-  -v app="$REVENUEOS_APP_USER"     -v app_pw="$REVENUEOS_APP_PASSWORD" \
+  -v owner="$REVENUEOS_OWNER_USER" -v app="$REVENUEOS_APP_USER" \
   -v db="$REVENUEOS_DB"            -v test_db="$REVENUEOS_TEST_DB" <<'SQL'
+\getenv owner_pw REVENUEOS_OWNER_PASSWORD
+\getenv app_pw REVENUEOS_APP_PASSWORD
 CREATE ROLE :"owner" LOGIN PASSWORD :'owner_pw'
   NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION INHERIT;
 CREATE ROLE :"app" LOGIN PASSWORD :'app_pw'

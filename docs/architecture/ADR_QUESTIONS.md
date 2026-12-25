@@ -507,3 +507,11 @@ Appended 2026-12-25 on top of HEAD `d9d6674`. Nothing above this section is chan
 Security-reviewer answers need no ID: DB design OQ-2, OQ-3, OQ-5 (review §4.5) and OQ-11 (review §5.2, SR-84); contract questions 7 and 8 (review §3.2). DB design OQ-9 is an owner action, not a question.
 
 **Next free ID.** As of 2026-12-25 (after the S02 designs): next free ID is **Q-172**. (This supersedes the note above, which is left as written.)
+
+## Added during S02 code (2026-12-25)
+
+| ID | Source | Question | Status | Who |
+|---|---|---|---|---|
+| Q-172 | `docs/evidence/S02_SECURITY_REVIEW.md` §17; `API_DESIGN.md` §9 | Should `GET /health/ready` also return 503 when `alembic_version` is not the code's head revision, or when the app role lacks its expected grants (read-only checks)? | Open. Default if unanswered: S02 keeps the S01 behaviour (`SELECT 1`); revisit with the S03 deploy profiles. Requests already fail closed. | OWN |
+
+**Next free ID.** As of 2026-12-25 (during S02 code): next free ID is **Q-173**. (This supersedes the note above, which is left as written.)

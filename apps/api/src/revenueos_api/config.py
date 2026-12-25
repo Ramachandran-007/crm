@@ -8,7 +8,9 @@ DSN naming (owner ruling §8 / §8.2): variables are named by ROLE, never by env
 The API reads exactly one DSN for connecting: ``REVENUEOS_APP_DATABASE_URL``. It never
 connects with ``REVENUEOS_MIGRATION_DATABASE_URL`` or ``REVENUEOS_INSPECTOR_DATABASE_URL``;
 the startup guard only checks the inspector variable's presence and parses the migration
-variable's user name to compare it with the app role (``profile_safety``). The retired names
+variable's user name to compare it with the app role (``profile_safety``). The relay and purge
+strings (S02_DB_RELAY_DESIGN.md §1.6) belong to other processes: if one is present the API
+refuses to start, in every profile, and never reads its value. The retired names
 ``REVENUEOS_DATABASE_URL`` / ``REVENUEOS_TEST_DATABASE_URL`` are ignored.
 
 Profiles (D-12, Q-64 (ADR-Q5)): ``REVENUEOS_ENV`` unset or empty means ``production``. Known values
@@ -44,6 +46,9 @@ __all__ = [
     "MAX_LIFETIME_SECONDS",
     "MAX_SKEW_SECONDS",
     "MIGRATION_DSN_ENV",
+    "OTHER_PROCESS_DSN_ENVS",
+    "PURGE_DSN_ENV",
+    "RELAY_DSN_ENV",
     "SUPPORTED_FAULT_POINTS",
     "SYNTHETIC_TOKEN_IDENTITY",
     "TOKEN_IDENTITY_ENV",
@@ -58,6 +63,9 @@ APPLICATION_NAME: Final = "revenueos-api"  # H-SEC-3: pg_stat_activity.applicati
 APP_DSN_ENV: Final = "REVENUEOS_APP_DATABASE_URL"
 MIGRATION_DSN_ENV: Final = "REVENUEOS_MIGRATION_DATABASE_URL"  # guard: parse user only, never connect
 INSPECTOR_DSN_ENV: Final = "REVENUEOS_INSPECTOR_DATABASE_URL"  # guard: presence only, never read
+RELAY_DSN_ENV: Final = "REVENUEOS_RELAY_DATABASE_URL"  # guard: presence only, never read
+PURGE_DSN_ENV: Final = "REVENUEOS_PURGE_DATABASE_URL"  # guard: presence only, never read
+OTHER_PROCESS_DSN_ENVS: Final = (RELAY_DSN_ENV, PURGE_DSN_ENV)
 FAULT_INJECT_ENV: Final = "REVENUEOS_FAULT_INJECT"
 
 # Pinned token identifiers (D-11). Outside local/test each must be set explicitly and must not be a
@@ -78,11 +86,25 @@ SYNTHETIC_TOKEN_IDENTITY: Final[Mapping[str, str]] = {
 #                      rollback, then 503 dependency_unavailable + Retry-After (FI-001/002, SR-05)
 #   rate_limited       force step 5 (429 rate_limited) on every request (HTTP_ERRORS §2.5 rows 4a/4b/5a)
 #   spend_cap_reached  force step 5 (429 spend_cap_reached) on POST /v1/goals (row 5b)
+#   after_goal_update / after_event_insert / after_audit_insert
+#                      simulated DB fault inside a command's transaction after that write (after both
+#                      event rows): everything rolls back, then 503 (S02 NEG-38, S02-SEC-41)
+#   refusal_audit_write  simulated DB fault in the separate audit transaction of a REFUSED command:
+#                      503 instead of the 4xx (S02 NEG-39, S02-SEC-42)
 #   unhandled_exception  a plain unexpected exception inside the /v1/goals handlers, before step 1:
 #                      500 internal_error, details null, nothing of the exception in the response
 #                      or the logs but its class name (Q-99 (SRQ-2), S01-ratified §8.5)
 SUPPORTED_FAULT_POINTS: Final = frozenset(
-    {"after_goal_insert", "rate_limited", "spend_cap_reached", "unhandled_exception"}
+    {
+        "after_goal_insert",
+        "after_goal_update",
+        "after_event_insert",
+        "after_audit_insert",
+        "refusal_audit_write",
+        "rate_limited",
+        "spend_cap_reached",
+        "unhandled_exception",
+    }
 )
 
 KNOWN_PROFILES: Final = frozenset({"local", "test", "staging", "pilot", "production"})

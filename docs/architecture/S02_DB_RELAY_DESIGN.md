@@ -99,6 +99,11 @@ CREATE POLICY outbox_events_relay_limit ON outbox_events AS RESTRICTIVE FOR ALL 
 CREATE POLICY outbox_events_relay_no_release ON outbox_events AS RESTRICTIVE FOR UPDATE TO revenueos_relay
   USING (quarantined_at IS NULL) WITH CHECK (true);
 
+-- RESTRICTIVE: no wait and no lease longer than 300 seconds from now (S02-T2, after SR-85).
+CREATE POLICY outbox_events_relay_bounded_wait ON outbox_events AS RESTRICTIVE FOR UPDATE TO revenueos_relay
+  USING (true) WITH CHECK (next_attempt_at <= now() + interval '300 seconds'
+                           AND (claimed_until IS NULL OR claimed_until <= now() + interval '300 seconds'));
+
 CREATE POLICY goal_requests_purge ON goal_requests FOR DELETE TO revenueos_purge
   USING (expires_at <= now());
 CREATE POLICY goal_requests_purge_limit ON goal_requests AS RESTRICTIVE FOR DELETE TO revenueos_purge
@@ -109,8 +114,9 @@ CREATE POLICY goal_requests_purge_limit ON goal_requests AS RESTRICTIVE FOR DELE
 - **What it adds.** The relay cannot set `published_at` to any time except `now()`, and cannot reach a row after it is published.
 - **Why `FOR ALL`.** One policy covers SELECT and UPDATE. INSERT and DELETE are stopped by missing grants.
 - **Why `no_release` covers UPDATE only.** The claim must still see quarantined rows, to hold back later versions of the same goal. The relay can put a row into quarantine, because the condition looks at the old row. It cannot then release, publish or reset it (proven, §8.8).
+- **Why `bounded_wait` (added in S02-T2; optional in SR-85).** The relay cannot park an event with one far `next_attempt_at` or one far `claimed_until`: both give 42501. It must come back at least every 300 seconds, or the event is due again for the next relay. So `backoff_cap` and `lease` can be at most 300 s, and a higher value needs a migration. If the database clock jumps back, an update that keeps a later time is refused until the clock catches up; nothing is lost. The reviewer proposed and proved the `next_attempt_at` part. The `claimed_until` part was added by the implementer and checked by the reviewer (S02_SECURITY_REVIEW §12).
 - **Alternative to `outbox_events_relay_limit`:** limit the S01 policy on `outbox_events` to the app and owner roles. Not chosen: it changes a signed S01 control.
-- **What the policies cannot stop.** The relay role can reset `attempts` on a waiting row, which causes extra deliveries that the inbox absorbs. It can also **hold back** any waiting event of any tenant, by quarantining it or by setting `next_attempt_at` far in the future (proven, §8.8). It cannot mark an undelivered event published: the receipt stops that (§2.2). The ledger keeps every event. §3.8 says how a held event is noticed.
+- **What the policies cannot stop.** The relay role can reset `attempts` on a waiting row, which causes extra deliveries that the inbox absorbs. It can also **hold back** any waiting event of any tenant, by quarantining it, or by moving `next_attempt_at` again and again, at most 300 seconds each time. It cannot mark an undelivered event published: the receipt stops that (§2.2). The ledger keeps every event. §3.8 says how a held event is noticed.
 - **The purge policies answer the open part of Q-74.** D-37 does not rule how the purge role reaches every tenant's rows; its default is "per-tenant runs or one narrow policy, either with security-reviewer approval". This design picks the narrow policy. The security reviewer approved the pair on condition of SR-77 (review §4.1). Per-tenant runs would need the role to read `tenants`, which D-37 does not grant.
 
 **"Documented and audited" (D-26) means here (SR-78):**
@@ -123,7 +129,7 @@ CREATE POLICY goal_requests_purge_limit ON goal_requests AS RESTRICTIVE FOR DELE
 
 ### 1.5 How the roles are created
 
-Never by a migration. One new file in the **existing** directory `infra/local` (a new directory under `infra/` invalidates `tests/gate_exclusions.toml`), for example `infra/local/provision-s02-roles.sh`. It follows `tests/fixtures/create_inspector_role.sh`: superuser over the container's Unix socket, passwords through the environment, safe to repeat, refuses outside `local` and `test`.
+Never by a migration. One new file in the **existing** directory `infra/local` (a new directory under `infra/` invalidates `tests/gate_exclusions.toml`), for example `infra/local/provision-s02-roles.sh`. It follows `tests/fixtures/create_inspector_role.sh`: superuser over the container's Unix socket, passwords through the environment (the server gets SCRAM verifiers only, SR-95), safe to repeat, refuses outside `local` and `test`.
 
 | Step | When | What |
 |---|---|---|
@@ -133,7 +139,7 @@ Never by a migration. One new file in the **existing** directory `infra/local` (
 
 Why step B refuses: the S01 tenant policy applies to every role. A purge role with DELETE but without its own two policies deletes **every** key, live or not, of any tenant it names in `app.tenant_id`, and a repeated request would then create a second goal (proven, §8.8).
 
-`env.py` must run `assert_privilege_target_safe` for the relay and purge roles as it does for the app role, with the names from `REVENUEOS_RELAY_DB_ROLE` and `REVENUEOS_PURGE_DB_ROLE` (defaults as above). Every stack that migrates (dev, test, gate, failure injection, CI, package tests) needs step A first. The inspector script must be run again after 0003.
+`env.py` runs `assert_privilege_target_safe` for the relay and purge roles as it does for the app role. Their names are fixed (`revenueos_relay`, `revenueos_purge`) because 0003 writes them into policy text. `REVENUEOS_RELAY_DB_ROLE` and `REVENUEOS_PURGE_DB_ROLE` may only repeat those names; env.py refuses any other value. Every stack that migrates (dev, test, gate, failure injection, CI, package tests) needs step A first. The inspector script must be run again after 0003.
 
 ### 1.6 Connection strings (for the owner to append under D-27)
 
@@ -150,11 +156,11 @@ Each new process runs its own startup check before any work: `assert_db_role_saf
 
 | Check | Why | Change |
 |---|---|---|
-| `rls_catalog_problems()` and S01-SEC-01 | Report every policy that is not tenant isolation. The five new policies are reported today (seen, §8.6). | A pinned list of exactly these five: name, table, role, command, kind and condition. Anything else still fails. |
+| `rls_catalog_problems()` and S01-SEC-01 | Report every policy that is not tenant isolation. The new policies are reported today (seen for five, §8.6). | A pinned list of exactly the six of §1.4: name, table, role, command, kind and condition. Anything else still fails. |
 | S01-SEC-04(b), S01-SEC-07(c) | They update the first non-key column. For `goals` that column is not granted, so they would still get 42501 and never reach the policy, against Q-73. | Use a granted column (`status`) for `goals` and require rowcount 0. |
 | S01-SEC-02, -03, -07 and the `row_security` probe | They need rows, and SELECT without an error, on every tenant table. `audit_log` gives 42501. | Accept 42501 for `audit_log` only, named explicitly (OQ-3, accepted by the reviewer). Paired with positive tests: cross-tenant INSERT refused, INSERT without a context refused, and the policy in the D-05 form (SR-81). |
 | `tests/security/_rows.py` | Needs a row factory per tenant table, and an outbox row now needs its ledger row. | Add factories. |
-| `packages/persistence/tests/test_migrations_db.py`: `TENANT_TABLES`, `test_rls_catalog_is_compliant` | Name the four S01 tables only. | Seven tables; the same pinned list of five policies. |
+| `packages/persistence/tests/test_migrations_db.py`: `TENANT_TABLES`, `test_rls_catalog_is_compliant` | Name the four S01 tables only. | Seven tables; the same pinned list of six policies. |
 | Same file: `EXPECTED_APP_PRIVS`, `test_app_role_privileges_are_narrow`, `test_0002_is_reversible_and_keeps_rls_and_grants` | They use `has_table_privilege`, which **ignores column grants**. After 0003 the INSERT on `outbox_events` reads false, and the five UPDATE columns of `goals` are not seen at all. | Compare the full table **and column** grants of all three roles with §1.2 (N-16). |
 | Same file: `test_upgrade_downgrade_upgrade_cycle` and every other test that migrates | 0003 needs the two roles. | Run step A first. |
 | `tests/security/_db.py`: `S01_MINIMUM_TENANT_TABLES` | Names the four S01 tables. | Require the three new ones too. |
@@ -282,7 +288,7 @@ Each guard was tested alone (proven, §8.7). The guards are CHECK constraints: a
 
 Condition SR-80, before code merges:
 
-- Any `CREATE`, `ALTER` or `DROP POLICY` fails unless its name **and text** are on a pinned list: `<table>_tenant_isolation` in the D-05 form, the five policies of §1.4, and `m0003_backfill` in 0003 only, created and dropped in the same file.
+- Any `CREATE`, `ALTER` or `DROP POLICY` fails unless its name **and text** are on a pinned list: `<table>_tenant_isolation` in the D-05 form, the six policies of §1.4, and `m0003_backfill` in 0003 only, created and dropped in the same file.
 - A table-level `GRANT UPDATE` or `GRANT SELECT` to the app, relay or purge role outside §1.2 fails.
 - The reviewer's probe migration stays as a self-test and must give 8 findings: the six of review §4.2, plus dropping either receipt constraint outside the 0003 downgrade (SR-86).
 
@@ -321,12 +327,13 @@ All values are proposals and unmeasured.
 
 | Setting | Value | Rule checked at startup |
 |---|---|---|
-| `batch` | 5 | 1 … 100 |
+| `batch` | 5 | 1 … 100, and at most (300 − 10) ÷ (number of consumers × `dispatch_timeout`): at most 29 with one consumer and 10 s (SR-94) |
 | `per_tenant` | 3 | 1 … `batch` |
 | `dispatch_timeout` | 10 s | `transaction_timeout` of the dispatcher's connection |
-| `lease` | 60 s | at least `batch` × number of consumers × `dispatch_timeout` + 10 s |
+| `lease` | 60 s | at least `batch` × number of consumers × `dispatch_timeout` + 10 s; at most 300 s (policy, §1.4) |
 | `max_attempts` | 8 | 1 … 100 |
-| `backoff_base`, `backoff_cap` | 1 s, 300 s | wait = least(cap, base × 2^(attempts − 1)) |
+| `backoff_base`, `backoff_cap` | 1 s, 300 s | wait = least(cap, base × 2^(attempts − 1)); cap at most 300 s (policy, §1.4) |
+| `REVENUEOS_HELD_EVENT_LIMIT_SECONDS` | 3600 s | at least `max_attempts` × (`lease` + `backoff_cap`) (§3.8) |
 | `poll_interval` | 1 s when idle | not used in run-once mode |
 
 ### 3.2 Time
@@ -424,7 +431,7 @@ A test ends a lease without waiting by setting `claimed_until = now()` with the 
 
 | Not guaranteed | Note |
 |---|---|
-| Delivery if the relay role is misused | It can hold an event back (quarantine, or a far `next_attempt_at`), but not mark it published. The operator check of §3.8 finds it |
+| Delivery if the relay role is misused | It can hold an event back (quarantine, or a wait of at most 300 s, repeated), but not mark it published. The operator check of §3.8 finds it |
 | Proof of delivery for more than one consumer | §2.9 |
 | Exactly-once **delivery** | Any crash between consumer commit and acknowledgement delivers again |
 | Exactly-once effect **outside this database** | The inbox cannot cover an external call. S02 has none; from S03 the effect needs its own idempotent key |
@@ -445,12 +452,21 @@ The receipt (§2.2) is the first line: the database refuses to mark an event pub
 |---|---|---|---|
 | Both receipt constraints exist and are validated | The relay, at startup | Every start | Constraints that were removed |
 | Published rows without an inbox row, per tenant, with the app string | The relay | At startup and at the end of a run-once run | Nothing while the constraints hold. **It still cannot see a tenant without a waiting event** (proven, §8.8). Kept because SR-78 (c) asks for it |
-| The same for all tenants, **plus every quarantined event and every event waiting longer than a set time** | Operator step, superuser over the Unix socket, read only | On demand, and before gate evidence is taken | Suppressed and held events of any tenant |
+| The same for all tenants, **plus every quarantined event of any age and every event waiting longer than the limit** | Operator step, superuser over the Unix socket, read only | On demand, and before gate evidence is taken | Suppressed and held events of any tenant |
 | The same through the inspector (D-06) | Tests | Every relay test | As above |
 
 A finding is an alert with the event id and tenant id. Nothing is repaired automatically.
 
-Residual: a quarantine alert comes from the relay process itself. A relay that has been taken over can quarantine or delay an event and stay silent. Then only the operator check finds it. The time limit for "waiting too long" is not set yet; the scratch check used 0 seconds.
+**Rules of the operator check and the inspector check (SR-85 item 1).**
+
+1. Every quarantined event is reported, whatever its age. There is no release in S02 (D-49), so it stays a finding.
+2. Every waiting event is reported when its `occurred_at` is older than the limit. The limit is **1 hour** (3600 s), in `REVENUEOS_HELD_EVENT_LIMIT_SECONDS`.
+3. The limit is at least `max_attempts` × (`lease` + `backoff_cap`). With the values of §3.1 this is 8 × (60 + 300) s = 2880 s, or 48 minutes. So a normal retry is not reported. The relay refuses to start if its settings give more than the limit. The check refuses a limit below 2880 s.
+4. The check runs before gate evidence is taken. Its output, with 0 findings, goes into `docs/evidence/S02_GATE.md`. If the check cannot run, that is not a clean result.
+
+Command: `infra/local/s02-operator.sh check-events`. Exit 0 is no finding, 3 is findings, 1 is a failure, 2 is refused. The operator check and `revenueos_persistence.held_events` (for the inspector) use one query file.
+
+**Residual (SR-85 item 3).** A quarantine alert comes from the relay process itself. A relay that has been taken over can quarantine or delay an event and stay silent. Then only the operator check finds it, and only when somebody runs it. This is accepted for local S02 only and **expires before S03**: from S03 a monitor outside the relay process must raise an alert on held events (S02-SEC-62).
 
 ---
 
@@ -568,7 +584,7 @@ Each is run as the named role itself, in a transaction that is rolled back unles
 | N-48 | Start the relay with no consumer, and with two | Refuses to start | U |
 | N-49 | Drop both receipt constraints in a throwaway database; suppress a tenant's only event | The suppression succeeds, the operator check finds it, and adding the CHECK again fails. The relay's startup check refuses | P; startup refusal U |
 | N-50 | Consumer reports success without an inbox row | `receipt_missing`; not published; delivered again after the lease | P |
-| N-51 | Relay sets `next_attempt_at` to infinity on a waiting event | Allowed; the operator check lists the event as waiting too long | update P; listing of this row U |
+| N-51 | Relay sets `next_attempt_at` or `claimed_until` to infinity, or to more than 300 s from now, on a waiting event | 42501. 300 s is allowed. An event that waits longer than the limit is listed by the operator check | P in S02-T2 (`test_s02_roles_db.py`); the run in §8.8 is from before `bounded_wait` |
 
 ---
 
@@ -1006,6 +1022,7 @@ From `docs/evidence/S02_SECURITY_REVIEW.md` §3.4, §4.4 and §5.2. The implemen
 | SR-84 | The delivery receipt is in 0003 and in the acknowledgement; N-42 passes as a product test. The operator and inspector checks stay as the second line. Until then SR-78 (c) stays open. | §2.2, §3.5, §3.8 |
 | SR-81 | The S01 assertions are widened, not dropped. The privilege test compares the full table and column grants with §1.2. The `audit_log` exception is paired with positive tests. | §1.7 |
 | M7 | Writes to `audit_log` never use `RETURNING`. Migration 0003 and the API ship in one change. | §2.6, §2.7 |
+| SR-85 | The operator check and the inspector check report every quarantined event and every event waiting longer than 1 hour. The relay refuses settings that do not fit the limit. The output with 0 findings is in the gate record. | §3.8 |
 | M3 | Every consumer counts dropped payload fields in a metric, without names or values. | §3.4 |
 
 ### 9.3 Recorded risks
@@ -1014,4 +1031,5 @@ From `docs/evidence/S02_SECURITY_REVIEW.md` §3.4, §4.4 and §5.2. The implemen
 |---|---|---|
 | SR-82 (Low, residual) | Row counts across all tenants are visible to every role. | Revisit before any pilot with more than one real tenant (§1.3) |
 | SR-84 limit | The receipt proves one consumer. | The stage that adds a second consumer (§2.9) |
+| **SR-85 residual (accepted for local S02 only)** | A relay that has been taken over can hold an event back without an alert. Only the operator check finds it (§3.8). | **Expires before S03.** By then a monitor outside the relay process raises an alert on held events (S02-SEC-62) |
 | **SR-83 (Medium, accepted by the security reviewer for local S02 only)** | One relay process holds the relay and the app string. Whoever takes it over can read and write every tenant, within the app role's rights. | **Expires at the first non-local deployment.** By then the dispatcher runs as a separate process, or the owner has ruled on a separate design |

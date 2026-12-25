@@ -226,3 +226,31 @@ def test_tenant_transaction_rejects_nil_uuid() -> None:
     engine = create_engine("postgresql+psycopg://nobody:example-x@127.0.0.1:1/none")
     with pytest.raises(TenantContextError), tenant_transaction(engine, uuid.UUID(int=0)):
         pytest.fail("must not enter")
+
+
+# ---- held-event limit and relay settings (SR-85) ------------------------------------------
+
+
+def test_default_relay_settings_fit_the_held_event_limit() -> None:
+    from revenueos_persistence.held_events import HELD_EVENT_LIMIT_SECONDS, assert_limit_covers_settings
+
+    assert HELD_EVENT_LIMIT_SECONDS == 3600
+    assert_limit_covers_settings(max_attempts=8, lease_seconds=60, backoff_cap_seconds=300)  # 48 minutes
+    assert_limit_covers_settings(max_attempts=10, lease_seconds=60, backoff_cap_seconds=300)  # exactly 1 hour
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"max_attempts": 11, "lease_seconds": 60, "backoff_cap_seconds": 300},
+        {"max_attempts": 8, "lease_seconds": 60, "backoff_cap_seconds": 300, "limit_seconds": 2879},
+        {"max_attempts": 1, "lease_seconds": 301, "backoff_cap_seconds": 300},
+        {"max_attempts": 1, "lease_seconds": 60, "backoff_cap_seconds": 301},
+        {"max_attempts": 0, "lease_seconds": 60, "backoff_cap_seconds": 300},
+    ],
+)
+def test_relay_settings_outside_the_limit_or_policy_refuse(settings: dict[str, int]) -> None:
+    from revenueos_persistence.held_events import HeldEventSettingsError, assert_limit_covers_settings
+
+    with pytest.raises(HeldEventSettingsError):
+        assert_limit_covers_settings(**settings)

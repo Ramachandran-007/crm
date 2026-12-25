@@ -1,4 +1,12 @@
-# API design: S01 goal intake (`apps/api`, package `revenueos_api`)
+# API design: goal intake, commands and events (`apps/api`, package `revenueos_api`)
+
+**S02 (ticket S02-T4, 2026-12-25): implemented, unreviewed, not merged.** Added: the command route
+and the event read (§3.1 to §3.3), the ledger and audit writes (§4.1, §4.2), D-47 in token
+verification (§3 step 3), start-up check 2a (§5) and four fault points (§7.1). It needs contracts
+0.4.0 and schema 0003. Sources: `S02_COMMAND_CONTRACT.md`, `S02_DB_RELAY_DESIGN.md`, D-26 to D-51.
+S01 answers do not change, except that a token with `agent` and a human role now gets 401 (D-47).
+
+The status of the S01 part, as written in S01:
 
 Status: **implemented, unreviewed** (Backend Agent, S01 step 3 of `docs/decisions/S01-ratified.md`
 §8.3; tickets ROS-002, ROS-003, ROS-005, ROS-006, ROS-007), plus the §8.4 follow-ups that fall to
@@ -18,20 +26,22 @@ adjacent pairs, R1/R2 routing steps), `packages/contracts` v0.3.2, `packages/per
 
 | Route | Purpose |
 |---|---|
-| `POST /v1/goals` | Accept a `GoalCreateV1` and answer `202 GoalAcceptedV1`. One transaction writes `goal_requests`, `goals` and `outbox_events`. |
+| `POST /v1/goals` | Accept a `GoalCreateV1` and answer `202 GoalAcceptedV1`. One transaction writes `goal_requests`, `goals`, `domain_events` and `outbox_events` (D-51). |
+| `POST /v1/goals/{goal_id}/commands` | S02. Pause, resume or cancel: `200 GoalCommandResultV1`. In S02 no resume can succeed through the product (D-45). |
+| `GET /v1/goals/{goal_id}/events` | S02. `200 GoalEventPageV1`: the goal's events, oldest first, from `domain_events`. |
 | `GET /v1/goals/{goal_id}` | `200 GoalReadV1`, scoped to the caller's tenant. |
 | `GET /health/live` | `{"status":"live"}`. The process is up; no DB access. |
 | `GET /health/ready` | `{"status":"ready"}` after one `SELECT 1` on the pool; `503 dependency_unavailable` + `Retry-After` otherwise. |
 
 Any other path returns 404 `not_found` as an ErrorV1, for **every** method (never 405). A known
 path with a method it does not serve returns **405 `method_not_allowed`** (contracts 0.3.1, Q-66 (ADR-Q7)
-owner override) with an `Allow` header listing exactly the served methods (`POST` for `/v1/goals`,
-`GET` for the other three routes; `HEAD` is not served, so it is not listed), `details: null` and no
+owner override) with an `Allow` header listing exactly the served methods (`POST` for `/v1/goals`
+and the command route, `GET` for the other routes; `HEAD` is not served, so it is not listed), `details: null` and no
 `Retry-After`. `/docs`, `/redoc` and `/openapi.json` are disabled, and trailing-slash redirects are
 off.
 
-S01 has no external effect of any kind. The outbox row is the only record of the event, and no
-relay exists yet. Any future external effect goes through the policy/tool gateway (AGENTS.md).
+The API has no external effect of any kind. It writes each event twice in the same transaction: the
+permanent `domain_events` row and the `outbox_events` delivery row (D-30). Delivery is the relay's job. Any future external effect goes through the policy/tool gateway (AGENTS.md).
 
 ## 2. Module map (framework-free core, thin HTTP edge)
 
@@ -39,14 +49,16 @@ relay exists yet. Any future external effect goes through the policy/tool gatewa
 |---|---|---|
 | `cli.py` | `revenueos-api` console script (H-SEC-1). Takes no arguments. Refuses with one stderr line and an exit code. | no |
 | `bootstrap.py` | `build_runtime(env)`: config + key → `assert_profile_safety()` (once; it builds the engine through a factory) → verifier → store. Runs before the port is bound. | no |
-| `profile_safety.py` | `assert_profile_safety()` (§1.1 + Q-65 (ADR-Q6) + §8.2 + SR-08 + §8.5 tzdata), seven checks in a fixed order, including the DB startup wait. The only guard sequence (SR-09). | no |
+| `profile_safety.py` | `assert_profile_safety()` (§1.1 + Q-65 (ADR-Q6) + §8.2 + SR-08 + §8.5 tzdata), eight checks in a fixed order, including the DB startup wait. The only guard sequence (SR-09). | no |
 | `spend_window.py` | `REVENUEOS_SPEND_WINDOW_TZ` resolution (unset ⇒ default, empty stays empty); the zone is loaded by `revenueos_contracts.load_spend_window_zone` (contracts 0.3.2, pinned `tzdata` only; §5 check 6). | no |
 | `config.py` | `Settings.from_env`. The API reads exactly one DSN, `REVENUEOS_APP_DATABASE_URL`. | no |
 | `keys.py` | Ed25519 public-key loader (PEM LF/CRLF, DER, JWK without `d`, raw 32 bytes). Fingerprint = sha256 of the raw public key. | no |
 | `tokens.py` | `verify_synthetic_token(token, *, now)` (H-SEC-7) and `principal_from_authorization`. | no |
-| `capabilities.py` | CAPABILITY_POLICY §4.1 role → capability matrix. | no |
-| `http_checks.py` | Pure step functions for 413, 415, 422-parse, Idempotency-Key, 422-validation and path id. | no |
-| `store.py` | `GoalStore`: tenant status, read-only idempotency lookup, D-09 transaction, goal read. | no |
+| `capabilities.py` | CAPABILITY_POLICY §4.1 role → capability matrix; human and agent role lists (D-47); who may send which command (D-35, D-43). | no |
+| `audit.py` | `CommandAttempt` (what is known about a command request, step by step) and the `AuditRecordV1` built from it. | no |
+| `metrics.py` | Two in-process counters, each increment written as a JSON log record (`event: metric.<name>`, `count`, `total`). There is no metrics backend yet. | no |
+| `http_checks.py` | Pure step functions for 413, 415, 422-parse, Idempotency-Key, 422-validation, path id and event query. | no |
+| `store.py` | `GoalStore`: tenant status, read-only idempotency lookup, D-09 transaction, goal read; the command transaction, the refusal record and the event read. The only writer of events and of `row_version`. | no |
 | `errors.py` | `ApiError`, ErrorV1 bodies, `Retry-After` / `WWW-Authenticate` headers. | no |
 | `jsonlog.py` | JSON lines logging with an allow-listed field set (H-SEC-9). | no |
 | `app.py` | FastAPI routes and middleware. Runs the steps in `ERROR_CHECK_ORDER`. | yes |
@@ -64,7 +76,7 @@ walk-through and §2.5 is the adjacent-pair matrix (rows R-a…R-d for routing).
 | R2 | method | 405 `method_not_allowed` + `Allow` | Starlette router (`Match.PARTIAL`), from the request line only: **no body byte is read** (unit test drives the ASGI app and asserts `receive` is never called), no auth, no tenant state, no DB. So an oversized, wrongly typed, unauthenticated `PUT /v1/goals` is 405, not 413/415/401 (restrictive default; ADR question Q-96 (Q-14) in HTTP_ERRORS §2.6). |
 | 1 | body_size | 413 `payload_too_large` | Bytes are counted **while streaming**: `read_body_capped` sums the lengths of the chunks it actually receives and stops with 413 at the chunk that takes the total past 65,536 (`DEFAULT_MAX_BODY_BYTES` = 64 KiB, D-21). A declared `Content-Length` above the limit is only a fast path; a declared length that is **smaller** than the body (or absent, chunked) cannot bypass the cap, because the declared value is never used as the count. This is the §8.4 condition for deferring the lying-`Content-Length` HTTP/1.1 case to the edge (Q-89 (BE-Q2)); unit tests feed the ASGI app `Content-Length: 10` / `0` / `65536` / none with 81,920 bytes → 413. No DB access, no auth. |
 | 2 | content_type | 415 `unsupported_media_type` | Exactly one `Content-Type`, equal to `application/json` with at most `charset=utf-8`. Any `Content-Encoding` other than `identity` is refused. |
-| 3 | authn | 401 `unauthenticated` + `WWW-Authenticate: Bearer realm="revenueos"` | Exactly one `Authorization: Bearer <jws>` header. EdDSA only, pinned `kid`/`iss`/`aud`, strict header `{alg,typ,kid}`, signature checked before claims are parsed. Skew ≤ 60 s, lifetime ≤ 900 s (D-11). An **unknown tenant** (tenant status lookup returns no row) gets the same 401 body and headers as a bad signature; the reason (`auth_reason`) goes only to the log. |
+| 3 | authn | 401 `unauthenticated` + `WWW-Authenticate: Bearer realm="revenueos"` | Exactly one `Authorization: Bearer <jws>` header. EdDSA only, pinned `kid`/`iss`/`aud`, strict header `{alg,typ,kid}`, signature checked before claims are parsed. Skew ≤ 60 s, lifetime ≤ 900 s (D-11). An **unknown tenant** (tenant status lookup returns no row) gets the same 401 body and headers as a bad signature; the reason (`auth_reason`) goes only to the log. The last check of the token, on every route (D-47): `agent` together with a human role is the same 401, `auth_reason` `agent_with_human_role`, before any database read. |
 | 4 | tenant_status_and_capability | 403 `forbidden` | The tenant status is read from the DB **on every request**, with no cache (H-SEC-4, Q-69 (ADR-Q10)). Anything other than `active` → 403. Then `goal.create` (`business_owner`, `enterprise_supervisor`). This runs before any idempotency lookup, so a suspended tenant can never replay a cached 202 (the D-04 property, S01-SEC-37). |
 | 5 | rate_and_spend | 429 `rate_limited` / `spend_cap_reached` + `Retry-After` | Reserved. S01 has no limiter and no spend enforcement (Q-70 (Q-8) ships in S04). In the test profile only, `REVENUEOS_FAULT_INJECT=rate_limited` / `spend_cap_reached` forces this step (§7.1, Q-90 (BE-Q1), approved with conditions). |
 | 6 | parse_canonical | 422 `validation_failed` | `parse_json_strict`: UTF-8, no BOM, no duplicate keys, an object at the top level. Number rule (§8.2): integers only, within ±(2^53−1); `.`, `e`, `E` and `-0` are refused. Then `Idempotency-Key`: exactly one header, contract syntax. |
@@ -75,6 +87,44 @@ walk-through and §2.5 is the adjacent-pair matrix (rows R-a…R-d for routing).
 `GET /v1/goals/{id}`: 401 → 403 (tenant status, then `goal.read`: also `security_compliance`) →
 429 (reserved) → 422 (malformed id, value not echoed) → 404 (absent **or** another tenant's goal,
 same body) → 200.
+
+### 3.1 `POST /v1/goals/{goal_id}/commands` (S02)
+
+The order is `revenueos_contracts.COMMAND_CHECK_ORDER` (S02_COMMAND_CONTRACT.md §4.2). Steps R1 to 3
+are those of the table above. "Reason" is the `refusal_reason` of the audit record.
+
+| # | Status / code | Reason and implementation |
+|---|---|---|
+| 4 | 403 `forbidden` | `tenant_not_active`, then `agent_not_permitted`, then `capability_missing` (`goal.command`). The body has been read as bytes but not parsed. |
+| 5 | 429 `rate_limited` | `rate_limited`, only by the test hook. `spend_cap_reached` is for new goals and never applies here. |
+| 6 | 422 `validation_failed` | `body_invalid` (strict JSON), then `idempotency_key_invalid`. |
+| 6a | 403 `forbidden` | Only if `command` is exactly the string `resume`: `step_up_unavailable` for any token that holds `enterprise_supervisor`, then `command_not_permitted`. Before the lookup, so no stored answer can leak. |
+| 7 | 200 replay, or 409 | `idempotency_key_conflict`. The goal id is part of the fingerprint (D-44). If the path id is not a UUID and the key exists, 409 without computing a fingerprint. |
+| 8 | 422 `validation_failed` | `validation_failed`: path id **and** body, all errors in one list, path first. |
+| 9 to 11 | 404, 409 `version_conflict`, 409 `invalid_transition` | Decided in the transaction (§4.1) by `revenueos_contracts.decide_goal_command`. |
+
+**Refusals.** Every refusal from step 4 on is one exception type. Its audit record is written in its own
+transaction before the answer is sent (§4.2). 401, 500, 503 and replays have no audit record: the
+access log shows them. If the decision carries an alert (corrupt stored status), a log record
+`event: goal_command_alert` is written whatever the outcome was.
+
+**Log.** `outcome` is `applied`, `no_change`, `replayed` or `replayed_race`; a refusal has `reason`.
+`goal_id` is logged only after a success or in an alert. The key appears only as a hash prefix, as in S01.
+
+### 3.2 `GET /v1/goals/{goal_id}/events` (S02)
+
+401 → 403 (tenant status, then `goal.events.read`: owner, supervisor, security) → 429 (reserved) →
+422 (path id, `limit`, `cursor`, unknown or repeated parameters, all listed) → 404 → 422 (the cursor
+position is after the goal's last event; the same body as any other bad cursor) → 200. The 404 comes
+before the last 422, so a forged position says nothing about another tenant's goal.
+
+### 3.3 Reading stored events
+
+`read_events` is a consumer (D-29): it reads rows through `parse_event_for_consumer`. An unknown payload
+field is dropped and counted (`event_payload_fields_dropped`, with the event type and the number, never
+the name). A row that the contract refuses is a 500, not a page with a hole.
+
+### 3.4 Every response
 
 Every response carries `x-request-id` (`req-` + 32 hex, equal to `ErrorV1.request_id`),
 `cache-control: no-store` and `x-content-type-options: nosniff`, and no `server` header.
@@ -100,10 +150,16 @@ BEGIN; set_config('app.tenant_id', …, true)
   if no row:  SELECT winner → same principal+fingerprint ? winner's 202 : 409   (race loser)
   else:       INSERT INTO goals (…)                          -- goal_spec without intent
               [test only: fault point after_goal_insert → simulated DB fault → rollback → 503]
-              INSERT INTO outbox_events (…)                  -- goal.created EventEnvelopeV1
+              INSERT INTO domain_events (…)                  -- goal.created EventEnvelopeV1 (S02, D-51)
+              INSERT INTO outbox_events (…)                  -- the same values (FK to the ledger row)
 COMMIT                                                       -- deferred FK goal_requests→goals
 ```
 
+* **Compare first, then parse (M1).** Both POST routes share one key space, so a key can hold the
+  answer of the other route. Principal and fingerprint are compared before the stored answer is parsed.
+  Anything that is not the same request is the one 409.
+* `goal.created` keeps `occurred_at_utc` from this host's clock, as in S01 (S02_COMMAND_CONTRACT.md §5.3
+  describes it so). Command events and audit records use the database's `now()`.
 * `goal_requests` stores `principal_id`, `request_fingerprint`, `response_status` (202) and
   `response_summary` (the `GoalAcceptedV1` ids). It never stores the request body.
   `expires_at = created_at + 7 days` comes from the column defaults and the CHECK (D-23).
@@ -131,6 +187,42 @@ COMMIT                                                       -- deferred FK goal
   `details: null`, identical to a real DB outage at that point. The access log line carries
   `reason: "injected_db_fault"` so evidence can show the 503 was forced.
 
+### 4.1 Command transaction (S02)
+
+One tenant transaction, READ COMMITTED (`GoalStore.execute_command`):
+
+```
+BEGIN; set_config('app.tenant_id', …, true)
+  SELECT status FROM tenants                                  -- suspended since step 4 → 403
+  SELECT status, row_version, interrupted_status, status_entered_at, now() FROM goals
+  SELECT … FROM goal_requests WHERE key                       -- found: replay or 409
+  no goal → 404;  decide_goal_command(…) → refused: roll back, then §4.2
+  INSERT INTO goal_requests (… 200 …) ON CONFLICT DO NOTHING RETURNING id
+    if no row: SELECT winner → replay or 409
+  applied only:
+    UPDATE goals SET … WHERE tenant_id, id, status = <read>, row_version = <read>
+      0 rows → read the goal again → version_conflict         -- never a retry
+    INSERT INTO domain_events; INSERT INTO outbox_events      -- same values
+  INSERT INTO audit_log                                       -- applied or no_change; no RETURNING (M7)
+COMMIT
+```
+
+* **The key is read after the goal** (S02_COMMAND_CONTRACT.md §4.2). The other order is wrong: a request that reads "no key", waits,
+  and then reads the goal as changed by its own duplicate would get `version_conflict` instead of the
+  stored answer. With this order, whoever sees the change also sees the key. If both reads are early,
+  the insert of the key blocks and finds the winner. Test: NEG-14, 25 rounds of 20 equal requests.
+* The refusals of steps 7 to 11 roll the transaction back. A refused command never reserves its key.
+* `audit_log` is written without `RETURNING`: the app role may insert there and may not read.
+* 503 mapping is the one of §4.
+
+### 4.2 Refusal record (S02)
+
+`GoalStore.record_refusal` runs after the command's transaction has ended: `BEGIN`, tenant context,
+`SELECT now()`, `INSERT INTO audit_log`, `COMMIT`. It does not require an active tenant. If it raises
+anything at all, the answer is 503 `dependency_unavailable` with `Retry-After`, `reason:
+command_audit_unavailable`, and the counter `command_audit_write_failed` goes up (D-36). Any client that
+can get a 403 can therefore make the API write one small row (SR-73: at most 2 KiB, asserted).
+
 ## 5. Startup guard: `assert_profile_safety()` (§1.1, Q-64 (ADR-Q5), Q-65 (ADR-Q6), §8.2, SR-08)
 
 The guard runs before the port is bound. The first failing check is reported as one stderr line,
@@ -141,7 +233,8 @@ password, key material or a configured token identifier.
 |---|---|---|---|
 | 1 | `unknown_profile` | `REVENUEOS_ENV` is not exactly `local`, `test`, `staging`, `pilot` or `production`. Unset or empty means `production`. Case and whitespace are not normalised. | all |
 | 2 | `inspector_url` | `REVENUEOS_INSPECTOR_DATABASE_URL` is present (even empty). Only its presence is checked; the API never connects with it. | outside local/test |
-| 3 | `fault_inject` | `REVENUEOS_FAULT_INJECT` is present (even empty) and the profile is not `test`; or, in `test`, it names an unsupported point. Covers all four points, so the Q-90 (BE-Q1) forced-429 hook and the Q-99 (SRQ-2) 500 hook are refused outside `test`. | all |
+| 2a | `relay_or_purge_url` (S02) | `REVENUEOS_RELAY_DATABASE_URL` or `REVENUEOS_PURGE_DATABASE_URL` is present (even empty): no process gets a connection string it does not need (S02_DB_RELAY_DESIGN.md §1.6). Only presence is checked. | **all** |
+| 3 | `fault_inject` | `REVENUEOS_FAULT_INJECT` is present (even empty) and the profile is not `test`; or, in `test`, it names an unsupported point. Covers every point of §7.1, so the Q-90 (BE-Q1) forced-429 hook and the Q-99 (SRQ-2) 500 hook are refused outside `test`. | all |
 | 4 | `synthetic_key` | The loaded verification key's fingerprint equals the committed synthetic key, whatever the file encoding. | outside local/test |
 | 5 | `token_config` (SR-08) | `REVENUEOS_TOKEN_ISSUER`, `REVENUEOS_TOKEN_AUDIENCE` or `REVENUEOS_TOKEN_KID` is unset, empty or blank; or, in comparison form (see below), **equals** any synthetic identifier (the synthetic issuer, audience or kid, in any of the three variables) or the synthetic key fingerprint; or **contains** the synthetic issuer, kid or fingerprint (derived dev values). The audience word `revenueos-api` is refused only as an exact value. | outside local/test |
 | 6 | `spend_window_tz` (§8.5 "tzdata") | `REVENUEOS_SPEND_WINDOW_TZ` (unset ⇒ `Asia/Kolkata`) is refused by `revenueos_contracts.load_spend_window_zone` (contracts 0.3.2), which loads zones **only from the pinned `tzdata` package, never the host tz database**. Refused: present but empty; not exactly an IANA key (no trimming, so padded values, absolute paths, `..` and POSIX TZ strings such as `IST-5:30` are refused); host-dependent (`localtime`, `posixrules`, `Factory`, anything under `posix/` or `right/`, refused even where the host has them); not a zone in the pinned tzdata (unknown, a directory such as `Asia`); tzdata missing or broken. Any other loader exception is also a refusal (fail closed). The internal detail names only the contracts `reason`, never the value; the stderr line is just `profile_safety_refused:spend_window_tz`. Reads tz data only; nothing is connected. | **all** |
@@ -168,18 +261,32 @@ Check 7 has two parts:
 * **Pre-connect:** the app DSN has no user, names a forbidden user (superuser), or names the same
   user as `REVENUEOS_MIGRATION_DATABASE_URL`, `REVENUEOS_INSPECTOR_DATABASE_URL` or
   `REVENUEOS_MIGRATION_DB_ROLE`. The other DSNs are only parsed for the comparison, never
-  connected.
-* **Connected:** the role fails `revenueos_persistence.assert_db_role_safe(conn, migration_role=…)`
+  connected. Then the allowlist (SR-98, S02-SEC-19): the user must be exactly `revenueos_app`
+  (`role_catalog.APP_ROLE`), and the query must not hold a `user` parameter, because the driver
+  would connect as that user instead.
+* **Connected:** the server's `current_user` is not `revenueos_app`, or the role fails `revenueos_persistence.assert_db_role_safe(conn, migration_role=…)`
   (superuser, BYPASSRLS, memberships, ownership, migration role …). As defence in depth, the API
   also refuses when the role is a tenant-table owner, or a **transitive** member of any superuser
   or BYPASSRLS role.
+
+**The role name is pinned (SR-98).** `REVENUEOS_APP_DB_ROLE` renames the role that migrations grant to; the
+API does not read it. A setting that says which role is the right one could name the relay or the purge
+role, and the allowlist would then prove nothing. The reviewed grant catalog and the two other processes
+also use the fixed names. So the API does not start in a deployment that renames the app role
+(`REVENUEOS_APP_USER`, `REVENUEOS_APP_DB_ROLE`).
+
+**Not checked at start-up:** the exact grants (`role_catalog.role_differences`). On a database without
+the schema that comparison reports 44 differences, so the API could not be started before the migration,
+which works today. Consequence, observed: `/health/ready` is only `SELECT 1`, so it stays 200 when the
+role lacks a grant, when the schema is older or missing, and when the database is read-only, while
+`POST /v1/goals` answers 500. See §9.
 
 **One sequence (SR-09).** `bootstrap.build_runtime` parses `Settings`, loads the key and then calls
 `assert_profile_safety(env, verification_key=key, engine=<factory>, db_wait_s=REVENUEOS_DB_STARTUP_WAIT_S)`
 exactly once; it calls no component check itself (a unit test asserts this on the module's AST).
 The guard calls the engine factory only after checks 1–6 and the pre-connect part of 7 passed,
 waits for PostgreSQL, runs the connected part of 7, and disposes the engine if it refuses. The run
-command (`cli`) additionally calls `assert_env_profile_safety` (checks 1–3, the same functions) once
+command (`cli`) additionally calls `assert_env_profile_safety` (checks 1 to 3 with 2a, the same functions) once
 before configuring logging, purely as an early exit; `build_runtime` repeats them inside the guard.
 
 Platform interface (A07_RLS_DESIGN §7): `assert_db_role_check` calls
@@ -199,9 +306,10 @@ Other refusals:
 | Variable | Default | Notes |
 |---|---|---|
 | `REVENUEOS_ENV` | unset ⇒ `production` | `local` \| `test` \| `staging` \| `pilot` \| `production`. Any other value is refused. |
-| `REVENUEOS_APP_DATABASE_URL` | required | `postgresql://example-app-user:example-password@127.0.0.1:55432/example_db`. The **only** DSN the API connects with. |
+| `REVENUEOS_APP_DATABASE_URL` | required | The user must be `revenueos_app` (§5 check 7). `postgresql://example-app-user:example-password@127.0.0.1:55432/example_db`. The **only** DSN the API connects with. |
 | `REVENUEOS_MIGRATION_DATABASE_URL` | unset | Never connected. If set, only its user is compared (check 7). |
 | `REVENUEOS_INSPECTOR_DATABASE_URL` | unset | Never connected. Presence outside local/test → refusal. Its user is compared (check 7). |
+| `REVENUEOS_RELAY_DATABASE_URL`, `REVENUEOS_PURGE_DATABASE_URL` | must be absent | S02. Present in any profile, even empty → `profile_safety_refused:relay_or_purge_url` (§5 check 2a). |
 | `REVENUEOS_MIGRATION_DB_ROLE` | unset | Name of the migration role (not a secret). Compared in check 7. |
 | `REVENUEOS_API_HOST` / `REVENUEOS_API_PORT` | `127.0.0.1` / `8000` | H-SEC-1. |
 | `REVENUEOS_DB_POOL_SIZE` | `5` (1..100) | `max_overflow=0`. H-SEC-5 (the A-07 gate sets 1). |
@@ -213,7 +321,7 @@ Other refusals:
 | `REVENUEOS_TOKEN_MAX_LIFETIME_SECONDS` | `900` (max 900) | D-11. |
 | `REVENUEOS_LOG_LEVEL` | `INFO` | `DEBUG` \| `INFO` \| `WARNING` \| `ERROR`. |
 | `REVENUEOS_SPEND_WINDOW_TZ` | `Asia/Kolkata` (`revenueos_contracts.SPEND_WINDOW_TZ`) | Q-87 (Q-13) spend-window zone, set per deployment. Every profile: must load as a fixed IANA zone or boot is refused with `spend_window_tz` (§5 check 6). Present but empty is refused (it is not "unset"). Used exactly: no trimming or case folding. |
-| `REVENUEOS_FAULT_INJECT` | unset | Test profile only: `after_goal_insert` \| `rate_limited` \| `spend_cap_reached` \| `unhandled_exception` (§7.1). Present in any other profile, even empty → `profile_safety_refused:fault_inject`. |
+| `REVENUEOS_FAULT_INJECT` | unset | Test profile only: one value of §7.1. S02 added four values and no variable. Present in any other profile, even empty → `profile_safety_refused:fault_inject`. |
 
 ## 7. Hooks for QA and Security (S01_SECURITY_TEST_LIST §3.5)
 
@@ -240,10 +348,14 @@ the module `revenueos_api.fault_inject` is never imported (S01-SEC-69).
 
 | Value | Effect | Response |
 |---|---|---|
-| `after_goal_insert` | Simulated DB fault inside the goal transaction, after the `goal_requests` + `goals` inserts and before the outbox insert. Everything rolls back; the key is not reserved (FI-002: the same key + body then gets 202 on a healthy instance). | `POST /v1/goals` that reaches step 9: exactly **503 `dependency_unavailable`**, `Retry-After: 2`, `details: null`. Access log `reason: "injected_db_fault"`. |
-| `rate_limited` | Forces step 5 (Q-71 (Q-9) position: after 401 and 403, before 422 parse / 409 / 422 validation) on `POST /v1/goals` **and** `GET /v1/goals/{id}`. | **429 `rate_limited`**, `Retry-After: 2`, `details: null`. Access log `reason: "forced_rate_limited"`. |
-| `spend_cap_reached` | Forces step 5 on `POST /v1/goals` only (spend caps apply to new goals); `GET` is unaffected. | **429 `spend_cap_reached`**, `Retry-After: 2`, `details: null`. Access log `reason: "forced_spend_cap_reached"`. |
-| `unhandled_exception` (Q-99 (SRQ-2)) | Every request **routed** to `POST /v1/goals` or `GET /v1/goals/{id}` raises `InjectedUnhandledError`, a plain `Exception` subclass (not `DependencyUnavailable`, not a DB error), as the handler's first statement, before step 1: no body byte read, no token needed, no DB access. Its message deliberately holds SQL-like text, a file path and a fake secret marker (`revenueos_api.fault_inject.UNHANDLED_FAULT_CANARIES`, listed below). Routing still wins (unknown path → 404, wrong method → 405); `/health/live` and `/health/ready` are unaffected. | Exactly **500 `internal_error`**, `details: null`, message `Internal error.`, no `Retry-After`/`Allow`. No canary, traceback, SQL, path or exception text in the body or any header. Logs: access `error_code: "internal_error"`, `reason: "unhandled_exception"`, `exc_type: "InjectedUnhandledError"`; error line `event: "request_exception"` with `exc_type` and `stack` (basename:line:function frames) only. No canary in any log line. |
+| `after_goal_insert` | Simulated DB fault inside the goal transaction, after the `goal_requests` + `goals` inserts and before the event inserts. Everything rolls back; the key is not reserved (FI-002: the same key + body then gets 202 on a healthy instance). | `POST /v1/goals` that reaches step 9: exactly **503 `dependency_unavailable`**, `Retry-After: 2`, `details: null`. Access log `reason: "injected_db_fault"`. |
+| `after_goal_update` (S02) | Command transaction, after the `UPDATE goals`. | Command route, an applied command: 503 as above; nothing is kept, the audit record included. |
+| `after_event_insert` (S02) | Command transaction, after both event rows. | As above. |
+| `after_audit_insert` (S02) | Command transaction, after the audit record, before `COMMIT`. | As above, also for *no change*. |
+| `refusal_audit_write` (S02) | Refusal transaction, after the audit insert, before `COMMIT`. | Every command refusal from step 4 on: 503, `reason: "command_audit_unavailable"`. Applied commands are not affected. |
+| `rate_limited` | Forces step 5 (Q-71 (Q-9) position: after 401 and 403, before 422 parse / 409 / 422 validation) on every `/v1/goals` route. | **429 `rate_limited`**, `Retry-After: 2`, `details: null`. Access log `reason: "forced_rate_limited"`. |
+| `spend_cap_reached` | Forces step 5 on `POST /v1/goals` only (spend caps apply to new goals); the other routes are unaffected. | **429 `spend_cap_reached`**, `Retry-After: 2`, `details: null`. Access log `reason: "forced_spend_cap_reached"`. |
+| `unhandled_exception` (Q-99 (SRQ-2)) | Every request **routed** to a `/v1/goals` route raises `InjectedUnhandledError`, a plain `Exception` subclass (not `DependencyUnavailable`, not a DB error), as the handler's first statement, before step 1: no body byte read, no token needed, no DB access. Its message deliberately holds SQL-like text, a file path and a fake secret marker (`revenueos_api.fault_inject.UNHANDLED_FAULT_CANARIES`, listed below). Routing still wins (unknown path → 404, wrong method → 405); `/health/live` and `/health/ready` are unaffected. | Exactly **500 `internal_error`**, `details: null`, message `Internal error.`, no `Retry-After`/`Allow`. No canary, traceback, SQL, path or exception text in the body or any header. Logs: access `error_code: "internal_error"`, `reason: "unhandled_exception"`, `exc_type: "InjectedUnhandledError"`; error line `event: "request_exception"` with `exc_type` and `stack` (basename:line:function frames) only. No canary in any log line. |
 
 Q-99 (SRQ-2) canaries (each must be absent from every response and every log line; QA can grep for them
 verbatim or import `UNHANDLED_FAULT_CANARIES`):
@@ -294,6 +406,12 @@ make bootstrap                       # or: uv sync --locked --all-packages --ext
 # Unit tests (in-process; NOT e2e evidence)
 apps/api/.venv/bin/pytest -q apps/api/tests      # or: make test
 
+# PostgreSQL integration tests of S02 (test_commands_db.py, test_events_db.py). They need both the app
+# and the migration DSN of a THROWAWAY revenueos_test at schema 0003: they leave audit rows and moved
+# goals, and the 0003 downgrade refuses while those exist. They create their own tenants (no seed).
+make test STACK=gate                 # disposable stack: they run
+make test                            # local stack: skipped with a BLOCKED reason; a skip is not a pass
+
 # Dev database: migrate + seed (Platform commands), then the API as the app role only
 make up && make migrate && make seed
 make api                             # == infra/local/run-with-env.sh --db dev --dsns app .venv/bin/revenueos-api
@@ -329,3 +447,6 @@ non-synthetic values (`example-*` in docs and tests).
 | Q-99 (SRQ-2) | 500 path e2e. | **Implemented:** fault point `unhandled_exception` (§7.1). QA owns the one e2e test. |
 | tzdata | Refuse startup if the spend-window zone cannot load. | **Implemented** as check 6 `spend_window_tz` (§5). `db_role` is now check 7; QA's boot-matrix check list (`tests/security/_proc.py` `CHECK_NAMES`) needs the new name in that position. |
 | tz data source | Host tz database vs the pinned `tzdata` package. | **Closed by contracts 0.3.2:** `load_spend_window_zone` reads only the pinned `tzdata` package (never `zoneinfo.TZPATH`); the API delegates to it. A unit test blocks the `tzdata` import and shows the boot is refused (`tzdata_unavailable`) although this host has `/usr/share/zoneinfo`. |
+| S02 guard check name | `relay_or_purge_url` is new. | QA's boot matrix (`tests/security/_proc.py` `CHECK_NAMES`) needs it after `inspector_url`. |
+| S02 integration tests in `make test` and CI | They need a throwaway database and the migration DSN (§8). | `make test STACK=gate` passes both URLs; the local stack passes the app URL only. |
+| Readiness | `/health/ready` can be 200 while goals cannot be written (§5, "Not checked at start-up"). | Open: not built, for a decision. |

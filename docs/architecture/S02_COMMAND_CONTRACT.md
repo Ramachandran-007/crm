@@ -299,6 +299,8 @@ The first failing check wins and the response carries one code. The ten ratified
 
 **Why `version_conflict` comes before `invalid_transition`.** The caller judged an old state. Telling them the change is impossible could be wrong for the state they have not seen. D-34 also requires that a stale version is refused even when the goal is already in the requested state.
 
+**Read order inside the command transaction** *(added 2026-12-25 from S02-T4)*. Steps 9 to 11 run in one transaction, which also looks for the key again, because an identical request may have committed since step 7. **It reads the goal first and the idempotency key second.** The other order is wrong: an identical retry could find no key, then read the goal as already changed by its own first request, and get `version_conflict` instead of the stored 200. With the goal read first, a request that sees the change also sees the key, because both were committed together. If the key is found, step 7 decides (replay or 409) before steps 9 to 11. If neither read saw the first request, storing the key waits for it and finds it. Test: NEG-14.
+
 **In code.** `ERROR_CHECK_ORDER` stays exactly as it is, because S01 tests pin it. A new constant `COMMAND_CHECK_ORDER` holds the 14 rows above.
 
 ### 4.3 Unknown and cross-tenant goals

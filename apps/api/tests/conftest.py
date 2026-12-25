@@ -46,3 +46,36 @@ def sign(private_key):
         return f"{signing_input}.{b64url(sig)}"
 
     return _sign
+
+
+# -- PostgreSQL integration (S02): skipped with a BLOCKED reason unless both URLs are set ------------
+@pytest.fixture(scope="session")
+def pg():
+    from pg_testkit import Database, missing_database
+
+    reason = missing_database()
+    if reason is not None:
+        pytest.skip(reason)
+    db = Database()
+    yield db
+    db.engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def session_sign(private_key):
+    def _sign(claim_set: dict[str, Any]) -> str:
+        head = b64url(compact({"alg": "EdDSA", "typ": "JWT", "kid": SYNTHETIC_TOKEN_KID}))
+        signing_input = f"{head}.{b64url(compact(claim_set))}"
+        return f"{signing_input}.{b64url(private_key.sign(signing_input.encode('ascii')))}"
+
+    return _sign
+
+
+@pytest.fixture(scope="session")
+def api(pg, session_sign):
+    """One healthy API for the whole session."""
+    from pg_testkit import Api, Logs, live_api
+
+    logs = Logs()
+    with live_api(logs) as base:
+        yield Api(base, session_sign, pg, logs)

@@ -12,8 +12,9 @@
 #   GITLEAKS=path      gitleaks binary (default: .tools/bin/gitleaks from `make tools`, else PATH)
 #   KEEP=1             `make demo` only: leave the gate PostgreSQL running afterwards (stop it with `make gate-down`)
 #
-# Database URLs: exactly three, named by role (S01-ratified §8.2): REVENUEOS_APP_DATABASE_URL,
-# REVENUEOS_MIGRATION_DATABASE_URL, REVENUEOS_INSPECTOR_DATABASE_URL. infra/local/run-with-env.sh derives
+# Database URLs: exactly five, named by role. Three from S01-ratified §8.2: REVENUEOS_APP_DATABASE_URL,
+# REVENUEOS_MIGRATION_DATABASE_URL, REVENUEOS_INSPECTOR_DATABASE_URL. Two from S02-ratified §5 (D-27):
+# REVENUEOS_RELAY_DATABASE_URL, REVENUEOS_PURGE_DATABASE_URL. infra/local/run-with-env.sh derives
 # them from infra/local/.env and hands each command ONLY the ones it needs (--dsns). The superuser
 # credentials are read by `docker compose` alone (A-13).
 #
@@ -79,8 +80,17 @@ define opwin_bind
 	  echo "operator windows: $(OPWIN) started fresh for container $${opwin_cid:0:12} (SR-22)"
 	fi
 endef
+# S02 operator step (D-26, D-37) with its SR-12 window from the container's clock; run opwin_bind first.
+# Arguments: window label, step of infra/local/s02-operator.sh, database (dev|test).
+define s02_operator
+	s02_from="$$($(RUN) compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
+	s02_rc=0
+	$(RUN) --db $(3) --dsns s02-operator infra/local/s02-operator.sh $(2) || s02_rc=$$?
+	echo "$(1) $$s02_from $$($(RUN) compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> $(OPWIN)
+	if [[ $$s02_rc != 0 ]]; then exit $$s02_rc; fi
+endef
 
-.PHONY: help bootstrap tools up down migrate seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-down demo \
+.PHONY: help bootstrap tools up down migrate check-events seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-down demo \
         lint typecheck sbom scan scan-pins scan-secrets scan-deps audit-superuser rotate-local-passwords \
         test-rotation
 
@@ -119,13 +129,23 @@ down: ## Stop the stack; named volumes (your data) are KEPT (the gate stack's tm
 	$(need_envfile)
 	$(RUN) compose --profile workflow down
 
-migrate: ## Apply migrations as the owner role (DB=dev|test); migration URL only
+migrate: ## S02 roles (step A), migrations as the owner role (DB=dev|test; migration URL only), purge grant (step B)
 	$(need_envfile)
 	$(need_venv)
 	$(need_docker)
 	$(need_postgres)
+	$(opwin_bind)
+	$(call s02_operator,s02-step-a,before-migration,$(DB))
 	$(RUN) --db $(DB) --dsns migration $(VENV)/revenueos-migrate upgrade head
 	$(RUN) --db $(DB) --dsns migration $(VENV)/revenueos-migrate current
+	$(call s02_operator,s02-step-b,after-migration,$(DB))
+
+check-events: ## SR-85: list quarantined, long-waiting and receipt-less events of every tenant (DB=dev|test); exit 3 if any
+	$(need_envfile)
+	$(need_docker)
+	$(need_postgres)
+	$(opwin_bind)
+	$(call s02_operator,s02-check-events,check-events,$(DB))
 
 seed: ## Create/converge the synthetic tenants as the owner (DB=dev|test); ids -> infra/local/.state/
 	$(need_envfile)
@@ -164,6 +184,9 @@ test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), ap
 	$(need_docker)
 	$(need_postgres)
 	mkdir -p $(ART)
+	# 0003 needs the relay and purge roles before it runs (step A); the persistence suite migrates the test DB.
+	$(opwin_bind)
+	$(call s02_operator,s02-step-a,before-migration,test)
 	# Every suite runs even if an earlier one fails; the target fails if ANY suite failed.
 	failed=()
 	echo "== test: packages/contracts"
@@ -172,9 +195,13 @@ test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), ap
 	$(RUN) --db test --profile test --dsns app,migration \
 	  $(VENV)/pytest -c packages/persistence/pyproject.toml packages/persistence/tests -q -p no:cacheprovider \
 	  || failed+=(persistence)
+	# The suite downgrades and upgrades, which takes the purge grant away (SR-77): give it again (step B).
+	$(call s02_operator,s02-step-b,after-migration,test)
 	if compgen -G 'apps/api/tests/test_*.py' >/dev/null; then
-	  echo "== test: apps/api"
-	  $(RUN) --db test --profile test --dsns app $(VENV)/pytest -c apps/api/pyproject.toml apps/api/tests -q -p no:cacheprovider \
+	  # The API's database tests leave audit rows, which make a later 0003 downgrade refuse. So they get
+	  # the owner URL only on the disposable gate stack (CI); on the local stack they skip and say why.
+	  echo "== test: apps/api $(if $(filter gate,$(STACK)),(with database tests),(database tests skipped: STACK=gate runs them))"
+	  $(RUN) --db test --profile test --dsns $(if $(filter gate,$(STACK)),app$(,)migration,app) $(VENV)/pytest -c apps/api/pyproject.toml apps/api/tests -q -p no:cacheprovider \
 	    || failed+=(api)
 	else
 	  echo "== test: apps/api: no tests present (apps/api/tests/test_*.py) - nothing run"

@@ -15,7 +15,8 @@ provisions cloud resources, and nothing here may be pointed at staging, pilot or
 | `docker-compose.gate.yml` | Gate/CI override: project `revenueos-gate`, tmpfs data (blank every run), port 55433, connection logging (H-SEC-10) |
 | `.env.example` | `example-*` placeholder values only. Copy to `.env` (git-ignored via `infra/local/.gitignore`) |
 | `db/init/10-roles-and-databases.sh` | One-time bootstrap on an empty volume: owner role, app role, `revenueos` + `revenueos_test` DBs |
-| `run-with-env.sh` | Runs one command with the stack's environment; derives the three role-named DB URLs and exports only those requested (`--dsns`) |
+| `run-with-env.sh` | Runs one command with the stack's environment; derives the role-named DB URLs and exports only those requested (`--dsns`) |
+| `s02-operator.sh` | Operator steps for the S02 roles: `before-migration` (step A), `after-migration` (step B), `check-events` (held events of every tenant), see [S02 roles](#s02-roles-operator-steps) |
 | `gate-a07.sh` | The A-07 gate harness (`make gate-a07`; run order in `docs/architecture/A07_RLS_DESIGN.md` §8.2) |
 | `audit_pg_connections.py` | S01-SEC-19 superuser-use audit of a gate/CI connection log (with `--self-test`); SR-12 operator-session counts and windows |
 | `rotate-local-passwords.sh` (+ `rotate_local_passwords.py`) | `make rotate-local-passwords`: replace stale local role passwords in `.env` and apply them to the running local cluster (Q-83 (ADR 1)) |
@@ -115,10 +116,13 @@ or written there by the demo.
 |---|---|---|---|
 | `revenueos-migrate`, `revenueos-seed` | `revenueos_owner` | `REVENUEOS_MIGRATION_DATABASE_URL` | Owns DBs, `public` schema and every table it creates. NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE |
 | API, workers, app-role tests | `revenueos_app` | `REVENUEOS_APP_DATABASE_URL` | CONNECT + schema USAGE; SELECT/INSERT/UPDATE on owner-created tables and sequences via default privileges. No CREATE, no TEMP, no DELETE/TRUNCATE by default, NOBYPASSRLS, not an owner |
+| Relay process only (S02, D-26) | `revenueos_relay` | `REVENUEOS_RELAY_DATABASE_URL` | Unpublished rows of `outbox_events` only: SELECT on 15 columns, UPDATE on 9. No other table |
+| Purge command only (S02, D-37) | `revenueos_purge` | `REVENUEOS_PURGE_DATABASE_URL` | DELETE of expired `goal_requests` rows. No SELECT |
 | QA inspection (D-06, test fixture) | `revenueos_qa_inspector` | `REVENUEOS_INSPECTOR_DATABASE_URL` | BYPASSRLS, read-only, `revenueos_test` only; created by `tests/fixtures/create_inspector_role.sh` (Q-61 (ADR-Q2)), never by a migration |
 | Container entrypoint and Q-61 (ADR-Q2) step only | `revenueos_local_superuser` | — | Superuser, Unix socket inside the container only. Applications and tests must not connect as it |
 
-Exactly three DB URL variables exist, named by **role** (S01-ratified §8.2). The environment selects the value
+Exactly five DB URL variables exist, named by **role** (three from S01-ratified §8.2, relay and purge from
+S02-ratified §5). The environment selects the value
 (`--db dev|test`, `--stack local|gate`), never the name: there are no `TEST_` variants.
 
 **Why the app role must not own tables.** PostgreSQL skips RLS for a table's owner unless the table also has
@@ -129,6 +133,25 @@ code path that serves requests.
 **DELETE is not granted by default.** Audit and outbox tables must be append-only for the app role. A migration
 that needs DELETE on a particular table grants it explicitly, so a reviewer sees it.
 
+## S02 roles: operator steps
+
+Migration 0003 needs the roles `revenueos_relay` and `revenueos_purge`. No migration creates a role, so an operator
+runs `s02-operator.sh` as the superuser over the container's Unix socket (design: `S02_DB_RELAY_DESIGN.md` §1.5):
+
+| Order | Command | What |
+|---|---|---|
+| 1 | `infra/local/run-with-env.sh --stack local --dsns s02-operator infra/local/s02-operator.sh before-migration` | Step A: create or correct both roles. Gives no right on any table |
+| 2 | `make migrate` | 0003 refuses with `target_role_missing` if step 1 was skipped |
+| 3 | the same as 1, with `after-migration` | Step B: `DELETE` on `goal_requests` for the purge role. Refuses unless both purge policies are exactly as reviewed |
+| any time | the same as 1, with `check-events` | Lists every quarantined event, and every event waiting longer than 1 hour. Exit 0: none. 3: findings. 1 or 2: the check did not run |
+
+Steps 1 and 3 are safe to repeat. Step 3 is needed again after each downgrade and new upgrade, and for each database
+(`--db dev` or `--db test`). Run the inspector script again after 0003.
+
+The two passwords are `REVENUEOS_RELAY_PASSWORD` and `REVENUEOS_PURGE_PASSWORD`. In the local stack they come from
+`.env`; `make rotate-local-passwords` adds them to an older `.env`. The gate stack generates them for each run if `.env`
+does not have them.
+
 ## Rotating local passwords (Q-83 (ADR 1), S01-ratified §8.4)
 
 Older checkouts used `local-*-not-a-secret` placeholders that are now public in git history. Run
@@ -138,7 +161,7 @@ Older checkouts used `local-*-not-a-secret` placeholders that are now public in 
    pinned image), and refuses in CI;
 2. replaces each password in `infra/local/.env` that is a placeholder form (`example-*`, `*not-a-secret*`), shorter
    than 24 characters, or present anywhere in this repository's history with `secrets.token_hex(24)`, and re-derives
-   the three `*_DATABASE_URL` lines (file stays mode 600; values are never printed);
+   the `*_DATABASE_URL` lines (file stays mode 600; values are never printed);
 3. applies them with `ALTER ROLE` in one transaction as the superuser over the container's Unix socket (the Q-61 (ADR-Q2)
    operator path). Only SCRAM verifiers computed on the host are sent, via `docker compose exec -e NAME` and psql
    `\getenv`, so no plaintext password reaches argv, the server log or `pg_stat_activity`;

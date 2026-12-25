@@ -858,3 +858,414 @@ If S02-T4 changes any of them, this review does not cover the new version.
 - The database tests were not run.
 
 **Recommended.** `apps/api` (`==0.3.2`) and `packages/persistence` (`==0.3.0`) keep stale pins at HEAD until T2 and T4 land. The uncommitted changes in those tickets move both to `==0.4.0`. Commit those two lines with T1 if their owners agree, because contract §9 makes them part of the bump. Next finding ID is still SR-94.
+
+## 12. Pre-commit review of ticket S02-T2: migration 0003, operator steps, migration scan, 2026-12-25
+
+**Verdict: T2 approved to commit once SR-96 and SR-97 are fixed and the two design texts below are changed.** SR-94 and SR-95 are recommended, not blocking.
+
+**Files reviewed.** I recorded the sha256 of all 27 files in scope before testing. Those that the findings below depend on (first 12 hex digits):
+
+| File | sha256 |
+|---|---|
+| `0003_s02_events.py` | `b6f9972d9df7` |
+| `migrations/env.py` | `2a4f96990139` |
+| `role_catalog.py` | `720d48d3671e` |
+| `infra/local/s02-operator.sh` | `576080f7c24d` |
+| `infra/local/run-with-env.sh` | `c4aeed65aa44` |
+| `infra/local/rotate_local_passwords.py` | `465725fe3949` |
+| `tests/ci/check_migrations.py` | `9019d166428f` |
+| `tests/ci/test_ci_checks.py` | `eee622df4ccf` |
+| `test_check_migrations_reviewed.py` | `632392238433` |
+| `test_migrations_db.py` | `fbcf66dd8141` |
+| `S02_DB_RELAY_DESIGN.md` | `f2205f7e6d9b` |
+
+The full list is kept in the reviewer's scratch notes. `infra/local/.env` was not read.
+
+### 12.1 What I ran
+
+I used my own throwaway compose project `s02rev-a4742f67`: the pinned postgres 17.12 image, a random loopback port, random passwords, and the product init scripts. On it I ran the product `s02-operator.sh` unchanged (`REVENUEOS_ENV=test`) and `revenueos-migrate`. All data was synthetic.
+
+**Migration and operator steps.**
+
+| Check | Result |
+|---|---|
+| Migrate before step A | refused: `target_role_missing` (relay) |
+| Roles after step A | not superuser, no BYPASSRLS, no INHERIT, no membership; CONNECT on both product databases only; SCRAM verifiers stored |
+| Step A when the purge role holds DELETE at 0002 (SR-77) | refused, "nothing was given there" |
+| Step A when the purge role has a membership | membership removed |
+| Step B at 0002, and again after a downgrade | refused, "nothing was given" |
+| Step B at head | DELETE granted |
+| An S01 row that is already published | 0003 stops on `outbox_events_published_needs_receipt`; nothing changes, still at 0002 |
+| S01-shaped data (8 events of 3 tenants) | upgrade backfills the 8 ledger rows |
+| Policies at head | exactly the 6 role-bound policies, with the text the design gives, and 7 tenant policies; FORCE RLS on the 3 new tables |
+| Relay grants | 15 SELECT and 9 UPDATE columns, no table grant |
+| App grants | 14 INSERT columns on the outbox, 5 UPDATE columns on goals |
+
+**Downgrade guards.** Each one refused alone, and nothing changed:
+
+- `m0003_down_inbox_empty`
+- `m0003_down_no_quarantine`
+- `m0003_down_audit_empty`
+- `m0003_down_no_goal_moved`
+- the `response_status` CHECK, for a stored command key
+
+A clean downgrade left 0 role policies, 0 relay columns, the purge role without DELETE, and no `m0003` constraint. The upgrade after it left the purge role without DELETE until step B.
+
+**`check-events`.**
+
+- 0 findings on a clean database; a quarantined event and an event waiting 2 h give exit 3.
+- It refuses a limit below 2880.
+- It prints ids and ages only.
+
+**Probes, `p_main.py`: 97 of 97 as expected.**
+
+- **Relay reads.** Every non-relay column, `*`, a WHERE on payload and RETURNING payload all give 42501. Every other table gives 42501, and so does `row_security = off`.
+- **Relay writes.** Changing an identity column, INSERT, DELETE, TRUNCATE, CREATE, SET ROLE, and backdating `published_at` all give 42501.
+- **Receipt.** The SR-84 cases: no receipt, an invented receipt, an unknown consumer, an uncommitted inbox row, and another tenant's inbox row. All refused, with context A and with context B.
+- **Quarantine (SR-79).** Release, publish, attempts reset and reason change all touch 0 rows.
+- **App and purge.** The app role cannot insert an outbox row without its ledger row, and cannot set `published_at` or `next_attempt_at`. The purge role deletes only the 2 expired keys, with or without a context, and gets 42501 on RETURNING, on any WHERE, and on every other table.
+- **Before 0003 and after a downgrade.** The purge role gets 42501 on DELETE, with and without a context.
+
+**Other checks.**
+
+- 0001 and 0002 are byte-identical to HEAD (`ec9997e534f8551d…`, `eb8f7f8a24c7f81b…`).
+- My probe migration gives exactly **8 findings**. An evasion file with split strings, an f-string grant, default privileges, a role grant, NO FORCE, BYPASSRLS, CASCADE and a dropped receipt column gives 11 findings.
+- The scan of the product tree: 5 files, 0 findings.
+- `pytest packages/persistence/tests` against my container: 205 passed.
+- `pytest tests/ci`: one run gave 12 failures, all in `test_gate_report.py`. Two later runs gave 491 passed. The Makefile and test files were being edited in the working tree at that time; I did not find the cause.
+- `make scan-secrets`: PASS.
+- My container was kept for the fixture-goal probe (§13) and the API suite (1009 passed on a tree still being changed; not counted as T4 evidence), then removed with its volume.
+
+### 12.2 The six points
+
+1. **`bounded_wait` on `claimed_until`: agreed. It cannot block acknowledging, expiring or reclaiming a lease.**
+   - With a committed claim at the maximum lease (300 s) and the maximum backoff, all of these succeed: acknowledge (receipt and lease cleared), expire, reclaim with a new token at 300 s, an attempts-only update, and quarantine of the claimed row.
+   - `claimed_until` or `next_attempt_at` set to now + 301 s, or to infinity, gives 42501.
+   - A transaction that began before another relay's claim committed is refused (42501) if it then touches that row. A fresh transaction can expire the lease again. Only the token holder updates a leased row, so this is loud and never loses an event.
+   - See SR-94 for the batch limit this sets.
+2. **Pinned role names: env.py is right, the design is wrong.** Replace the sentence of design §1.5 that begins "`env.py` must run `assert_privilege_target_safe`" with:
+
+   > "`env.py` runs `assert_privilege_target_safe` for the relay and purge roles as it does for the app role. Their names are fixed (`revenueos_relay`, `revenueos_purge`) because 0003 writes them into policy text. `REVENUEOS_RELAY_DB_ROLE` and `REVENUEOS_PURGE_DB_ROLE` may only repeat those names; env.py refuses any other value."
+
+   Also change the last sentence of the `bounded_wait` bullet in §1.4 to: "The `claimed_until` part was added by the implementer and checked by the reviewer (S02_SECURITY_REVIEW §12)."
+3. **The positive control: it must use QA's fixture as committed.**
+   - QA has now renamed the policy in the fixture itself (`tests/security/fixtures/good_migrations/0001_clean.py`, uncommitted), so the in-test `.replace(...)` changes nothing.
+   - A test that rewrites its own input can pass on text that no committed file holds. See SR-97.
+4. **Changed S01 persistence assertions: all widened, none weakened.**
+   - The table set becomes S01 plus the 3 new tables.
+   - The policy count is 1 + the role-bound policies, compared by name.
+   - Columns are compared for all 3 new tables.
+   - The status CHECK is now chosen by its name.
+   - The 0002 round trip now also asserts the exact S01 grants at 0002, and `catalog_differences == []` at head.
+   - `response_status`: 201 and 409 are refused, and 200 and 202 are accepted.
+   - New: a 0001/0002 byte pin, the refusal of other relay or purge role names, and settings refusals.
+   - Nothing was removed without a stronger replacement.
+5. **The two new passwords: never printed, never in process arguments, never in logs.**
+   - Over steps A, B and check-events I took 29,259 process-list samples, 501 of them showing the operator or psql. 0 of them contained either password.
+   - The operator output and the container log also contained neither (0 matches).
+   - `docker compose exec -e NAME` passes the variable name only.
+   - The rotation script sends SCRAM verifiers.
+   - Residual: see SR-95.
+6. **Can a later change to both the migration and the scan list pass unnoticed? Yes, today. See SR-96.**
+
+### 12.3 Findings
+
+- **SR-94 (low, design).** `batch` 1…100 contradicts lease ≤ 300 s.
+  - The lease must be at least batch × consumers × `dispatch_timeout` + 10 s, so at `dispatch_timeout` 10 s with one consumer, `batch` can be at most 29.
+  - Add to the `batch` row: "at most (300 − 10) ÷ (consumers × `dispatch_timeout`)".
+  - The relay's startup check must refuse anything larger.
+- **SR-95 (low, recommended).** Step A sends the plaintext password in `ALTER ROLE … PASSWORD :'relay_pw'`.
+  - It is never printed. But with the default `log_min_error_statement`, a failing statement would be written to the server log with the password in it. I could not make that statement fail, so this is reasoned, not shown.
+  - The S01 inspector fixture uses the same pattern.
+  - Recommended: send a SCRAM verifier, as `rotate_local_passwords.py` does.
+- **SR-96 (medium, required).** 0003 is the one file allowed to contain the 6 role-bound policies and to drop the receipt constraints, and it is not byte-pinned.
+  - A later edit to 0003 together with `ROLE_POLICIES` in `check_migrations.py` and `role_catalog.py` passes CI. Only review would stop it.
+  - The scan also grants that permission by file name alone: a file named `0003_s02_events.py` in another migrations directory got 0 findings.
+  - Required in the T2 commit:
+    - pin the sha256 of 0003 in `test_schema_contract.py` next to 0001 and 0002, and in `check_migrations.py` as is done for 0001;
+    - grant the 0003 permission by path, not by file name.
+  - Owner action: add these three paths to CODEOWNERS:
+    - `/packages/persistence/src/revenueos_persistence/migrations/`
+    - `/packages/persistence/src/revenueos_persistence/role_catalog.py`
+    - `/tests/ci/check_migrations.py`
+- **SR-97 (low, required).** `test_sec21_positive_control_has_no_false_positive` rewrites the fixture before scanning it, and never asserts that the rewrite happened.
+  - Required: remove the copy-and-replace and scan `tests/security/fixtures/good_migrations/` unchanged.
+  - QA's fixture rename is committed with T2.
+
+Next finding ID: SR-98.
+
+## 13. Decision on the fixture-goal mechanism (S02 list §3.2, §8 item 3), 2026-12-25
+
+**Verdict: approved, with one required change made in the same change that removes the `report_blocked` line.**
+
+**What I reviewed.** I read the module itself, and its users in `test_s02_transitions.py` and `test_s02_authz.py`. Their sha256 (first 12 hex digits) are below.
+
+| File | sha256 |
+|---|---|
+| `tests/security/_fixture_goals.py` | `931f95e75ed7` |
+| `tests/security/test_s02_transitions.py` | `22be9c9812ce` |
+| `tests/security/test_s02_authz.py` | `79108ff6c17a` |
+
+### 13.1 The checks
+
+- **Product code cannot reach it, and the API is not involved.** The module lives under `tests/security/`. No file under `apps/` or `packages/` imports from `tests` (searched). The module connects only through `connect_app`, which refuses any user but the app role and runs the A-13 identity check. It uses no migration URL, no superuser, no DDL and no clock change.
+- **It cannot write into another tenant.** The tenant context is set with `set_config(…, true)` inside the transaction. Every row is checked by the D-05 `WITH CHECK`.
+  - On my container, the app role inserting a goal of tenant B in context A gets 42501.
+  - All 7 corrupt goal rows I tried are refused by the 0003 CHECKs (23514), and the 2 valid fixture shapes are accepted.
+  - The mechanism therefore cannot make a row that the schema forbids.
+- **It cannot be taken as proof that the API reaches a state.** The module text and every user say "fixture goal" in their docstrings. That includes S02-SEC-22 in `test_s02_authz.py`: a use the list did not name, but a correct one, because it shows the refusal of a stored resume. No test asserts event continuity on a fixture goal, which is right: the goal is at version 3 with only the version-1 event.
+- **It does not make a row of my list pass for the wrong reason.** Every refusal is asserted with the goal unchanged and its audit reason. Every success is asserted with the new version and status.
+
+### 13.2 Required change (QA)
+
+`fixture_goal` must refuse to run unless the connection's `current_database()` is `revenueos_test`. Today a DSN for the development database would put rows in states that no product path writes into that database.
+
+### 13.3 Corrupt stored statuses (NEG-19, NEG-22) and the moved host clock in S02-SEC-32
+
+No permanent test may drop constraints. Instead the guarantee is split into three parts, each with its own owner:
+
+1. **Schema (owner: the T2 implementer).** Add to `test_migrations_db.py` a test that, as the app role, inserts each corrupt shape and expects 23514 with the constraint named. The shapes are those of my probe: paused or `paused_budget` without an interrupted status; `paused` from `paused`, from `cancelled` or from an unknown value; an interrupted status on a goal that is not paused; and `paused_budget` without `status_entered_at`.
+2. **Decision (already covered).** The contract tests of `decide_goal_command` cover corrupt input (§9, §11).
+3. **Wiring (owner: the T4 implementer).** Add to `apps/api/tests` a unit test with a stub goal row in a corrupt status and with the host clock patched far ahead. It must show three things:
+   - the contract answer;
+   - `goal_command_alert` in the log and `alert` in the audit record;
+   - an outcome that does not change with the host clock.
+
+The implementer's scratch run with the constraints dropped stays evidence only. QA keeps S02-SEC-32 as written, and the corrupt and moved-clock parts are cited to the tests in items 1 and 3.
+
+## 14. Finding registered before the T4 review, 2026-12-25
+
+- **SR-98 (medium, required before T4 is committed).** The API starts and reports ready when its app URL names the relay role or the purge role. QA reported this. I have not reproduced it yet; it will be reproduced in the T4 review.
+  - Both roles lack the API's grants, so the goal routes would fail rather than leak. But readiness would be a false report.
+  - A process holding the relay URL also holds an identity that sees waiting outbox rows of all tenants. D-27 keeps those strings out of the API for exactly that reason.
+  - The fix being made is an allowlist of the user name, checked before connecting and again after it (`current_user`). It must refuse in every profile.
+  - Judged in the T4 review, together with D-47 and point 7 of that request.
+
+Next finding ID: SR-99.
+
+## 15. Two QA decisions: the scope of §13.3, and the S02 scratch cluster, 2026-12-25
+
+### 15.1 Scope of §13.3
+
+§13.3 covers only goals in corrupt statuses written into the shared `revenueos_test`. It does not cover a separate, empty throwaway cluster. There, dropping constraints is allowed by list §3.2 rule 5, and rows 01 and 06 (MUT) require it.
+
+**Decision: QA restores all five cases as permanent tests on the scratch cluster of §15.2:**
+
+- S02-SEC-06, twice;
+- the receipt-constraint mutation of S02-SEC-01, twice;
+- the N-49 step of S02-SEC-51 (`published_without_inbox_row`).
+
+Each case must show two things: its row passes with the constraint in place, and the same row fails once it is dropped. That is the reviewer's MUT check, run on every run instead of once. I re-check it when QA reports them.
+
+### 15.2 `tests/fixtures/s02_scratch.sh` and the `fi_stack.sh` changes
+
+**Verdict: approved, with one required change.**
+
+**Files reviewed** (sha256, first 12 hex digits):
+
+| File | sha256 |
+|---|---|
+| `s02_scratch.sh` | `9c22e9afb9fe` |
+| `fi_stack.sh` | `a063dd3b1a24` |
+| `test_s02_scratch_cluster.py` | `654e014f84b3` |
+
+**What I ran.** I ran the script myself as project `revenueos-fi-rev-s02`.
+
+- **Refusals.** These are refused before any Docker call:
+  - the project names `revenueos-local`, `revenueos-gate`, `revenueos`, `revenueos-fi_x` and an empty name;
+  - a database name that is not `s02_…`;
+  - `CI=1` without the other conditions;
+  - `REVENUEOS_ENV=production`.
+- **A full run.** `up`, `new`, step A, migrate, step B and `down`: all gave exit 0. The 6 role-bound policies were present.
+- **State files.** The state directory had mode 700 and the env file mode 600.
+- **Cleanup.** `down` reported 0 containers and 0 volumes, and removed `build/fi/revenueos-fi-rev-s02`.
+- **Other stacks.** No other project's container or volume was touched.
+
+**Code reading.**
+
+- **Project name.** The project name always ends in `-s02`. Every `compose` call passes `-p`. The operator gets `COMPOSE_PROJECT_NAME` and the scratch env file. I checked that this environment variable overrides the base file's `name: revenueos-local`.
+- **Volume removal.** `down` never uses `-v`. It removes only the one volume, and only when its project label matches.
+- **Cleanup on failure.** The test module runs `down` both before `up` and in `finally`. `fi_stack.sh down` now also removes a scratch cluster that was left behind.
+- **Passwords.** They are generated and checked before the file is written. `fi_stack.sh` also checks that the 6 are distinct.
+
+**Process list.** I took 58,588 samples during the run. The two new passwords never appeared in them, in any output, or in the container log. A connection string is printed only by `dsn`, and test code captures it; a failing test shows only stderr.
+
+**Required change.** `up` takes a free port from the operating system. The Linux ephemeral range here is 32768–60999, which includes 55432. So, while the local stack is stopped, the scratch cluster can take the developer port. It must refuse the same reserved ports as `fi_stack.sh`:
+
+- 55432, 55433, 8000, 8001 and 58000;
+- the two port keys of `infra/local/.env`, read in the same way, and only those keys.
+
+### 15.3 Finding outside both tickets
+
+- **SR-99 (low, separate ticket).** The S00 init script `infra/local/db/init/10-roles-and-databases.sh` (line 34) passes the owner and app passwords as `psql -v owner_pw=… -v app_pw=…` arguments. During the first boot of every stack, local included, they show in the host's process list: I saw them in 3 samples.
+  - The two S02 passwords are not affected; §12 point 5 still holds.
+  - Recommended: read them with `\getenv`, as `s02-operator.sh` does.
+
+### 15.4 For the record
+
+The 12 failures of `test_gate_report.py` (§12.1) came from QA adding test files during the run: that test lists the files at import and again later. The three SR-96 paths are now in `.github/CODEOWNERS` (checked).
+
+Next finding ID: SR-100.
+
+## 16. Final re-check of S02-T2 (SR-94 to SR-97, SR-99), 2026-12-25
+
+**Verdict: T2 approved to commit**, with two conditions:
+
+- Section 10 of `S02_DB_RELAY_DESIGN.md` is left out of the commit.
+- The section 3 changes made for T5 are left out too.
+
+Both are still being edited and both belong to T5. They are reviewed with T5. The design sections 1 and 2 changes reviewed in §12 are committed.
+
+**Hashes.**
+
+- The 9 changed files have exactly the sha256 prefixes the coordinator named.
+- `0003_s02_events.py` is still `b6f9972d9df7`.
+- Every other file of the §12 table and of my full list is unchanged.
+
+**What I ran.** I used two new throwaway containers and then removed them, with their volumes.
+
+**SR-96: fixed.**
+
+- 0003 is pinned by sha256 in `check_migrations.py` and in `test_schema_contract.py`, and is trusted by its resolved full path.
+- In a copy of the repository, changing `300 seconds` to `301 seconds` in 0003 gave `0003 IS NOT THE REVIEWED FILE` and a policy finding.
+- The same bytes in another directory gave 20 findings.
+- My earlier evasion file named 0003 now gives 5 findings.
+- My probe migration still gives 8.
+- The product tree gives 0.
+- CODEOWNERS now holds the three paths.
+
+**SR-95: fixed.**
+
+- Step A sends SCRAM verifiers computed by `rotate_local_passwords.scram_verifier`. The password reaches Python by variable name only.
+- Both roles store `SCRAM-SHA-256$…`, and both logins work.
+- After step A with a new password, the old one is refused.
+- In 91,394 process-list samples and in the container log, neither password appeared.
+
+**SR-97: fixed.** The positive control scans the committed fixture unchanged.
+
+**SR-94.** The design table now gives the limit (at most 29 with one consumer and 10 s). The startup check moves to T5 and is not part of this commit.
+
+**SR-99: fixed.** I sampled process arguments during a first boot of each version:
+
+| Init script | Init psql seen | Owner password matches | App password matches |
+|---|---|---|---|
+| HEAD (positive control) | 549 | 6 | 6 |
+| new | 673 | 0 | 0 |
+
+Both versions stored SCRAM verifiers.
+
+**`test_corrupt_goal_row_is_refused`.** It covers 13 shapes. Each is tried by INSERT and by UPDATE, gives 23514 with the constraint named, and is followed by a valid control row. Result: 13 passed.
+
+**Other tests.**
+
+- The persistence suite: 219 passed.
+- `tests/ci`: 492 passed. The only failure is `test_s01_reviewer_probe_p9_all_14_sec79_tests_removed_counts_fixed_fails`, the P9 failure the coordinator named; it is not counted against T2.
+- `make scan-secrets`: PASS.
+
+**Makefile.**
+
+- `migrate`, `test` and `check-events` run steps A and B inside the SR-12 operator windows.
+- A failing step stops the target.
+- The API database tests get the owner URL on the gate stack only. That is the same precedent as the persistence suite, and the API itself never connects with that URL.
+- No objection.
+
+## 17. Pre-commit review of S02-T4 (commands and event read) and SR-98, 2026-12-25
+
+**Verdicts.**
+
+- **T4: approved to commit.** SR-98 is fixed.
+- **Makefile: approved** (§16).
+- **T2 and T4 can be committed as one change**, under the §16 conditions. SR-100 and SR-101 below do not block that commit.
+
+**Hashes reviewed** (sha256, first 12 hex digits). The full list is in the reviewer's scratch notes. The 8 SR-98 files have the prefixes the coordinator named, for example:
+
+| File | sha256 |
+|---|---|
+| `profile_safety.py` | `4eb50f4a5420` |
+| `app.py` | `3aca229a9cec` |
+| `store.py` | `4db405dc73fb` |
+| `capabilities.py` | `3f1d2987afb3` |
+| `tokens.py` | `aaa0e2a9d655` |
+| `http_checks.py` | `1178b4f4c051` |
+| `config.py` | `6eee65d45193` |
+| `API_DESIGN.md` | `95cb0368008a` |
+| `S02_COMMAND_CONTRACT.md` | `75f950c5df96` |
+
+### 17.1 What I ran
+
+I used a fresh throwaway container: product steps A and B, then 0003. All data was synthetic. The container was removed afterwards.
+
+- **The apps/api suite:** 1134 passed, 0 skipped, with the database tests included.
+- **My own probes** (`probe_t4.py`): 59 passed. The three that "failed" are SR-98 cases where the API did start, but connected as `revenueos_app`, as explained below.
+
+### 17.2 The nine points
+
+1. **Error order and D-47.** Three mixed agent-and-human tokens, a bad signature, an unknown tenant and a non-token were sent to all four routes.
+   - Every one got the same 401, with the same body and headers, and none was audited.
+   - 413 and 415 still come before 401.
+   - `agent` alone gets 403 and is audited.
+2. **Tenant isolation.** On the command route and the event route, another tenant's goal and an unknown goal give the same 404, with the same body and headers.
+   - Their audit records are equal except for ids and times, with `goal_not_found` and no `from_status`.
+   - Their log lines carry the same field names.
+   - The other tenant's rows are unchanged, and it gets no audit row.
+3. **Replay.**
+   - A goal key sent to a command, and a command key sent to `POST /v1/goals`: 409, never 500.
+   - Another principal with the same key: 409.
+   - The principal and fingerprint are compared before the stored answer is parsed (`_is_same_request`).
+   - 12 concurrent requests with the same key gave one event and 12 identical 200s.
+   - 12 concurrent cancels at the same version gave 1 applied and 11 `version_conflict`, with 12 audit rows.
+4. **Transactions.**
+   - The fault points `after_goal_update`, `after_event_insert` and `after_audit_insert` each gave 503, and the goal, ledger, outbox, key and audit rows were all unchanged.
+   - With `refusal_audit_write`, two refusals gave 503 and no audit row (D-36).
+   - Nothing writes to `audit_log` with `RETURNING`.
+5. **Cursor.**
+   - It contains neither the tenant id nor the goal id.
+   - Sent for another goal, it gets the same 422 as junk, and neither answer echoes the value.
+   - With another tenant's goal and with an unknown goal, it gets the same answer.
+   - Paging one event at a time while commands were written gave each version exactly once, in order.
+6. **The four new fault values** are refused (`fault_inject` or `unknown_profile`) in `local`, `staging`, `pilot`, `production` and with an empty profile (20 cases).
+7. **The relay and purge URLs, empty or set,** are refused in all four profiles I tried (16 cases). The control boots.
+8. **Logs and audit rows** never contained any of these: the token or its signature, the raw key, a client-chosen command name, a client-chosen reason, field name or cursor.
+9. **Changed S01 assertions in the four files: widened, none weakened.**
+   - The ledger insert was added to the expected order.
+   - All fault points are now listed.
+   - The 500 check now also covers the two S02 routes.
+   - The example user became `revenueos_app` because of the allowlist, and `example_app` is still refused in `test_keys_and_guard.py`.
+   - The stored record now carries its status.
+
+### 17.3 SR-98
+
+**I could not get around it.** All of these are refused with `db_role`:
+
+- the relay user, plain or percent-encoded;
+- upper case;
+- a NUL or a trailing space after the name;
+- `?user=`, `&user=` and `?%75ser=` naming the relay;
+- a URL with no user, with a `service` naming the relay or with a `passfile`;
+- a login default `SET role` together with a membership, also per database (`set_role_in_effect`);
+- a membership alone (`role_membership`).
+
+**Three cases start, but as `revenueos_app`:**
+
+- the URL carries `options=-c role=…` or `options=-c session_authorization=…`. The engine's own `options` replace those, and psycopg alone refuses both as FATAL;
+- the URL names the app and a `service` names the relay. The user in the URL wins over the service file.
+
+In all three, the connected check `current_user = revenueos_app` passed.
+
+### 17.4 The implementer's questions
+
+1. **Pin the app role name in env.py?** Yes, but later. This is **SR-100 (low)**.
+   - Today a renamed app role fails closed: the API refuses to start.
+   - But a migration can still grant the app's rights to any safe role named in `REVENUEOS_APP_DB_ROLE`.
+   - Pin it as relay and purge are pinned, before the S02 gate.
+2. **The S01 role cases now stop at the name check.** This is **SR-101 (medium, QA, before the S02 gate)**.
+   - The cases are inspector, table owner and `probe_member` in `test_profile_safety.py`, and the `probe_app_free` control of `test_srq3_indirect_superuser.py`.
+   - QA must call `revenueos_api.profile_safety.assert_db_role_check(engine, env)` and `revenueos_persistence.assert_db_role_safe` directly, with an engine of each of those roles, and assert the exact problem names.
+   - The Q-100 control must assert that `probe_app_free` passes the connected check, and add the real `revenueos_app` made a transitive member of a superuser role on the throwaway cluster, expecting `member_of_superuser_or_bypassrls_role`.
+3. **`/health/ready` runs only `SELECT 1`. Rating: low.**
+   - Missing grants, an older schema and a read-only database all already fail each request closed, with 503 or 500.
+   - Recommendation: no change in S02, and an owner question with "keep S01" as the default. Its text was given to the coordinator for registration.
+
+**The two design points** (the read order of the goal and the key, and the host clock of `goal.created`) are settled. The contract now states the read order, and §374 already states the clock difference. No owner question is needed.
+
+Next finding ID: SR-102.

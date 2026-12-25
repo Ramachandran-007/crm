@@ -32,6 +32,9 @@ MESSAGES: Final[dict[ErrorCode, str]] = {
     ErrorCode.NOT_FOUND: "Resource not found.",
     ErrorCode.METHOD_NOT_ALLOWED: "Method not allowed for this resource.",
     ErrorCode.IDEMPOTENCY_KEY_CONFLICT: "The Idempotency-Key was already used for a different request.",
+    # S02 (contracts 0.4.0, D-34): the command route only.
+    ErrorCode.VERSION_CONFLICT: "The goal has changed since the version you sent. Read it again.",
+    ErrorCode.INVALID_TRANSITION: "The goal cannot make this change from its current state.",
     ErrorCode.PAYLOAD_TOO_LARGE: "The request body is too large.",
     ErrorCode.UNSUPPORTED_MEDIA_TYPE: "Content-Type must be application/json without content encoding.",
     ErrorCode.VALIDATION_FAILED: "The request is invalid.",

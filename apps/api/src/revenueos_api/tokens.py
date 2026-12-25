@@ -22,6 +22,9 @@ Rules (restrictive defaults):
 * Time, with skew ``S`` (``0 <= S <= MAX_SKEW_SECONDS``): reject if ``now > exp + S``,
   ``now < nbf - S`` or ``iat > now + S``; reject if ``exp - iat > max_lifetime`` (at most
   ``MAX_LIFETIME_SECONDS``); reject if ``exp <= iat`` or ``exp <= nbf``.
+* Last check (D-47, S02_COMMAND_CONTRACT.md §3.1): reject a token whose roles hold ``agent`` and
+  a human role (``agent_with_human_role``). Such a token cannot be attributed to either, so it is
+  not a principal on any route. ``["agent"]`` alone still authenticates (and is then 403).
 
 The tenant's existence and status are NOT checked here (that needs the DB; ``app`` does it
 right after, and an unknown tenant gets the same 401 body).
@@ -42,6 +45,7 @@ from typing import Any, Final
 from cryptography.exceptions import InvalidSignature
 
 from . import config as _cfg
+from .capabilities import mixes_agent_and_human
 from .config import MAX_LIFETIME_SECONDS, MAX_SKEW_SECONDS, Settings
 from .dev.synthetic_key import SYNTHETIC_PUBLIC_KEY_PATH
 from .keys import VerificationKey, load_verification_key
@@ -251,7 +255,11 @@ def verify_synthetic_token(token: str, *, now: int, config: TokenVerifierConfig 
     if iat > now + skew:
         raise AuthenticationError("issued_in_future")
 
-    return Principal(sub=sub, tenant_id=tenant_id, roles=frozenset(roles))
+    role_set = frozenset(roles)
+    if mixes_agent_and_human(role_set):
+        raise AuthenticationError("agent_with_human_role")
+
+    return Principal(sub=sub, tenant_id=tenant_id, roles=role_set)
 
 
 def principal_from_authorization(values: Sequence[str], *, now: int, config: TokenVerifierConfig) -> Principal:

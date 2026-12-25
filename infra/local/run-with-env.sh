@@ -5,14 +5,22 @@
 #                               [--dsns LIST] [--] COMMAND [ARGS...]
 #   infra/local/run-with-env.sh [--stack local|gate] compose [DOCKER COMPOSE ARGS...]
 #
-# Database URLs (S01-ratified §8.2): exactly three, named by ROLE, never by environment:
+# Database URLs, named by ROLE, never by environment: three from S01 (S01-ratified §8.2) and two from
+# S02 (S02-ratified §5, D-27):
 #   REVENUEOS_APP_DATABASE_URL        revenueos_app          (API / workers / app-role tests)
 #   REVENUEOS_MIGRATION_DATABASE_URL  revenueos_owner        (ONLY revenueos-migrate / revenueos-seed)
 #   REVENUEOS_INSPECTOR_DATABASE_URL  revenueos_qa_inspector (test-only read role, D-06)
+#   REVENUEOS_RELAY_DATABASE_URL      revenueos_relay        (ONLY the relay process)
+#   REVENUEOS_PURGE_DATABASE_URL      revenueos_purge        (ONLY the purge command)
 # `--db` selects the VALUE (which database: dev -> REVENUEOS_DB, test -> REVENUEOS_TEST_DB); `--stack`
-# selects the port. `--dsns` (comma list of app,migration,inspector; default none) selects WHICH URLs
+# selects the port. `--dsns` (comma list of app,migration,inspector,relay,purge,s02-operator; default none) selects WHICH URLs
 # the command receives, so each command gets only the credentials it needs: the API never sees the
 # migration or inspector URL, the QA suite never sees the migration URL, and so on.
+#
+# `--dsns s02-operator` gives NO URL: it exports what infra/local/s02-operator.sh needs, the two passwords
+# REVENUEOS_RELAY_PASSWORD and REVENUEOS_PURGE_PASSWORD and the database name REVENUEOS_OPERATOR_DB.
+# The two passwords come from the env file. If the env file has neither, the LOCAL stack refuses; the
+# disposable GATE stack uses generated ones, kept in infra/local/.state/gate-s02-roles.env (mode 600).
 #
 # Always exported (not secrets): REVENUEOS_ENV (= --profile), COMPOSE_PROJECT_NAME, REVENUEOS_STACK,
 # REVENUEOS_PG_HOST_PORT, REVENUEOS_COMPOSE_FILE, REVENUEOS_COMPOSE_ENV_FILE, REVENUEOS_OWNER_USER,
@@ -58,12 +66,13 @@ done
 case "$stack" in local|gate) ;; *) die "--stack must be local or gate" ;; esac
 case "$db" in dev|test) ;; *) die "--db must be dev or test" ;; esac
 case "$profile" in local|test) ;; *) die "--profile must be local or test (this wrapper never runs production)" ;; esac
-want_app=0 want_mig=0 want_insp=0
+want_app=0 want_mig=0 want_insp=0 want_relay=0 want_purge=0 want_s02op=0
 IFS=',' read -r -a _dsn_list <<<"$dsns"
 for d in "${_dsn_list[@]}"; do
   case "$d" in
-    app) want_app=1 ;; migration) want_mig=1 ;; inspector) want_insp=1 ;; ""|none) ;;
-    *) die "--dsns accepts app,migration,inspector (got '$d')" ;;
+    app) want_app=1 ;; migration) want_mig=1 ;; inspector) want_insp=1 ;;
+    relay) want_relay=1 ;; purge) want_purge=1 ;; s02-operator) want_s02op=1 ;; ""|none) ;;
+    *) die "--dsns accepts app,migration,inspector,relay,purge,s02-operator (got '$d')" ;;
   esac
 done
 if ((want_insp)) && [[ "$db" != test ]]; then
@@ -77,7 +86,8 @@ ENV_FILE="${REVENUEOS_COMPOSE_ENV_FILE:-infra/local/.env}"
 
 ALLOWED_KEYS=(REVENUEOS_ENV POSTGRES_HOST_PORT REVENUEOS_GATE_PG_PORT
   REVENUEOS_OWNER_USER REVENUEOS_OWNER_PASSWORD REVENUEOS_APP_USER REVENUEOS_APP_PASSWORD
-  REVENUEOS_DB REVENUEOS_TEST_DB REVENUEOS_INSPECTOR_PASSWORD)
+  REVENUEOS_DB REVENUEOS_TEST_DB REVENUEOS_INSPECTOR_PASSWORD
+  REVENUEOS_RELAY_PASSWORD REVENUEOS_PURGE_PASSWORD)
 declare -A cfg=()
 while IFS= read -r line || [[ -n "$line" ]]; do
   [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
@@ -90,11 +100,30 @@ need() { [[ -n "${cfg[$1]:-}" ]] || die "$1 is not set in $ENV_FILE (see infra/l
 for k in REVENUEOS_ENV POSTGRES_HOST_PORT REVENUEOS_OWNER_USER REVENUEOS_OWNER_PASSWORD \
          REVENUEOS_APP_USER REVENUEOS_APP_PASSWORD REVENUEOS_DB REVENUEOS_TEST_DB; do need "$k"; done
 ((want_insp)) && need REVENUEOS_INSPECTOR_PASSWORD
+if ((want_relay || want_purge || want_s02op)); then
+  if [[ "$stack" == gate && -z "${cfg[REVENUEOS_RELAY_PASSWORD]:-}${cfg[REVENUEOS_PURGE_PASSWORD]:-}" ]]; then
+    # Disposable stack (tmpfs data): generated once, then reused by every command of the stack.
+    gen_file=infra/local/.state/gate-s02-roles.env
+    mkdir -p infra/local/.state && chmod 700 infra/local/.state
+    if [[ ! -f "$gen_file" ]]; then
+      rand() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
+      gen_tmp="$(umask 077; mktemp infra/local/.state/.gate-s02-roles.XXXXXX)"
+      printf 'REVENUEOS_RELAY_PASSWORD=%s\nREVENUEOS_PURGE_PASSWORD=%s\n' "$(rand)" "$(rand)" >"$gen_tmp"
+      ln "$gen_tmp" "$gen_file" 2>/dev/null || true   # atomic: a parallel run keeps the first file
+      rm -f "$gen_tmp"
+    fi
+    while IFS='=' read -r key val; do
+      case "$key" in REVENUEOS_RELAY_PASSWORD|REVENUEOS_PURGE_PASSWORD) cfg[$key]="$val" ;; esac
+    done <"$gen_file"
+  fi
+  need REVENUEOS_RELAY_PASSWORD; need REVENUEOS_PURGE_PASSWORD
+fi
 [[ "${cfg[REVENUEOS_ENV]}" == local ]] || die "REVENUEOS_ENV in $ENV_FILE must be 'local' (this stack is local-only)"
 for k in REVENUEOS_OWNER_USER REVENUEOS_APP_USER REVENUEOS_DB REVENUEOS_TEST_DB; do
   [[ "${cfg[$k]}" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || die "$k is not a safe identifier"
 done
-for k in REVENUEOS_OWNER_PASSWORD REVENUEOS_APP_PASSWORD REVENUEOS_INSPECTOR_PASSWORD; do
+for k in REVENUEOS_OWNER_PASSWORD REVENUEOS_APP_PASSWORD REVENUEOS_INSPECTOR_PASSWORD \
+         REVENUEOS_RELAY_PASSWORD REVENUEOS_PURGE_PASSWORD; do
   [[ -z "${cfg[$k]:-}" || "${cfg[$k]}" =~ ^[A-Za-z0-9._~-]{12,128}$ ]] \
     || die "$k must match ^[A-Za-z0-9._~-]{12,128}\$ (URL-safe local placeholder)"
 done
@@ -123,7 +152,7 @@ fi
 
 # Clean slate: nothing URL-like, password-like or superuser-like survives from the caller.
 while IFS= read -r var; do unset "$var"; done < <(compgen -e \
-  | grep -E '(DATABASE_URL$|^POSTGRES_SUPERUSER|^PGPASSWORD$|^PGUSER$|^PGHOST$|^REVENUEOS_[A-Z_]*PASSWORD$|^REVENUEOS_MIGRATION_DB_ROLE$)' || true)
+  | grep -E '(DATABASE_URL$|^POSTGRES_SUPERUSER|^PGPASSWORD$|^PGUSER$|^PGHOST$|^REVENUEOS_[A-Z_]*PASSWORD$|^REVENUEOS_MIGRATION_DB_ROLE$|^REVENUEOS_OPERATOR_DB$)' || true)
 
 target_db="${cfg[REVENUEOS_DB]}"; [[ "$db" == test ]] && target_db="${cfg[REVENUEOS_TEST_DB]}"
 url() { printf 'postgresql://%s:%s@127.0.0.1:%s/%s' "$1" "$2" "$port" "$3"; }
@@ -149,6 +178,19 @@ if ((want_insp)); then
   export REVENUEOS_INSPECTOR_PASSWORD="${cfg[REVENUEOS_INSPECTOR_PASSWORD]}"
   REVENUEOS_INSPECTOR_DATABASE_URL="$(url revenueos_qa_inspector "$REVENUEOS_INSPECTOR_PASSWORD" "$target_db")"
   export REVENUEOS_INSPECTOR_DATABASE_URL
+fi
+
+if ((want_relay)); then
+  REVENUEOS_RELAY_DATABASE_URL="$(url revenueos_relay "${cfg[REVENUEOS_RELAY_PASSWORD]}" "$target_db")"
+  export REVENUEOS_RELAY_DATABASE_URL
+fi
+if ((want_purge)); then
+  REVENUEOS_PURGE_DATABASE_URL="$(url revenueos_purge "${cfg[REVENUEOS_PURGE_PASSWORD]}" "$target_db")"
+  export REVENUEOS_PURGE_DATABASE_URL
+fi
+if ((want_s02op)); then
+  export REVENUEOS_RELAY_PASSWORD="${cfg[REVENUEOS_RELAY_PASSWORD]}" REVENUEOS_PURGE_PASSWORD="${cfg[REVENUEOS_PURGE_PASSWORD]}"
+  export REVENUEOS_OPERATOR_DB="$target_db"
 fi
 
 if [[ "$1" == compose ]]; then

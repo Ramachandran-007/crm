@@ -10,7 +10,7 @@
 # this repository's history with a fresh random one (mode 600), applies the values to the running
 # revenueos-local cluster with ALTER ROLE as the superuser over the container's Unix socket (Q-61 (ADR-Q2)
 # operator path; SCRAM verifiers passed via the environment and psql \getenv, never argv), then checks
-# over TCP that the owner/app/inspector roles accept the new values and refuse the old ones.
+# over TCP that the owner/app/inspector/relay/purge roles that exist accept the new values and refuse the old ones.
 # Refuses any target other than the local compose project (CI, the gate project, other projects,
 # another volume/port/image). Idempotent: a re-run rotates nothing fresh and re-converges the roles.
 # Details: infra/local/rotate_local_passwords.py. Never prints a password.

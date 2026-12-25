@@ -4,6 +4,11 @@ never hard-coded: every ordinary/partitioned table in schema ``public`` with a
 ``tenant_id`` column, plus ``tenants`` (whose tenant key is ``id``).
 
 Any other table must be on ``NON_TENANT_TABLES``; an unknown table is a problem.
+
+A policy that is not tenant isolation is accepted only if it equals one of the reviewed
+role-bound policies in ``role_catalog.ROLE_BOUND_POLICIES`` (S02, D-48) in every field, and
+only if every other policy of that role on that table is there as well: a policy that gives
+access without the ones that limit it is a problem.
 """
 
 from __future__ import annotations
@@ -11,6 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from sqlalchemy import Connection, text
+
+from .role_catalog import ROLE_BOUND_POLICIES, Policy
 
 __all__ = [
     "NON_TENANT_TABLES",
@@ -90,6 +97,21 @@ def rls_catalog_snapshot(conn: Connection) -> dict[str, TableRls]:
     return tables
 
 
+def _as_policy(p: dict[str, object]) -> Policy:
+    roles = p["roles"]
+    names = ",".join(str(r) for r in roles) if isinstance(roles, (list, tuple)) else str(roles)
+    using, check = p["qual"], p["with_check"]
+    return Policy(
+        str(p["tablename"]),
+        str(p["policyname"]),
+        str(p["permissive"]),
+        names,
+        str(p["cmd"]),
+        None if using is None else str(using),
+        None if check is None else str(check),
+    )
+
+
 def rls_catalog_problems(conn: Connection, *, app_role: str = "revenueos_app") -> list[str]:
     """Return a list of human-readable problems; empty means the catalog is compliant."""
     problems: list[str] = []
@@ -107,10 +129,15 @@ def rls_catalog_problems(conn: Connection, *, app_role: str = "revenueos_app") -
         if not t.policies:
             problems.append(f"{t.name}: no policy")
         expected = expected_policy_expr(t.key_column)
-        cmds = {p["cmd"] for p in t.policies}
+        role_bound = {_as_policy(p) for p in t.policies} & ROLE_BOUND_POLICIES
+        for role in sorted({p.role for p in role_bound}):
+            for missing in {p for p in ROLE_BOUND_POLICIES if (p.table, p.role) == (t.name, role)} - role_bound:
+                problems.append(f"{t.name}: policies for {role} without {missing.name}")
+        others = [p for p in t.policies if _as_policy(p) not in role_bound]
+        cmds = {p["cmd"] for p in others}
         if "ALL" not in cmds and not {"SELECT", "INSERT", "UPDATE", "DELETE"} <= cmds:
             problems.append(f"{t.name}: policies do not cover SELECT/INSERT/UPDATE/DELETE")
-        for p in t.policies:
+        for p in others:
             if p["cmd"] in ("ALL", "SELECT", "UPDATE", "DELETE") and p["qual"] != expected:
                 problems.append(f"{t.name}.{p['policyname']}: USING is {p['qual']!r}, expected {expected!r}")
             if p["cmd"] in ("ALL", "INSERT", "UPDATE") and p["with_check"] != expected:

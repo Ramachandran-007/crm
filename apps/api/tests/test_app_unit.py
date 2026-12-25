@@ -55,7 +55,7 @@ class FakeStore:
         if k in self.records:
             return decide_existing(self.records[k], principal_sub=principal.sub, fingerprint=fingerprint)
         acc = GoalAcceptedV1.build(goal_id=uuid.uuid4(), event_id=uuid.uuid4())
-        self.records[k] = StoredRequest(principal.sub, fingerprint, acc)
+        self.records[k] = StoredRequest(principal.sub, fingerprint, 202, acc.model_dump(mode="json"))
         now = datetime.now(UTC)
         self.goals[(principal.tenant_id, acc.goal_id)] = GoalReadV1(
             goal_id=acc.goal_id, status="accepted", goal_type="research_accounts",
@@ -315,6 +315,8 @@ ALLOW = {
     "/health/ready": "GET",
     "/v1/goals": "POST",
     "/v1/goals/019b1a00-5eed-7000-8000-000000000001": "GET",
+    "/v1/goals/019b1a00-5eed-7000-8000-000000000001/commands": "POST",  # S02
+    "/v1/goals/019b1a00-5eed-7000-8000-000000000001/events": "GET",  # S02
 }
 
 
@@ -345,11 +347,15 @@ def test_unknown_path_is_404_for_every_method_never_405(env) -> None:
 
 def test_405_bodies_identical_and_leak_nothing(env) -> None:
     _, client, token, _ = env
+    others = [client.get(f"/v1/goals/{uuid.uuid4()}/commands"), client.post(f"/v1/goals/{uuid.uuid4()}/events")]  # S02
     a = client.put("/v1/goals", headers={"Authorization": f"Bearer {token()}"}, content=b'{"intent":"CANARY-405"}')
     b = client.delete(f"/v1/goals/{uuid.uuid4()}")
     err(a, 405, "method_not_allowed")
     err(b, 405, "method_not_allowed")
     assert strip(a) == strip(b) and "CANARY" not in a.text
+    for other in others:
+        err(other, 405, "method_not_allowed")
+        assert strip(other) == strip(a)
 
 
 def test_405_is_decided_before_any_body_check(env) -> None:

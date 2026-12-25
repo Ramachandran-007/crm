@@ -42,7 +42,7 @@ from revenueos_api.keys import load_verification_key, parse_verification_key
 from revenueos_api.profile_safety import ProfileSafetyError, assert_profile_safety
 from revenueos_api.store import DependencyUnavailable
 
-APP = "postgresql://example_app@127.0.0.1:5432/example_db"
+APP = "postgresql://revenueos_app@127.0.0.1:5432/example_db"
 GOOD_TOKEN_IDS = {
     "REVENUEOS_TOKEN_ISSUER": "example-issuer",
     "REVENUEOS_TOKEN_AUDIENCE": "example-audience",
@@ -103,7 +103,7 @@ def test_hook_raises_a_plain_unexpected_exception(unhandled_hook: Any) -> None:
     unhandled_hook.at("after_goal_insert")  # never the DB fault point
 
 
-@pytest.mark.parametrize("point", ["after_goal_insert", "rate_limited", "spend_cap_reached"])
+@pytest.mark.parametrize("point", sorted(SUPPORTED_FAULT_POINTS - {"unhandled_exception"}))
 def test_other_points_never_raise_in_request(monkeypatch: pytest.MonkeyPatch, point: str) -> None:
     monkeypatch.setenv("REVENUEOS_ENV", "test")
     build_fault_hook(point).in_request()
@@ -126,8 +126,11 @@ def test_post_500_needs_no_valid_request(srq2: Any, headers: dict[str, str]) -> 
 
 def test_get_is_exactly_500_without_leak(srq2: Any) -> None:
     _, client, tok = srq2
-    _assert_exact_500(client.get("/v1/goals/019b1a00-5eed-7000-8000-000000000001",
-                                 headers={"Authorization": f"Bearer {tok}"}))
+    auth = {"Authorization": f"Bearer {tok}"}
+    _assert_exact_500(client.get("/v1/goals/019b1a00-5eed-7000-8000-000000000001", headers=auth))
+    # S02 routes: the same fault point, the same answer.
+    _assert_exact_500(client.get("/v1/goals/019b1a00-5eed-7000-8000-000000000001/events", headers=auth))
+    _assert_exact_500(client.post("/v1/goals/019b1a00-5eed-7000-8000-000000000001/commands", headers=auth))
 
 
 def test_500_bodies_identical_but_for_request_id(srq2: Any) -> None:

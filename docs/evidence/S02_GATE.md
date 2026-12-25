@@ -1,7 +1,7 @@
 # S02 Gate — Evidence and Sign-off
 
-**Status: DRAFT EVIDENCE — AWAITING THE OWNER'S TEACH-BACK AND SIGN-OFF. S02 is NOT passed until the owner signs §9.**
-The hosted CI has not run on S02 yet (§6).
+**Status: AWAITING THE OWNER'S SIGNATURE. S02 is NOT passed until the owner approves pull request 2 (§9).**
+The hosted CI is green (§12).
 
 | Field | Value |
 |---|---|
@@ -54,9 +54,10 @@ On the owner's computer (Ubuntu 22.04 in WSL), 2026-12-25, after `git pull` to `
 | Security test rows S02-SEC-01 to -57 | `ROWS.md`: 56 covered by tests, all passed; row 57 is proven by the secret scan (G5) | PASS |
 | Rows S02-SEC-58 to -62 | Deferred, with a due stage (§7) | DEFERRED |
 | Security review | §5 | PASS: nothing blocks the owner's decision |
-| Hosted CI | §6 | **NOT RUN** |
+| Hosted CI | §12 | PASS: all 7 jobs |
 | Owner's demo | §2.1 | PASS (owner's computer) |
-| Owner's teach-back and sign-off | §9 | **PENDING** |
+| Owner's teach-back | §10 | Done |
+| Owner's sign-off | §9 | **PENDING** |
 
 `check_rows.py` compared the 502 test IDs of `ROWS.md` with the JUnit files of G1 and G2: every one exists and passed. The JUnit files are not committed: `build/gate-s01/s01-gate-junit.xml` sha256 `71b2a54652b06fd36a49779d602093c875abe69377c3270198a94975314d1c5e`, `build/gate-fi/fi-junit.xml` sha256 `65399d12c39d545558b52524658da69453993cea10005ceb7ec9f3c6eed9594a`.
 
@@ -84,7 +85,7 @@ The reviewer also compared the three gate logs of §2 with their claims: they ma
 
 ## 6. Hosted CI
 
-GitHub Actions runs only for a pull request or a push to `main`. There is no S02 pull request yet, so **no hosted run exists for S02**. It must be green before the merge: `main` requires the main gate and the job that guards the frozen records.
+GitHub Actions runs for a pull request or a push to `main`. The run on the S02 pull request is in §12.
 
 ## 7. Open points
 
@@ -130,7 +131,9 @@ The 3 excluded tests are reported as EXCLUDED, never as passed. The exclusion en
 
 ## 9. Human sign-off (owner)
 
-**Before any S02 work is merged to `main`** (the owner's condition from S01, SR-54 and SR-63): agent sessions use their own GitHub account without admin rights, and `main` requires the owner's approval. State: the settings are in place since 2026-12-25 (§11). **Met once the owner confirms that GitHub Actions cannot create or approve pull requests, and the S02 pull request is opened by the second account.**
+**Before any S02 work is merged to `main`** (the owner's condition from S01, SR-54 and SR-63): agent sessions use their own GitHub account without admin rights, and `main` requires the owner's approval. State: the settings are in place since 2026-12-25 (§11). **Met:** the owner reported that GitHub Actions cannot create or approve pull requests, and the second account opened pull request 2.
+
+**How S02 is signed.** The owner's approving review of pull request 2, on its last commit, is the signature. It approves the S02 gate and accepts the open points of §7, and it confirms that the owner ran the demo (§2.1) and gave the teach-back (§10). The signature (review ID, reviewer, commit, time) is recorded here in the first commit after the merge, before any S03 work, and checked by the security reviewer against GitHub. That commit lists this file in FROZEN.toml as a signed gate. It reaches `main` with the next pull request, which the owner approves. To refuse, the owner requests changes instead. An approval whose text lists changes means APPROVED WITH CHANGES; those changes are made before S03 starts.
 
 | Item | Decision |
 |---|---|
@@ -167,6 +170,24 @@ The owner changed the settings on GitHub. The orchestrator read them back with `
 | Agent sessions use their own GitHub account without admin rights | This session now uses the second account. Rights on the repository: read, triage and write (push); not maintain, not admin | 16:59 |
 | `main` requires the owner's approval | `protect-main` is active: 1 approval, review from code owners, stale approvals dismissed on a new push, approval of the last push, no bypass actor (read with the owner's account; for the second account `current_user_can_bypass` is never). The two required checks are unchanged | 16:56 |
 
-- **Not checked:** whether GitHub Actions may create and approve pull requests. This session cannot read that setting. The owner checks that it is off.
+- **Not checked:** whether GitHub Actions may create and approve pull requests. This session cannot read that setting. The owner later reported in the session that it is off and that the default workflow permission is read-only.
 - **Code owners:** `main` still has the shorter list from S01; the line for every file arrives with the S02 merge. For the S02 pull request this is harmless if the second account opens it, because an author cannot approve their own pull request (review §31).
 - Whether the session can merge or change the rule was not tried.
+
+## 12. Hosted CI and the merge (appended 2026-12-25)
+
+| Field | Value |
+|---|---|
+| Run | https://github.com/Ramachandran-007/crm/actions/runs/51819086649 (`pull_request`, attempt 1, 17:05 to 17:12 UTC): **all 7 jobs green** |
+| Commit | `4d62b9b`, checked out as its merge `12e2e38` into `main` at `4b242b7` |
+| Main gate (G1-G3) | `1758 passed, 1 warning, 3 excluded in 301.50s`; floor and exclusions OK; audit 0 violations |
+| Failure injection (G4) | `153 passed in 389.99s`; floor OK |
+| A-07 gate | `14 passed in 4.68s`; audit 0 violations |
+| All suites | contracts 1826, persistence 354, API 1134, workers 101 passed; QA dev mode `884 passed, 1030 skipped`; audit 0 violations |
+| Static | lint, types and pins OK; CI rows `542 passed`; frozen records and question IDs 0 findings |
+| Scans | Secret scan PASS; no known vulnerabilities |
+| Logs | `docs/evidence/s02_gate_hosted_4d62b9b/`, checksums in `SHA256SUMS` |
+
+The commit that adds this section changes documents only. The checks run again on it. All 7 jobs must be green on it, and the owner's approval must be given on it, before the merge.
+
+**Who merges.** On 2026-12-25 the owner wrote in the session: "take a control and dont ask me for pr, merge, push". From then on the orchestrator pushes, opens pull requests and merges without asking first. The orchestrator merges only what the owner has approved on GitHub, with green checks, and signs nothing for the owner. This covers pull requests, pushes and merges only. Everything else that AGENTS.md does not authorize stays as it is: no deployment, cloud resources, real messages or paid model spend.

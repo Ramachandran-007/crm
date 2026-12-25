@@ -1913,3 +1913,65 @@ I read the settings back with `gh api`, read-only, with this session's credentia
    - Optional in §11, in the row about `main`: after "no bypass actor", add "(read with the owner's account; for the second account `current_user_can_bypass` is never)". Do this only if the read was made with the owner's account.
 
 Next finding ID: SR-115.
+
+## 33. The hosted run on pull request 2 and the last text of the gate record, 2026-12-25
+
+**Verdict: the record is approved to commit after the three text changes in item 6.** I read GitHub read-only. I did not merge, approve or change anything.
+
+1. **The hosted logs match §12.**
+   - **Checksums and run.** `sha256sum -c` passes for every file in `s02_gate_hosted_4d62b9b/`. `COMMIT` and `run.json` give head `4d62b9b5886c…`: run 51819086649, `pull_request`, attempt 1, 17:05:10 to 17:12:50Z, conclusion success.
+   - **Checkout.** All seven job logs check out "12e2e38 Merge 4d62b9b… into 4b242b7b".
+   - **Results**, each in its log:
+     - 1758 passed, 3 excluded, in 301.50 s; floor 1758 ≥ 1758 in 52 modules; s01 report OK;
+     - 153 passed in 389.99 s; floor OK;
+     - 14 passed in 4.68 s;
+     - 1826, 354, 1134 and 101 passed; QA 884 passed and 1030 skipped;
+     - CI rows 542 passed;
+     - frozen-records 72 records and 0 findings, against 7dccbfd; question-ids 0 findings;
+     - secret-scan PASS; "No known vulnerabilities found" twice; ruff and mypy clean;
+     - the three superuser audits each show 0 violations.
+   - **On GitHub now.** The check runs of `4d62b9b` show all 7 jobs green. Pull request 2 is open and not a draft, from the branch to `main` at `4b242b7`. It was opened by this session's account, has no review yet, and its merge state is "blocked".
+   - **No secret or personal detail in the logs.** I found no token pattern, private key, connection string, password assignment, e-mail address or non-loopback address, and not the second account's login. I ran no gitleaks scan here: the hosted secret-scan job runs on the next commit.
+   - **Name rule.** The folder name does not trip the gate-record name rule.
+2. **The status line and §3, §6, §9 and §11 are right.**
+   - "Met" in §9 rests on two things: what I read in §32 and above, and the owner's report about the Actions setting, which I cannot read. The record says it is the owner's report, which is correct.
+3. **"How S02 is signed" is sound for the human gate rule and for D-40, with two conditions.**
+   - **Why it is sound.**
+     - The approving review is a human act, made with the owner's own account.
+     - Since §32, the session no longer holds that account, so the review is attributable to the owner.
+     - The agent account cannot approve its own pull request.
+     - The rule (1 approval, code owner for every file once on `main`, last-push approval, stale approvals dismissed) makes the review the only way to merge.
+     - The gate record still holds the decision, as AGENTS.md asks. D-40 is not touched, because no frozen record changes.
+   - **Condition 1, the outcomes.** The record must say how the three outcomes of the §9 table map to a review. See (b).
+   - **Condition 2, recording the signature.**
+     - The first commit after the merge, before any S03 work, records the review's ID, the reviewer's account, the commit it was given on and the time.
+     - The same commit lists `S02_GATE.md` in FROZEN.toml as a signed gate, as for S00 and S01, and `s02_gate_hosted_4d62b9b/` as a closed directory, as for S01.
+     - I check that commit against GitHub. S03 work on a branch may start once that commit exists and I have checked it.
+     - The commit reaches `main` with the next pull request, which the owner approves.
+   - **Why this order is enough.**
+     - The decision is the owner's review on GitHub, which no agent can create. The commit only copies it, and I verify the copy.
+     - Nothing of S03 reaches `main` without the owner approving a pull request that contains the record.
+     - A later change to the record on the branch would also have to change FROZEN.toml. That shows in the diff, and `/docs/process/` needs the owner's review.
+4. **"Who merges" claims no more than the owner wrote.**
+   - The quoted words are verbatim.
+   - The orchestrator's own limits are narrower than the words: it merges only what the owner has approved on GitHub with green checks, and it signs nothing.
+   - The kickoff forbids merging "without separate approval". The owner's statement in the session is such an approval. AGENTS.md is unchanged.
+   - Add one sentence on scope; see (c).
+5. **The merge itself.** It must be a merge commit, not squash or rebase. That keeps `7dccbfd` and every evidence commit (`0dd9632`, `8fb61b2`, `4d62b9b`) in `main`'s history. At the moment of the merge, all of the following must be true:
+   - The head is the last pushed commit, which is the one carrying this text.
+   - All 7 jobs are green on it, not only the 2 required ones: secret-scan and gate-fi are not required.
+   - The owner's account has an APPROVED review on exactly that commit, with no request for changes outstanding.
+   - `main` is still at `4b242b7`. If it moved, rerun the checks on the new merge first: the strict up-to-date check is off.
+   - The second account does the merge.
+   - No force push and no tag change.
+
+   Afterwards:
+   - Check that the merge commit's second parent is the approved head.
+   - Check that `audit/frozen-manifest-7dccbfd` still points at `7dccbfd`, and that `7dccbfd` is an ancestor of `main`.
+6. **Changes before you commit.**
+   - **(a) §12.** Replace "The checks run again on it, and the required ones must be green before the merge." with "The checks run again on it. All 7 jobs must be green on it, and the owner's approval must be given on it, before the merge."
+   - **(b) §9, "How S02 is signed".** After "To refuse, the owner requests changes instead.", add "An approval whose text lists changes means APPROVED WITH CHANGES; those changes are made before S03 starts."
+   - **(b), continued.** In the same paragraph, replace "The signature is recorded here in the first commit after the merge." with "The signature (review ID, reviewer, commit, time) is recorded here in the first commit after the merge, before any S03 work, and checked by the security reviewer against GitHub. That commit lists this file in FROZEN.toml as a signed gate. It reaches `main` with the next pull request, which the owner approves." (The orchestrator's wording, accepted before this section was committed.)
+   - **(c) §12, "Who merges".** At the end, add "This covers pull requests, pushes and merges only. Everything else that AGENTS.md does not authorize stays as it is: no deployment, cloud resources, real messages or paid model spend."
+
+Next finding ID: SR-115.

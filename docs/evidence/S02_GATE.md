@@ -1,7 +1,6 @@
 # S02 Gate — Evidence and Sign-off
 
-**Status: AWAITING THE OWNER'S SIGNATURE. S02 is NOT passed until the owner approves pull request 2 (§9).**
-The hosted CI is green (§12).
+**Status: SIGNED. The owner approved the S02 gate on 2026-12-25 (§13).**
 
 | Field | Value |
 |---|---|
@@ -57,7 +56,7 @@ On the owner's computer (Ubuntu 22.04 in WSL), 2026-12-25, after `git pull` to `
 | Hosted CI | §12 | PASS: all 7 jobs |
 | Owner's demo | §2.1 | PASS (owner's computer) |
 | Owner's teach-back | §10 | Done |
-| Owner's sign-off | §9 | **PENDING** |
+| Owner's sign-off | §13 | APPROVED |
 
 `check_rows.py` compared the 502 test IDs of `ROWS.md` with the JUnit files of G1 and G2: every one exists and passed. The JUnit files are not committed: `build/gate-s01/s01-gate-junit.xml` sha256 `71b2a54652b06fd36a49779d602093c875abe69377c3270198a94975314d1c5e`, `build/gate-fi/fi-junit.xml` sha256 `65399d12c39d545558b52524658da69453993cea10005ceb7ec9f3c6eed9594a`.
 
@@ -191,3 +190,21 @@ The owner changed the settings on GitHub. The orchestrator read them back with `
 The commit that adds this section changes documents only. The checks run again on it. All 7 jobs must be green on it, and the owner's approval must be given on it, before the merge.
 
 **Who merges.** On 2026-12-25 the owner wrote in the session: "take a control and dont ask me for pr, merge, push". From then on the orchestrator pushes, opens pull requests and merges without asking first. The orchestrator merges only what the owner has approved on GitHub, with green checks, and signs nothing for the owner. This covers pull requests, pushes and merges only. Everything else that AGENTS.md does not authorize stays as it is: no deployment, cloud resources, real messages or paid model spend.
+
+## 13. Owner's signature and the merge (appended 2026-12-25)
+
+Copied from GitHub by the orchestrator, as §9 describes. The table in §9 stays as the owner saw it when approving.
+
+| Field | Value |
+|---|---|
+| Decision | **S02 gate: APPROVED**, no text in the review, so no changes asked |
+| Signature | Approving review `6509372947` of pull request 2 |
+| Reviewer | `Ramachandran-007`, repository owner |
+| Commit approved | `889e44ff9a32b04aea64ae98c3c558dc80171daa` |
+| Time | 2026-12-25 17:26:37 UTC |
+| Hosted checks on that commit | All 7 jobs green |
+| Merge | `219cacafb1f334264b6a504aa381de4fbae88ca0`, a merge commit, 17:26:57 UTC, by the orchestrator with the agent account. Parents: `4b242b7` (`main`) and `889e44f` (the approved commit) |
+
+By §9 this review approves the gate, accepts the open points of §7, and confirms the demo (§2.1) and the teach-back (§10). There was no local database to update (§10.1).
+
+This file is listed in `FROZEN.toml` as a signed gate in the commit right after this one, because the list takes its values from committed content.

@@ -1975,3 +1975,42 @@ Next finding ID: SR-115.
    - **(c) §12, "Who merges".** At the end, add "This covers pull requests, pushes and merges only. Everything else that AGENTS.md does not authorize stays as it is: no deployment, cloud resources, real messages or paid model spend."
 
 Next finding ID: SR-115.
+
+## 34. The recorded S02 signature, the merge and README, 2026-12-25
+
+I read GitHub and git read-only.
+
+**Verdict: the signature is recorded correctly in §13. One README wording change is needed (item 4). Before S03 starts I want to see the FROZEN.toml commit (item 5). New: SR-115 (item 3).**
+
+1. **§13 matches GitHub.**
+   - **The review.** Pull request 2 has one review: ID 6509372947, state APPROVED, given by the repository owner's account, not this session's. It was given on commit `889e44ff9a32…` at 2026-12-25T17:26:37Z, with an empty body.
+   - **The commit approved.** `889e44f` has 7 check runs, all success.
+   - **The merge.** It was made by this session's account at 17:26:57Z, as `219cacafb1f3…`.
+   - **The status line and the §3 row ("§13, APPROVED")** are right.
+2. **After the merge.**
+   - **Parents.** `219caca` has two parents: `4b242b7` and `889e44f`. The second parent is the approved head.
+   - **No change of its own.** Its tree equals that of `889e44f`, so the merge changed no file.
+   - **`main`.** On GitHub, `main` is at `219caca`.
+   - **The tag.** `audit/frozen-manifest-7dccbfd` is tag object `1ce51ed…`, which points at commit `7dccbfd`. `7dccbfd` and `0dd9632` are both in `main`.
+3. **SR-115 (low, privacy; owner action).**
+   - The merge commit's author field carries the agent account's display name and a work e-mail address. Every other commit on the branch uses a no-reply address.
+   - The repository is public, so that address is now in `main`'s history. Removing it would mean rewriting `main`, which must not happen (`7dccbfd` must stay), so it remains as a residual.
+   - **Remedy:**
+     - The owner sets that account's e-mail to private on GitHub and uses its no-reply address, so that later web merges use it.
+     - Optionally, the owner also turns on "Block command line pushes that expose my email".
+   - **Due:** before the next merge.
+4. **README.md.**
+   - **Line 3 is right:** S02 is built, security-reviewed and signed off, with synthetic data only.
+   - **Line 8, first part, is right:** "Signed off on 2026-12-25 … Next is S03 … not started".
+   - **Line 8, "with conditions that were met before S02 was merged (SR-54, SR-63)", says a little too much for SR-63.**
+     - The code-owner entry for `/.github/workflows/` reached `main` only with the merge.
+     - For the S02 pull request itself, SR-63 was met through the author rule (§32 item 4).
+     - Replace the phrase with: "with conditions that were met for the S02 merge (SR-54, SR-63; [`docs/evidence/S02_GATE.md`](docs/evidence/S02_GATE.md) §9, §11)".
+5. **FROZEN.toml: I want to see that commit before S03 starts.**
+   - The record guard checks that each entry matches committed content. It cannot check that the list is complete.
+   - In that commit I will check three things:
+     - `S02_GATE.md` is frozen at the commit that holds §13;
+     - every file of `s02_gate_hosted_4d62b9b/` has an entry;
+     - the prefix of this file is moved to its committed content.
+
+Next finding ID: SR-116.

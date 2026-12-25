@@ -12,6 +12,23 @@ Scans EVERY file under each ``migrations`` directory below the given roots (defa
           token such as  "BYPASS" "RLS"  or  'BYPASS' + 'RLS'  is still found.
           (Pass 2 only uses single-token patterns; multi-word patterns would produce
           false positives such as "INSERT INTO public" -> "INTOPUBLIC".)
+  Pass 3: reviewed lists (SR-80, SR-86; S02-SEC-56). Each SQL text is read from the file: from
+          Python string literals (joined literals are joined, a name that is assigned one
+          constant string is replaced by it) or from the .sql text. Then:
+            * every CREATE, ALTER or DROP POLICY must equal a statement in the lists below, name
+              and text (docs/architecture/S02_DB_RELAY_DESIGN.md section 1.4);
+            * every GRANT must give no more than section 1.2 allows; a table-wide right where the
+              design has a column list is a finding;
+            * the role-bound policies, and the two delivery receipt constraints, may be named only in
+              0003, known by its path, and dropped only in its downgrade. 0003 is pinned by sha256. CASCADE, disabled triggers and session_replication_role are findings,
+              because they remove or skip a constraint without naming it.
+          A statement that is in the raw file but not in a readable SQL text (a comment, a name
+          built at run time) is a finding too. Write such statements as literals.
+
+The lists below are a second, independent copy of the design tables. The first is
+``revenueos_persistence.role_catalog``, which a test compares with the live database. To widen
+access, both copies must change in a review. A text scan cannot see SQL that is assembled so that
+no keyword appears in the file; the live comparison is the check for that.
 
 Exit codes: 0 clean; 1 findings (every offending file is named); 2 nothing to scan
 (a scan of zero files must never pass vacuously).
@@ -22,8 +39,11 @@ Usage: check_migrations.py [--migrations-dir DIR ...] [ROOT ...]
 from __future__ import annotations
 
 import argparse
+import ast
+import hashlib
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -55,6 +75,277 @@ PASS2: dict[str, re.Pattern[str]] = {
 }
 _COLLAPSE = re.compile(r"[\"'`+\s]+")
 SKIP_DIRS = {"__pycache__"}
+
+
+# ---- pass 3: reviewed policies, grants and receipt constraints --------------------------------
+# 0003 alone may hold the role-bound policies and drop the receipt. The trust belongs to this path in
+# this repository, never to a file name (SR-96). The bytes are pinned too: a change to 0003 is a
+# finding even if the lists below were changed with it. The second pin is in
+# packages/persistence/tests/test_schema_contract.py.
+FILE_0003 = REPO / "packages/persistence/src/revenueos_persistence/migrations/versions/0003_s02_events.py"
+FROZEN_0003_SHA256 = "b6f9972d9df725296e880ccebe0c9c13e19accfa02e53ab171b0991b03df3d81"
+# 0001 builds its four policies in a loop. The file is frozen, so its loop text is accepted for
+# exactly these bytes and for no other file.
+FROZEN_0001_SHA256 = "ec9997e534f8551d7adea805a5019b42191d850104bed440346bcb89991bbf83"
+_D05 = "nullif(current_setting('app.tenant_id', true), '')::uuid"
+LOOP_POLICY_0001 = (
+    "create policy {table}_tenant_isolation on {table} using ({key} = {tenant_expr}) with check ({key} = {tenant_expr})"
+).replace("{tenant_expr}", _D05)
+
+ROLE_POLICIES: dict[str, str] = {
+    "outbox_events_relay": (
+        "create policy outbox_events_relay on outbox_events for all to revenueos_relay "
+        "using (published_at is null or published_at = now()) with check (published_at is null or published_at = now())"
+    ),
+    "outbox_events_relay_limit": (
+        "create policy outbox_events_relay_limit on outbox_events as restrictive for all to revenueos_relay "
+        "using (published_at is null or published_at = now()) with check (published_at is null or published_at = now())"
+    ),
+    "outbox_events_relay_no_release": (
+        "create policy outbox_events_relay_no_release on outbox_events as restrictive for update to revenueos_relay "
+        "using (quarantined_at is null) with check (true)"
+    ),
+    "outbox_events_relay_bounded_wait": (
+        "create policy outbox_events_relay_bounded_wait on outbox_events as restrictive for update to revenueos_relay "
+        "using (true) with check (next_attempt_at <= now() + interval '300 seconds' "
+        "and (claimed_until is null or claimed_until <= now() + interval '300 seconds'))"
+    ),
+    "goal_requests_purge": (
+        "create policy goal_requests_purge on goal_requests for delete to revenueos_purge using (expires_at <= now())"
+    ),
+    "goal_requests_purge_limit": (
+        "create policy goal_requests_purge_limit on goal_requests as restrictive for delete to revenueos_purge "
+        "using (expires_at <= now())"
+    ),
+}
+_BACKFILL_TABLES = ("outbox_events", "domain_events")
+BACKFILL_CREATE = {
+    f"create policy m0003_backfill on {t} for all to current_user using (true) with check (true)" for t in _BACKFILL_TABLES
+}
+BACKFILL_DROP = {f"drop policy m0003_backfill on {t}" for t in _BACKFILL_TABLES}
+ROLE_POLICY_DROP = {
+    f"drop policy {name} on {'goal_requests' if name.startswith('goal_requests') else 'outbox_events'}"
+    for name in ROLE_POLICIES
+}
+
+_ENVELOPE = frozenset(
+    "id tenant_id event_type event_version aggregate_type aggregate_id aggregate_version occurred_at "
+    "correlation_id causation_id actor_type actor_id trace_id payload".split()
+)
+_RELAY_WRITE = frozenset(
+    "published_at delivered_by attempts claim_token claimed_until next_attempt_at last_error_code "
+    "quarantined_at quarantine_reason".split()
+)
+_RELAY_READ = _RELAY_WRITE | frozenset(
+    "id tenant_id aggregate_type aggregate_id aggregate_version occurred_at".split()
+)
+_GOAL_TRANSITION = frozenset("status row_version updated_at status_entered_at interrupted_status".split())
+_APP, _RELAY = "revenueos_app", "revenueos_relay"
+# (role, table, privilege) -> None for a table-wide right, else the columns it may name. The purge
+# role is absent on purpose: operator step B gives its one right, never a migration (D-37).
+GRANTABLE: dict[tuple[str, str, str], frozenset[str] | None] = {
+    (_APP, "tenants", "select"): None,
+    (_APP, "goals", "select"): None,
+    (_APP, "goals", "insert"): None,
+    (_APP, "goals", "update"): _GOAL_TRANSITION,
+    (_APP, "goal_requests", "select"): None,
+    (_APP, "goal_requests", "insert"): None,
+    (_APP, "outbox_events", "select"): None,
+    (_APP, "outbox_events", "insert"): _ENVELOPE,
+    (_APP, "domain_events", "select"): None,
+    (_APP, "domain_events", "insert"): None,
+    (_APP, "consumer_inbox", "select"): None,
+    (_APP, "consumer_inbox", "insert"): None,
+    (_APP, "audit_log", "insert"): None,
+    (_APP, "alembic_version", "select"): None,
+    (_RELAY, "outbox_events", "select"): _RELAY_READ,
+    (_RELAY, "outbox_events", "update"): _RELAY_WRITE,
+}
+# S01 gave the app role a table-wide INSERT here; only 0001 and the 0003 downgrade may write that.
+S01_OUTBOX_INSERT = (_APP, "outbox_events", "insert")
+
+RECEIPT_CONSTRAINTS = ("outbox_events_published_needs_receipt", "outbox_events_receipt_fk")
+
+_POLICY = re.compile(r"\b(?:create|alter|drop)\s+policy\b", re.I)
+_GRANT = re.compile(r"\bgrant\s+(?:select|insert|update|delete|truncate|references|trigger|all|\{|[a-z_]+\s+to)\b", re.I)
+_SKIPS_CONSTRAINT = re.compile(
+    r"\bdrop\b[^;]*\bcascade\b|\bon\s+(?:delete|update)\s+cascade\b|\bdisable\s+trigger\b|\bsession_replication_role\b", re.I
+)
+_POLICY_SQUASHED = re.compile(r"(?:create|alter|drop)policy", re.I)
+_GRANT_STATEMENT = re.compile(r"grant (?P<rights>.+?) on (?:table )?(?P<tables>[a-z0-9_., ]+) to (?P<role>[a-z0-9_{}]+)")
+_RIGHT = re.compile(r"\s*([a-z]+)\s*(?:\(([^()]*)\))?\s*(?:,|$)")
+
+
+class Sql:
+    """One SQL text of a migration file, and the function it stands in ("" outside a function)."""
+
+    def __init__(self, text: str, function: str) -> None:
+        self.text, self.function = text, function
+
+
+def _constant_names(tree: ast.Module) -> dict[str, ast.expr]:
+    """Module-level names that are bound exactly once in the whole file."""
+    bound: dict[str, int] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            bound[node.id] = bound.get(node.id, 0) + 1
+        elif isinstance(node, ast.arg):
+            bound[node.arg] = bound.get(node.arg, 0) + 1
+        elif isinstance(node, ast.Global):
+            for name in node.names:
+                bound[name] = bound.get(name, 0) + 1
+    out: dict[str, ast.expr] = {}
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+            if bound.get(stmt.targets[0].id) == 1:
+                out[stmt.targets[0].id] = stmt.value
+    return out
+
+
+def _render(node: ast.expr, names: dict[str, ast.expr], depth: int = 0) -> str | None:
+    """The string that ``node`` builds, with ``{source}`` for each part that is not constant."""
+    if depth > 20:
+        return None
+    if isinstance(node, ast.Constant):
+        return node.value if isinstance(node.value, str) else None
+    if isinstance(node, ast.Name) and node.id in names:
+        return _render(names[node.id], names, depth + 1)
+    if isinstance(node, ast.JoinedStr):
+        parts = []
+        for v in node.values:
+            inner = v.value if isinstance(v, ast.FormattedValue) else v
+            plain = not isinstance(v, ast.FormattedValue) or (v.conversion == -1 and v.format_spec is None)
+            text = _render(inner, names, depth + 1) if plain else None
+            parts.append(text if text is not None else "{" + ast.unparse(inner) + "}")
+        return "".join(parts)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _render(node.left, names, depth + 1), _render(node.right, names, depth + 1)
+        if left is None and right is None:
+            return None
+        return (left if left is not None else "{" + ast.unparse(node.left) + "}") + (
+            right if right is not None else "{" + ast.unparse(node.right) + "}"
+        )
+    return None
+
+
+def _python_sql(tree: ast.Module) -> Iterator[Sql]:
+    names = _constant_names(tree)
+
+    def visit(node: ast.AST, function: str) -> Iterator[Sql]:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            function = function or node.name
+        if isinstance(node, (ast.Constant, ast.JoinedStr, ast.BinOp)):
+            text = _render(node, names)
+            if text is not None:
+                yield Sql(text, function)
+                return
+        for child in ast.iter_child_nodes(node):
+            yield from visit(child, function)
+
+    yield from visit(tree, "")
+
+
+def _statements(sql: Sql) -> Iterator[str]:
+    for part in sql.text.split(";"):
+        flat = re.sub(r"\s+", " ", part).strip().lower()
+        flat = flat.replace("( ", "(").replace(" )", ")")
+        if flat:
+            yield flat
+
+
+def _policy_allowed(statement: str, function: str, is_0003: bool, frozen_0001: bool) -> bool:
+    if frozen_0001 and statement == LOOP_POLICY_0001:
+        return True
+    m = re.match(r"create policy ([a-z0-9_]+)_tenant_isolation on ([a-z0-9_]+) ", statement)
+    if m and m[1] == m[2]:
+        key = "id" if m[1] == "tenants" else "tenant_id"
+        return statement == (
+            f"create policy {m[1]}_tenant_isolation on {m[1]} using ({key} = {_D05}) with check ({key} = {_D05})"
+        )
+    if is_0003 and function == "upgrade":
+        return statement in BACKFILL_CREATE | BACKFILL_DROP or statement in ROLE_POLICIES.values()
+    return is_0003 and function == "downgrade" and statement in ROLE_POLICY_DROP
+
+
+def _grant_allowed(statement: str, s01_insert_ok: bool) -> bool:
+    m = _GRANT_STATEMENT.fullmatch(statement)
+    if not m:
+        return False
+    role = _APP if m["role"] == "{app}" else m["role"]
+    rights, pos = [], 0
+    while pos < len(m["rights"]):
+        right = _RIGHT.match(m["rights"], pos)
+        if not right:
+            return False
+        rights.append((right[1], None if right[2] is None else {c.strip() for c in right[2].split(",")}))
+        pos = right.end()
+    for table in (t.strip().removeprefix("public.") for t in m["tables"].split(",")):
+        for privilege, columns in rights:
+            key = (role, table, privilege)
+            if key not in GRANTABLE:
+                return False
+            allowed = GRANTABLE[key]
+            if allowed is None or (columns is None and key == S01_OUTBOX_INSERT and s01_insert_ok):
+                continue
+            if columns is None or not columns <= allowed:
+                return False
+    return bool(rights)
+
+
+def scan_reviewed(path: Path, raw: bytes) -> list[str]:
+    """Pass 3. One finding per statement, so that a count of findings means something."""
+    hits: list[str] = []
+    text = raw.decode("utf-8", errors="replace")
+    digest = hashlib.sha256(raw).hexdigest()
+    frozen_0001 = digest == FROZEN_0001_SHA256
+    is_0003 = path.resolve() == FILE_0003
+    if is_0003 and digest != FROZEN_0003_SHA256:
+        hits.append("0003 IS NOT THE REVIEWED FILE (sha256)")
+    if path.suffix == ".py":
+        try:
+            sqls = list(_python_sql(ast.parse(text)))
+        except (SyntaxError, ValueError):
+            return [*hits, "UNREADABLE PYTHON"]
+    else:
+        sqls = [Sql(re.sub(r"--[^\n]*", " ", text), "")]
+
+    policies_read, backfill = 0, {"create": 0, "drop": 0}
+    receipt_named = dict.fromkeys(RECEIPT_CONSTRAINTS, False)
+    receipt_ok = {c: is_0003 for c in RECEIPT_CONSTRAINTS}
+    for sql in sqls:
+        policies_read += len(_POLICY_SQUASHED.findall(_COLLAPSE.sub("", sql.text)))
+        for st in _statements(sql):
+            if _POLICY.search(st):
+                if not _policy_allowed(st, sql.function, is_0003, frozen_0001):
+                    hits.append(f"POLICY NOT REVIEWED: {st[:90]}")
+                elif "m0003_backfill" in st:
+                    backfill[st.split()[0]] += 1
+            if _GRANT.search(st):
+                s01 = frozen_0001 or (is_0003 and sql.function in {"downgrade", "_privileges_of_0002"})
+                if not _grant_allowed(st, s01):
+                    hits.append(f"GRANT NOT REVIEWED: {st[:90]}")
+            if _SKIPS_CONSTRAINT.search(st):
+                hits.append(f"CONSTRAINT REMOVED OR SKIPPED UNSEEN: {st[:90]}")
+            for c in RECEIPT_CONSTRAINTS:
+                dropped = re.search(rf"\bconstraint\s+(?:if\s+exists\s+)?\"?{c}\b", st) and re.search(r"\bdrop\b", st)
+                if dropped and sql.function != "downgrade":
+                    receipt_ok[c] = False
+            if re.search(r"\bdrop\s+(?:column\s+)?(?:if\s+exists\s+)?delivered_by\b", st) and not (
+                is_0003 and sql.function == "downgrade"
+            ):
+                hits.append("RECEIPT COLUMN DROPPED: delivered_by")
+    collapsed = _COLLAPSE.sub("", text).lower()
+    for c in RECEIPT_CONSTRAINTS:
+        receipt_named[c] = c in collapsed
+        if receipt_named[c] and not receipt_ok[c]:
+            hits.append(f"RECEIPT CONSTRAINT TOUCHED: {c}")
+    if len(_POLICY_SQUASHED.findall(collapsed)) > policies_read:
+        hits.append("POLICY STATEMENT OUTSIDE READABLE SQL TEXT")
+    if backfill["create"] != backfill["drop"]:
+        hits.append("BACKFILL POLICY NOT DROPPED IN THE SAME FILE")
+    if is_0003 and any(c not in collapsed for c in RECEIPT_CONSTRAINTS):
+        hits.append("RECEIPT CONSTRAINT MISSING FROM 0003")
+    return hits
 
 
 def find_migration_files(roots: list[Path], explicit_dirs: list[Path]) -> list[Path]:
@@ -90,12 +381,12 @@ def main(argv: list[str] | None = None) -> int:
     findings = 0
     for f in files:
         try:
-            text = f.read_text(encoding="utf-8", errors="replace")
+            raw = f.read_bytes()
         except OSError as exc:
             print(f"ERROR {f}: {exc}")
             findings += 1
             continue
-        for hit in scan_text(text):
+        for hit in scan_text(raw.decode("utf-8", errors="replace")) + scan_reviewed(f, raw):
             print(f"FINDING {f}: {hit}")
             findings += 1
     print(f"migration-safety-scan: {len(files)} file(s) scanned, {findings} finding(s)")

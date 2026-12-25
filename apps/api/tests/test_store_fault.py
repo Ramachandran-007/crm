@@ -37,7 +37,7 @@ class _Conn:
 
     def execute(self, statement: Any, _params: Any = None) -> _Result:
         sql = " ".join(str(statement).split())
-        table = next(t for t in ("tenants", "goal_requests", "goals", "outbox_events") if f" {t} " in f" {sql} ")
+        table = next(t for t in ("tenants", "goal_requests", "goals", "domain_events", "outbox_events") if f" {t} " in f" {sql} ")
         self.log.append(f"{sql.split()[0].lower()}:{table}")
         return _Result("active" if table == "tenants" else uuid.uuid4())
 
@@ -101,13 +101,15 @@ def test_injected_fault_rolls_back_before_the_outbox_insert(tx_log: list[str], m
     assert isinstance(info.value, InjectedFault) and info.value.reason == INJECTED_DB_FAULT_REASON
     assert tx_log == ["begin", "select:tenants", "insert:goal_requests", "insert:goals", "rollback"]
     assert "commit" not in tx_log and "insert:outbox_events" not in tx_log
+    assert "insert:domain_events" not in tx_log  # S02: the ledger row is an event write too
 
 
-def test_without_fault_the_same_transaction_commits_all_three(tx_log: list[str]) -> None:
+def test_without_fault_the_same_transaction_commits_all_four(tx_log: list[str]) -> None:
     out = _create(GoalStore(engine=object()))  # type: ignore[arg-type]
     assert isinstance(out, Created)
+    # S02 (D-51): the ledger row comes first, then the delivery row, in the same transaction.
     assert tx_log == ["begin", "select:tenants", "insert:goal_requests", "insert:goals",
-                      "insert:outbox_events", "commit"]
+                      "insert:domain_events", "insert:outbox_events", "commit"]
 
 
 @pytest.mark.parametrize("point", ["rate_limited", "spend_cap_reached"])

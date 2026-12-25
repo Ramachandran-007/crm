@@ -28,6 +28,8 @@ from psycopg import sql
 from revenueos_testlib import checked_connect
 
 from ._db import (
+    APP_CANNOT_SELECT,
+    APP_UPDATE_COLUMN,
     NULLIF_TEXT,
     SQLSTATE_INSUFFICIENT_PRIVILEGE,
     SQLSTATE_INVALID_TEXT_REPRESENTATION,
@@ -44,6 +46,7 @@ from ._db import (
     tenant_counts,
 )
 from ._rows import PARENTS, build_row, check_factory_against_catalog, factory_for
+from ._s02 import PINNED_ROLE_POLICIES, live_policies
 
 pytestmark = [pytest.mark.security, pytest.mark.a07_gate]
 
@@ -76,7 +79,15 @@ def _assert_insert_denied(outcome, table: str, *, allow_22p02: bool = False) -> 
 
 
 def _assert_update_changes_nothing(outcome, table: str) -> str:
-    """rowcount 0, or 42501 when the app role has no UPDATE grant (also closed). Returns the mode."""
+    """Exactly one closed mode per table: rowcount 0 where the app role may update the column (``goals``: the
+    POLICY hides the row, Q-73), 42501 everywhere else (no UPDATE grant). Returns the mode."""
+    mode = _update_mode(outcome, table)
+    expected = "rowcount=0" if table in APP_UPDATE_COLUMN else "42501"
+    assert mode == expected, f"{table}: UPDATE was stopped by {mode}, expected {expected}"
+    return mode
+
+
+def _update_mode(outcome, table: str) -> str:
     if outcome.ok:
         assert outcome.rowcount == 0, f"{table}: UPDATE changed {outcome.rowcount} row(s)"
         return "rowcount=0"
@@ -86,8 +97,24 @@ def _assert_update_changes_nothing(outcome, table: str) -> str:
     return "42501"
 
 
+def _assert_select_not_granted(conn, t: TenantTable, *, malformed_context: bool = False) -> None:
+    """``audit_log`` only (SR-81): the app role may add rows and never read one, in any context. With a
+    malformed context the planner may evaluate the policy first: 22P02, equally closed, as in S01-SEC-06."""
+    assert APP_CANNOT_SELECT == {"audit_log"}, "a wider exception needs a ruling"
+    for what in ("count(*)", "*", "1"):
+        out = in_savepoint(conn, sql.SQL("SELECT {w} FROM {t}").format(w=sql.SQL(what), t=_ident(t.name)))
+        if malformed_context and out.sqlstate == SQLSTATE_INVALID_TEXT_REPRESENTATION:
+            continue
+        assert out.sqlstate == SQLSTATE_INSUFFICIENT_PRIVILEGE and "permission denied" in out.message, (
+            f"{t.name}: SELECT {what} -> {out.sqlstate} {out.message!r} rows={out.rows}, expected 42501 (no grant)"
+        )
+
+
 def _no_context_select(conn, t: TenantTable) -> None:
     """S01-SEC-03 checks on the current transaction: 0 rows, no exception (not 22P02)."""
+    if t.name in APP_CANNOT_SELECT:
+        _assert_select_not_granted(conn, t)
+        return
     count = in_savepoint(conn, sql.SQL("SELECT count(*) FROM {t}").format(t=_ident(t.name)))
     assert count.sqlstate != SQLSTATE_INVALID_TEXT_REPRESENTATION, (
         f"{t.name}: SELECT raised 22P02 without tenant context: the policy uses the pre-D-05 form"
@@ -122,7 +149,12 @@ def test_rls_catalog(inspector, env) -> None:
     from ._db import S01_MINIMUM_TENANT_TABLES
 
     if not S01_MINIMUM_TENANT_TABLES <= names:
-        problems.append(f"S01 tenant tables missing: {sorted(S01_MINIMUM_TENANT_TABLES - names)}")
+        problems.append(f"tenant tables missing: {sorted(S01_MINIMUM_TENANT_TABLES - names)}")
+    # Widened for S02 (D-26, D-48, S02_SECURITY_TEST_LIST section 5): exactly the six reviewed role-bound
+    # policies, equal in every field, are not tenant isolation. A missing one is a problem as well (a
+    # permissive one without its limit). Everything else still has to pass the D-05 checks below.
+    live = live_policies(inspector)
+    problems += [f"reviewed role-bound policy missing or changed: {p}" for p in sorted(PINNED_ROLE_POLICIES - live, key=str)]
 
     # (1) relations
     rel = {
@@ -140,6 +172,8 @@ def test_rls_catalog(inspector, env) -> None:
         "SELECT tablename::text, policyname::text, permissive, roles::text[], cmd, qual, with_check "
         "FROM pg_policies WHERE schemaname = 'public'"
     ):
+        if (row[0], row[1], row[2], ",".join(row[3]), *row[4:]) in PINNED_ROLE_POLICIES:
+            continue
         policies.setdefault(row[0], []).append(row)
 
     app = app_role_name()
@@ -269,7 +303,8 @@ def test_insert_denial_is_rls_not_a_broken_factory(app_conn, inspector, tenant_t
     conn = app_conn()
     no_insert_grant = []
     for t in tenant_tables:
-        can_insert = inspector.scalar("SELECT has_table_privilege(%s, %s, 'INSERT')", (app, f"public.{t.name}"))
+        # any column: after 0003 the INSERT on outbox_events is a column grant, which has_table_privilege ignores
+        can_insert = inspector.scalar("SELECT has_any_column_privilege(%s, %s, 'INSERT')", (app, f"public.{t.name}"))
         if not can_insert:
             no_insert_grant.append(t.name)
             continue
@@ -278,7 +313,7 @@ def test_insert_denial_is_rls_not_a_broken_factory(app_conn, inspector, tenant_t
             assert set_tenant(conn, str(tenants.a)).ok
             parents: dict[str, uuid.UUID] = {}
             for parent in PARENTS.get(t.name, ()):
-                prow = build_row(parent, tenants.a)
+                prow = build_row(parent, tenants.a, parents)
                 q, p = insert_sql(parent, prow)
                 out = run(conn, q, p)
                 assert out.ok, f"{parent} parent insert under context T_A failed: {out.sqlstate} {out.message!r}"
@@ -289,6 +324,7 @@ def test_insert_denial_is_rls_not_a_broken_factory(app_conn, inspector, tenant_t
         finally:
             conn.execute("ROLLBACK")
     assert _counts(inspector, tenant_tables, tenants) == before, "NOWRITE violated (rollback failed?)"
+    assert no_insert_grant == ["tenants"], f"no positive control for {no_insert_grant}; only tenants may lack INSERT"
     if no_insert_grant:
         print(f"app role has no INSERT grant on: {no_insert_grant} (denial there is 42501 permission denied)")
 
@@ -390,7 +426,9 @@ def test_bad_context_values(app_conn, inspector, tenant_tables, tenants, non_vac
         try:
             assert set_tenant(conn, setting).ok
             count = in_savepoint(conn, sql.SQL("SELECT count(*) FROM {t}").format(t=_ident(t.name)))
-            if value == "not-a-uuid":
+            if t.name in APP_CANNOT_SELECT:
+                _assert_select_not_granted(conn, t, malformed_context=(value == "not-a-uuid"))
+            elif value == "not-a-uuid":
                 assert count.sqlstate == SQLSTATE_INVALID_TEXT_REPRESENTATION, (
                     f"{t.name}: malformed context should raise 22P02 (error = closed), got {count}"
                 )
@@ -424,9 +462,12 @@ def test_with_check_cross_tenant(app_conn, inspector, tenant_tables, tenants, no
             assert set_tenant(conn, str(tenants.a)).ok
             # positive control: own rows are visible, exactly the inspector's T_A count
             own = in_savepoint(conn, sql.SQL("SELECT count(*) FROM {t}").format(t=tbl))
-            assert own.ok and own.rows[0][0] == non_vacuity[t.name][1], (
-                f"{t.name}: under T_A the app sees {own.rows}, inspector T_A count {non_vacuity[t.name][1]}"
-            )
+            if t.name in APP_CANNOT_SELECT:
+                _assert_select_not_granted(conn, t)
+            else:
+                assert own.ok and own.rows[0][0] == before[t.name][1], (
+                    f"{t.name}: under T_A the app sees {own.rows}, inspector T_A count {before[t.name][1]}"
+                )
             # (a) INSERT a row for T_B
             q, p = insert_sql(t.name, build_row(t.name, tenants.b))
             _assert_insert_denied(in_savepoint(conn, q, p), t.name)
@@ -446,7 +487,10 @@ def test_with_check_cross_tenant(app_conn, inspector, tenant_tables, tenants, no
             _assert_update_changes_nothing(touch, t.name)
             # (d) T_B's rows are invisible
             seen = in_savepoint(conn, sql.SQL("SELECT count(*) FROM {t} WHERE {k} = %s").format(t=tbl, k=k), (tenants.b,))
-            assert seen.ok and seen.rows[0][0] == 0, f"{t.name}: T_B rows visible under T_A: {seen.rows}"
+            if t.name in APP_CANNOT_SELECT:
+                assert seen.sqlstate == SQLSTATE_INSUFFICIENT_PRIVILEGE, f"{t.name}: {seen}"
+            else:
+                assert seen.ok and seen.rows[0][0] == 0, f"{t.name}: T_B rows visible under T_A: {seen.rows}"
         finally:
             conn.execute("ROLLBACK")
     assert _counts(inspector, tenant_tables, tenants) == before, "NOWRITE violated in T_A or T_B"
@@ -468,6 +512,13 @@ API_BACKENDS_SQL = (
 
 def _api_backends(inspector) -> int:
     return int(inspector.scalar(API_BACKENDS_SQL, (API_APPLICATION_NAME, app_role_name())))
+
+
+WORKER_APPLICATION_NAMES = ("revenueos-relay", "revenueos-relay-dispatcher", "revenueos-purge")  # S02 design 10.1
+WORKER_BACKENDS_SQL = (
+    "SELECT coalesce(array_agg(DISTINCT application_name || ' as ' || usename), '{}') FROM pg_stat_activity "
+    "WHERE application_name = ANY (%s) AND datname = current_database()"
+)
 
 
 def _wait_api_backends(inspector, expected: int, timeout: float = 5.0) -> int:
@@ -526,6 +577,18 @@ def sec08_single_api_instance(env, inspector) -> None:
     after = _wait_api_backends(inspector, base)
     if after != base:
         pytest.fail(f"S01-SEC-08 SETUP ERROR: probe session still counted after close ({after} != {base})", pytrace=False)
+    # S02: no relay, dispatcher or purge may work on this database either. Same self-check, one probe for each name.
+    workers = inspector.scalar(WORKER_BACKENDS_SQL, (list(WORKER_APPLICATION_NAMES),))
+    if workers:
+        pytest.fail(f"S01-SEC-08 SETUP ERROR: worker backends on this database: {workers}; stop them for this row", pytrace=False)
+    for name in WORKER_APPLICATION_NAMES:
+        probe = checked_connect(env.app_database_url, kind="app", autocommit=True, application_name=name)
+        try:
+            seen_workers = inspector.scalar(WORKER_BACKENDS_SQL, (list(WORKER_APPLICATION_NAMES),))
+        finally:
+            probe.close()
+        if f"{name} as {app_role_name()}" not in seen_workers:
+            pytest.fail(f"S01-SEC-08 SETUP ERROR (self-check): a {name!r} session was not counted ({seen_workers})", pytrace=False)
 
 
 @sec(8)

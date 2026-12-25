@@ -50,6 +50,11 @@ LOG_FIELDS: Final = frozenset(
         "fault_inject",
         "key_fingerprint_16",
         "spend_window_tz",
+        # S02: alert of a command decision; metric records (``metrics``)
+        "alert",
+        "event_type",
+        "count",
+        "total",
     }
 )
 

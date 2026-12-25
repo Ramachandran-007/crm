@@ -33,6 +33,10 @@ the runtime process needing the migration password (see its docstring).
 tables, so only superuser, BYPASSRLS, membership of a superuser/BYPASSRLS role and
 ``SET ROLE`` are refused.
 
+``assert_privilege_target_safe(conn, role)`` is the migration's check of each role that receives
+rights: it must exist, must pass every rule of the runtime check above, and no role may be a
+member of it (``has_members``).
+
 Every check is a pure function over facts fetched from the catalogs, so it is unit
 tested without any superuser session. ``fetch_role_facts(conn, role=...)`` can read
 the facts of a *named* role, which the integration tests use to evaluate superuser /
@@ -59,6 +63,7 @@ __all__ = [
     "assert_privilege_target_safe",
     "fetch_role_facts",
     "migration_role_problems",
+    "privilege_target_problems",
     "resolve_migration_role",
     "runtime_role_problems",
 ]
@@ -92,6 +97,8 @@ _ROLE_FACTS_SQL = text(
            t.rolreplication                             AS rolreplication,
            (SELECT count(*) FROM pg_auth_members m
              WHERE m.member = t.oid)                    AS memberships,
+           (SELECT count(*) FROM pg_auth_members m
+             WHERE m.roleid = t.oid)                    AS members,
            (SELECT coalesce(array_agg(r.rolname::text ORDER BY r.rolname::text), '{}')
               FROM granted g JOIN pg_roles r ON r.oid = g.roleid)            AS member_of,
            (SELECT coalesce(array_agg(r.rolname::text ORDER BY r.rolname::text), '{}')
@@ -193,7 +200,8 @@ def fetch_role_facts(conn: Connection, role: str | None = None) -> dict[str, Any
     facts = dict(row)
     facts["no_set_role"] = bool(facts.pop("session_is_current")) if facts.pop("is_current_user") else True
     for key in ("member_of", "member_of_superuser", "member_of_bypassrls", "owned_tenant_tables"):
-        facts[key] = list(facts[key] or [])
+        if facts[key] is not None:  # NULL stays NULL, so that the evaluators refuse it
+            facts[key] = list(facts[key])
     return facts
 
 
@@ -217,9 +225,10 @@ def runtime_role_problems(facts: Mapping[str, Any], *, migration_role: str) -> l
     """Problems for the runtime (API / worker) role (Q-65 (ADR-Q6) + §8.2 + role model P6)."""
     _check_ident(migration_role, "migration_role")
     problems = migration_role_problems(facts)
-    if facts.get("rolname") == migration_role:
+    if facts.get("rolname") in (None, migration_role):
         problems.append("is_migration_role")
-    if migration_role in (facts.get("member_of") or []):
+    member_of = facts.get("member_of")
+    if member_of is None or migration_role in member_of:
         problems.append("member_of_migration_role")
     if facts.get("owned_tenant_tables") != []:
         problems.append("owns_tenant_table")
@@ -263,21 +272,34 @@ def assert_migration_role_safe(conn: Connection) -> dict[str, Any]:
     return facts
 
 
+_TARGET_NAMES = {
+    "superuser": "target_superuser",
+    "bypassrls": "target_bypassrls",
+    "is_migration_role": "target_is_migration_role",
+}
+
+
+def privilege_target_problems(facts: Mapping[str, Any], *, migration_role: str) -> list[str]:
+    """Problems for a role that a migration gives rights to. Unknown / NULL values fail closed.
+
+    Everything that ``runtime_role_problems`` refuses: such a role could not start its process
+    anyway. And ``has_members``: a member of the role would get its new rights as well."""
+    problems = [_TARGET_NAMES.get(p, p) for p in runtime_role_problems(facts, migration_role=migration_role)]
+    if facts.get("members") != 0:
+        problems.append("has_members")
+    return problems
+
+
 def assert_privilege_target_safe(conn: Connection, role: str) -> None:
-    """Refuse to give table privileges to ``role`` unless it exists, differs from the
-    connected (migration) role, and can neither bypass RLS nor act as superuser."""
-    row = conn.execute(
-        text("SELECT rolsuper, rolbypassrls, (rolname = current_user) AS is_self FROM pg_roles WHERE rolname = :r"),
-        {"r": role},
-    ).one_or_none()
-    if row is None:
-        raise UnsafeDatabaseRoleError(role, ["target_role_missing"])
-    problems = []
-    if row.rolsuper is not False:
-        problems.append("target_superuser")
-    if row.rolbypassrls is not False:
-        problems.append("target_bypassrls")
-    if row.is_self is not False:
-        problems.append("target_is_migration_role")
+    """Refuse to give rights to ``role`` unless it exists, would pass its own start check against the
+    connected (migration) role, and has no members."""
+    migration_role = str(conn.execute(text("SELECT current_user")).scalar_one())
+    try:
+        facts = fetch_role_facts(conn, role)
+    except UnsafeDatabaseRoleError as exc:
+        if exc.problems == ["role_not_found"]:
+            raise UnsafeDatabaseRoleError(role, ["target_role_missing"]) from None
+        raise
+    problems = privilege_target_problems(facts, migration_role=migration_role)
     if problems:
         raise UnsafeDatabaseRoleError(role, problems)

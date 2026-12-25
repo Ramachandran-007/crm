@@ -7,6 +7,13 @@ FastAPI, SQLAlchemy, Temporal, OpenAI or any I/O library (enforced by a test).
 Human-facing documentation, the contract index and versioning rules live in
 [`docs/contracts/README.md`](../../docs/contracts/README.md).
 
+Version 0.4.0 applies the S02 rulings (`docs/decisions/S02-ratified.md`): goal commands
+(`GoalCommandV1`, `decide_goal_command`), `version_conflict` and `invalid_transition` (409),
+`COMMAND_CHECK_ORDER`, the events `goal.paused`, `goal.resumed` and `goal.cancelled`,
+`parse_event_for_consumer`, `AuditRecordV1`, the event page with its opaque cursor, the goal id in
+`request_fingerprint`, and the column names of migration 0003. Changelog:
+[`docs/contracts/README.md` §7](../../docs/contracts/README.md).
+
 Version 0.3.2 applies the fourth owner ruling set (`docs/decisions/S01-ratified.md` §8.5) and
 reviewer findings SR-16/SR-17: `paused_budget` exits return a structured
 `PausedBudgetExitDecision` (`decide_paused_budget_exit`; `allowed`, `reason`, `alert`); resume is

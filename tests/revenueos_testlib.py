@@ -55,7 +55,14 @@ SCHEMA: dict[str, dict[str, str]] = {
         "event_type": "event_type",
         "payload": "payload",
     },
+    # S02 (schema 0003): counted by every "no DB write" assertion, S01 routes included.
+    "domain_events": {"table": "domain_events"},
+    "consumer_inbox": {"table": "consumer_inbox"},
+    "audit_log": {"table": "audit_log"},
 }
+
+# Every table a rejected request could leave a row in.
+WRITE_TABLES = ("goals", "goal_requests", "outbox_events", "domain_events", "consumer_inbox", "audit_log")
 
 GOAL_CREATED_EVENT_TYPE = "goal.created"
 
@@ -102,7 +109,8 @@ REQUIRED_ENV = (
 # named by ROLE, never by environment. The environment selects the VALUE, not the name.
 #   REVENUEOS_APP_DATABASE_URL        runtime app role (revenueos_app): the API, and the A-06/A-07 DB-level rows
 #   REVENUEOS_MIGRATION_DATABASE_URL  table-owning role: ONLY the migrate/seed subprocesses. Test code never
-#                                     opens it (guard_dsn refuses the owner); it is only passed through to the
+#                                     opens it (guard_dsn refuses the owner), except SR-101 on the throwaway stack
+#                                     (tests/throwaway); it is only passed through to the
 #                                     REVENUEOS_SEED_CMD subprocess and, as a value, to the Q-65 (ADR-Q6) boot case
 #                                     that proves the API refuses to run as the migration role.
 #   REVENUEOS_INSPECTOR_DATABASE_URL  D-06 test-only read role (BYPASSRLS, read-only)
@@ -526,7 +534,7 @@ class Db:
         return int(self.scalar(f"SELECT count(*) FROM {SCHEMA[table_key]['table']}"))
 
     def table_counts(self) -> dict[str, int]:
-        return {k: self.table_count(k) for k in ("goals", "goal_requests", "outbox_events")}
+        return {k: self.table_count(k) for k in WRITE_TABLES}
 
     # -- specific lookups -------------------------------------------------
     def goal_row(self, goal_id: str) -> dict | None:
@@ -619,7 +627,7 @@ def assert_no_write(db: Db, before: dict[str, int], *, marker: str | None = None
     after = db.table_counts()
     assert after == before, f"rejected request changed row counts: before={before} after={after}"
     if marker:
-        for table in ("goals", "goal_requests", "outbox_events"):
+        for table in WRITE_TABLES:
             assert db.count_rows_containing(table, marker) == 0, f"marker found in {table}"
     if key:
         assert db.goal_requests_for_key(key) == [], "idempotency key was recorded for a rejected request"

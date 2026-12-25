@@ -1,0 +1,334 @@
+{
+  "$defs": {
+    "ActorRole": {
+      "description": "The role names an audit record may hold (CAPABILITY_POLICY.md §2).",
+      "enum": [
+        "agent",
+        "business_owner",
+        "enterprise_supervisor",
+        "platform_sre",
+        "security_compliance"
+      ],
+      "title": "ActorRole",
+      "type": "string"
+    },
+    "CommandOutcome": {
+      "enum": [
+        "applied",
+        "no_change",
+        "refused"
+      ],
+      "title": "CommandOutcome",
+      "type": "string"
+    },
+    "CommandReasonCode": {
+      "description": "Why the caller acts. Recorded, never used to decide anything.\n\nClosed list, confirmed by the security reviewer (S02_SECURITY_REVIEW.md\n§3.2). A new value needs a contract MINOR, the reviewer's confirmation, and\nconsumers deployed before producers.",
+      "enum": [
+        "operator_request",
+        "safety_stop",
+        "review_needed",
+        "review_completed",
+        "no_longer_needed",
+        "created_in_error"
+      ],
+      "title": "CommandReasonCode",
+      "type": "string"
+    },
+    "CommandRefusalReason": {
+      "description": "Why a command was refused (D-36). For the audit record only: the client\ngets the error code and never the reason.",
+      "enum": [
+        "tenant_not_active",
+        "agent_not_permitted",
+        "capability_missing",
+        "rate_limited",
+        "body_invalid",
+        "idempotency_key_invalid",
+        "step_up_unavailable",
+        "command_not_permitted",
+        "idempotency_key_conflict",
+        "validation_failed",
+        "goal_not_found",
+        "version_conflict",
+        "goal_closed",
+        "goal_not_paused",
+        "interrupted_status_not_resumable",
+        "invalid_previous_state",
+        "paused_budget_pause_refused",
+        "auto_cancel_due",
+        "paused_budget_resume_unavailable"
+      ],
+      "title": "CommandRefusalReason",
+      "type": "string"
+    },
+    "ErrorCode": {
+      "enum": [
+        "unauthenticated",
+        "forbidden",
+        "not_found",
+        "method_not_allowed",
+        "idempotency_key_conflict",
+        "version_conflict",
+        "invalid_transition",
+        "payload_too_large",
+        "unsupported_media_type",
+        "validation_failed",
+        "unsupported_goal_type",
+        "rate_limited",
+        "spend_cap_reached",
+        "internal_error",
+        "dependency_unavailable"
+      ],
+      "title": "ErrorCode",
+      "type": "string"
+    },
+    "GoalCommand": {
+      "enum": [
+        "pause",
+        "resume",
+        "cancel"
+      ],
+      "title": "GoalCommand",
+      "type": "string"
+    },
+    "GoalStatus": {
+      "enum": [
+        "accepted",
+        "planning",
+        "running",
+        "awaiting_approval",
+        "paused",
+        "paused_budget",
+        "blocked",
+        "completed",
+        "failed",
+        "cancelled"
+      ],
+      "title": "GoalStatus",
+      "type": "string"
+    },
+    "PausedBudgetAlert": {
+      "description": "Conditions an exit decision reports for the caller (S04) to alert on.",
+      "enum": [
+        "invalid_previous_state"
+      ],
+      "title": "PausedBudgetAlert",
+      "type": "string"
+    }
+  },
+  "$id": "urn:revenueos:contracts:audit_record.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "``audit_log`` record, version 1. All fields are set by the server.\n\n``goal_id`` is a recorded value, not a reference: it may name a goal that is\nnot in this tenant. A request value that failed validation is ``null``, never\nthe value as sent.",
+  "properties": {
+    "action": {
+      "const": "goal.command",
+      "default": "goal.command",
+      "title": "Action",
+      "type": "string"
+    },
+    "actor_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$",
+      "title": "Actor Id",
+      "type": "string"
+    },
+    "actor_roles": {
+      "description": "Known role names only, sorted, no repeats",
+      "items": {
+        "$ref": "#/$defs/ActorRole"
+      },
+      "maxItems": 5,
+      "title": "Actor Roles",
+      "type": "array"
+    },
+    "actor_type": {
+      "enum": [
+        "human",
+        "agent"
+      ],
+      "title": "Actor Type",
+      "type": "string"
+    },
+    "alert": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PausedBudgetAlert"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "audit_id": {
+      "format": "uuid",
+      "title": "Audit Id",
+      "type": "string"
+    },
+    "command": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GoalCommand"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "correlation_id": {
+      "format": "uuid",
+      "title": "Correlation Id",
+      "type": "string"
+    },
+    "error_code": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "event_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Event Id"
+    },
+    "expected_row_version": {
+      "anyOf": [
+        {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Row Version"
+    },
+    "from_status": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GoalStatus"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "goal_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Goal Id"
+    },
+    "occurred_at_utc": {
+      "description": "Database now()",
+      "format": "date-time",
+      "title": "Occurred At Utc",
+      "type": "string"
+    },
+    "outcome": {
+      "$ref": "#/$defs/CommandOutcome"
+    },
+    "reason_code": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CommandReasonCode"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "record_version": {
+      "default": 1,
+      "maximum": 1,
+      "minimum": 1,
+      "title": "Record Version",
+      "type": "integer"
+    },
+    "refusal_reason": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CommandRefusalReason"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "request_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$",
+      "title": "Request Id",
+      "type": "string"
+    },
+    "row_version": {
+      "anyOf": [
+        {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Row Version"
+    },
+    "tenant_id": {
+      "description": "Tenant of the principal",
+      "format": "uuid",
+      "title": "Tenant Id",
+      "type": "string"
+    },
+    "to_status": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GoalStatus"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "audit_id",
+    "tenant_id",
+    "occurred_at_utc",
+    "request_id",
+    "correlation_id",
+    "actor_type",
+    "actor_id",
+    "actor_roles",
+    "command",
+    "goal_id",
+    "expected_row_version",
+    "reason_code",
+    "outcome",
+    "refusal_reason",
+    "error_code",
+    "from_status",
+    "to_status",
+    "row_version",
+    "event_id",
+    "alert"
+  ],
+  "title": "AuditRecordV1",
+  "type": "object",
+  "x-revenueos-contracts-version": "0.4.0"
+}

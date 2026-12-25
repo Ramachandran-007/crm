@@ -11,10 +11,12 @@
 #   up         create the stack: own compose project P (default revenueos-fi) from the UNCHANGED platform base
 #              file + tests/fixtures/fi/docker-compose.fi.yml, own host port, own NAMED volume P_pgdata;
 #              freshly generated throwaway credentials (build/fi/P/compose.env, mode 600, never committed);
-#              migrate (owner) -> seed -> inspector (Q-61 (ADR-Q2) operator step) -> Q-100 probe chain (operator step,
-#              Q-84 (PROBE-01)) -> start the API (test profile, pool 1) and a faulty API (after_goal_insert).
-#   run -- CMD exec CMD with the QA gate environment for this stack (DSNs app + inspector, tenant ids, fresh
-#              tokens via qa_gate_env.sh, and the three destructive hooks below pointing at THIS project only).
+#              S02 operator step A (relay and purge roles) -> migrate (owner) -> S02 operator step B -> seed ->
+#              inspector (Q-61 (ADR-Q2) operator step) -> Q-100 probe chain (operator step, Q-84 (PROBE-01)) ->
+#              start the API (test profile, pool 1) and a faulty API (after_goal_insert).
+#   run -- CMD exec CMD with the QA gate environment for this stack (DSNs app + inspector + relay + purge,
+#              tenant ids, fresh tokens via qa_gate_env.sh, and the destructive hooks below pointing at THIS
+#              project only).
 #   pg-stop    REVENUEOS_PG_STOP_CMD:  stop this project's PostgreSQL container (data kept in the volume).
 #   pg-start   REVENUEOS_PG_START_CMD: start it again and wait until healthy.
 #   restart    REVENUEOS_RESTART_CMD:  stop both APIs, stop + start PostgreSQL, start both APIs, wait ready.
@@ -67,6 +69,7 @@ case "$CMD" in up|down|run|pg-stop|pg-start|restart|status) ;; *) die "usage: $0
 # ---- refusals (no Docker call before these) ---------------------------------------------------------
 case "$PROJECT" in revenueos-local|revenueos-gate) die "refusing project '$PROJECT' (shared stack)" ;; esac
 [[ "$PROJECT" =~ ^revenueos-fi(-[a-z0-9]+)*$ ]] || die "project must match ^revenueos-fi(-[a-z0-9]+)*\$ (got '$PROJECT')"
+[[ ! "$PROJECT" =~ -s02(-|$) ]] || die "refusing project '$PROJECT': names with -s02 belong to s02_scratch.sh (SR-104)"
 for p in "$PG_PORT" "$API_PORT" "$FAULTY_PORT"; do
   [[ "$p" =~ ^[0-9]{4,5}$ && "$p" -ge 1024 && "$p" -le 65535 ]] || die "ports must be numeric 1024..65535"
 done
@@ -115,7 +118,20 @@ stack_env() {
 }
 app_url() { url "$(cfg REVENUEOS_APP_USER)" "$(cfg REVENUEOS_APP_PASSWORD)" "$(cfg REVENUEOS_TEST_DB)"; }
 mig_url() { url "$(cfg REVENUEOS_OWNER_USER)" "$(cfg REVENUEOS_OWNER_PASSWORD)" "$(cfg REVENUEOS_TEST_DB)"; }
+relay_url() { url revenueos_relay "$(cfg REVENUEOS_RELAY_PASSWORD)" "$(cfg REVENUEOS_TEST_DB)"; }
+purge_url() { url revenueos_purge "$(cfg REVENUEOS_PURGE_PASSWORD)" "$(cfg REVENUEOS_TEST_DB)"; }
 insp_url() { url revenueos_qa_inspector "$(cfg REVENUEOS_INSPECTOR_PASSWORD)" "$(cfg REVENUEOS_TEST_DB)"; }
+
+# S02 operator steps A and B (D-26, D-37; infra/local/s02-operator.sh), as the operator runs them: superuser
+# over the container's Unix socket, outside the test process. $1 = before-migration | after-migration.
+# The two passwords and the database name exist only in the environment of this one command.
+s02_operator() {
+  local relay_pw purge_pw
+  relay_pw="$(cfg REVENUEOS_RELAY_PASSWORD)"; purge_pw="$(cfg REVENUEOS_PURGE_PASSWORD)"
+  [[ -n "$relay_pw" && -n "$purge_pw" ]] || die "the S02 role passwords are missing from $ENVF (stack created before S02? run down, then up)"
+  REVENUEOS_RELAY_PASSWORD="$relay_pw" REVENUEOS_PURGE_PASSWORD="$purge_pw" \
+    REVENUEOS_OPERATOR_DB="$REVENUEOS_TEST_DB" infra/local/s02-operator.sh "$1"
+}
 
 wait_pg() {
   local cid
@@ -242,6 +258,16 @@ case "$CMD" in
     mkdir -p "$STATE"; chmod 700 "$STATE"
     rm -f "$STATE"/*.log "$STATE"/*.pid
     pw() { python3 -I -c 'import secrets; print("fi-" + secrets.token_hex(20))'; }
+    # Every password is generated and checked BEFORE the file is written: inside a heredoc a failing $(pw)
+    # would not stop the script, it would silently leave an empty password.
+    declare -A gen=()
+    for name in SUPERUSER OWNER APP INSPECTOR RELAY PURGE; do
+      value="$(pw)" || die "password generation failed ($name)"
+      [[ "$value" =~ ^fi-[0-9a-f]{40}$ ]] || die "generated password for $name has the wrong form"
+      gen[$name]="$value"
+    done
+    unset value
+    [[ "$(printf '%s\n' "${gen[@]}" | sort -u | wc -l)" == 6 ]] || die "generated passwords are not distinct"
     ( umask 077
       cat >"$ENVF" <<EOF
 # Throwaway credentials for the disposable $PROJECT stack (tests/fixtures/fi_stack.sh). Never commit.
@@ -250,21 +276,26 @@ POSTGRES_HOST_PORT=$PG_PORT
 REVENUEOS_FI_PG_PORT=$PG_PORT
 REVENUEOS_FI_VOLUME=$VOLUME
 POSTGRES_SUPERUSER=revenueos_local_superuser
-POSTGRES_SUPERUSER_PASSWORD=$(pw)
+POSTGRES_SUPERUSER_PASSWORD=${gen[SUPERUSER]}
 REVENUEOS_OWNER_USER=revenueos_owner
-REVENUEOS_OWNER_PASSWORD=$(pw)
+REVENUEOS_OWNER_PASSWORD=${gen[OWNER]}
 REVENUEOS_APP_USER=revenueos_app
-REVENUEOS_APP_PASSWORD=$(pw)
-REVENUEOS_INSPECTOR_PASSWORD=$(pw)
+REVENUEOS_APP_PASSWORD=${gen[APP]}
+REVENUEOS_INSPECTOR_PASSWORD=${gen[INSPECTOR]}
+REVENUEOS_RELAY_PASSWORD=${gen[RELAY]}
+REVENUEOS_PURGE_PASSWORD=${gen[PURGE]}
 REVENUEOS_DB=revenueos
 REVENUEOS_TEST_DB=revenueos_test
 EOF
     )
+    unset gen
     log "1. PostgreSQL: project $PROJECT, 127.0.0.1:$PG_PORT, named volume $VOLUME"
     compose up -d --wait --wait-timeout 180 postgres
     stack_env
-    log "2. migrate (owner role, migration URL only)"
+    log "2. S02 step A (relay and purge roles), migrate (owner role, migration URL only), S02 step B"
+    s02_operator before-migration
     REVENUEOS_MIGRATION_DATABASE_URL="$(mig_url)" .venv/bin/revenueos-migrate upgrade head
+    s02_operator after-migration
     log "3. seed"
     REVENUEOS_MIGRATION_DATABASE_URL="$(mig_url)" .venv/bin/revenueos-seed --env-file "$STATE/seed.env" >/dev/null
     log "4. inspector (Q-61 (ADR-Q2) operator step, Unix socket)"
@@ -282,9 +313,15 @@ EOF
     (($#)) || die "usage: $0 run -- CMD..."
     stack_env
     export REVENUEOS_APP_DATABASE_URL="$(app_url)" REVENUEOS_INSPECTOR_DATABASE_URL="$(insp_url)"
+    export REVENUEOS_RELAY_DATABASE_URL="$(relay_url)" REVENUEOS_PURGE_DATABASE_URL="$(purge_url)"
+    export REVENUEOS_MIGRATION_DATABASE_URL="$(mig_url)"
     export REVENUEOS_PG_STOP_CMD="$SELF ${SELF_ARGS[*]} pg-stop"
     export REVENUEOS_PG_START_CMD="$SELF ${SELF_ARGS[*]} pg-start"
     export REVENUEOS_RESTART_CMD="$SELF ${SELF_ARGS[*]} restart"
+    # Destructive S02 rows: a second, empty cluster of their own (project $PROJECT-s02), never this one.
+    export REVENUEOS_S02_SCRATCH_CMD="$ROOT/tests/fixtures/s02_scratch.sh"
+    # The product's own commands (S02-T5); the tests start them as processes, with their own strings.
+    export REVENUEOS_RELAY_RUN_CMD="$ROOT/.venv/bin/revenueos-relay" REVENUEOS_PURGE_RUN_CMD="$ROOT/.venv/bin/revenueos-purge"
     exec tests/fixtures/qa_gate_env.sh --seed-env "$STATE/seed.env" --api-url "$API_URL" --faulty-url "$FAULTY_URL" \
       --api-log "$STATE/api.log" --api-pid "$(cat "$STATE/api.pid")" --no-seed-cmd -- "$@"
     ;;
@@ -323,6 +360,8 @@ EOF
       if pg_running; then probe_drop_verify || rc=1; fi
       compose down --remove-orphans
     fi
+    # A test run that was killed may have left the scratch cluster of the S02 rows behind.
+    REVENUEOS_FI_PROJECT="$PROJECT" tests/fixtures/s02_scratch.sh down >&2 || rc=1
     if docker volume inspect "$VOLUME" >/dev/null 2>&1; then
       label="$(docker volume inspect -f '{{index .Labels "com.docker.compose.project"}}' "$VOLUME")"
       [[ "$label" == "$PROJECT" && "$VOLUME" == revenueos-fi* ]] || die "volume $VOLUME is not owned by $PROJECT (label '$label'); not removed"

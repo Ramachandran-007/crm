@@ -61,6 +61,7 @@ if [[ -n "${PGHOST:-}" ]]; then echo "refusing: PGHOST is set; Unix socket only"
 psql -v ON_ERROR_STOP=1 -X -q --username "$POSTGRES_USER" --dbname postgres \
   -v role="$ROLE" -v db="$REVENUEOS_DB" -v test_db="$REVENUEOS_TEST_DB" <<'SQL'
 \getenv pw INSPECTOR_PW
+BEGIN;  -- all or nothing
 SELECT format('CREATE ROLE %I LOGIN PASSWORD %L NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT',
               :'role', :'pw')
  WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'role') \gexec
@@ -69,10 +70,23 @@ ALTER ROLE :"role" SET default_transaction_read_only = on;
 GRANT CONNECT ON DATABASE :"test_db" TO :"role";
 REVOKE ALL ON DATABASE :"db" FROM :"role";
 REVOKE ALL ON DATABASE postgres FROM :"role";
--- The role must be a member of nothing (a membership would allow SET ROLE).
-SELECT format('REVOKE %I FROM %I', r.rolname, :'role')
-  FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid
- WHERE m.member = (SELECT oid FROM pg_roles WHERE rolname = :'role') \gexec
+-- The role must be a member of nothing (a membership would allow SET ROLE), and nobody may be a member of it
+-- (that would give its BYPASSRLS away; the probe roles of S01-SEC-20 are created after this script). Without
+-- GRANTED BY, a membership that another role gave would stay, with only a warning (SR-112). CASCADE only for
+-- memberships in the inspector: all of those go. If the inspector passed a membership on to another role,
+-- PostgreSQL refuses here ("dependent privileges exist") and nothing is changed.
+SELECT format('REVOKE %I FROM %I GRANTED BY %I %s', g.rolname, m.rolname, b.rolname,
+              CASE WHEN g.rolname = :'role' THEN 'CASCADE' END)
+  FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid JOIN pg_roles m ON m.oid = a.member
+  JOIN pg_roles b ON b.oid = a.grantor
+ WHERE :'role' IN (g.rolname, m.rolname) \gexec
+SELECT set_config('inspector.role', :'role', true) \g /dev/null
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_auth_members a JOIN pg_roles r ON r.oid IN (a.member, a.roleid)
+              WHERE r.rolname = current_setting('inspector.role'))
+  THEN RAISE EXCEPTION 'refused: a membership of % is still there', current_setting('inspector.role'); END IF;
+END $$;
+COMMIT;
 SQL
 
 # 2) revenueos_test only: read access to the migrated schema.
@@ -85,6 +99,7 @@ SQL
 psql -v ON_ERROR_STOP=1 -X -A -F '|' --username "$POSTGRES_USER" --dbname "$REVENUEOS_TEST_DB" -v role="$ROLE" <<'SQL'
 SELECT rolname, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication, rolinherit, rolcanlogin,
        (SELECT count(*) FROM pg_auth_members WHERE member = r.oid) AS memberships,
+       (SELECT count(*) FROM pg_auth_members WHERE roleid = r.oid) AS members,
        (SELECT setconfig FROM pg_db_role_setting WHERE setrole = r.oid AND setdatabase = 0) AS role_settings,
        (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
          WHERE n.nspname = 'public' AND c.relkind IN ('r','p') AND has_table_privilege(r.oid, c.oid, 'SELECT')) AS readable_tables

@@ -87,6 +87,8 @@ def test_sec21_self_test_every_fixture_is_named() -> None:
 
 
 def test_sec21_positive_control_has_no_false_positive() -> None:
+    """The committed fixture, unchanged (SR-97)."""
+    assert list(GOOD_MIGRATIONS.glob("*.py"))
     r = _run(MIGRATION_SCAN, "--migrations-dir", str(GOOD_MIGRATIONS))
     assert r.returncode == 0, r.stdout + r.stderr
 
@@ -506,9 +508,16 @@ def test_sec83_scan_of_nothing_fails(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# S01-SEC-86(d): DSN variable names outside tests/ are the three role-named ones
+# S01-SEC-86(d): DSN variable names outside tests/ are the role-named ones: three from S01, two
+# from S02 (owner ruling D-27, S02-ratified section 5)
 # ---------------------------------------------------------------------------
-ROLE_DSN_NAMES = {"REVENUEOS_APP_DATABASE_URL", "REVENUEOS_MIGRATION_DATABASE_URL", "REVENUEOS_INSPECTOR_DATABASE_URL"}
+ROLE_DSN_NAMES = {
+    "REVENUEOS_APP_DATABASE_URL",
+    "REVENUEOS_MIGRATION_DATABASE_URL",
+    "REVENUEOS_INSPECTOR_DATABASE_URL",
+    "REVENUEOS_RELAY_DATABASE_URL",
+    "REVENUEOS_PURGE_DATABASE_URL",
+}
 # A line that names another DSN variable only to say it is refused, retired or ignored is allowed.
 DSN_CONTEXT_OK = ("ignored", "retired", "refus", "not an alias", "no alias", "rejected")
 
@@ -532,7 +541,7 @@ def scan_dsn_names(root: Path, rels: list[str]) -> list[str]:
 @pytest.mark.S01_SEC_86
 def test_sec86d_only_role_named_dsn_variables_outside_tests() -> None:
     """S01-SEC-86(d): apps/, packages/, infra/, .github/ and the Makefile name no DSN variable other than
-    the three role-named ones, except on a line that documents it as ignored/retired/refused."""
+    the five role-named ones, except on a line that documents it as ignored/retired/refused."""
     out = subprocess.run(
         ["git", "-C", str(REPO), "ls-files", "-z", "--cached", "--others", "--exclude-standard",
          "apps", "packages", "infra", ".github", "Makefile"],

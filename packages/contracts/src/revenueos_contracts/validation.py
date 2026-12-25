@@ -15,7 +15,9 @@ from typing import Any, Final, Literal
 from pydantic import ValidationError
 
 from ._base import ContractModel
+from .commands import GoalCommandV1
 from .errors import UNSUPPORTED_GOAL_TYPE_ERROR_TYPE, ErrorCode
+from .event_page import GoalEventsQueryV1, InvalidEventCursorError
 from .idempotency import InvalidIdempotencyKeyError
 from .jcs import CanonicalJsonError
 
@@ -46,12 +48,20 @@ def _known_field_names() -> frozenset[str]:
     return frozenset(names)
 
 
-def _safe_loc(loc: tuple[int | str, ...]) -> list[int | str]:
-    # A segment is echoed only if it is a list index or a field name that some
-    # contract declares (e.g. "tenant_id", "currency"). A key the client
-    # invented is client input and is replaced by "*", even if it looks
+# Requests added in 0.4.0: only the model's own field names are echoed, so an
+# unknown ``tenant_id`` or ``status`` in a command is "*" too (NEG-02). The S01
+# request keeps the wider S01 rule. Keyed by ``ValidationError.title``.
+_OWN_FIELD_NAMES: Final = {
+    model.__name__: frozenset(model.model_fields) for model in (GoalCommandV1, GoalEventsQueryV1)
+}
+
+
+def _safe_loc(loc: tuple[int | str, ...], known: frozenset[str]) -> list[int | str]:
+    # A segment is echoed only if it is a list index or a known field name: one
+    # that some contract declares (e.g. "tenant_id", "currency"), or for the
+    # requests in ``_OWN_FIELD_NAMES`` one that this model declares. A key the
+    # client invented is client input and is replaced by "*", even if it looks
     # like an identifier.
-    known = _known_field_names()
     out: list[int | str] = []
     for part in loc[:16]:
         is_index = isinstance(part, int) and not isinstance(part, bool)
@@ -82,7 +92,7 @@ def _safe_msg(msg: str, raw_input: Any) -> str:
 
 
 def safe_validation_details(
-    exc: ValidationError | CanonicalJsonError | InvalidIdempotencyKeyError,
+    exc: ValidationError | CanonicalJsonError | InvalidIdempotencyKeyError | InvalidEventCursorError,
     *,
     location: Literal["body", "path", "query"] = "body",
 ) -> list[dict[str, Any]]:
@@ -90,7 +100,8 @@ def safe_validation_details(
 
     ``loc`` starts with where the problem is: ``"body"`` (default for a model
     ``ValidationError``; always for ``CanonicalJsonError``), ``"path"`` /
-    ``"query"`` (pass ``location=``), or ``"header"`` (``Idempotency-Key``).
+    ``"query"`` (pass ``location=``; always for ``InvalidEventCursorError``), or
+    ``"header"`` (``Idempotency-Key``).
 
     Never includes ``input``, ``ctx`` or ``url``. ``loc`` segments that are not
     list indices or field names declared by a contract are replaced by ``"*"``.
@@ -107,14 +118,20 @@ def safe_validation_details(
                 "msg": "Idempotency-Key must be 8-128 characters from [A-Za-z0-9_-].",
             }
         ]
+    if isinstance(exc, InvalidEventCursorError):
+        # Identical to the entry for a cursor that fails in ``parse_goal_events_query``.
+        return [
+            {"loc": ["query", "cursor"], "type": "value_error", "msg": f"Value error, {exc}"}
+        ]
     if not isinstance(exc, ValidationError):
         raise TypeError("safe_validation_details expects a validation error")
+    known = _OWN_FIELD_NAMES.get(exc.title) or _known_field_names()
     details: list[dict[str, Any]] = []
     for err in exc.errors(include_url=False, include_context=False, include_input=True):
         err_type = err.get("type", "")
         details.append(
             {
-                "loc": [location, *_safe_loc(tuple(err.get("loc", ())))],
+                "loc": [location, *_safe_loc(tuple(err.get("loc", ())), known)],
                 "type": err_type if _SAFE_TYPE.fullmatch(err_type) else "invalid",
                 "msg": _safe_msg(str(err.get("msg", "")), err.get("input")),
             }
@@ -133,7 +150,7 @@ def is_unsupported_goal_type(exc: ValidationError) -> bool:
 
 
 def error_code_for_validation(
-    exc: ValidationError | CanonicalJsonError | InvalidIdempotencyKeyError,
+    exc: ValidationError | CanonicalJsonError | InvalidIdempotencyKeyError | InvalidEventCursorError,
 ) -> ErrorCode:
     """422 code for a validation failure.
 

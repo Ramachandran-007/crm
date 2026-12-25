@@ -7,19 +7,21 @@ implementer from shipping something that scan would obviously reject.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import re
 from pathlib import Path
 from types import ModuleType
 
 from pydantic import TypeAdapter
-from revenueos_contracts import events, goals, idempotency, lifecycle
+from revenueos_contracts import columns, events, goals, idempotency, lifecycle
 from revenueos_contracts._base import OpaqueId
 
 PKG = Path(__file__).resolve().parents[1] / "src" / "revenueos_persistence"
 MIGRATIONS = PKG / "migrations"
 M0001 = MIGRATIONS / "versions" / "0001_a07_tenant_tables_rls.py"
 M0002 = MIGRATIONS / "versions" / "0002_goal_status_paused_budget.py"
+M0003 = MIGRATIONS / "versions" / "0003_s02_events.py"
 
 
 def _load(path: Path = M0001) -> ModuleType:
@@ -31,7 +33,7 @@ def _load(path: Path = M0001) -> ModuleType:
 
 
 def test_head_goal_status_matches_contract() -> None:
-    """Head (0002) CHECK = contracts v0.3.0 GoalStatus: exactly 10 values incl. paused_budget."""
+    """Status CHECK of 0002, unchanged by 0003, = contracts v0.3.0 GoalStatus: exactly 10 values incl. paused_budget."""
     head = _load(M0002)
     assert head.revision == "0002_paused_budget" and head.down_revision == "0001_a07"
     assert set(head.GOAL_STATUSES) == {s.value for s in lifecycle.GoalStatus}
@@ -44,6 +46,32 @@ def test_0001_and_0002_frozen_sets_differ_only_by_paused_budget() -> None:
     assert m2.GOAL_STATUSES_0001 == m1.GOAL_STATUSES  # downgrade restores exactly the 0001 CHECK
     assert set(m2.GOAL_STATUSES) - set(m1.GOAL_STATUSES) == {"paused_budget"}
     assert set(m1.GOAL_STATUSES) <= set(m2.GOAL_STATUSES)
+
+
+def _names(columns_: str) -> list[str]:
+    return [c.strip() for c in columns_.split(",")]
+
+
+def test_0003_frozen_column_lists_match_contract() -> None:
+    m = _load(M0003)
+    assert m.revision == "0003_s02_events" and m.down_revision == "0002_paused_budget"
+    for frozen, contract in (
+        (m.ENVELOPE, columns.DOMAIN_EVENTS_COLUMNS),
+        (m.RELAY_WRITE, events.OUTBOX_RELAY_COLUMNS),
+        (m.RELAY_READ, columns.OUTBOX_RELAY_READ_COLUMNS),
+        (m.GOAL_TRANSITION, columns.GOAL_TRANSITION_COLUMNS),
+    ):
+        assert set(_names(frozen)) == set(contract)
+        assert len(_names(frozen)) == len(contract)
+    assert m.OPAQUE_ID_RE == TypeAdapter(OpaqueId).json_schema()["pattern"]
+
+
+def test_reviewed_migrations_stay_byte_identical() -> None:
+    """0001 to 0003 are reviewed and applied: a change would never run where they are applied.
+    0003 is also pinned in tests/ci/check_migrations.py (SR-96)."""
+    assert hashlib.sha256(M0001.read_bytes()).hexdigest() == "ec9997e534f8551d7adea805a5019b42191d850104bed440346bcb89991bbf83"
+    assert hashlib.sha256(M0002.read_bytes()).hexdigest() == "eb8f7f8a24c7f81b05c9f03ff9ac09f7e0e244bc11dba547f5934ca8b81bb5d2"
+    assert hashlib.sha256(M0003.read_bytes()).hexdigest() == "b6f9972d9df725296e880ccebe0c9c13e19accfa02e53ab171b0991b03df3d81"
 
 
 def test_s01_scope_matches_contract() -> None:
@@ -101,7 +129,7 @@ def _migration_files() -> list[Path]:
 
 def test_migration_text_hygiene_precheck() -> None:
     files = _migration_files()
-    assert M0001 in files and M0002 in files
+    assert M0001 in files and M0002 in files and M0003 in files
     for path in files:
         raw = path.read_text()
         for pat in _PASS1:

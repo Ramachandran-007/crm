@@ -12,6 +12,10 @@ point them at database ``revenueos_test``:
   (used only to run the migration command, seed tenants and read catalogs).
 * ``REVENUEOS_APP_DATABASE_URL``: ``revenueos_app`` on ``revenueos_test``.
 
+From migration 0003 on, the relay and purge roles must exist before anything migrates:
+operator step A, ``infra/local/s02-operator.sh before-migration``. It needs a superuser, so it
+runs once outside the test process; the migration command refuses without it.
+
 Both must point at database ``revenueos_test`` (the suite downgrades the schema), so a
 URL aimed at the developer database ``revenueos`` is refused, not used.
 Missing variables FAIL the DB tests; they never skip.
@@ -121,6 +125,9 @@ def app_engine(app_dsn: str) -> Iterator[Engine]:
 def migrated(owner_dsn: str) -> Iterator[None]:
     """Blank -> head at session start; back to a blank head at session end."""
     down = run_migrate("downgrade", "base", dsn=owner_dsn)
+    assert "target_role_missing" not in down.stderr, (
+        "run operator step A first (infra/local/s02-operator.sh before-migration): " + down.stderr
+    )
     assert down.returncode == 0, down.stderr
     up = run_migrate("upgrade", "head", dsn=owner_dsn)
     assert up.returncode == 0, up.stderr
@@ -195,3 +202,39 @@ INSERT_GOAL_REQUEST = text(
             :goal_id, :response_status, CAST(:response_summary AS jsonb))
     """
 )
+
+
+def event_row(tenant_id: uuid.UUID, goal_id: uuid.UUID, **overrides: Any) -> dict[str, Any]:
+    """The 14 envelope columns, for ``INSERT_LEDGER`` and ``INSERT_OUTBOX`` alike."""
+    row: dict[str, Any] = {
+        "id": new_id(),
+        "tenant_id": tenant_id,
+        "event_type": "goal.created",
+        "event_version": 1,
+        "aggregate_type": "goal",
+        "aggregate_id": goal_id,
+        "aggregate_version": 1,
+        "occurred_at": datetime.now(UTC),
+        "correlation_id": new_id(),
+        "causation_id": None,
+        "actor_type": "human",
+        "actor_id": "synthetic-principal-1",
+        "trace_id": None,
+        "payload": '{"goal_type": "research_accounts"}',
+    }
+    row.update(overrides)
+    return row
+
+
+def _insert_event(table: str) -> str:
+    return f"""
+    INSERT INTO {table} (id, tenant_id, event_type, event_version, aggregate_type, aggregate_id, aggregate_version,
+                         occurred_at, correlation_id, causation_id, actor_type, actor_id, trace_id, payload)
+    VALUES (:id, :tenant_id, :event_type, :event_version, :aggregate_type, :aggregate_id, :aggregate_version,
+            :occurred_at, :correlation_id, :causation_id, :actor_type, :actor_id, :trace_id, CAST(:payload AS jsonb))
+    """
+
+
+# From 0003 on the ledger row comes first, in the same transaction (outbox_events_in_ledger_fk).
+INSERT_LEDGER = text(_insert_event("domain_events"))
+INSERT_OUTBOX = text(_insert_event("outbox_events"))

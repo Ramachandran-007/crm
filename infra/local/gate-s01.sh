@@ -10,7 +10,8 @@
 #   1  fresh gate PostgreSQL: compose project `revenueos-gate`, tmpfs data, port REVENUEOS_GATE_PG_PORT
 #      (55433), connection logging on. `down` first, so the cluster is initialised from blank. Never the
 #      developer stack (revenueos-local, 55432) or its volume.
-#   2  migrate from blank as the owner (downgrade base; upgrade head; current)            [G1]
+#   2  S02 operator step A (relay and purge roles), migrate from blank as the owner (downgrade base;
+#      upgrade head; current), S02 operator step B; SR-12 windows recorded                [G1]
 #   3  seed the synthetic tenants as the owner -> infra/local/.state/gate-s01-seed.env  [G1]
 #   4  inspector: tests/fixtures/create_inspector_role.sh (Q-61 (ADR-Q2) operator step, Unix socket);
 #      SR-12 window recorded from the container clock                                   [G1]
@@ -91,11 +92,20 @@ compose down --remove-orphans >/dev/null 2>&1 || true   # tmpfs: data is discard
 compose up -d --wait --wait-timeout 180 postgres
 compose ps postgres
 
+# S02 operator step with its SR-12 window (container clock). $1 = label, $2 = step.
+s02_operator() {
+  local t0; t0="$(container_now)"
+  $RUN --dsns s02-operator infra/local/s02-operator.sh "$2"
+  echo "$1 $t0 $(container_now)" >>"$OPWIN"
+}
+
 # ---- 2. migrate from blank (G1) -----------------------------------------------------------------
-step "2. migrate from blank as the owner (migration URL only)"
+step "2. S02 roles (step A), migrate from blank as the owner (migration URL only), step B"
+s02_operator s02-step-a before-migration
 $RUN --dsns migration .venv/bin/revenueos-migrate downgrade base
 $RUN --dsns migration .venv/bin/revenueos-migrate upgrade head
 $RUN --dsns migration .venv/bin/revenueos-migrate current
+s02_operator s02-step-b after-migration
 
 # ---- 3. seed (G1) -------------------------------------------------------------------------------
 step "3. seed synthetic tenants (owner) -> $SEED_ENV"
@@ -129,7 +139,7 @@ echo "API ready (pid $api_pid): $(python3 -I -c "import urllib.request; print(ur
 step "6. QA suite in GATE MODE (probe roles for the run only; SRQ-1 exclusion file in force)"
 rc=0
 set +e
-$RUN --dsns app,inspector,migration -- \
+$RUN --dsns app,inspector,migration,relay,purge -- \
   env REVENUEOS_OPERATOR_WINDOWS_FILE="$OPWIN" tests/fixtures/create_probe_roles.sh --run -- \
   tests/fixtures/qa_gate_env.sh --seed-env "$SEED_ENV" --api-url "$API_URL" --api-log "$ART/api.log" --api-pid "$api_pid" -- \
   tests/.venv/bin/pytest tests --ignore=tests/failure_injection --ignore=tests/throwaway -rA -p no:cacheprovider \

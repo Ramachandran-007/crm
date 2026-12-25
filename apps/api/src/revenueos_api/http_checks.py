@@ -18,12 +18,18 @@ from pydantic_core import ValidationError as CoreValidationError
 
 from revenueos_contracts import (
     DEFAULT_MAX_BODY_BYTES,
+    MAX_VALIDATION_DETAILS,
     CanonicalJsonError,
     ErrorCode,
+    GoalCommand,
+    GoalCommandV1,
     GoalCreateV1,
+    GoalEventsQuery,
+    InvalidEventCursorError,
     InvalidIdempotencyKeyError,
     check_deadline_window,
     error_code_for_validation,
+    parse_goal_events_query,
     parse_json_strict,
     safe_validation_details,
     validate_idempotency_key,
@@ -35,10 +41,15 @@ __all__ = [
     "MAX_BODY_BYTES",
     "check_declared_length",
     "check_media_type",
+    "command_named_in",
+    "cursor_beyond_end_error",
+    "goal_id_or_none",
     "idempotency_key_from",
     "parse_body",
     "parse_goal_id",
     "read_body_capped",
+    "validate_command",
+    "validate_events_query",
     "validate_goal",
     "validation_api_error",
 ]
@@ -175,3 +186,77 @@ def parse_goal_id(raw: str) -> uuid.UUID:
     except ValidationError as exc:
         raise validation_api_error(exc, location="path", reason="goal_id_invalid") from None
     return uuid.UUID(raw)
+
+
+# -- S02: command and event routes --------------------------------------------------------------
+def goal_id_or_none(raw: str) -> uuid.UUID | None:
+    """The path id if it is a UUID by the rule of ``parse_goal_id``, else ``None``."""
+    try:
+        return parse_goal_id(raw)
+    except ApiError:
+        return None
+
+
+def command_named_in(body: dict[str, Any]) -> GoalCommand | None:
+    """The command of a parsed but not yet validated body; ``None`` unless it is exactly one of the
+    three strings. Step 6a looks at nothing else."""
+    value = body.get("command")
+    if not isinstance(value, str):
+        return None
+    try:
+        return GoalCommand(value)
+    except ValueError:
+        return None
+
+
+def _errors_of(exc: ApiError) -> list[dict[str, Any]]:
+    return list((exc.details or {}).get("errors", []))
+
+
+def _all_errors(errors: list[dict[str, Any]]) -> ApiError:
+    return ApiError(
+        ErrorCode.VALIDATION_FAILED, reason="validation_failed", details={"errors": errors[:MAX_VALIDATION_DETAILS]}
+    )
+
+
+def validate_command(raw_goal_id: str, body: dict[str, Any]) -> GoalCommandV1:
+    """Step 8 of the command route: path id **and** body, every error listed in one 422."""
+    errors: list[dict[str, Any]] = []
+    try:
+        parse_goal_id(raw_goal_id)
+    except ApiError as exc:
+        errors += _errors_of(exc)
+    command: GoalCommandV1 | None = None
+    try:
+        command = GoalCommandV1.model_validate(body)
+    except ValidationError as exc:
+        errors += safe_validation_details(exc)
+    if errors or command is None:
+        raise _all_errors(errors)
+    return command
+
+
+def validate_events_query(raw_goal_id: str, pairs: Sequence[tuple[str, str]]) -> tuple[uuid.UUID, GoalEventsQuery]:
+    """422 step of the event read: path id, ``limit`` and ``cursor``, every error listed in one 422.
+
+    ``pairs`` is every decoded pair of the query string, repeated names included."""
+    errors: list[dict[str, Any]] = []
+    goal_id: uuid.UUID | None = None
+    try:
+        goal_id = parse_goal_id(raw_goal_id)
+    except ApiError as exc:
+        errors += _errors_of(exc)
+    query: GoalEventsQuery | None = None
+    try:
+        query = parse_goal_events_query(pairs, goal_id=goal_id)
+    except ValidationError as exc:
+        errors += safe_validation_details(exc, location="query")
+    if errors or goal_id is None or query is None:
+        raise _all_errors(errors)
+    return goal_id, query
+
+
+def cursor_beyond_end_error() -> ApiError:
+    """The one bad-cursor 422, for a position after the goal's last event (decided after the 404)."""
+    details = {"errors": safe_validation_details(InvalidEventCursorError())}
+    return ApiError(ErrorCode.VALIDATION_FAILED, reason="cursor_beyond_end", details=details)

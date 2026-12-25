@@ -472,3 +472,17 @@ def test_unknown_tenant_equals_bad_signature(env, principals, b401, nowrite) -> 
     assert set(reasons) == {"r1", "r2"} and reasons["r1"] != reasons["r2"], f"server-side reasons: {reasons}"
     for reason in reasons.values():
         assert reason not in r1.text and reason not in r2.text, "the reason leaked into a response body"
+
+
+# ---------------------------------------------------------------------------
+# S01-SEC-35 widened by D-47 (S02_SECURITY_TEST_LIST section 5)
+# ---------------------------------------------------------------------------
+@pytest.mark.S01_SEC_35
+@pytest.mark.S02_SEC_23
+@pytest.mark.parametrize("roles", [["business_owner", "agent"], ["agent", "platform_sre"]], ids="+".join)
+def test_agent_with_human_role_is_the_same_401(env, principals, b401, nowrite, roles) -> None:
+    """S01-SEC-35 with the cause D-47 adds: a valid signature on ``agent`` plus a human role. The full route and
+    role matrix is in ``test_s02_authz.py``."""
+    token = principals.mint(principals.tenant_a, "qa-authn-mix", roles)
+    _expect_401(_post(env, _bearer(token)), b401, token, "POST /v1/goals")
+    _expect_401(_get(env, _bearer(token), str(uuid.uuid4())), b401, token, "GET /v1/goals/{id}")

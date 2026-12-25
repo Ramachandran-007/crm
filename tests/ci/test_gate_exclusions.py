@@ -1,4 +1,4 @@
-"""Q-98 (SRQ-1) named gate exclusions (S01-ratified §8.5): self-tests for ``tests/gate_exclusions.toml``,
+"""Q-98 (SRQ-1) named gate exclusions (S01-ratified §8.5, extended to S02 by S02-ratified §6 D-52): self-tests for ``tests/gate_exclusions.toml``,
 ``tests/revenueos_gate.py`` and the root conftest's EXCLUDED reporting.
 
 Each behavioural case runs a CHILD pytest in gate mode (``REVENUEOS_REQUIRE_IMPLEMENTATION=1``) with the
@@ -124,7 +124,7 @@ def test_repository_file_lists_exactly_the_three_n5_ids() -> None:
     assert tuple(e.id for e in excl.entries) == N5_IDS
     for e in excl.entries:
         assert e.row.startswith("S01-SEC-80")
-        assert "S01-ratified.md §8.5 SRQ-1" in e.ruling
+        assert "S01-ratified.md §8.5 SRQ-1" in e.ruling and "S02-ratified.md §6 D-52" in e.ruling
         assert "S01-SEC-79" in e.compensating_control and "64 KiB" in e.compensating_control
         assert e.expires == "first non-local deployment or G5, whichever comes first"
 
@@ -152,7 +152,7 @@ def test_repository_ids_are_collected_from_the_real_module() -> None:
 
 def test_repository_context_is_local_today() -> None:
     """With a local profile and loopback targets, today's repository has no expiry marker. This row FAILS
-    once G5_GATE.md, S02_GATE.md or a non-local infra directory appears: remove the exclusion then."""
+    once G5_GATE.md, S03_GATE.md or a non-local infra directory appears: remove the exclusion then."""
     assert rg.context_problems({"REVENUEOS_ENV": "test", "REVENUEOS_API_URL": "http://127.0.0.1:8000"}, REPO) == []
 
 
@@ -269,6 +269,9 @@ def _mutate(old: str, new: str, count: int = 1) -> str:
     return text.replace(old, new, count)
 
 
+ENTRY_RULING = "docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only"
+
+
 @pytest.mark.parametrize(
     "old,new,why",
     [
@@ -281,17 +284,22 @@ def _mutate(old: str, new: str, count: int = 1) -> str:
         ("tests/acceptance/test_error_precedence.py::", "tests/acceptance/::", "prefixes are refused"),
         (f"{N5_MODULE}::{N5_FUNC}[content-length]\"", "tests/acceptance/test_nope.py::test_x[a]\"", "outside the ruled scope"),
         ('row = "S01-SEC-80 (Q-9 N5, Q-10 edge 413): accurate', 'row = "S01-SEC-79 (no ruling): accurate', "no owner ruling"),
-        ("S01-ratified.md §8.5 SRQ-1: named exclusion for S01 only", "owner said so", "must cite"),
+        (ENTRY_RULING, "owner said so", "must cite"),
+        (ENTRY_RULING, ENTRY_RULING.split("; ")[0], "must cite"),
+        (ENTRY_RULING, "docs/decisions/" + ENTRY_RULING.split("; ")[1], "must cite"),
+        ("; extended to S02 by docs/decisions/S02-ratified.md §6 D-52 (owner, 2026-12-25)", "", "'ruling' must cite S02-ratified.md D-52"),
         ('compensating_control = "S01-SEC-79: the API', 'compensating_control = "none: the API', "S01-SEC-79"),
         ('expires = "first non-local deployment or G5, whichever comes first"', 'expires = "never"', "expiry must read"),
-        ('stage = "S01"', 'stage = "S02"', "S01 only"),
+        ('stage = "S02"', 'stage = "S01"', "S01 and S02 only"),
+        ('stage = "S02"', 'stage = "S03"', "S01 and S02 only"),
         ("[expiry]", "extra = 1\n[expiry]", "unknown top-level key"),
         ('blocked_reason = "no edge', 'note = "x"\nblocked_reason = "no edge', "unknown key"),
     ],
     ids=[
         "no-match", "wildcard-star", "wildcard-partial", "wildcard-qmark", "function-prefix", "module-prefix",
-        "directory-prefix", "other-function", "unruled-row", "no-ruling-ref", "no-control", "no-expiry",
-        "wrong-stage", "unknown-top-key", "unknown-entry-key",
+        "directory-prefix", "other-function", "unruled-row", "no-ruling-ref",
+        "entry-without-d52", "entry-without-s01-ruling", "top-ruling-without-d52", "no-control", "no-expiry",
+        "stage-s01", "stage-s03", "unknown-top-key", "unknown-entry-key",
     ],
 )
 def test_invalid_file_fails_the_run(tmp_path: Path, old: str, new: str, why: str) -> None:
@@ -325,13 +333,16 @@ def test_duplicate_entry_fails_the_run(tmp_path: Path) -> None:
          "non-local deployment target"),
         ({"REVENUEOS_DEPLOYMENT_TARGET": "staging"}, {}, "non-local deployment marker"),
         ({}, {"docs/evidence/G5_GATE.md": "# G5\n"}, "G5 reached"),
-        ({}, {"docs/evidence/S02_GATE.md": "# S02\n"}, "for S01 only"),
+        ({}, {"docs/evidence/S03_GATE.md": "# S03\n"}, "for S01 and S02 only (D-52)"),
+        ({}, {"docs/evidence/S10_GATE.md": "# S10\n"}, "for S01 and S02 only (D-52)"),
+        ({}, {"docs/evidence/s3_gate.md": "# S03\n"}, "for S01 and S02 only (D-52)"),
+        ({}, {"docs/evidence/SXX_GATE.md": "# ?\n"}, "stage cannot be read"),
         ({}, {"infra/cloud/": "/"}, "non-local deployment configuration"),
     ],
     ids=[
         "profile-unset", "profile-production", "profile-staging", "profile-miscased", "api-url-remote",
-        "edge-url-remote", "dsn-remote", "deployment-marker-env", "g5-gate-record", "s02-gate-record",
-        "infra-non-local-dir",
+        "edge-url-remote", "dsn-remote", "deployment-marker-env", "g5-gate-record", "s03-gate-record",
+        "s10-gate-record", "s3-lower-case-gate-record", "unreadable-gate-record", "infra-non-local-dir",
     ],
 )
 def test_non_local_or_expired_invalidates_the_file(tmp_path: Path, env: dict, files: dict, why: str) -> None:
@@ -340,6 +351,52 @@ def test_non_local_or_expired_invalidates_the_file(tmp_path: Path, env: dict, fi
     r, out = _child(tmp_path, env=env, extra_files=files)
     assert r.returncode == 4, out[-3000:]
     assert why in out and "INVALID" in out and "EXCLUDED: 3" not in out, out[-3000:]
+
+
+def test_the_s02_gate_record_does_not_end_the_exclusion(tmp_path: Path) -> None:
+    """D-52: the exclusion is valid until S02 ends, so with the S01 and S02 gate records and nothing else the three ids
+    are still EXCLUDED (never passed). Same layout as ``s03-gate-record`` above, which fails."""
+    r, out = _child(tmp_path, extra_files={"docs/evidence/S01_GATE.md": "# S01\n", "docs/evidence/S02_GATE.md": "# S02\n"})
+    summary = _summary(out)
+    assert r.returncode == 0 and summary.startswith("3 excluded") and "passed" not in summary, out[-3000:]
+    assert "EXCLUDED: 3" in out and "INVALID" not in out, out[-3000:]
+
+
+def _evidence_problems(tmp_path: Path, *names: str) -> list[str]:
+    """``context_problems`` of a local run in a temporary tree whose docs/evidence holds exactly ``names``."""
+    for name in names:
+        (tmp_path / "docs" / "evidence" / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "docs" / "evidence" / name).touch()
+    return rg.context_problems({"REVENUEOS_ENV": "test"}, tmp_path)
+
+
+@pytest.mark.parametrize(
+    "name,why",
+    [
+        *((n, "for S01 and S02 only (D-52)") for n in (
+            "S03_GATE.md", "S3_GATE.md", "s03_gate.md", "S03_Gate.MD", "S003_GATE.md", "S100_GATE.md", "s12_gate.md",
+            "S03-GATE.md", "S03GATE.md", "S03_GATE_v2.md", "S03_GATE", "s03_gate_0123abc", "\uff33\uff10\uff13_GATE.md")),
+        *((n, "G5 reached") for n in ("G5_GATE.md", "g5_gate.md", "G5_Gate.md", "G05_GATE.md", "G6_GATE.md")),
+        *((n, "stage cannot be read") for n in (
+            "SXX_GATE.md", "S_GATE.md", "SGATE.md", "SXXGATE.md", "S03a_GATE.md", "S2b_GATE.md", "GATE.md", "GATE_S02.md",
+            "stage-3-gate.md", "S-3_GATE.md", "Sprint3_GATE.md", "G_GATE.md", "\u040503_GATE.md")),
+    ],
+)
+def test_sr106_gate_record_in_any_spelling_ends_the_exclusion(tmp_path: Path, name: str, why: str) -> None:
+    """SR-106: any case, any number of digits; a gate record whose stage cannot be read is refused (fail closed). The S01
+    and S02 records beside it do not hide it, and it is the only problem reported."""
+    problems = _evidence_problems(tmp_path, "S01_GATE.md", "S02_GATE.md", name)
+    assert len(problems) == 1 and why in problems[0] and f"docs/evidence/{name} " in problems[0], problems
+
+
+def test_sr106_records_up_to_s02_and_other_files_do_not_end_the_exclusion(tmp_path: Path) -> None:
+    """Negative control: S00 to S02 in every spelling, G gates before G5, and names that only contain the letters."""
+    assert _evidence_problems(
+        tmp_path,
+        *(f"{s}{n}_{g}" for s in "Ss" for n in ("0", "00", "1", "01", "2", "02", "002") for g in ("GATE.md", "gate.md")),
+        "S02GATE.md", "s02_gate_0123abc", "s01_gate_hosted_78668fe", "S02_GATE_NOTES.md", "G4_GATE.md", "g0_gate.md",
+        "S03_SECURITY_REVIEW.md", "S03_TEST_PLAN.md", "investigate.md", "s03_aggregate.json", "s02_baseline",
+    ) == []
 
 
 # ---------------------------------------------------------------------------

@@ -163,7 +163,8 @@ def test_outbound_enabled_cannot_be_true(app_engine: Engine, two_tenants: tuple[
         {"request_fingerprint": "A" * 64},
         {"request_fingerprint": "a" * 63},
         {"idempotency_key": "short"},
-        {"response_status": 200},
+        {"response_status": 201},
+        {"response_status": 409},
         {"response_summary": '{"x": "' + "y" * 5000 + '"}'},
     ],
 )
@@ -174,6 +175,18 @@ def test_goal_request_check_constraints(
     with tenant_transaction(app_engine, a) as c:
         goal_id = c.execute(text("SELECT id FROM goals LIMIT 1")).scalar_one()
     _expect_sqlstate(app_engine, a, INSERT_GOAL_REQUEST, goal_request_row(a, goal_id, **override), "23514")
+
+
+def test_goal_request_accepts_a_command_answer(
+    app_engine: Engine, two_tenants: tuple[uuid.UUID, uuid.UUID]
+) -> None:
+    """0003: goal creation (202) and commands (200) share one key space; nothing else is stored."""
+    a, _ = two_tenants
+    with tenant_transaction(app_engine, a) as c:
+        goal_id = c.execute(text("SELECT id FROM goals LIMIT 1")).scalar_one()
+        for status in (200, 202):
+            c.execute(INSERT_GOAL_REQUEST, goal_request_row(a, goal_id, response_status=status))
+        c.rollback()
 
 
 def test_goal_request_expiry_is_exactly_seven_days(

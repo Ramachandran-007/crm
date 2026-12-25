@@ -9,13 +9,14 @@
 #      port REVENUEOS_GATE_PG_PORT (55433), connection logging on. `down` first, so the cluster is
 #      initialised from blank every run. Never touches the developer stack or its volume.
 #   2  S01-SEC-16 (1)(2): no inspector and no non-superuser BYPASSRLS role before migrations
-#   3  migrate from blank (revenueos-migrate downgrade base; upgrade head) as the owner
+#   3  S02 operator step A (relay and purge roles; superuser over the container Unix socket only), migrate
+#      from blank (revenueos-migrate downgrade base; upgrade head) as the owner, S02 operator step B
 #   4  S01-SEC-16 (1)(2) again, after migrations
 #   5  seed synthetic tenants (revenueos-seed) as the owner -> infra/local/.state/gate-seed.env
 #   6  provision the inspector: tests/fixtures/create_inspector_role.sh (Q-61 (ADR-Q2) operator step,
 #      superuser over the container Unix socket only, AFTER the last migration)
 #   7  S01-SEC-16 (3): exactly revenueos_qa_inspector has BYPASSRLS
-#   8  S01-SEC-16 (4): no inspector provisioning in migrations, db/init, apps/api or Dockerfiles
+#   8  S01-SEC-16 (4): no inspector provisioning in migrations, db/init, apps/api, apps/workers/src or Dockerfiles
 #   9  API (if runnable): synthetic tokens; start `revenueos-api` (its console script, H-SEC-1) with
 #      ONLY the app URL, REVENUEOS_DB_POOL_SIZE=1; preload one accepted POST per tenant
 #  10  tests/security/test_rls.py -m a07_gate (S01-SEC-01..08); gate mode when the API runs
@@ -102,11 +103,20 @@ roles_check() { # $1 expected inspector count, $2 expected non-superuser BYPASSR
 step "2. S01-SEC-16 (1)(2): roles on a blank cluster, before migrations"
 roles_check 0 "" "blank cluster"
 
+# S02 operator step with its SR-12 window (container clock). $1 = label, $2 = step.
+s02_operator() {
+  local t0; t0="$(container_now)"
+  $RUN --dsns s02-operator infra/local/s02-operator.sh "$2"
+  echo "$1 $t0 $(container_now)" >>"$OPWIN"
+}
+
 # ---- 3. migrate from blank (owner) --------------------------------------------------------------
-step "3. migrate from blank as the owner (H-SEC-2 REVENUEOS_MIGRATE_CMD)"
+step "3. S02 roles (step A), migrate from blank as the owner (H-SEC-2 REVENUEOS_MIGRATE_CMD), step B"
+s02_operator s02-step-a before-migration
 $RUN --dsns migration .venv/bin/revenueos-migrate downgrade base
 $RUN --dsns migration .venv/bin/revenueos-migrate upgrade head
 $RUN --dsns migration .venv/bin/revenueos-migrate current
+s02_operator s02-step-b after-migration
 
 step "4. S01-SEC-16 (1)(2): migrations created no inspector and no BYPASSRLS role"
 roles_check 0 "" "after migrations"
@@ -129,9 +139,11 @@ echo "SR-12 operator window recorded (container clock): $(tail -n 1 "$OPWIN")"
 step "7. S01-SEC-16 (3): exactly the inspector has BYPASSRLS"
 roles_check 1 "revenueos_qa_inspector" "after inspector provisioning"
 
-step "8. S01-SEC-16 (4): no inspector provisioning in migrations, db/init, apps/api or a Dockerfile"
+step "8. S01-SEC-16 (4): no inspector provisioning in migrations, db/init, apps/api, apps/workers/src or a Dockerfile"
 scan_paths=(packages/persistence/src/revenueos_persistence/migrations infra/local/db/init)
 [[ -d apps/api ]] && scan_paths+=(apps/api)
+# Since S02. Source only: the workers' test kit reads results as the inspector on its own throwaway stack.
+[[ -d apps/workers/src ]] && scan_paths+=(apps/workers/src)
 mapfile -t dockerfiles < <(git ls-files --cached --others --exclude-standard -- ':(glob)**/Dockerfile*')
 hits="$(grep -rniE --exclude-dir=__pycache__ --exclude-dir=.pytest_cache 'provision_inspector|revenueos_qa_inspector' \
   "${scan_paths[@]}" "${dockerfiles[@]}" 2>/dev/null || true)"

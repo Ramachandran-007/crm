@@ -1,6 +1,7 @@
 """FastAPI application (HTTP edge only). Business rules live in framework-free modules.
 
-Routes: ``POST /v1/goals``, ``GET /v1/goals/{goal_id}``, ``GET /health/live``, ``GET /health/ready``.
+Routes: ``POST /v1/goals``, ``GET /v1/goals/{goal_id}``, ``POST /v1/goals/{goal_id}/commands``,
+``GET /v1/goals/{goal_id}/events``, ``GET /health/live``, ``GET /health/ready``.
 No docs/OpenAPI routes, no slash redirects.
 
 ``POST /v1/goals`` runs ``revenueos_contracts.ERROR_CHECK_ORDER`` (routing + Q-71 (Q-9)) exactly; the first
@@ -12,7 +13,8 @@ failing step wins and the response carries one code (docs/contracts/HTTP_ERRORS.
                         read, no auth, no tenant state; contracts 0.3.1, Q-66 (ADR-Q7))
   1 body_size      413  streaming byte count (and a declared Content-Length fast path)
   2 content_type   415  application/json, no content coding
-  3 authn          401  EdDSA token (D-11); unknown tenant -> the same 401 (reason in logs only)
+  3 authn          401  EdDSA token (D-11); unknown tenant, or ``agent`` with a human role
+                        (D-47, every route) -> the same 401 (reason in logs only)
   4 tenant/capab.  403  tenant status read from the DB on every request, then goal.create
   5 rate_and_spend 429  reserved (no limiter / spend enforcement in S01; test-only forcing)
   6 parse_canonical 422 parse_json_strict (number rule), then Idempotency-Key syntax
@@ -22,6 +24,21 @@ failing step wins and the response carries one code (docs/contracts/HTTP_ERRORS.
 
 ``GET /v1/goals/{id}``: 401 -> 403 (tenant status, goal.read) -> 429 -> 422 (malformed id) ->
 404 (missing or other tenant, same body) -> 200 ``GoalReadV1``.
+
+``POST /v1/goals/{id}/commands`` (S02) runs ``revenueos_contracts.COMMAND_CHECK_ORDER``: steps 1 to 8
+as above with one step more, and three steps in the transaction:
+
+  6a command_authorization 403  this principal may not send ``resume`` (D-43, D-35)
+  9 resource         404  unknown goal or another tenant's goal, one identical body
+  10 row_version     409  ``version_conflict``, before
+  11 transition      409  ``invalid_transition``
+
+Every refusal from step 4 on is written to ``audit_log`` in its own transaction BEFORE the answer is
+sent; if that write fails the answer is 503, never an unrecorded refusal (D-36). Replays, 401, 500
+and 503 have no audit record.
+
+``GET /v1/goals/{id}/events`` (S02): 401 -> 403 -> 429 -> 422 (id, limit, cursor; all listed) ->
+404 -> 422 (cursor beyond the last event) -> 200 ``GoalEventPageV1``.
 """
 
 from __future__ import annotations
@@ -44,30 +61,61 @@ from starlette.requests import ClientDisconnect
 from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from revenueos_contracts import ErrorCode, GoalCreateV1, GoalReadV1, request_fingerprint
+from revenueos_contracts import (
+    GOAL_COMMANDS_ROUTE,
+    GOAL_EVENTS_ROUTE,
+    REFUSAL_ERROR_CODES,
+    CommandRefusalReason,
+    ErrorCode,
+    GoalCommand,
+    GoalCreateV1,
+    GoalReadV1,
+    PausedBudgetAlert,
+    build_goal_event_page,
+    request_fingerprint,
+)
 
-from .capabilities import GOAL_CREATE, GOAL_READ, has_capability
+from . import metrics
+from .audit import CommandAttempt, Refusal
+from .capabilities import (
+    GOAL_CREATE,
+    GOAL_EVENTS_READ,
+    GOAL_READ,
+    command_route_refusal,
+    has_capability,
+    resume_refusal,
+)
 from .errors import ApiError, error_body, error_headers
 from .http_checks import (
     check_declared_length,
     check_media_type,
+    command_named_in,
+    cursor_beyond_end_error,
+    goal_id_or_none,
     idempotency_key_from,
     parse_body,
     parse_goal_id,
     read_body_capped,
+    validate_command,
+    validate_events_query,
     validate_goal,
 )
 from .store import (
+    CommandDone,
+    CommandReplayed,
     Conflict,
     Created,
     CreateOutcome,
     DependencyUnavailable,
+    EventSlice,
+    ExecuteOutcome,
     Replayed,
     StoredRequest,
     TenantNotActive,
     TenantUnknown,
     classify_db_error,
     decide_existing,
+    decide_existing_command,
 )
 from .tokens import AuthenticationError, Principal, TokenVerifierConfig, principal_from_authorization
 
@@ -96,6 +144,13 @@ class Store(Protocol):
         request_id: str,
         correlation_id: uuid.UUID,
     ) -> CreateOutcome: ...
+    def execute_command(
+        self, attempt: CommandAttempt, *, idempotency_key: str, fingerprint: str
+    ) -> ExecuteOutcome: ...
+    def record_refusal(self, attempt: CommandAttempt, refusal: Refusal) -> None: ...
+    def read_events(
+        self, *, tenant_id: uuid.UUID, goal_id: uuid.UUID, limit: int, after: int
+    ) -> EventSlice | None: ...
 
 
 class LimitHook(Protocol):  # revenueos_api.fault_inject.FaultHook (test profile only)
@@ -104,6 +159,15 @@ class LimitHook(Protocol):  # revenueos_api.fault_inject.FaultHook (test profile
 
 class RequestFaultHook(Protocol):  # revenueos_api.fault_inject.FaultHook (test profile only, Q-99 (SRQ-2))
     def in_request(self) -> None: ...
+
+
+class _CommandRefused(Exception):
+    """A refusal of the command route from step 4 on. Audited, then answered (D-36)."""
+
+    def __init__(self, refusal: Refusal, *, details: dict[str, Any] | None = None) -> None:
+        self.refusal = refusal
+        self.error = ApiError(REFUSAL_ERROR_CODES[refusal.reason], reason=refusal.reason.value, details=details)
+        super().__init__(refusal.reason.value)
 
 
 @dataclass
@@ -285,8 +349,8 @@ def create_app(runtime: Runtime) -> FastAPI:
         log["principal_sub"] = principal.sub
         return principal
 
-    async def _tenant_then_capability(request: Request, principal: Principal, capability: str) -> None:
-        """Step 3 (tenant existence part) and step 4. Read from the DB every time (no cache)."""
+    async def _known_tenant_status(request: Request, principal: Principal) -> str:
+        """Step 3 (tenant existence part). Read from the DB every time (no cache)."""
         try:
             status = await run_in_threadpool(store.tenant_status, principal.tenant_id)
         except DependencyUnavailable as exc:
@@ -295,7 +359,11 @@ def create_app(runtime: Runtime) -> FastAPI:
             # Same 401 body as a bad signature; the reason is server-side only (D-04).
             _state_log(request)["auth_reason"] = "unknown_tenant"
             raise ApiError(ErrorCode.UNAUTHENTICATED, reason="authentication_failed")
-        if status != "active":
+        return status
+
+    async def _tenant_then_capability(request: Request, principal: Principal, capability: str) -> None:
+        """Step 3 (tenant existence part) and step 4."""
+        if await _known_tenant_status(request, principal) != "active":
             raise ApiError(ErrorCode.FORBIDDEN, reason="tenant_not_active")
         if not has_capability(principal.roles, capability):
             raise ApiError(ErrorCode.FORBIDDEN, reason=f"capability_missing:{capability}")
@@ -316,6 +384,41 @@ def create_app(runtime: Runtime) -> FastAPI:
         log["goal_id"] = str(outcome.accepted.goal_id)
         log["event_id"] = str(outcome.accepted.event_id)
         return _json(202, outcome.accepted.model_dump_json().encode("utf-8"))
+
+    def _alert(attempt: CommandAttempt, alert: PausedBudgetAlert | None) -> None:
+        """A corrupt stored status is reported whatever the outcome was, an allowed cancel included."""
+        if alert is not None:
+            error_log.warning(
+                "goal command alert",
+                extra={
+                    "event": "goal_command_alert",
+                    "alert": alert.value,
+                    "request_id": attempt.request_id,
+                    "tenant_id": str(attempt.principal.tenant_id),
+                    "goal_id": str(attempt.goal_id),
+                },
+            )
+
+    async def _audit_refusal(request: Request, attempt: CommandAttempt, refusal: Refusal) -> None:
+        """Runs after the command's transaction has ended and before the answer is sent."""
+        try:
+            await run_in_threadpool(store.record_refusal, attempt, refusal)
+        except Exception as exc:  # noqa: BLE001 - whatever went wrong, the refusal is not recorded
+            log = _state_log(request)
+            log["exc_type"] = type(exc).__name__
+            sqlstate = getattr(getattr(exc, "orig", None), "sqlstate", None)
+            if sqlstate:
+                log["sqlstate"] = sqlstate
+            metrics.count(metrics.COMMAND_AUDIT_WRITE_FAILED, request_id=attempt.request_id)
+            raise ApiError(ErrorCode.DEPENDENCY_UNAVAILABLE, reason="command_audit_unavailable") from None
+
+    def _command_ok(log: dict[str, Any], outcome: CommandDone | CommandReplayed, label: str) -> Response:
+        result = outcome.result
+        log["outcome"] = label
+        log["goal_id"] = str(result.goal_id)
+        if result.event_id is not None:
+            log["event_id"] = str(result.event_id)
+        return _json(200, result.model_dump_json().encode("utf-8"))
 
     def _request_fault() -> None:
         """Test profile only (Q-99 (SRQ-2)): ``REVENUEOS_FAULT_INJECT=unhandled_exception`` raises a plain
@@ -415,6 +518,138 @@ def create_app(runtime: Runtime) -> FastAPI:
             raise ApiError(ErrorCode.NOT_FOUND, reason="goal_not_found")
         log["goal_id"] = str(goal.goal_id)
         return _json(200, goal.model_dump_json().encode("utf-8"))
+
+    # -- S02: commands ---------------------------------------------------------------------
+    async def _run_command(
+        request: Request, raw: bytes, raw_goal_id: str, tenant_status: str, attempt: CommandAttempt
+    ) -> Response:
+        """Steps 4 to 11. Raises ``_CommandRefused`` for every refusal, and fills ``attempt`` with
+        what each step has established."""
+        log = _state_log(request)
+        principal = attempt.principal
+
+        def refuse(reason: CommandRefusalReason, cause: ApiError | None = None) -> _CommandRefused:
+            return _CommandRefused(Refusal(reason), details=None if cause is None else cause.details)
+
+        # 4 tenant status, then agent, then capability (403)
+        if tenant_status != "active":
+            raise refuse(CommandRefusalReason.TENANT_NOT_ACTIVE)
+        not_permitted = command_route_refusal(principal.roles)
+        if not_permitted is not None:
+            raise refuse(not_permitted)
+        # 5 rate_and_spend (429, reserved): never spend_cap_reached, which is for new goals
+        try:
+            _rate_and_spend(new_goal=False)
+        except ApiError as exc:
+            raise refuse(CommandRefusalReason.RATE_LIMITED, exc) from None
+        # 6 parse_canonical (422): the body, then the Idempotency-Key
+        try:
+            body = parse_body(raw)
+        except ApiError as exc:
+            raise refuse(CommandRefusalReason.BODY_INVALID, exc) from None
+        attempt.command = command_named_in(body)
+        try:
+            key = idempotency_key_from(request.headers.getlist("idempotency-key"))
+        except ApiError as exc:
+            raise refuse(CommandRefusalReason.IDEMPOTENCY_KEY_INVALID, exc) from None
+        log["idempotency_key_sha256_16"] = hashlib.sha256(key.encode("ascii")).hexdigest()[:16]
+        # 6a command_authorization (403): before the lookup, so no stored resume answer can leak
+        if attempt.command is GoalCommand.RESUME:
+            not_permitted = resume_refusal(principal.roles)
+            if not_permitted is not None:
+                raise refuse(not_permitted)
+        # 7 idempotency (409 or replay): read-only
+        stored = await run_in_threadpool(
+            lambda: store.lookup_request(tenant_id=principal.tenant_id, idempotency_key=key)
+        )
+        # The goal id is part of the fingerprint (D-44). Without a valid one nothing is computed.
+        fingerprint = (
+            None
+            if attempt.goal_id is None
+            else request_fingerprint("POST", GOAL_COMMANDS_ROUTE, body, {"goal_id": attempt.goal_id})
+        )
+        if stored is not None:
+            if fingerprint is None:
+                raise refuse(CommandRefusalReason.IDEMPOTENCY_KEY_CONFLICT)
+            decided = decide_existing_command(stored, principal_sub=principal.sub, fingerprint=fingerprint)
+            if isinstance(decided, Conflict):
+                raise refuse(CommandRefusalReason.IDEMPOTENCY_KEY_CONFLICT)
+            return _command_ok(log, decided, "replayed")
+        # 8 validation (422): path id and body, every error listed
+        try:
+            attempt.request = validate_command(raw_goal_id, body)
+        except ApiError as exc:
+            raise refuse(CommandRefusalReason.VALIDATION_FAILED, exc) from None
+        if fingerprint is None:
+            raise RuntimeError("validation passed without a goal id")
+        # 9 resource (404), 10 row_version (409), 11 transition (409), and the write: one transaction
+        try:
+            outcome = await run_in_threadpool(
+                lambda: store.execute_command(attempt, idempotency_key=key, fingerprint=fingerprint)
+            )
+        except TenantNotActive:  # suspended after step 4
+            raise refuse(CommandRefusalReason.TENANT_NOT_ACTIVE) from None
+        except TenantUnknown:
+            log["auth_reason"] = "unknown_tenant"
+            raise ApiError(ErrorCode.UNAUTHENTICATED, reason="authentication_failed") from None
+        if isinstance(outcome, Refusal):
+            raise _CommandRefused(outcome)
+        if isinstance(outcome, CommandReplayed):
+            return _command_ok(log, outcome, "replayed_race")
+        _alert(attempt, outcome.alert)
+        return _command_ok(log, outcome, "no_change" if outcome.result.event_id is None else "applied")
+
+    @app.post(GOAL_COMMANDS_ROUTE)
+    async def post_goal_command(request: Request) -> Response:
+        _state_log(request)["route"] = GOAL_COMMANDS_ROUTE
+        _request_fault()
+        headers = request.headers
+        # 1 body_size (413), 2 content_type (415), 3 authn (401): not audited, there is no actor yet
+        check_declared_length(headers.getlist("content-length"))
+        raw = await read_body_capped(request.stream())
+        check_media_type(headers.getlist("content-type"), headers.getlist("content-encoding"))
+        principal = _authenticate(request)
+        tenant_status = await _known_tenant_status(request, principal)
+        raw_goal_id = request.path_params["goal_id"]
+        attempt = CommandAttempt(
+            principal=principal,
+            request_id=_request_id(request.scope),
+            correlation_id=uuid.uuid4(),  # one per request: shared by the event and the audit record
+            goal_id=goal_id_or_none(raw_goal_id),
+        )
+        try:
+            return await _run_command(request, raw, raw_goal_id, tenant_status, attempt)
+        except _CommandRefused as refused:
+            _alert(attempt, refused.refusal.alert)
+            await _audit_refusal(request, attempt, refused.refusal)
+            raise refused.error from None
+        except DependencyUnavailable as exc:  # not a refusal: the server did not decide
+            raise ApiError(ErrorCode.DEPENDENCY_UNAVAILABLE, reason=exc.reason) from None
+
+    @app.get(GOAL_EVENTS_ROUTE)
+    async def get_goal_events(request: Request) -> Response:
+        log = _state_log(request)
+        log["route"] = GOAL_EVENTS_ROUTE
+        _request_fault()
+        principal = _authenticate(request)
+        await _tenant_then_capability(request, principal, GOAL_EVENTS_READ)
+        _rate_and_spend(new_goal=False)
+        goal_id, query = validate_events_query(request.path_params["goal_id"], request.query_params.multi_items())
+        try:
+            found = await run_in_threadpool(
+                lambda: store.read_events(
+                    tenant_id=principal.tenant_id, goal_id=goal_id, limit=query.limit, after=query.after
+                )
+            )
+        except DependencyUnavailable as exc:
+            raise ApiError(ErrorCode.DEPENDENCY_UNAVAILABLE, reason=exc.reason) from None
+        if found is None:
+            raise ApiError(ErrorCode.NOT_FOUND, reason="goal_not_found")
+        log["goal_id"] = str(goal_id)
+        if found.beyond_end:
+            raise cursor_beyond_end_error()
+        page = build_goal_event_page(goal_id, found.envelopes, after=query.after, has_more=found.has_more)
+        return _json(200, page.model_dump_json().encode("utf-8"))
 
     app.add_middleware(RequestContextMiddleware)
     return app

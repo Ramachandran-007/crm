@@ -7,7 +7,12 @@ Fail-closed rules, applied on every entry path (``revenueos-migrate`` or ``alemb
 3. After connecting, ``pg_roles`` is read for ``current_user``
    (``roles.assert_migration_role_safe``): an unsafe role refuses.
 4. The runtime role that receives privileges must exist, must differ from the
-   migration role and must pass ``roles.assert_privilege_target_safe``.
+   migration role, must be a member of no role and must pass ``roles.assert_privilege_target_safe``. The same holds for
+   the S02 relay and purge roles (operator step A creates them). All three names are fixed
+   (``role_catalog``): migration 0003 writes the last two into policy text, and the API and the
+   relay start only as ``revenueos_app`` (SR-98, SR-100). ``REVENUEOS_APP_DB_ROLE``,
+   ``REVENUEOS_RELAY_DB_ROLE`` and ``REVENUEOS_PURGE_DB_ROLE`` may only repeat those names;
+   any other value refuses before connecting.
 5. Offline (SQL-script) mode is refused: the checks above cannot run there.
 
 Every migration runs in one transaction (PostgreSQL transactional DDL).
@@ -16,31 +21,38 @@ Every migration runs in one transaction (PostgreSQL transactional DDL).
 from __future__ import annotations
 
 import os
-import re
 
 from alembic import context
 from sqlalchemy import create_engine, pool
 
 from revenueos_persistence.dsn import require_env_dsn, to_sqlalchemy_url
-from revenueos_persistence.roles import assert_migration_role_safe, assert_privilege_target_safe
+from revenueos_persistence.role_catalog import APP_ROLE, PURGE_ROLE, RELAY_ROLE
+from revenueos_persistence.roles import (
+    UnsafeDatabaseRoleError,
+    assert_migration_role_safe,
+    assert_privilege_target_safe,
+)
 
 MIGRATION_DSN_ENV = "REVENUEOS_MIGRATION_DATABASE_URL"
-APP_ROLE_ENV = "REVENUEOS_APP_DB_ROLE"
-_IDENT = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
+PINNED_ROLE_ENVS = {
+    "REVENUEOS_APP_DB_ROLE": APP_ROLE,
+    "REVENUEOS_RELAY_DB_ROLE": RELAY_ROLE,
+    "REVENUEOS_PURGE_DB_ROLE": PURGE_ROLE,
+}
 
 config = context.config
 
 
-def _app_role() -> str:
-    role = (os.environ.get(APP_ROLE_ENV) or "revenueos_app").strip()
-    if not _IDENT.fullmatch(role):
-        raise SystemExit(f"{APP_ROLE_ENV} is not a safe identifier")
-    return role
+def _pinned_roles() -> list[str]:
+    for var, pinned in PINNED_ROLE_ENVS.items():
+        if (os.environ.get(var) or pinned).strip() != pinned:
+            raise UnsafeDatabaseRoleError(pinned, [f"{var.lower()}_differs_from_pinned_name"])
+    return list(PINNED_ROLE_ENVS.values())
 
 
 def run_migrations_online() -> None:
     dsn = require_env_dsn(MIGRATION_DSN_ENV)
-    app_role = _app_role()
+    pinned_roles = _pinned_roles()
     engine = create_engine(
         to_sqlalchemy_url(dsn),
         poolclass=pool.NullPool,
@@ -49,10 +61,11 @@ def run_migrations_online() -> None:
     try:
         with engine.connect() as connection:
             assert_migration_role_safe(connection)
-            assert_privilege_target_safe(connection, app_role)
+            for role in pinned_roles:
+                assert_privilege_target_safe(connection, role)
             connection.rollback()
 
-            config.attributes["app_role"] = app_role
+            config.attributes["app_role"] = APP_ROLE
             context.configure(
                 connection=connection,
                 target_metadata=None,

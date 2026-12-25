@@ -1,0 +1,2 @@
+demo: prerequisite missing: docker daemon not reachable
+make: *** [Makefile:276: demo-s02] Error 2

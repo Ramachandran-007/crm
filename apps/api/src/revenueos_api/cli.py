@@ -3,8 +3,8 @@
 Every startup check runs before uvicorn binds the port. On refusal the process prints exactly
 ONE stderr line and exits non-zero without binding:
 
-* ``profile_safety_refused:<check>`` (check in unknown_profile, inspector_url, fault_inject,
-  synthetic_key, token_config, spend_window_tz, db_role) -> exit 3;
+* ``profile_safety_refused:<check>`` (check in unknown_profile, inspector_url, relay_or_purge_url,
+  fault_inject, synthetic_key, token_config, spend_window_tz, db_role) -> exit 3;
 * ``startup_refused:config:<VAR>`` -> exit 2;
 * ``startup_refused:db_unavailable`` -> exit 4.
 

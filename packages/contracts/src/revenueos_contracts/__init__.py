@@ -27,6 +27,15 @@ stored previous state refuses resume, allows cancel and raises
 ``PausedBudgetAlert.INVALID_PREVIOUS_STATE``; elapsed-time and deadline checks
 compare in UTC; pinned ``tzdata`` and ``load_spend_window_zone`` /
 ``SpendWindowZoneError`` for the startup refusal.
+
+0.4.0 (S02-ratified D-28 to D-47; docs/architecture/S02_COMMAND_CONTRACT.md): goal
+commands (``GoalCommandV1``, ``GoalCommandResultV1``, ``decide_goal_command``), the
+codes ``version_conflict`` and ``invalid_transition`` (409), ``COMMAND_CHECK_ORDER``,
+the events ``goal.paused``, ``goal.resumed`` and ``goal.cancelled``,
+``parse_event_for_consumer``, ``AuditRecordV1``, the event page and its opaque
+cursor, the goal id in ``request_fingerprint`` for routes with path parameters,
+and the column names of migration 0003. No S01 model, status, transition, check
+order or stored fingerprint changes.
 """
 
 from __future__ import annotations
@@ -41,9 +50,46 @@ from .approvals import (
     RiskTier,
     approval_scope_hash,
 )
+from .audit import (
+    AUDIT_ACTION_GOAL_COMMAND,
+    AUDIT_RECORD_MAX_BYTES,
+    ActorRole,
+    AuditRecordV1,
+)
+from .columns import (
+    AUDIT_LOG_COLUMN_MAP,
+    AUDIT_LOG_COLUMNS,
+    CONSUMER_INBOX_COLUMNS,
+    CONSUMER_INBOX_OUTCOMES,
+    DELIVERY_PROBE_CONSUMER,
+    DOMAIN_EVENTS_COLUMNS,
+    GOAL_REQUEST_RESPONSE_STATUSES,
+    GOAL_TRANSITION_COLUMNS,
+    OUTBOX_QUARANTINE_REASONS,
+    OUTBOX_RELAY_READ_COLUMNS,
+)
+from .commands import (
+    COMMAND_EVENT_TYPES,
+    COMMAND_REASON_CODES,
+    GOAL_COMMANDS_ROUTE,
+    INTERRUPTED_GOAL_STATUSES,
+    MAX_ROW_VERSION,
+    REFUSAL_CHECK_STEPS,
+    REFUSAL_ERROR_CODES,
+    RESUMABLE_INTERRUPTED_STATUSES,
+    CommandOutcome,
+    CommandReasonCode,
+    CommandRefusalReason,
+    GoalCommand,
+    GoalCommandDecision,
+    GoalCommandResultV1,
+    GoalCommandV1,
+    decide_goal_command,
+)
 from .currency import ISO_4217_CODES, is_iso4217
 from .errors import (
     ALLOW_HEADER_ERROR_CODES,
+    COMMAND_CHECK_ORDER,
     DEFAULT_MAX_BODY_BYTES,
     ERROR_CHECK_ORDER,
     HTTP_STATUS_BY_ERROR_CODE,
@@ -56,6 +102,25 @@ from .errors import (
     requires_allow_header,
     requires_retry_after,
 )
+from .event_page import (
+    EVENT_CURSOR_PATTERN,
+    EVENT_PAGE_DATA,
+    EVENT_PAGE_DEFAULT_LIMIT,
+    EVENT_PAGE_MAX_LIMIT,
+    GOAL_EVENTS_ROUTE,
+    GoalCreatedEventDataV1,
+    GoalEventItemV1,
+    GoalEventPageV1,
+    GoalEventsQuery,
+    GoalEventsQueryV1,
+    GoalStatusChangeEventDataV1,
+    InvalidEventCursorError,
+    build_goal_event_page,
+    decode_event_cursor,
+    encode_event_cursor,
+    parse_goal_events_query,
+    project_goal_event,
+)
 from .events import (
     EVENT_AGGREGATE_TYPES,
     EVENT_PAYLOADS,
@@ -66,7 +131,11 @@ from .events import (
     OUTBOX_RELAY_COLUMNS,
     ActorType,
     EventEnvelopeV1,
+    GoalCancelledPayloadV1,
     GoalCreatedPayloadV1,
+    GoalPausedPayloadV1,
+    GoalResumedPayloadV1,
+    parse_event_for_consumer,
 )
 from .goals import (
     GOAL_HREF_PREFIX,
@@ -150,7 +219,7 @@ from .validation import (
     safe_validation_details,
 )
 
-__version__ = "0.3.2"
+__version__ = "0.4.0"
 CONTRACTS_VERSION = __version__
 
 __all__ = [  # noqa: RUF022 - grouped by topic on purpose
@@ -206,6 +275,7 @@ __all__ = [  # noqa: RUF022 - grouped by topic on purpose
     "DEFAULT_MAX_BODY_BYTES",
     "MAX_VALIDATION_DETAILS",
     "ERROR_CHECK_ORDER",
+    "COMMAND_CHECK_ORDER",
     "ErrorCheck",
     "http_status_for",
     "requires_retry_after",
@@ -220,6 +290,61 @@ __all__ = [  # noqa: RUF022 - grouped by topic on purpose
     "OUTBOX_BLUEPRINT_DDL_COLUMNS",
     "ActorType",
     "GoalCreatedPayloadV1",
+    "GoalPausedPayloadV1",
+    "GoalResumedPayloadV1",
+    "GoalCancelledPayloadV1",
+    "parse_event_for_consumer",
+    # goal commands (0.4.0)
+    "GoalCommandV1",
+    "GoalCommandResultV1",
+    "GoalCommand",
+    "CommandReasonCode",
+    "CommandOutcome",
+    "CommandRefusalReason",
+    "GoalCommandDecision",
+    "decide_goal_command",
+    "COMMAND_REASON_CODES",
+    "COMMAND_EVENT_TYPES",
+    "REFUSAL_CHECK_STEPS",
+    "REFUSAL_ERROR_CODES",
+    "INTERRUPTED_GOAL_STATUSES",
+    "RESUMABLE_INTERRUPTED_STATUSES",
+    "GOAL_COMMANDS_ROUTE",
+    "MAX_ROW_VERSION",
+    # audit records (0.4.0)
+    "AuditRecordV1",
+    "ActorRole",
+    "AUDIT_ACTION_GOAL_COMMAND",
+    "AUDIT_RECORD_MAX_BYTES",
+    # event page (0.4.0)
+    "GoalEventPageV1",
+    "GoalEventItemV1",
+    "GoalCreatedEventDataV1",
+    "GoalStatusChangeEventDataV1",
+    "GoalEventsQuery",
+    "GoalEventsQueryV1",
+    "InvalidEventCursorError",
+    "EVENT_CURSOR_PATTERN",
+    "EVENT_PAGE_DATA",
+    "EVENT_PAGE_DEFAULT_LIMIT",
+    "EVENT_PAGE_MAX_LIMIT",
+    "GOAL_EVENTS_ROUTE",
+    "build_goal_event_page",
+    "decode_event_cursor",
+    "encode_event_cursor",
+    "parse_goal_events_query",
+    "project_goal_event",
+    # database columns shared with migration 0003, the relay and the API (0.4.0)
+    "AUDIT_LOG_COLUMNS",
+    "AUDIT_LOG_COLUMN_MAP",
+    "CONSUMER_INBOX_COLUMNS",
+    "CONSUMER_INBOX_OUTCOMES",
+    "DELIVERY_PROBE_CONSUMER",
+    "DOMAIN_EVENTS_COLUMNS",
+    "GOAL_REQUEST_RESPONSE_STATUSES",
+    "GOAL_TRANSITION_COLUMNS",
+    "OUTBOX_QUARANTINE_REASONS",
+    "OUTBOX_RELAY_READ_COLUMNS",
     # approvals
     "RiskTier",
     "ApprovalKind",

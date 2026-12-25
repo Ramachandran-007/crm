@@ -1,0 +1,21 @@
+{
+  "event_id": "9d0c5a10-3b7e-4c61-8f20-5a1e6b7c8d04",
+  "event_type": "goal.paused",
+  "event_version": 1,
+  "tenant_id": "0b6f5d3c-1111-4aaa-9bbb-000000000001",
+  "aggregate_type": "goal",
+  "aggregate_id": "3f1c2a7e-5b8d-4e2f-9a61-0c4d8e7b1a01",
+  "aggregate_version": 2,
+  "occurred_at_utc": "2026-12-25T10:00:00Z",
+  "correlation_id": "c0ffee00-0000-4000-8000-000000000104",
+  "causation_id": null,
+  "actor_type": "human",
+  "actor_id": "synthetic-principal-0001",
+  "trace_id": "req-synthetic-0101",
+  "payload": {
+    "goal_id": "3f1c2a7e-5b8d-4e2f-9a61-0c4d8e7b1a01",
+    "from_status": "accepted",
+    "to_status": "paused",
+    "reason_code": "operator_request"
+  }
+}

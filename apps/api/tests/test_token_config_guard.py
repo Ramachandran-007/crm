@@ -44,7 +44,7 @@ from revenueos_api.tokens import TokenVerifierConfig
 
 ISS, AUD, KID = "REVENUEOS_TOKEN_ISSUER", "REVENUEOS_TOKEN_AUDIENCE", "REVENUEOS_TOKEN_KID"
 GOOD = {ISS: "example-issuer", AUD: "example-audience", KID: "example-kid"}
-APP = "postgresql://example_app@127.0.0.1:5432/example_db"
+APP = "postgresql://revenueos_app@127.0.0.1:5432/example_db"
 SYNTHETIC = {ISS: SYNTHETIC_TOKEN_ISSUER, AUD: SYNTHETIC_TOKEN_AUDIENCE, KID: SYNTHETIC_TOKEN_KID}
 
 # Profiles outside local/test. None = REVENUEOS_ENV unset (production, D-12); "" = empty (production).
@@ -180,6 +180,7 @@ def test_check_names_and_order() -> None:
     assert CHECKS == (
         "unknown_profile",
         "inspector_url",
+        "relay_or_purge_url",  # S02: every profile; the strings of the relay and purge processes
         "fault_inject",
         "synthetic_key",
         "token_config",

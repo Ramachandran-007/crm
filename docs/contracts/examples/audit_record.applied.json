@@ -1,0 +1,26 @@
+{
+  "record_version": 1,
+  "audit_id": "a0d17000-0000-4000-8000-000000000001",
+  "tenant_id": "0b6f5d3c-1111-4aaa-9bbb-000000000001",
+  "occurred_at_utc": "2026-12-25T10:00:00Z",
+  "request_id": "req-synthetic-0101",
+  "correlation_id": "c0ffee00-0000-4000-8000-000000000104",
+  "actor_type": "human",
+  "actor_id": "synthetic-principal-0001",
+  "actor_roles": [
+    "business_owner"
+  ],
+  "action": "goal.command",
+  "command": "pause",
+  "goal_id": "3f1c2a7e-5b8d-4e2f-9a61-0c4d8e7b1a01",
+  "expected_row_version": 1,
+  "reason_code": "operator_request",
+  "outcome": "applied",
+  "refusal_reason": null,
+  "error_code": null,
+  "from_status": "accepted",
+  "to_status": "paused",
+  "row_version": 2,
+  "event_id": "9d0c5a10-3b7e-4c61-8f20-5a1e6b7c8d04",
+  "alert": null
+}

@@ -22,10 +22,12 @@ possible: logins are re-tried here over TCP with psycopg):
      REVENUEOS_ENV other than local;
   S  stale detection: one value per reason (placeholder ``example-*``, ``*-not-a-secret``, shorter
      than 24 characters, present in this repository) is rotated with that reason;
-  N  new works / old fails: owner, app and inspector log in with the new values and are refused with
+  M  an env file from before S02: without the relay and purge lines both are added with random values,
+     and the roles converge to them;
+  N  new works / old fails: owner, app, inspector, relay and purge log in with the new values and are refused with
      the replaced ones; the superuser's stored verifier matches (never tried over TCP: A-13);
-  I  idempotency: a second run keeps all four ("fresh, kept"), rotates 0 and leaves the file
-     byte-identical; ``--all`` then rotates all four again;
+  I  idempotency: a second run keeps all six ("fresh, kept"), rotates 0 and leaves the file
+     byte-identical; ``--all`` then rotates all six again;
   C  crash-resume: an ``.rotate-pending`` file left (C1) before the database change, with lax mode
      (tightened to 600), and (C2) after the database change but before the rename, is resumed to
      the same end state; (C3) an invalid pending file is refused without touching the database;
@@ -61,7 +63,7 @@ import rotate_local_passwords as rot  # noqa: E402  (the system under test; path
 TOOL = LOCAL_DIR / "rotate_local_passwords.py"
 EXAMPLE = LOCAL_DIR / ".env.example"
 REAL_ENV = LOCAL_DIR / ".env"
-SU, OWNER, APP, INSP = rot.PW_KEYS
+SU, OWNER, APP, INSP, RELAY, PURGE = rot.PW_KEYS
 PROG = "rotation-selftest"
 
 
@@ -182,13 +184,18 @@ def main() -> int:
     def logins(c: dict[str, str]) -> dict[str, str]:
         return {"owner": rot.tcp_login(port, c["REVENUEOS_OWNER_USER"], c[OWNER], c["REVENUEOS_DB"]),
                 "app": rot.tcp_login(port, c["REVENUEOS_APP_USER"], c[APP], c["REVENUEOS_DB"]),
-                "inspector": rot.tcp_login(port, rot.INSPECTOR_ROLE, c[INSP], c["REVENUEOS_TEST_DB"])}
+                "inspector": rot.tcp_login(port, rot.INSPECTOR_ROLE, c[INSP], c["REVENUEOS_TEST_DB"]),
+                "relay": rot.tcp_login(port, rot.RELAY_ROLE, c[RELAY], c["REVENUEOS_DB"]),
+                "purge": rot.tcp_login(port, rot.PURGE_ROLE, c[PURGE], c["REVENUEOS_DB"])}
+
+    all_ok = {"owner": "ok", "app": "ok", "inspector": "ok", "relay": "ok", "purge": "ok"}
 
     def new_ok_old_refused(label: str, new: dict[str, str], old: dict[str, str]) -> None:
         got_new, got_old = logins(new), logins(old)
-        r.check(all(v == "ok" for v in got_new.values()), f"{label}: owner/app/inspector log in with the new values",
+        r.check(all(v == "ok" for v in got_new.values()), f"{label}: every role logs in with the new values",
                 str(got_new))
-        changed = [k for k, key in (("owner", OWNER), ("app", APP), ("inspector", INSP)) if new[key] != old[key]]
+        changed = [k for k, key in (("owner", OWNER), ("app", APP), ("inspector", INSP), ("relay", RELAY),
+                                    ("purge", PURGE)) if new[key] != old[key]]
         r.check(bool(changed) and all(got_old[k] == "auth-failed" for k in changed),
                 f"{label}: replaced values refused for {', '.join(changed) or 'nothing'}", str(got_old))
 
@@ -205,10 +212,13 @@ def main() -> int:
             OWNER: secrets.token_hex(8),                                   # 16 chars: shorter than 24
             APP: repo_value(),                                             # occurs in this repository
             INSP: secrets.token_hex(8) + "-not-a-" + "secret",             # retired placeholder form
+            RELAY: "example-" + secrets.token_hex(10),
+            PURGE: secrets.token_hex(8),
         }
         expected_reason = {SU: "public placeholder form", OWNER: "shorter than 24 characters",
                            APP: "value occurs in this repository (git history or working tree)",
-                           INSP: "public placeholder form"}
+                           INSP: "public placeholder form", RELAY: "public placeholder form",
+                           PURGE: "shorter than 24 characters"}
         r.secrets.update(initial.values())
         text = EXAMPLE.read_text()
         for key, value in initial.items():
@@ -226,16 +236,22 @@ def main() -> int:
         if up.returncode != 0:
             raise Blocked(f"disposable postgres did not start: {up.stderr.strip()[-300:]}")
         c0 = cfg()
-        sql = ("\\getenv insp_v ST_INSP_V\n"
+        sql = ("\\getenv insp_v ST_INSP_V\n\\getenv relay_v ST_RELAY_V\n\\getenv purge_v ST_PURGE_V\n"
+               f"CREATE ROLE {rot.RELAY_ROLE} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'relay_v';\n"
+               f"CREATE ROLE {rot.PURGE_ROLE} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'purge_v';\n"
+               f"GRANT CONNECT ON DATABASE {c0['REVENUEOS_DB']} TO {rot.RELAY_ROLE}, {rot.PURGE_ROLE};\n"
                f"CREATE ROLE {rot.INSPECTOR_ROLE} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'insp_v';\n"
                f"GRANT CONNECT ON DATABASE {c0['REVENUEOS_TEST_DB']} TO {rot.INSPECTOR_ROLE};\n")
-        mk = subprocess.run([*compose(project, env_file), "exec", "-T", "-e", "ST_INSP_V", "postgres",  # noqa: S603
+        mk = subprocess.run([*compose(project, env_file), "exec", "-T", "-e", "ST_INSP_V",  # noqa: S603
+                             "-e", "ST_RELAY_V", "-e", "ST_PURGE_V", "postgres",
                              "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-U", c0["POSTGRES_SUPERUSER"],
                              "-d", "postgres"], input=sql, capture_output=True, text=True, timeout=120,
-                            env=clean_env(project, ST_INSP_V=rot.scram_verifier(c0[INSP])))
+                            env=clean_env(project, ST_INSP_V=rot.scram_verifier(c0[INSP]),
+                                          ST_RELAY_V=rot.scram_verifier(c0[RELAY]),
+                                          ST_PURGE_V=rot.scram_verifier(c0[PURGE])))
         if mk.returncode != 0:
-            raise Blocked("could not create the inspector role in the disposable cluster")
-        r.check(logins(c0) == {"owner": "ok", "app": "ok", "inspector": "ok"},
+            raise Blocked("could not create the inspector, relay and purge roles in the disposable cluster")
+        r.check(logins(c0) == all_ok,
                 "control: the original values log in before any rotation", str(logins(c0)))
 
         # ---- R: refusal guards ---------------------------------------------------------------------
@@ -280,7 +296,7 @@ def main() -> int:
                     f"R refusal: {label} -> exit 2, nothing changed",
                     f"exit {rc}, reason {'present' if reason in out else 'missing'}, files unchanged {unchanged}")
             hygiene(f"R {label}", out)
-        r.check(logins(c0) == {"owner": "ok", "app": "ok", "inspector": "ok"},
+        r.check(logins(c0) == all_ok,
                 "R: after every refusal the roles still accept the original values", str(logins(c0)))
 
         # ---- S + N: first run rotates exactly the stale values, with the right reason ---------------
@@ -294,10 +310,11 @@ def main() -> int:
             r.check(c1[key] != c0[key] and len(c1[key]) == 48 and bool(rot.PW_OK.fullmatch(c1[key])),
                     f"S run 1: {key} replaced by a fresh 48-hex value")
         r.check("superuser=stored" in out and "inspector=stored" in out and "owner=stored" in out
-                and "app=stored" in out, "N run 1: all four stored verifiers match the env file")
+                and "app=stored" in out and "relay=stored" in out and "purge=stored" in out,
+                "N run 1: all six stored verifiers match the env file")
         body = env_file.read_text()
         r.check(not any(c0[k] in body for k in rot.PW_KEYS), "N run 1: no replaced value survives in the env file")
-        r.check(all(f":{c1[k]}@" in body for k in (OWNER, APP, INSP)), "N run 1: DSN lines re-derived with new values")
+        r.check(all(f":{c1[k]}@" in body for k in (OWNER, APP, INSP, RELAY, PURGE)), "N run 1: DSN lines re-derived with new values")
         r.check(stat.S_IMODE(env_file.stat().st_mode) == 0o600 and not pending.exists(),
                 "H run 1: env file mode 600, no pending file left")
         new_ok_old_refused("N run 1", c1, c0)
@@ -308,14 +325,14 @@ def main() -> int:
         rc, out = tool(*disposable)
         r.check(rc == 0 and all(f"{k}: fresh, kept" in out for k in rot.PW_KEYS)
                 and "0 password(s) rotated" in out and env_file.read_bytes() == before,
-                "I run 2: all four fresh and kept, 0 rotated, env file byte-identical, PASS", f"exit {rc}")
-        r.check(logins(c1) == {"owner": "ok", "app": "ok", "inspector": "ok"}, "I run 2: values still log in")
+                "I run 2: all six fresh and kept, 0 rotated, env file byte-identical, PASS", f"exit {rc}")
+        r.check(logins(c1) == all_ok, "I run 2: values still log in")
         hygiene("H run 2", out)
         rc, out = tool(*disposable, "--all")
         c2 = cfg()
         r.secrets.update(c2[k] for k in rot.PW_KEYS)
         r.check(rc == 0 and all(f"{k}: stale (--all)" in out for k in rot.PW_KEYS)
-                and all(c2[k] != c1[k] for k in rot.PW_KEYS), "I run 3 (--all): all four rotated, PASS", f"exit {rc}")
+                and all(c2[k] != c1[k] for k in rot.PW_KEYS), "I run 3 (--all): all six rotated, PASS", f"exit {rc}")
         new_ok_old_refused("N run 3 (--all)", c2, c1)
         hygiene("H run 3", out)
 
@@ -328,7 +345,7 @@ def main() -> int:
         c3 = rot.parse_env(p_text)
         r.secrets.update(c3[k] for k in rot.PW_KEYS)
         rc, out = tool(*disposable)
-        r.check(rc == 0 and "resuming an interrupted rotation" in out and "(4 value(s) differ)" in out
+        r.check(rc == 0 and "resuming an interrupted rotation" in out and "(6 value(s) differ)" in out
                 and "permissions tightened to 600" in out and env_file.read_text() == p_text and not pending.exists(),
                 "C1 resume (pending written, database unchanged, mode 644): converged to the pending values",
                 f"exit {rc}")
@@ -340,7 +357,7 @@ def main() -> int:
         c4 = rot.parse_env(p_text)
         r.secrets.update(c4[k] for k in rot.PW_KEYS)
         stored = rot.apply_to_cluster(rot.Target(project, env_file, disposable=True), c4)
-        r.check(all(stored.values()) and len(stored) == 4, "C2 setup: database already holds the pending values")
+        r.check(all(stored.values()) and len(stored) == 6, "C2 setup: database already holds the pending values")
         r.check(all(v == "auth-failed" for v in logins(c3).values()),
                 "C2 setup: the env file's (not yet replaced) values no longer log in: a real half-done state")
         rc, out = tool(*disposable)
@@ -354,9 +371,22 @@ def main() -> int:
         before = env_file.read_bytes()
         rc, out = tool(*disposable)
         r.check(rc == 2 and "refused:" in out and env_file.read_bytes() == before and pending.exists()
-                and logins(c4) == {"owner": "ok", "app": "ok", "inspector": "ok"},
+                and logins(c4) == all_ok,
                 "C3 invalid pending file: refused (exit 2), env file and roles unchanged", f"exit {rc}")
         pending.unlink()
+
+        # ---- M: an env file from before S02 (no relay and purge line at all) ------------------------
+        before_s02 = re.sub(r"(?m)^REVENUEOS_(RELAY|PURGE)_(PASSWORD|DATABASE_URL)=.*\n", "", env_file.read_text())
+        rot.write_private(env_file, before_s02)
+        rc, out = tool(*disposable)
+        c5 = cfg()
+        r.secrets.update(c5[k] for k in rot.PW_KEYS if k in c5)
+        r.check(rc == 0 and all(f"{k}: stale (no value in the env file)" in out for k in (RELAY, PURGE))
+                and all(len(c5.get(k, "")) == 48 for k in (RELAY, PURGE))
+                and all(c5[k] == c4[k] for k in (SU, OWNER, APP, INSP)) and "2 password(s) rotated" in out,
+                "M run without the two S02 lines: both added, the other four kept, PASS", f"exit {rc}")
+        r.check(logins(c5) == all_ok, "M: every role logs in, the two new ones with the added values", str(logins(c5)))
+        hygiene("H M", out)
 
         # ---- H: server log --------------------------------------------------------------------------
         log = dc("logs", "--no-color", "--no-log-prefix", "postgres").stdout

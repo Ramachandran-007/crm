@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from revenueos_contracts import (
     ALLOW_HEADER_ERROR_CODES,
+    COMMAND_CHECK_ORDER,
     DEFAULT_MAX_BODY_BYTES,
     ERROR_CHECK_ORDER,
     HTTP_STATUS_BY_ERROR_CODE,
@@ -173,9 +174,16 @@ def test_outbox_column_map_matches_blueprint_ddl_names() -> None:
     assert OUTBOX_BLUEPRINT_DDL_COLUMNS <= OUTBOX_COLUMNS
     renamed = {f: c for f, c in OUTBOX_COLUMN_MAP.items() if f != c}
     assert renamed == {"event_id": "id", "occurred_at_utc": "occurred_at"}
-    assert OUTBOX_COLUMNS - OUTBOX_BLUEPRINT_DDL_COLUMNS == {
+    added_by_s01 = {
         "aggregate_version", "correlation_id", "causation_id", "actor_type", "actor_id", "trace_id",
     }
+    # 0.4.0: migration 0003 adds seven delivery columns (S02_DB_RELAY_DESIGN.md §2.2).
+    added_by_s02 = {
+        "delivered_by", "claim_token", "claimed_until", "next_attempt_at", "last_error_code",
+        "quarantined_at", "quarantine_reason",
+    }
+    assert OUTBOX_COLUMNS - OUTBOX_BLUEPRINT_DDL_COLUMNS == added_by_s01 | added_by_s02
+    assert added_by_s02 | {"published_at", "attempts"} == OUTBOX_RELAY_COLUMNS
 
 
 def test_outbox_row_roundtrip_through_column_map() -> None:
@@ -208,14 +216,17 @@ D03 = {
 }
 # Contract 0.3.0: D-03 set + Q-70 (Q-8) ``spend_cap_reached`` (429, Retry-After).
 # Contract 0.3.1: + Q-66 (ADR-Q7) ``method_not_allowed`` (405, Allow).
-CODES = {**D03, "spend_cap_reached": 429, "method_not_allowed": 405}
+S01_CODES = {**D03, "spend_cap_reached": 429, "method_not_allowed": 405}
+# Contract 0.4.0: + D-34 ``version_conflict`` and ``invalid_transition`` (409).
+CODES = {**S01_CODES, "version_conflict": 409, "invalid_transition": 409}
 RETRY_AFTER = {"rate_limited", "spend_cap_reached", "dependency_unavailable"}
 
 
 def test_error_codes_exact_d03_set_plus_q8_and_adr_q7() -> None:
     assert {c.value for c in ErrorCode} == set(CODES)
-    assert len(ErrorCode) == 13
-    assert set(D03) < {c.value for c in ErrorCode}  # nothing from D-03 dropped
+    assert len(S01_CODES) == 13
+    assert len(ErrorCode) == 15
+    assert set(D03) < set(S01_CODES) < {c.value for c in ErrorCode}  # nothing from S01 dropped
     assert "idempotency_conflict" not in {c.value for c in ErrorCode}  # renamed (D-01/D-03)
 
 
@@ -322,7 +333,13 @@ def test_error_check_order_keeps_the_d04_property() -> None:
 
 
 def test_every_client_error_code_has_a_check_step() -> None:
-    covered = {code for c in ERROR_CHECK_ORDER for code in c.codes}
+    # 0.4.0: the two D-34 codes belong to the command route only, so the S01 order
+    # still covers exactly the S01 codes, and both orders together cover all.
+    s01_covered = {code for c in ERROR_CHECK_ORDER for code in c.codes}
+    command_only = {ErrorCode.VERSION_CONFLICT, ErrorCode.INVALID_TRANSITION}
+    assert not s01_covered & command_only
+    covered = s01_covered | {code for c in COMMAND_CHECK_ORDER for code in c.codes}
+    assert covered - s01_covered == command_only
     # 5xx codes are server-side failures at any point, not precedence steps.
     # not_found is the ``route`` step AND the resource outcome after validation.
     outside = {ErrorCode.INTERNAL_ERROR, ErrorCode.DEPENDENCY_UNAVAILABLE}

@@ -26,6 +26,9 @@ from ._db import (
     set_tenant,
 )
 
+from ._s02 import APP, PINNED_GRANTS, PURGE, PURGE_DSN_ENV, RELAY, RELAY_DSN_ENV, live_grants, purge_connect
+from ._s02 import relay_connect, role_problems, rolled_back
+
 pytestmark = [pytest.mark.security]
 
 
@@ -41,7 +44,7 @@ def _catalog_snapshot(inspector) -> dict:
         "ORDER BY 1"
     )
     pols = inspector.query(
-        "SELECT tablename::text, policyname::text, cmd, qual, with_check FROM pg_policies "
+        "SELECT tablename::text, policyname::text, cmd, qual, with_check, permissive, roles::text[] FROM pg_policies "
         "WHERE schemaname = 'public' ORDER BY 1, 2"
     )
     return {"flags": flags, "policies": pols}
@@ -142,7 +145,9 @@ def test_app_role_cannot_ddl_or_escalate(app_conn, inspector, tenant_tables, ten
 
     before_catalog = _catalog_snapshot(inspector)
     before_rows = tenant_counts(inspector, tenant_tables, (tenants.a, tenants.b))
-    existing_policy = {r[0]: r[1] for r in before_catalog["policies"]}
+    existing_policies: dict[str, list[str]] = {}
+    for r in before_catalog["policies"]:
+        existing_policies.setdefault(r[0], []).append(r[1])
     probes: list[tuple[str, sql.Composable | str, str | None]] = [
         ("create table", "CREATE TABLE sec_probe(x int)", None),
         ("create temp table", "CREATE TEMP TABLE sec_probe(x int)", None),
@@ -161,10 +166,10 @@ def test_app_role_cannot_ddl_or_escalate(app_conn, inspector, tenant_tables, ten
             (f"{t.name}: truncate", sql.SQL("TRUNCATE {t}").format(t=tbl), None),
             (f"{t.name}: delete (context T_A)", sql.SQL("DELETE FROM {t}").format(t=tbl), str(tenants.a)),
         ]
-        if t.name in existing_policy:
+        for policy in existing_policies[t.name]:
             probes.append(
-                (f"{t.name}: drop policy",
-                 sql.SQL("DROP POLICY {p} ON {t}").format(p=sql.Identifier(existing_policy[t.name]), t=tbl), None)
+                (f"{t.name}: drop policy {policy}",
+                 sql.SQL("DROP POLICY {p} ON {t}").format(p=sql.Identifier(policy), t=tbl), None)
             )
     conn = app_conn()
     failures = []
@@ -193,3 +198,66 @@ def test_app_role_cannot_ddl_or_escalate(app_conn, inspector, tenant_tables, ten
     assert failures == [], "app role was not denied:\n" + "\n".join(failures)
     assert _catalog_snapshot(inspector) == before_catalog, "RLS flags or policies changed"
     assert tenant_counts(inspector, tenant_tables, (tenants.a, tenants.b)) == before_rows, "NOWRITE violated"
+
+
+# ---------------------------------------------------------------------------
+# S01-SEC-11, -12, -13 widened to the three runtime roles (S02_SECURITY_TEST_LIST section 5)
+# ---------------------------------------------------------------------------
+@sec(11)
+@pytest.mark.needs_db
+@pytest.mark.parametrize("role", [APP, RELAY, PURGE])
+def test_runtime_role_attributes_memberships_ownership(inspector, role) -> None:
+    """S01-SEC-11 for every runtime role: attributes incl. NOINHERIT and the connection limit, member of
+    nothing, nobody is a member of it, owner of nothing."""
+    assert role_problems(inspector, role) == []
+
+
+@sec(12)
+@pytest.mark.needs_db
+@pytest.mark.parametrize("role", [APP, RELAY, PURGE])
+def test_runtime_role_grants_are_exactly_the_reviewed_set(inspector, role) -> None:
+    """S01-SEC-12 widened: the full table AND column grant set. ``has_table_privilege`` ignores column
+    grants. The app role's DELETE allowlist stays empty; no role holds TRUNCATE, TRIGGER or REFERENCES;
+    nothing is granted to PUBLIC or to an unknown role."""
+    live = live_grants(inspector)
+    assert {g for g in live if g[0] == role} == {g for g in PINNED_GRANTS if g[0] == role}
+    assert {g[0] for g in live} == {APP, RELAY, PURGE}
+    assert {g for g in live if g[3] in ("DELETE", "TRUNCATE", "TRIGGER", "REFERENCES")} == {(PURGE, "goal_requests", "*", "DELETE")}
+    for right, sql_text in {
+        "CREATE on schema public": "SELECT has_schema_privilege(%s, 'public', 'CREATE')",
+        "CREATE on the database": "SELECT has_database_privilege(%s, current_database(), 'CREATE')",
+        "TEMP on the database": "SELECT has_database_privilege(%s, current_database(), 'TEMP')",
+    }.items():
+        assert inspector.scalar(sql_text, (role,)) is False, f"{role} holds {right}"
+
+
+@sec(13)
+@pytest.mark.needs_db
+@pytest.mark.requires_env(RELAY_DSN_ENV, PURGE_DSN_ENV)
+@pytest.mark.parametrize("role", [RELAY, PURGE])
+def test_relay_and_purge_cannot_ddl_or_escalate(inspector, tenant_tables, tenants, role) -> None:
+    """S01-SEC-13 for the two S02 roles: DDL, TRUNCATE, policy and role changes are 42501 on every tenant
+    table; the catalog is unchanged."""
+    before = _catalog_snapshot(inspector)
+    others = {APP, RELAY, PURGE, "revenueos_owner", "revenueos_qa_inspector"} - {role}
+    probes: list = ["CREATE TABLE sec_probe(x int)", "CREATE TEMP TABLE sec_probe(x int)",
+                    "CREATE FUNCTION sec_probe() RETURNS int LANGUAGE sql AS 'select 1'", "CREATE ROLE sec_probe",
+                    f"ALTER ROLE {role} BYPASSRLS", f"ALTER ROLE {role} CONNECTION LIMIT 50"]
+    probes += [f"SET ROLE {o}" for o in sorted(others)] + [f"SET SESSION AUTHORIZATION {o}" for o in sorted(others)]
+    for t in tenant_tables:
+        probes += [f"ALTER TABLE {t.name} DISABLE ROW LEVEL SECURITY", f"ALTER TABLE {t.name} NO FORCE ROW LEVEL SECURITY",
+                   f"CREATE POLICY sec_probe ON {t.name} USING (true)", f"DROP TABLE {t.name}", f"TRUNCATE {t.name}"]
+    probes += [f"DROP POLICY {p[1]} ON {p[0]}" for p in before["policies"]]
+    probes += ["ALTER TABLE outbox_events DROP CONSTRAINT outbox_events_receipt_fk"]
+    conn = relay_connect() if role == RELAY else purge_connect()
+    failures = []
+    try:
+        for stmt in probes:
+            with rolled_back(conn, tenants.a):
+                out = run(conn, stmt)
+                if out.sqlstate != SQLSTATE_INSUFFICIENT_PRIVILEGE:
+                    failures.append(f"{stmt}: {out.sqlstate} {out.message[:100]!r}")
+    finally:
+        conn.close()
+    assert failures == [], f"{role} was not denied:\n" + "\n".join(failures)
+    assert _catalog_snapshot(inspector) == before, "RLS flags or policies changed"

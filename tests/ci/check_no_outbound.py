@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-DEFAULT_TARGETS = ("apps/api/src",)
+DEFAULT_TARGETS = ("apps/api/src", "apps/workers/src")
 LOCK_NAMES = ("uv.lock", "requirements.txt", "requirements.lock", "pyproject.toml")
 IMPORT_MODULES = (
     "smtplib", "aiosmtplib", "twilio", "sendgrid", "boto3", "botocore", "slack_sdk",
@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("paths", nargs="*", type=Path)
     args = ap.parse_args(argv)
     targets = args.paths or [args.root / t for t in DEFAULT_TARGETS]
-    targets += [] if args.paths else [p for p in (args.root / "apps" / "api").glob("*") if p.name in LOCK_NAMES]
+    targets += [] if args.paths else [p for p in (args.root / "apps").glob("*/*") if p.name in LOCK_NAMES]
     targets = [t for t in targets if t.exists()]
     scanned, findings = scan(targets)
     for line in findings:

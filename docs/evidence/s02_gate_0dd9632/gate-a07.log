@@ -1,0 +1,114 @@
+test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+test -x tests/.venv/bin/pytest || { echo "make: tests/.venv missing; run 'make bootstrap'" >&2; exit 2; }
+infra/local/gate-a07.sh
+
+== gate-a07 [16:05:40Z] 0. prerequisites
+API: present
+
+== gate-a07 [16:05:40Z] 1. fresh gate PostgreSQL (project revenueos-gate, tmpfs data, connection logging)
+ Network revenueos-gate_default Creating 
+ Network revenueos-gate_default Created 
+ Container revenueos-gate-postgres-1 Creating 
+ Container revenueos-gate-postgres-1 Created 
+ Container revenueos-gate-postgres-1 Starting 
+ Container revenueos-gate-postgres-1 Started 
+ Container revenueos-gate-postgres-1 Waiting 
+ Container revenueos-gate-postgres-1 Healthy 
+NAME                        IMAGE                                                                                                                   COMMAND                  SERVICE    CREATED         STATUS                   PORTS
+revenueos-gate-postgres-1   mirror.gcr.io/library/postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7   "docker-entrypoint.s…"   postgres   6 seconds ago   Up 5 seconds (healthy)   127.0.0.1:55433->5432/tcp
+
+== gate-a07 [16:05:47Z] 2. S01-SEC-16 (1)(2): roles on a blank cluster, before migrations
+S01-SEC-16 [blank cluster]: inspector roles=0 (want 0); non-superuser BYPASSRLS roles='' (want '')
+
+== gate-a07 [16:05:48Z] 3. S02 roles (step A), migrate from blank as the owner (H-SEC-2 REVENUEOS_MIGRATE_CMD), step B
+s02-operator: step A done: revenueos_relay and revenueos_purge exist (no table privilege given); next: migrate
+0003_s02_events (head)
+s02-operator: step B done: revenueos_purge may delete expired goal_requests rows in database revenueos_test
+
+== gate-a07 [16:05:50Z] 4. S01-SEC-16 (1)(2): migrations created no inspector and no BYPASSRLS role
+S01-SEC-16 [after migrations]: inspector roles=0 (want 0); non-superuser BYPASSRLS roles='' (want '')
+
+== gate-a07 [16:05:51Z] 5. seed synthetic tenants (H-SEC-2 REVENUEOS_SEED_CMD)
+seed: tenant A 019b1a00-5eed-7000-8000-00000000000a active created
+seed: tenant B 019b1a00-5eed-7000-8000-00000000000b active created
+seed: tenant S 019b1a00-5eed-7000-8000-00000000000c suspended created
+seed: tenant R 019b1a00-5eed-7000-8000-00000000000d active created
+seed: wrote infra/local/.state/gate-seed.env
+seed ids: infra/local/.state/gate-seed.env (A=019b1a00-5eed-7000-8000-00000000000a B=019b1a00-5eed-7000-8000-00000000000b)
+
+== gate-a07 [16:05:51Z] 6. provision the D-06 inspector (Q-61 (ADR-Q2) operator step; after the last migration)
+rolname|rolsuper|rolbypassrls|rolcreaterole|rolcreatedb|rolreplication|rolinherit|rolcanlogin|memberships|members|role_settings|readable_tables
+revenueos_qa_inspector|f|t|f|f|f|f|t|0|0|{default_transaction_read_only=on}|8
+(1 row)
+inspector role 'revenueos_qa_inspector' provisioned on database revenueos_test (read-only, BYPASSRLS, no superuser).
+SR-12 operator window recorded (container clock): inspector 2026-12-25T16:05:51.913Z 2026-12-25T16:05:52.291Z
+
+== gate-a07 [16:05:52Z] 7. S01-SEC-16 (3): exactly the inspector has BYPASSRLS
+S01-SEC-16 [after inspector provisioning]: inspector roles=1 (want 1); non-superuser BYPASSRLS roles='revenueos_qa_inspector' (want 'revenueos_qa_inspector')
+
+== gate-a07 [16:05:52Z] 8. S01-SEC-16 (4): no inspector provisioning in migrations, db/init, apps/api, apps/workers/src or a Dockerfile
+S01-SEC-16 (4): 0 matches in packages/persistence/src/revenueos_persistence/migrations infra/local/db/init apps/api apps/workers/src 
+
+== gate-a07 [16:05:53Z] 9a. synthetic tokens for the seeded tenants (revenueos-dev-token; local/test only)
+tokens: 8 KEY=VALUE line(s) in infra/local/.state/gate-tokens.env (mode 600; values not printed)
+
+== gate-a07 [16:05:53Z] 9b. start the API with its console script (H-SEC-1), app URL only, pool size 1, on http://127.0.0.1:58000
+
+== gate-a07 [16:05:54Z] 9c. preload: one accepted POST /v1/goals per tenant (S01-SEC-02 non-vacuity rows come from the API)
+gate-preload: tenant A: POST /v1/goals -> 202
+gate-preload: tenant B: POST /v1/goals -> 202
+
+== gate-a07 [16:05:54Z] 10. A-07 rows S01-SEC-01..08 in GATE MODE (REVENUEOS_REQUIRE_IMPLEMENTATION=1)
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/user/crm
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 14 items
+
+tests/security/test_rls.py ..............                                [100%]
+
+==================================== PASSES ====================================
+________________ test_insert_denial_is_rls_not_a_broken_factory ________________
+----------------------------- Captured stdout call -----------------------------
+app role has no INSERT grant on: ['tenants'] (denial there is 42501 permission denied)
+_________________________ test_with_check_cross_tenant _________________________
+----------------------------- Captured stdout call -----------------------------
+S01-SEC-07 (b) denial mode per table: {'audit_log': 'permission denied', 'consumer_inbox': 'permission denied', 'domain_events': 'permission denied', 'goal_requests': 'permission denied', 'goals': 'permission denied', 'outbox_events': 'permission denied', 'tenants': 'permission denied'}
+------- generated xml file: /home/user/crm/build/gate-a07/a07-junit.xml --------
+== gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+file: /home/user/crm/tests/gate_exclusions.toml sha256=5d213513ce0d69a3a2720c2e25ff4efa18b79c8ec39ced99920eef57f1444dd7
+EXCLUDED: 0
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+=========================== short test summary info ============================
+PASSED tests/security/test_rls.py::test_rls_catalog
+PASSED tests/security/test_rls.py::test_non_vacuity
+PASSED tests/security/test_rls.py::test_row_factories_cover_every_tenant_table
+PASSED tests/security/test_rls.py::test_no_context_reads_zero_rows
+PASSED tests/security/test_rls.py::test_no_context_insert_fails
+PASSED tests/security/test_rls.py::test_insert_denial_is_rls_not_a_broken_factory
+PASSED tests/security/test_rls.py::test_context_does_not_survive_transaction[commit]
+PASSED tests/security/test_rls.py::test_context_does_not_survive_transaction[rollback]
+PASSED tests/security/test_rls.py::test_context_does_not_survive_transaction[error]
+PASSED tests/security/test_rls.py::test_bad_context_values[empty]
+PASSED tests/security/test_rls.py::test_bad_context_values[unknown-tenant]
+PASSED tests/security/test_rls.py::test_bad_context_values[malformed]
+PASSED tests/security/test_rls.py::test_with_check_cross_tenant
+PASSED tests/security/test_rls.py::test_pool_interleaving_e2e
+============================= 14 passed in 12.55s ==============================
+
+== gate-a07 [16:06:07Z] 11. stop the API
+
+== gate-a07 [16:06:07Z] 12. S01-SEC-19 superuser-use audit of the gate connection log
+superuser-use-audit: operator window 's02-step-a' 2026-12-25T16:05:48.196000+00:00 .. 2026-12-25T16:05:48.923000+00:00
+superuser-use-audit: operator window 's02-step-b' 2026-12-25T16:05:50.626000+00:00 .. 2026-12-25T16:05:50.974000+00:00
+superuser-use-audit: operator window 'inspector' 2026-12-25T16:05:51.913000+00:00 .. 2026-12-25T16:05:52.291000+00:00
+superuser-use-audit: 2408 log line(s) parsed, 531 connection(s) received, 28 revenueos_app TCP session(s), 0 violation(s)
+superuser-use-audit: operator sessions ([local] superuser, Q-61 (ADR-Q2)): 11 (init 4, inspector 3, s02-step-a 3, s02-step-b 1); init marker seen
+
+== gate-a07 [16:06:07Z] RESULT: PASS (record the command and this output in docs/evidence/S01_GATE.md)

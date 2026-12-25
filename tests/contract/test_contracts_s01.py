@@ -1,4 +1,5 @@
-"""CT-001..CT-038: independent contract tests for ``revenueos_contracts`` (v0.3.2).
+"""CT-001..CT-038: independent contract tests for ``revenueos_contracts`` (written for
+v0.3.2; CT-017 and CT-028b widened for v0.4.0, S02-ratified D-34).
 
 Written by QA against the S00 shared conventions and the ratified S01 decisions
 (docs/decisions/S01-ratified.md: D-02 envelope names, D-03 error codes, D-10
@@ -235,6 +236,8 @@ V1_CODES = {
     "not_found": 404,
     "method_not_allowed": 405,
     "idempotency_key_conflict": 409,
+    "version_conflict": 409,  # 0.4.0, D-34: command route only
+    "invalid_transition": 409,  # 0.4.0, D-34: command route only
     "payload_too_large": 413,
     "unsupported_media_type": 415,
     "validation_failed": 422,
@@ -248,9 +251,11 @@ V1_CODES = {
 
 def test_ct017_error_codes_match_d03_plus_q8_plus_q7() -> None:
     """CT-017 (0.3.1): ErrorCode is exactly the D-03 set plus Q-70 (Q-8) ``spend_cap_reached`` plus
-    Q-66 (ADR-Q7) ``method_not_allowed`` (13 codes); the pre-D-03 name is gone."""
+    Q-66 (ADR-Q7) ``method_not_allowed`` (13 codes), plus the two D-34 codes since 0.4.0 (15);
+    the pre-D-03 name is gone."""
     values = {getattr(c, "value", c) for c in rc.ErrorCode}
-    assert len(V1_CODES) == 13
+    assert len(V1_CODES) == 15
+    assert len(set(V1_CODES) - {"version_conflict", "invalid_transition"}) == 13
     assert values == set(V1_CODES), f"ErrorCode differs from D-03 + Q-70 (Q-8) + Q-66 (Q-7): {sorted(values ^ set(V1_CODES))}"
     assert "idempotency_conflict" not in values, "pre-D-03 code name still present"
 
@@ -667,7 +672,12 @@ def test_ct028b_error_check_order_properties() -> None:
     assert steps.index("body_size") < steps.index("content_type") < steps.index("authn")
     listed = {getattr(x, "value", x) for c in rc.ERROR_CHECK_ORDER for x in c.codes}
     all_codes = {getattr(c, "value", c) for c in rc.ErrorCode}
-    assert all_codes - listed == {"internal_error", "dependency_unavailable"}
+    # 0.4.0 (D-34): the S01 order lists exactly the S01 codes; the two new codes are steps of the
+    # command route. Nothing but 500/503 is outside both orders.
+    server_side = {"internal_error", "dependency_unavailable"}
+    assert all_codes - listed == server_side | {"version_conflict", "invalid_transition"}
+    on_command_route = {getattr(x, "value", x) for c in rc.COMMAND_CHECK_ORDER for x in c.codes}
+    assert all_codes - (listed | on_command_route) == server_side
     assert len(steps) == len(set(steps))
 
 

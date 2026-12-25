@@ -1,0 +1,1099 @@
+﻿2026-12-25T17:05:15.1745897Z Current runner version: '2.338.2'
+2026-12-25T17:05:15.1762396Z ##[group]Runner Image Provisioner
+2026-12-25T17:05:15.1763290Z Hosted Compute Agent
+2026-12-25T17:05:15.1763712Z Version: 20261111.635
+2026-12-25T17:05:15.1764211Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-25T17:05:15.1764749Z Build Date: 2026-11-11T01:49:01Z
+2026-12-25T17:05:15.1765257Z Worker ID: {f5299c17-2787-45bc-9f48-d629ff66b150}
+2026-12-25T17:05:15.1765741Z Region: us-west-2
+2026-12-25T17:05:15.1766116Z Cloud: AWS
+2026-12-25T17:05:15.1766503Z ##[endgroup]
+2026-12-25T17:05:15.1767510Z ##[group]Operating System
+2026-12-25T17:05:15.1767955Z Ubuntu
+2026-12-25T17:05:15.1768403Z 24.04.5
+2026-12-25T17:05:15.1768795Z LTS
+2026-12-25T17:05:15.1769172Z ##[endgroup]
+2026-12-25T17:05:15.1769586Z ##[group]Runner Image
+2026-12-25T17:05:15.1770031Z Image: ubuntu-24.04
+2026-12-25T17:05:15.1770435Z Version: 20261129.29.1
+2026-12-25T17:05:15.1771362Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-25T17:05:15.1772470Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-25T17:05:15.1773334Z ##[endgroup]
+2026-12-25T17:05:15.1774123Z ##[group]GITHUB_TOKEN Permissions
+2026-12-25T17:05:15.1775846Z Contents: read
+2026-12-25T17:05:15.1776250Z Metadata: read
+2026-12-25T17:05:15.1776650Z ##[endgroup]
+2026-12-25T17:05:15.1778213Z Secret source: Actions
+2026-12-25T17:05:15.1778881Z Cache mode: write
+2026-12-25T17:05:15.1779495Z Prepare workflow directory
+2026-12-25T17:05:15.2058230Z Prepare all required actions
+2026-12-25T17:05:15.2094183Z Getting action download info
+2026-12-25T17:05:15.5987018Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-25T17:05:16.6153612Z Download action repository 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951' (SHA:36300bab3f61b84e19f32b6bd26b7897f3c7e951)
+2026-12-25T17:05:17.0831739Z Complete job name: lint, typecheck, pin-check, CI rows
+2026-12-25T17:05:17.1454694Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-12-25T17:05:17.1455460Z with:
+2026-12-25T17:05:17.1455861Z   fetch-depth: 0
+2026-12-25T17:05:17.1456264Z   persist-credentials: false
+2026-12-25T17:05:17.1456691Z   repository: Ramachandran-007/crm
+2026-12-25T17:05:17.1459451Z   token: ***
+2026-12-25T17:05:17.1459825Z   ssh-strict: true
+2026-12-25T17:05:17.1460201Z   ssh-user: git
+2026-12-25T17:05:17.1460551Z   clean: true
+2026-12-25T17:05:17.1460940Z   sparse-checkout-cone-mode: true
+2026-12-25T17:05:17.1461364Z   fetch-tags: false
+2026-12-25T17:05:17.1461742Z   show-progress: true
+2026-12-25T17:05:17.1462116Z   lfs: false
+2026-12-25T17:05:17.1462464Z   submodules: false
+2026-12-25T17:05:17.1462815Z   set-safe-directory: true
+2026-12-25T17:05:17.1463451Z   allow-unsafe-pr-checkout: false
+2026-12-25T17:05:17.1464038Z env:
+2026-12-25T17:05:17.1464373Z   UV_VERSION: 0.11.32
+2026-12-25T17:05:17.1464765Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-25T17:05:17.1465282Z   PY_COLORS: 0
+2026-12-25T17:05:17.1465638Z   REVENUEOS_ENV: test
+2026-12-25T17:05:17.1466016Z ##[endgroup]
+2026-12-25T17:05:19.6145272Z Syncing repository: Ramachandran-007/crm
+2026-12-25T17:05:19.6147686Z ##[group]Getting Git version info
+2026-12-25T17:05:19.6148829Z Working directory is '/home/runner/work/crm/crm'
+2026-12-25T17:05:19.6150247Z [command]/usr/bin/git version
+2026-12-25T17:05:19.8035880Z git version 2.56.1
+2026-12-25T17:05:19.8050156Z ##[endgroup]
+2026-12-25T17:05:19.8057877Z Temporarily overriding HOME='/home/runner/work/_temp/bba5cf3d-70e2-49c1-81f0-33a582c125c9' before making global git config changes
+2026-12-25T17:05:19.8060538Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-25T17:05:19.8062610Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/crm/crm
+2026-12-25T17:05:19.8468391Z Deleting the contents of '/home/runner/work/crm/crm'
+2026-12-25T17:05:19.8470653Z ##[group]Determining repository object format
+2026-12-25T17:05:19.8472645Z ##[endgroup]
+2026-12-25T17:05:19.8474421Z ##[group]Initializing the repository
+2026-12-25T17:05:19.8475712Z [command]/usr/bin/git init /home/runner/work/crm/crm
+2026-12-25T17:05:19.9763749Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-25T17:05:19.9765647Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-25T17:05:19.9767476Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-25T17:05:19.9768877Z hint: call:
+2026-12-25T17:05:19.9769734Z hint:
+2026-12-25T17:05:19.9770796Z hint: 	git config --global init.defaultBranch <name>
+2026-12-25T17:05:19.9772178Z hint:
+2026-12-25T17:05:19.9773636Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-25T17:05:19.9775609Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-25T17:05:19.9777170Z hint:
+2026-12-25T17:05:19.9778041Z hint: 	git branch -m <name>
+2026-12-25T17:05:19.9779084Z hint:
+2026-12-25T17:05:19.9780641Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-25T17:05:19.9782910Z Initialized empty Git repository in /home/runner/work/crm/crm/.git/
+2026-12-25T17:05:19.9790910Z [command]/usr/bin/git remote add origin https://github.com/Ramachandran-007/crm
+2026-12-25T17:05:19.9846710Z ##[endgroup]
+2026-12-25T17:05:19.9848751Z ##[group]Disabling automatic garbage collection
+2026-12-25T17:05:19.9850039Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-25T17:05:19.9873908Z ##[endgroup]
+2026-12-25T17:05:19.9875297Z ##[group]Setting up auth
+2026-12-25T17:05:19.9876360Z Removing SSH command configuration
+2026-12-25T17:05:19.9877781Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-25T17:05:19.9908606Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-25T17:05:20.2383520Z Removing HTTP extra header
+2026-12-25T17:05:20.2384600Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-25T17:05:20.2411195Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-25T17:05:20.2555554Z Removing includeIf entries pointing to credentials config files
+2026-12-25T17:05:20.2559589Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-25T17:05:20.2583901Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-25T17:05:20.2735123Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-53dc4072-1917-4358-ac34-9bec197d5d9c.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-25T17:05:20.2760883Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/crm/crm/.git.path /home/runner/work/_temp/git-credentials-53dc4072-1917-4358-ac34-9bec197d5d9c.config
+2026-12-25T17:05:20.2783093Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-53dc4072-1917-4358-ac34-9bec197d5d9c.config
+2026-12-25T17:05:20.2804696Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-53dc4072-1917-4358-ac34-9bec197d5d9c.config
+2026-12-25T17:05:20.2827213Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-53dc4072-1917-4358-ac34-9bec197d5d9c.config
+2026-12-25T17:05:20.2847012Z ##[endgroup]
+2026-12-25T17:05:20.2847388Z ##[group]Fetching the repository
+2026-12-25T17:05:20.2852531Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/* +12e2e3832522c0d22847b97b87e78c8772655628:refs/remotes/pull/2/merge
+2026-12-25T17:05:20.9402854Z From https://github.com/Ramachandran-007/crm
+2026-12-25T17:05:20.9403481Z  * [new branch]      claude/loving-feynman-dqvv4d             -> origin/claude/loving-feynman-dqvv4d
+2026-12-25T17:05:20.9403959Z  * [new branch]      claude/roadmap-s02-plus                  -> origin/claude/roadmap-s02-plus
+2026-12-25T17:05:20.9404449Z  * [new branch]      claude/wip-stopped-agents-s01            -> origin/claude/wip-stopped-agents-s01
+2026-12-25T17:05:20.9404926Z  * [new branch]      main                                     -> origin/main
+2026-12-25T17:05:20.9405346Z  * [new tag]         audit/frozen-manifest-7dccbfd            -> audit/frozen-manifest-7dccbfd
+2026-12-25T17:05:20.9405746Z  * [new tag]         audit/secret-baseline-7ac2c2f            -> audit/secret-baseline-7ac2c2f
+2026-12-25T17:05:20.9406222Z  * [new ref]         12e2e3832522c0d22847b97b87e78c8772655628 -> pull/2/merge
+2026-12-25T17:05:20.9407143Z ##[endgroup]
+2026-12-25T17:05:20.9407445Z ##[group]Determining the checkout info
+2026-12-25T17:05:20.9407803Z ##[endgroup]
+2026-12-25T17:05:20.9411840Z [command]/usr/bin/git sparse-checkout disable
+2026-12-25T17:05:20.9487124Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-25T17:05:20.9512663Z ##[group]Checking out the ref
+2026-12-25T17:05:20.9516953Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/2/merge
+2026-12-25T17:05:20.9907928Z Note: switching to 'refs/remotes/pull/2/merge'.
+2026-12-25T17:05:20.9908804Z 
+2026-12-25T17:05:20.9908954Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-25T17:05:20.9909303Z changes and commit them, and you can discard any commits you make in this
+2026-12-25T17:05:20.9909653Z state without impacting any branches by switching back to a branch.
+2026-12-25T17:05:20.9909846Z 
+2026-12-25T17:05:20.9910165Z If you want to create a new branch to retain commits you create, you may
+2026-12-25T17:05:20.9910502Z do so (now or later) by using -c with the switch command. Example:
+2026-12-25T17:05:20.9910713Z 
+2026-12-25T17:05:20.9910827Z   git switch -c <new-branch-name>
+2026-12-25T17:05:20.9910960Z 
+2026-12-25T17:05:20.9911034Z Or undo this operation with:
+2026-12-25T17:05:20.9911155Z 
+2026-12-25T17:05:20.9911218Z   git switch -
+2026-12-25T17:05:20.9911315Z 
+2026-12-25T17:05:20.9911464Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-25T17:05:20.9911683Z 
+2026-12-25T17:05:20.9911938Z HEAD is now at 12e2e38 Merge 4d62b9b5886cae50f9f14dda27f0ab87e4f48497 into 4b242b7bd3f8c9a7d89d39c97c88e7144b290944
+2026-12-25T17:05:20.9924823Z ##[endgroup]
+2026-12-25T17:05:20.9961409Z [command]/usr/bin/git log -1 --format=%H
+2026-12-25T17:05:20.9981672Z 12e2e3832522c0d22847b97b87e78c8772655628
+2026-12-25T17:05:20.9990640Z ##[group]Removing auth
+2026-12-25T17:05:20.9990927Z Removing SSH command configuration
+2026-12-25T17:05:20.9991355Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-25T17:05:21.0014475Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-25T17:05:21.0163599Z Removing HTTP extra header
+2026-12-25T17:05:21.0167204Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-25T17:05:21.0189472Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-25T17:05:21.0334209Z Removing includeIf entries pointing to credentials config files
+2026-12-25T17:05:21.0337362Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-25T17:05:21.0360391Z includeif.gitdir:/home/runner/work/crm/crm/.git.path
+2026-12-25T17:05:21.0360958Z includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path
+2026-12-25T17:05:21.0361238Z includeif.gitdir:/github/workspace/.git.path
+2026-12-25T17:05:21.0361502Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-25T17:05:21.0365664Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/crm/crm/.git.path
+2026-12-25T17:05:21.0382818Z /home/runner/work/_temp/git-credentials-53dc4072-1917-4358-ac34-9bec197d5d9c.config
+2026-12-25T17:05:21.0390818Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/crm/crm/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-53dc4072\-1917\-4358\-ac34\-9bec197d5d9c\.config
+2026-12-25T17:05:21.0415700Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path
+2026-12-25T17:05:21.0432465Z /home/runner/work/_temp/git-credentials-53dc4072-1917-4358-ac34-9bec197d5d9c.config
+2026-12-25T17:05:21.0448529Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-53dc4072\-1917\-4358\-ac34\-9bec197d5d9c\.config
+2026-12-25T17:05:21.0472084Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-25T17:05:21.0489228Z /github/runner_temp/git-credentials-53dc4072-1917-4358-ac34-9bec197d5d9c.config
+2026-12-25T17:05:21.0495379Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-53dc4072\-1917\-4358\-ac34\-9bec197d5d9c\.config
+2026-12-25T17:05:21.0519288Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-25T17:05:21.0536743Z /github/runner_temp/git-credentials-53dc4072-1917-4358-ac34-9bec197d5d9c.config
+2026-12-25T17:05:21.0542184Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-53dc4072\-1917\-4358\-ac34\-9bec197d5d9c\.config
+2026-12-25T17:05:21.0565383Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-25T17:05:21.0707762Z Removing credentials config '/home/runner/work/_temp/git-credentials-53dc4072-1917-4358-ac34-9bec197d5d9c.config'
+2026-12-25T17:05:21.0713878Z ##[endgroup]
+2026-12-25T17:05:21.0931499Z ##[group]Run astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+2026-12-25T17:05:21.0931853Z with:
+2026-12-25T17:05:21.0932103Z   version: 0.11.32
+2026-12-25T17:05:21.0932321Z   enable-cache: false
+2026-12-25T17:05:21.0932600Z   activate-environment: false
+2026-12-25T17:05:21.0932849Z   no-project: false
+2026-12-25T17:05:21.0933373Z   working-directory: /home/runner/work/crm/crm
+2026-12-25T17:05:21.0933617Z   require-checksums: false
+2026-12-25T17:05:21.0935426Z   github-token: ***
+2026-12-25T17:05:21.0935831Z   cache-dependency-glob: **/*requirements*.txt
+**/*requirements*.in
+**/*constraints*.txt
+**/*constraints*.in
+**/pyproject.toml
+**/uv.lock
+**/*.py.lock
+
+2026-12-25T17:05:21.0936284Z   restore-cache: true
+2026-12-25T17:05:21.0936443Z   save-cache: auto
+2026-12-25T17:05:21.0936599Z   prune-cache: false
+2026-12-25T17:05:21.0936768Z   cache-python: false
+2026-12-25T17:05:21.0936937Z   ignore-nothing-to-cache: false
+2026-12-25T17:05:21.0937161Z   ignore-empty-workdir: false
+2026-12-25T17:05:21.0937367Z   download-from-astral-mirror: true
+2026-12-25T17:05:21.0937569Z   add-problem-matchers: true
+2026-12-25T17:05:21.0937738Z   quiet: false
+2026-12-25T17:05:21.0937894Z   resolution-strategy: highest
+2026-12-25T17:05:21.0938066Z env:
+2026-12-25T17:05:21.0938198Z   UV_VERSION: 0.11.32
+2026-12-25T17:05:21.0938362Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-25T17:05:21.0938531Z   PY_COLORS: 0
+2026-12-25T17:05:21.0938672Z   REVENUEOS_ENV: test
+2026-12-25T17:05:21.0938823Z ##[endgroup]
+2026-12-25T17:05:21.2251989Z Fetching manifest data from https://releases.astral.sh/github/versions/main/v1/uv.ndjson ...
+2026-12-25T17:05:21.3253507Z Downloading uv from "https://releases.astral.sh/github/uv/releases/download/0.11.32/uv-x86_64-unknown-linux-gnu.tar.gz" ...
+2026-12-25T17:05:21.6032729Z [command]/usr/bin/tar xz --warning=no-unknown-keyword --overwrite -C /home/runner/work/_temp/9f583442-4f61-461e-978e-73eb4779511d -f /home/runner/work/_temp/2b683a31-7fc8-4b1b-ad81-e187265957c3
+2026-12-25T17:05:22.0644903Z Added /home/runner/.local/bin to the path
+2026-12-25T17:05:22.0647050Z Added /opt/hostedtoolcache/uv/0.11.32/x86_64 to the path
+2026-12-25T17:05:22.0647857Z Set UV_PYTHON_INSTALL_DIR to /home/runner/work/_temp/uv-python-dir
+2026-12-25T17:05:22.0648297Z Added /home/runner/work/_temp/uv-python-dir to the path
+2026-12-25T17:05:22.0665349Z Successfully installed uv version 0.11.32
+2026-12-25T17:05:22.2538150Z ##[group]Run uv lock --check
+2026-12-25T17:05:22.2538428Z [36;1muv lock --check[0m
+2026-12-25T17:05:22.6909052Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-25T17:05:22.6909322Z env:
+2026-12-25T17:05:22.6909484Z   UV_VERSION: 0.11.32
+2026-12-25T17:05:22.6909651Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-25T17:05:22.6909824Z   PY_COLORS: 0
+2026-12-25T17:05:22.6909965Z   REVENUEOS_ENV: test
+2026-12-25T17:05:22.6910175Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-25T17:05:22.6910442Z ##[endgroup]
+2026-12-25T17:05:22.7946144Z Downloading cpython-3.13.14-linux-x86_64-gnu (download) (33.2MiB)
+2026-12-25T17:05:23.3524898Z  Downloaded cpython-3.13.14-linux-x86_64-gnu (download)
+2026-12-25T17:05:23.4691288Z Using CPython 3.13.14
+2026-12-25T17:05:23.4735751Z Resolved 67 packages in 0.82ms
+2026-12-25T17:05:23.4782019Z ##[group]Run make bootstrap
+2026-12-25T17:05:23.4782255Z [36;1mmake bootstrap[0m
+2026-12-25T17:05:23.4810531Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-25T17:05:23.4810866Z env:
+2026-12-25T17:05:23.4811026Z   UV_VERSION: 0.11.32
+2026-12-25T17:05:23.4811215Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-25T17:05:23.4811419Z   PY_COLORS: 0
+2026-12-25T17:05:23.4811569Z   REVENUEOS_ENV: test
+2026-12-25T17:05:23.4811791Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-25T17:05:23.4812027Z ##[endgroup]
+2026-12-25T17:05:23.5224936Z command -v uv >/dev/null || { echo "make: prerequisite missing: uv 0.11.32 (https://docs.astral.sh/uv/)" >&2; exit 2; }
+2026-12-25T17:05:23.5225508Z uv --version | grep -q "^uv 0.11.32\b" || { echo "make: uv 0.11.32 required, found '$(uv --version)'" >&2; exit 2; }
+2026-12-25T17:05:23.5225861Z uv sync --locked --all-packages --all-extras \
+2026-12-25T17:05:23.5226548Z   || { echo "make: uv sync failed. If uv reports 'Workspace members must be declared as workspace sources', a member (apps/api) still uses a path source; it must use { workspace = true } (see pyproject.toml)." >&2; exit 1; }
+2026-12-25T17:05:23.5227158Z uv venv --allow-existing --python 3.13 tests/.venv
+2026-12-25T17:05:23.5227377Z mkdir -p build
+2026-12-25T17:05:23.5227756Z # QA venv: tests/requirements-test.txt pins, constrained to the versions in uv.lock so both agree.
+2026-12-25T17:05:23.5228255Z uv export --frozen --all-packages --all-extras --no-emit-workspace --no-hashes --format requirements.txt \
+2026-12-25T17:05:23.5228628Z   -o build/lock-constraints.txt >/dev/null
+2026-12-25T17:05:23.5228997Z uv pip install --python tests/.venv/bin/python -c build/lock-constraints.txt -r tests/requirements-test.txt
+2026-12-25T17:05:23.5229484Z # All three workspace packages: contracts for the schema tests, and api (with persistence, which it needs)
+2026-12-25T17:05:23.5229957Z # for tests/security/unit, which imports revenueos_api and is a hard error in gate mode without it.
+2026-12-25T17:05:23.5230379Z uv pip install --python tests/.venv/bin/python -c build/lock-constraints.txt \
+2026-12-25T17:05:23.5230737Z   -e packages/contracts -e packages/persistence -e apps/api -e apps/workers
+2026-12-25T17:05:23.5231104Z echo "bootstrap: Python done. JS (pnpm) dependencies: not applicable until S06."
+2026-12-25T17:05:23.6506270Z Using CPython 3.13.14
+2026-12-25T17:05:23.6506541Z Creating virtual environment at: .venv
+2026-12-25T17:05:23.6562473Z Resolved 67 packages in 0.82ms
+2026-12-25T17:05:23.6634424Z    Building revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-25T17:05:23.6635098Z    Building revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-25T17:05:23.6635733Z    Building revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-25T17:05:23.6636256Z    Building revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-25T17:05:23.7392871Z Downloading pygments (1.2MiB)
+2026-12-25T17:05:23.7397146Z Downloading pip (1.9MiB)
+2026-12-25T17:05:23.7398639Z Downloading ast-serialize (1.3MiB)
+2026-12-25T17:05:23.7400571Z Downloading psycopg-binary (3.7MiB)
+2026-12-25T17:05:23.7403182Z Downloading pydantic-core (2.2MiB)
+2026-12-25T17:05:23.7403791Z Downloading ruff (10.2MiB)
+2026-12-25T17:05:23.7404604Z Downloading sqlalchemy (4.5MiB)
+2026-12-25T17:05:23.7406138Z Downloading mypy (14.8MiB)
+2026-12-25T17:05:23.7409298Z Downloading cryptography (4.7MiB)
+2026-12-25T17:05:24.3757381Z  Downloaded ast-serialize
+2026-12-25T17:05:24.4310540Z  Downloaded pydantic-core
+2026-12-25T17:05:24.9396694Z       Built revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-25T17:05:24.9677109Z       Built revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-25T17:05:24.9677576Z       Built revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-25T17:05:24.9677924Z  Downloaded psycopg-binary
+2026-12-25T17:05:25.0255804Z  Downloaded ruff
+2026-12-25T17:05:25.0268474Z       Built revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-25T17:05:25.0558882Z  Downloaded cryptography
+2026-12-25T17:05:25.0737795Z  Downloaded sqlalchemy
+2026-12-25T17:05:25.0785958Z  Downloaded pygments
+2026-12-25T17:05:25.0904891Z  Downloaded pip
+2026-12-25T17:05:25.1942350Z  Downloaded mypy
+2026-12-25T17:05:25.1943865Z Prepared 66 packages in 1.53s
+2026-12-25T17:05:25.2569101Z Installed 66 packages in 62ms
+2026-12-25T17:05:25.2569412Z  + alembic==1.20.1
+2026-12-25T17:05:25.2569625Z  + annotated-doc==0.0.7
+2026-12-25T17:05:25.2569847Z  + annotated-types==0.8.0
+2026-12-25T17:05:25.2570054Z  + anyio==4.16.0
+2026-12-25T17:05:25.2570244Z  + ast-serialize==0.13.1
+2026-12-25T17:05:25.2570542Z  + boolean-py==5.0
+2026-12-25T17:05:25.2570748Z  + cachecontrol==0.15.0
+2026-12-25T17:05:25.2570960Z  + certifi==2026.11.20
+2026-12-25T17:05:25.2571166Z  + cffi==2.1.1
+2026-12-25T17:05:25.2571375Z  + charset-normalizer==3.5.3
+2026-12-25T17:05:25.2571602Z  + click==8.5.1
+2026-12-25T17:05:25.2571828Z  + cryptography==51.0.1
+2026-12-25T17:05:25.2572059Z  + cyclonedx-python-lib==11.14.0
+2026-12-25T17:05:25.2572309Z  + defusedxml==0.7.1
+2026-12-25T17:05:25.2572515Z  + fastapi==0.168.0
+2026-12-25T17:05:25.2572718Z  + filelock==4.5.1
+2026-12-25T17:05:25.2572917Z  + h11==0.16.0
+2026-12-25T17:05:25.2573305Z  + httpcore==1.0.9
+2026-12-25T17:05:25.2578137Z  + httpx==0.29.0
+2026-12-25T17:05:25.2578350Z  + idna==3.22
+2026-12-25T17:05:25.2578509Z  + iniconfig==2.3.1
+2026-12-25T17:05:25.2578663Z  + librt==0.17.0
+2026-12-25T17:05:25.2578832Z  + license-expression==30.4.4
+2026-12-25T17:05:25.2579045Z  + mako==1.4.3
+2026-12-25T17:05:25.2579250Z  + markdown-it-py==4.3.0
+2026-12-25T17:05:25.2579480Z  + markupsafe==3.0.4
+2026-12-25T17:05:25.2579673Z  + mdurl==0.1.2
+2026-12-25T17:05:25.2579864Z  + msgpack==1.2.4
+2026-12-25T17:05:25.2580062Z  + mypy==2.4.1
+2026-12-25T17:05:25.2580293Z  + mypy-extensions==1.2.0
+2026-12-25T17:05:25.2580538Z  + opentelemetry-api==1.46.1
+2026-12-25T17:05:25.2580804Z  + packageurl-python==0.17.6
+2026-12-25T17:05:25.2581021Z  + packaging==26.4
+2026-12-25T17:05:25.2581210Z  + pathspec==1.1.1
+2026-12-25T17:05:25.2581393Z  + pip==26.3.1
+2026-12-25T17:05:25.2581570Z  + pip-api==0.0.35
+2026-12-25T17:05:25.2581759Z  + pip-audit==2.10.1
+2026-12-25T17:05:25.2581977Z  + pip-requirements-parser==32.0.1
+2026-12-25T17:05:25.2582231Z  + platformdirs==4.14.10
+2026-12-25T17:05:25.2582660Z  + pluggy==1.7.0
+2026-12-25T17:05:25.2582817Z  + psycopg==3.3.10
+2026-12-25T17:05:25.2583155Z  + psycopg-binary==3.3.10
+2026-12-25T17:05:25.2583359Z  + py-serializable==2.2.0
+2026-12-25T17:05:25.2583525Z  + pycparser==3.12
+2026-12-25T17:05:25.2583680Z  + pydantic==2.14.4
+2026-12-25T17:05:25.2583847Z  + pydantic-core==2.50.5
+2026-12-25T17:05:25.2584008Z  + pygments==2.21.0
+2026-12-25T17:05:25.2584208Z  + pyparsing==3.3.3
+2026-12-25T17:05:25.2584402Z  + pytest==9.2.0
+2026-12-25T17:05:25.2584602Z  + requests==2.34.2
+2026-12-25T17:05:25.2584872Z  + revenueos-api==0.1.0 (from file:///home/runner/work/crm/crm/apps/api)
+2026-12-25T17:05:25.2585257Z  + revenueos-contracts==0.4.0 (from file:///home/runner/work/crm/crm/packages/contracts)
+2026-12-25T17:05:25.2585680Z  + revenueos-persistence==0.1.0 (from file:///home/runner/work/crm/crm/packages/persistence)
+2026-12-25T17:05:25.2586077Z  + revenueos-workers==0.1.0 (from file:///home/runner/work/crm/crm/apps/workers)
+2026-12-25T17:05:25.2586362Z  + rich==15.0.0
+2026-12-25T17:05:25.2586507Z  + ruff==0.17.7
+2026-12-25T17:05:25.2586660Z  + sortedcontainers==2.4.0
+2026-12-25T17:05:25.2586841Z  + sqlalchemy==2.1.10
+2026-12-25T17:05:25.2586997Z  + starlette==1.10.0
+2026-12-25T17:05:25.2587141Z  + tomli==2.5.0
+2026-12-25T17:05:25.2587276Z  + tomli-w==1.2.0
+2026-12-25T17:05:25.2587431Z  + typing-extensions==4.16.0
+2026-12-25T17:05:25.2587611Z  + typing-inspection==0.4.5
+2026-12-25T17:05:25.2587773Z  + tzdata==2026.6
+2026-12-25T17:05:25.2588006Z  + urllib3==2.8.0
+2026-12-25T17:05:25.2588155Z  + uvicorn==0.56.0
+2026-12-25T17:05:25.2776419Z Using CPython 3.13.14
+2026-12-25T17:05:25.2776945Z Creating virtual environment at: tests/.venv
+2026-12-25T17:05:25.2779501Z Activate with: tests/.venv/bin/activate
+2026-12-25T17:05:25.4286938Z Using Python 3.13.14 environment at: tests/.venv
+2026-12-25T17:05:25.5712735Z Resolved 18 packages in 141ms
+2026-12-25T17:05:25.5830396Z Prepared 1 package in 11ms
+2026-12-25T17:05:25.5894322Z Installed 18 packages in 6ms
+2026-12-25T17:05:25.5894655Z  + anyio==4.16.0
+2026-12-25T17:05:25.5894854Z  + certifi==2026.11.20
+2026-12-25T17:05:25.5895044Z  + cffi==2.1.1
+2026-12-25T17:05:25.5895227Z  + cryptography==51.0.1
+2026-12-25T17:05:25.5895412Z  + h11==0.16.0
+2026-12-25T17:05:25.5895580Z  + httpcore==1.0.9
+2026-12-25T17:05:25.5895763Z  + httpx==0.29.0
+2026-12-25T17:05:25.5895939Z  + idna==3.22
+2026-12-25T17:05:25.5896108Z  + iniconfig==2.3.1
+2026-12-25T17:05:25.5896289Z  + packaging==26.4
+2026-12-25T17:05:25.5896468Z  + pluggy==1.7.0
+2026-12-25T17:05:25.5896648Z  + psycopg==3.3.10
+2026-12-25T17:05:25.5896843Z  + psycopg-binary==3.3.10
+2026-12-25T17:05:25.5897079Z  + psycopg-pool==3.3.4
+2026-12-25T17:05:25.5897275Z  + pycparser==3.12
+2026-12-25T17:05:25.5897453Z  + pygments==2.21.0
+2026-12-25T17:05:25.5897647Z  + pytest==9.2.0
+2026-12-25T17:05:25.5897843Z  + typing-extensions==4.16.0
+2026-12-25T17:05:25.7187944Z Using Python 3.13.14 environment at: tests/.venv
+2026-12-25T17:05:25.9874830Z Resolved 28 packages in 268ms
+2026-12-25T17:05:25.9884177Z    Building revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-25T17:05:25.9884835Z    Building revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-25T17:05:25.9885348Z    Building revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-25T17:05:25.9885840Z    Building revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-25T17:05:26.7976945Z       Built revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-25T17:05:26.7978001Z       Built revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-25T17:05:26.8037034Z       Built revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-25T17:05:26.8041972Z       Built revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-25T17:05:26.8052361Z Prepared 4 packages in 817ms
+2026-12-25T17:05:26.8129008Z Installed 19 packages in 7ms
+2026-12-25T17:05:26.8129434Z  + alembic==1.20.1
+2026-12-25T17:05:26.8129645Z  + annotated-doc==0.0.7
+2026-12-25T17:05:26.8129873Z  + annotated-types==0.8.0
+2026-12-25T17:05:26.8130087Z  + click==8.5.1
+2026-12-25T17:05:26.8130379Z  + fastapi==0.168.0
+2026-12-25T17:05:26.8130590Z  + mako==1.4.3
+2026-12-25T17:05:26.8130909Z  + markupsafe==3.0.4
+2026-12-25T17:05:26.8131226Z  + opentelemetry-api==1.46.1
+2026-12-25T17:05:26.8131462Z  + pydantic==2.14.4
+2026-12-25T17:05:26.8131668Z  + pydantic-core==2.50.5
+2026-12-25T17:05:26.8131990Z  + revenueos-api==0.1.0 (from file:///home/runner/work/crm/crm/apps/api)
+2026-12-25T17:05:26.8132462Z  + revenueos-contracts==0.4.0 (from file:///home/runner/work/crm/crm/packages/contracts)
+2026-12-25T17:05:26.8133154Z  + revenueos-persistence==0.1.0 (from file:///home/runner/work/crm/crm/packages/persistence)
+2026-12-25T17:05:26.8133594Z  + revenueos-workers==0.1.0 (from file:///home/runner/work/crm/crm/apps/workers)
+2026-12-25T17:05:26.8133902Z  + sqlalchemy==2.1.10
+2026-12-25T17:05:26.8134073Z  + starlette==1.10.0
+2026-12-25T17:05:26.8134250Z  + typing-inspection==0.4.5
+2026-12-25T17:05:26.8134416Z  + tzdata==2026.6
+2026-12-25T17:05:26.8134560Z  + uvicorn==0.56.0
+2026-12-25T17:05:26.8217041Z bootstrap: Python done. JS (pnpm) dependencies: not applicable until S06.
+2026-12-25T17:05:26.8247717Z ##[group]Run make lint
+2026-12-25T17:05:26.8247917Z [36;1mmake lint[0m
+2026-12-25T17:05:26.8275958Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-25T17:05:26.8276203Z env:
+2026-12-25T17:05:26.8276350Z   UV_VERSION: 0.11.32
+2026-12-25T17:05:26.8276521Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-25T17:05:26.8276693Z   PY_COLORS: 0
+2026-12-25T17:05:26.8276840Z   REVENUEOS_ENV: test
+2026-12-25T17:05:26.8277058Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-25T17:05:26.8277293Z ##[endgroup]
+2026-12-25T17:05:26.8331280Z test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+2026-12-25T17:05:26.8331708Z .venv/bin/ruff --version
+2026-12-25T17:05:26.8331943Z .venv/bin/ruff check .
+2026-12-25T17:05:26.8356369Z ruff 0.17.7
+2026-12-25T17:05:26.8626179Z All checks passed!
+2026-12-25T17:05:26.8656816Z ##[group]Run make typecheck
+2026-12-25T17:05:26.8657035Z [36;1mmake typecheck[0m
+2026-12-25T17:05:26.8681565Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-25T17:05:26.8681812Z env:
+2026-12-25T17:05:26.8681964Z   UV_VERSION: 0.11.32
+2026-12-25T17:05:26.8682134Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-25T17:05:26.8682308Z   PY_COLORS: 0
+2026-12-25T17:05:26.8682453Z   REVENUEOS_ENV: test
+2026-12-25T17:05:26.8682665Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-25T17:05:26.8682901Z ##[endgroup]
+2026-12-25T17:05:26.8732087Z test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+2026-12-25T17:05:26.8732541Z .venv/bin/mypy --version
+2026-12-25T17:05:26.8732930Z .venv/bin/mypy packages/contracts/src packages/persistence/src apps/api/src apps/workers/src
+2026-12-25T17:05:27.1783795Z mypy 2.4.1 (compiled: yes)
+2026-12-25T17:05:32.3033713Z Success: no issues found in 68 source files
+2026-12-25T17:05:32.3174471Z ##[group]Run make scan-pins
+2026-12-25T17:05:32.3174703Z [36;1mmake scan-pins[0m
+2026-12-25T17:05:32.3204363Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-25T17:05:32.3204608Z env:
+2026-12-25T17:05:32.3204754Z   UV_VERSION: 0.11.32
+2026-12-25T17:05:32.3204923Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-25T17:05:32.3205099Z   PY_COLORS: 0
+2026-12-25T17:05:32.3205248Z   REVENUEOS_ENV: test
+2026-12-25T17:05:32.3205471Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-25T17:05:32.3205707Z ##[endgroup]
+2026-12-25T17:05:32.3262769Z test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+2026-12-25T17:05:32.3263386Z echo "== scan-pins: pin-check self-test, then repository"
+2026-12-25T17:05:32.3263674Z python3 -I .github/scripts/check_pins.py --self-test
+2026-12-25T17:05:32.3263937Z python3 -I .github/scripts/check_pins.py
+2026-12-25T17:05:32.3264477Z echo "== scan-pins: superuser-use audit tool self-test (S01-SEC-19)"
+2026-12-25T17:05:32.3264796Z .venv/bin/python -I infra/local/audit_pg_connections.py --self-test
+2026-12-25T17:05:32.3272497Z == scan-pins: pin-check self-test, then repository
+2026-12-25T17:05:32.3513208Z FINDING infra/ci/docker-compose.override.yml:3: image-digest: redis:7
+2026-12-25T17:05:32.3513776Z FINDING infra/local/docker-compose.yml:5: image-digest: postgres:17.12-bookworm
+2026-12-25T17:05:32.3514209Z FINDING .github/workflows/bad.yml:4: image-digest: node:22
+2026-12-25T17:05:32.3514610Z FINDING .github/workflows/bad.yml:6: action-sha: actions/checkout@v4
+2026-12-25T17:05:32.3514938Z FINDING .github/workflows/bad.yml:7: action-sha: actions/setup-python@main
+2026-12-25T17:05:32.3515250Z FINDING Dockerfile:1: image-digest: FROM python:3.13-slim
+2026-12-25T17:05:32.3515559Z FINDING Makefile:2: volume-delete: compose down with -v/--volumes
+2026-12-25T17:05:32.3515881Z FINDING infra/local/wipe.sh:1: volume-delete: compose down with -v/--volumes
+2026-12-25T17:05:32.3516189Z pin-check: 6 file(s) scanned, 8 finding(s)
+2026-12-25T17:05:32.3516417Z pin-check self-test: ok (expected 8 findings, got 8)
+2026-12-25T17:05:32.3986240Z pin-check: 12 file(s) scanned, 0 finding(s)
+2026-12-25T17:05:32.4031111Z == scan-pins: superuser-use audit tool self-test (S01-SEC-19)
+2026-12-25T17:05:32.5476886Z self-test ok   clean: app over TCP, superuser only over [local] during init: exit 0 (want 0)
+2026-12-25T17:05:32.5477447Z self-test ok   superuser session over TCP: exit 1 (want 1)
+2026-12-25T17:05:32.5477742Z self-test ok   failed superuser attempt over TCP: exit 1 (want 1)
+2026-12-25T17:05:32.5478022Z self-test ok   'postgres' user over TCP: exit 1 (want 1)
+2026-12-25T17:05:32.5478309Z self-test ok   positive control: no app TCP session: exit 2 (want 2)
+2026-12-25T17:05:32.5478625Z self-test ok   positive control: logging off (no lines): exit 2 (want 2)
+2026-12-25T17:05:32.5478970Z self-test ok   SR-12: [local] superuser after init, no operator window: exit 1 (want 1)
+2026-12-25T17:05:32.5479392Z self-test ok   SR-12: [local] superuser inside the inspector window (psql): exit 0 (want 0)
+2026-12-25T17:05:32.5479741Z self-test ok   SR-12: [local] superuser outside the window: exit 1 (want 1)
+2026-12-25T17:05:32.5480076Z self-test ok   SR-12: inside the window, other application_name: exit 1 (want 1)
+2026-12-25T17:05:32.5480412Z self-test ok   SR-12: inside the window, no application_name: exit 1 (want 1)
+2026-12-25T17:05:32.5480751Z self-test ok   SR-12: [local] superuser, no init marker in the log: exit 1 (want 1)
+2026-12-25T17:05:32.5481066Z self-test ok   SR-12: non-UTC timestamp after init: exit 1 (want 1)
+2026-12-25T17:05:32.5481326Z superuser-use-audit self-test: 13/13 ok
+2026-12-25T17:05:32.5571310Z ##[group]Run .github/scripts/install_tool.sh actionlint "$RUNNER_TEMP/bin"
+2026-12-25T17:05:32.5571776Z [36;1m.github/scripts/install_tool.sh actionlint "$RUNNER_TEMP/bin"[0m
+2026-12-25T17:05:32.5572155Z [36;1m"$RUNNER_TEMP/bin/actionlint" -color[0m
+2026-12-25T17:05:32.5602191Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-25T17:05:32.5602501Z env:
+2026-12-25T17:05:32.5602782Z   UV_VERSION: 0.11.32
+2026-12-25T17:05:32.5603175Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-25T17:05:32.5603466Z   PY_COLORS: 0
+2026-12-25T17:05:32.5603699Z   REVENUEOS_ENV: test
+2026-12-25T17:05:32.5603973Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-25T17:05:32.5604259Z ##[endgroup]
+2026-12-25T17:05:32.7576729Z install_tool: actionlint 1.7.12 (actionlint_1.7.12_linux_amd64.tar.gz, sha256 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8) -> /home/runner/work/_temp/bin/actionlint
+2026-12-25T17:05:33.1595912Z ##[group]Run tests/.venv/bin/pytest tests/ci tests/security/test_superuser_guard.py -rA -p no:cacheprovider
+2026-12-25T17:05:33.1596524Z [36;1mtests/.venv/bin/pytest tests/ci tests/security/test_superuser_guard.py -rA -p no:cacheprovider[0m
+2026-12-25T17:05:33.1625590Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-25T17:05:33.1626011Z env:
+2026-12-25T17:05:33.1626278Z   UV_VERSION: 0.11.32
+2026-12-25T17:05:33.1626511Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-25T17:05:33.1626745Z   PY_COLORS: 0
+2026-12-25T17:05:33.1626980Z   REVENUEOS_ENV: test
+2026-12-25T17:05:33.1627255Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-25T17:05:33.1627580Z ##[endgroup]
+2026-12-25T17:05:34.2539985Z ============================= test session starts ==============================
+2026-12-25T17:05:34.2540435Z platform linux -- Python 3.13.14, pytest-9.2.0, pluggy-1.7.0
+2026-12-25T17:05:34.2540992Z rootdir: /home/runner/work/crm/crm
+2026-12-25T17:05:34.2541438Z configfile: pyproject.toml
+2026-12-25T17:05:34.2541780Z plugins: anyio-4.16.0
+2026-12-25T17:05:34.2542030Z collected 542 items
+2026-12-25T17:05:34.2542152Z 
+2026-12-25T17:05:35.1866524Z tests/ci/test_check_migrations_reviewed.py ............................. [  5%]
+2026-12-25T17:05:35.4963630Z .......                                                                  [  6%]
+2026-12-25T17:05:54.0884997Z tests/ci/test_ci_checks.py ...........................................   [ 14%]
+2026-12-25T17:05:54.2086517Z tests/ci/test_fi_stack_refusals.py ..................................... [ 21%]
+2026-12-25T17:05:54.4506269Z ........................................................................ [ 34%]
+2026-12-25T17:05:54.6975304Z ........................................................................ [ 47%]
+2026-12-25T17:05:54.8476092Z ...........................................                              [ 55%]
+2026-12-25T17:06:18.4165802Z tests/ci/test_gate_exclusions.py ....................................... [ 63%]
+2026-12-25T17:06:31.3037112Z .................................................                        [ 72%]
+2026-12-25T17:06:32.0404122Z tests/ci/test_gate_report.py ........................................... [ 80%]
+2026-12-25T17:06:32.1996265Z ..............................                                           [ 85%]
+2026-12-25T17:06:32.2220355Z tests/ci/test_p18_ci_profile.py ............                             [ 87%]
+2026-12-25T17:06:42.9582680Z tests/ci/test_records_guard.py ......................................... [ 95%]
+2026-12-25T17:06:49.0610253Z ............                                                             [ 97%]
+2026-12-25T17:06:56.0876278Z tests/security/test_superuser_guard.py .............                     [100%]
+2026-12-25T17:06:56.0876922Z 
+2026-12-25T17:06:56.0877122Z ==================================== PASSES ====================================
+2026-12-25T17:06:56.0877636Z =========================== short test summary info ============================
+2026-12-25T17:06:56.0878389Z PASSED tests/ci/test_check_migrations_reviewed.py::test_reviewer_probe_gives_exactly_eight_findings[.py]
+2026-12-25T17:06:56.0878999Z PASSED tests/ci/test_check_migrations_reviewed.py::test_reviewer_probe_gives_exactly_eight_findings[.sql]
+2026-12-25T17:06:56.0879609Z PASSED tests/ci/test_check_migrations_reviewed.py::test_the_repository_migrations_are_clean
+2026-12-25T17:06:56.0880133Z PASSED tests/ci/test_check_migrations_reviewed.py::test_0003_is_trusted_by_its_path_not_by_its_name
+2026-12-25T17:06:56.0880633Z PASSED tests/ci/test_check_migrations_reviewed.py::test_any_change_of_0003_is_refused
+2026-12-25T17:06:56.0881181Z PASSED tests/ci/test_check_migrations_reviewed.py::test_compliant_new_table_is_accepted
+2026-12-25T17:06:56.0881724Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[isolation without WITH CHECK]
+2026-12-25T17:06:56.0882688Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[isolation or true]
+2026-12-25T17:06:56.0883470Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[isolation name on another table]
+2026-12-25T17:06:56.0884100Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[backfill policy outside 0003]
+2026-12-25T17:06:56.0884787Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[role policy outside 0003]
+2026-12-25T17:06:56.0885420Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[table-wide relay read]
+2026-12-25T17:06:56.0885986Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[relay reads the payload]
+2026-12-25T17:06:56.0886546Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[app rewrites the budget]
+2026-12-25T17:06:56.0887104Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[app reads the audit log]
+2026-12-25T17:06:56.0887664Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[table-wide outbox insert]
+2026-12-25T17:06:56.0888206Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[unknown role]
+2026-12-25T17:06:56.0888763Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[every table]
+2026-12-25T17:06:56.0889275Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[grant option]
+2026-12-25T17:06:56.0889799Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[role membership]
+2026-12-25T17:06:56.0890322Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[default privileges]
+2026-12-25T17:06:56.0890844Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[cascade]
+2026-12-25T17:06:56.0891401Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[disabled trigger]
+2026-12-25T17:06:56.0892087Z PASSED tests/ci/test_check_migrations_reviewed.py::test_each_widening_statement_is_found[receipt column]
+2026-12-25T17:06:56.0892663Z PASSED tests/ci/test_check_migrations_reviewed.py::test_text_that_cannot_be_matched_is_a_finding[split token]
+2026-12-25T17:06:56.0893450Z PASSED tests/ci/test_check_migrations_reviewed.py::test_text_that_cannot_be_matched_is_a_finding[joined literals]
+2026-12-25T17:06:56.0894023Z PASSED tests/ci/test_check_migrations_reviewed.py::test_text_that_cannot_be_matched_is_a_finding[built name]
+2026-12-25T17:06:56.0894579Z PASSED tests/ci/test_check_migrations_reviewed.py::test_text_that_cannot_be_matched_is_a_finding[comment]
+2026-12-25T17:06:56.0895113Z PASSED tests/ci/test_check_migrations_reviewed.py::test_text_that_cannot_be_matched_is_a_finding[not python]
+2026-12-25T17:06:56.0897403Z PASSED tests/ci/test_check_migrations_reviewed.py::test_a_changed_0003_is_found[USING (quarantined_at IS NULL) WITH CHECK (true)-USING (true) WITH CHECK (true)]
+2026-12-25T17:06:56.0898218Z PASSED tests/ci/test_check_migrations_reviewed.py::test_a_changed_0003_is_found[interval '300 seconds'-interval '300 days']
+2026-12-25T17:06:56.0898998Z PASSED tests/ci/test_check_migrations_reviewed.py::test_a_changed_0003_is_found[    x("DROP POLICY m0003_backfill ON domain_events")\n-]
+2026-12-25T17:06:56.0899847Z PASSED tests/ci/test_check_migrations_reviewed.py::test_a_changed_0003_is_found[AS RESTRICTIVE FOR DELETE-FOR DELETE]
+2026-12-25T17:06:56.0900706Z PASSED tests/ci/test_check_migrations_reviewed.py::test_a_changed_0003_is_found[GRANT INSERT ON audit_log-GRANT SELECT, INSERT ON audit_log]
+2026-12-25T17:06:56.0901471Z PASSED tests/ci/test_check_migrations_reviewed.py::test_0003_may_drop_the_receipt_only_in_its_downgrade
+2026-12-25T17:06:56.0902266Z PASSED tests/ci/test_check_migrations_reviewed.py::test_the_loop_of_0001_is_accepted_only_for_its_frozen_bytes
+2026-12-25T17:06:56.0903265Z PASSED tests/ci/test_ci_checks.py::test_sec21_repository_migrations_are_clean
+2026-12-25T17:06:56.0903767Z PASSED tests/ci/test_ci_checks.py::test_sec21_self_test_every_fixture_is_named
+2026-12-25T17:06:56.0904202Z PASSED tests/ci/test_ci_checks.py::test_sec21_positive_control_has_no_false_positive
+2026-12-25T17:06:56.0904633Z PASSED tests/ci/test_ci_checks.py::test_sec21_nothing_to_scan_never_passes
+2026-12-25T17:06:56.0905140Z PASSED tests/ci/test_ci_checks.py::test_sec23_no_superuser_dsn_in_repository
+2026-12-25T17:06:56.0905550Z PASSED tests/ci/test_ci_checks.py::test_sec23_self_test_detects_superuser_dsns
+2026-12-25T17:06:56.0906007Z PASSED tests/ci/test_ci_checks.py::test_sec23_forbidden_users_are_configurable
+2026-12-25T17:06:56.0906461Z PASSED tests/ci/test_ci_checks.py::test_sec23_docs_are_scanned_and_example_placeholders_allowed
+2026-12-25T17:06:56.0906921Z PASSED tests/ci/test_ci_checks.py::test_retired_dsn_names_not_used_in_tests
+2026-12-25T17:06:56.0907373Z PASSED tests/ci/test_ci_checks.py::test_sec59_no_outbound_adapters_in_api
+2026-12-25T17:06:56.0907746Z PASSED tests/ci/test_ci_checks.py::test_sec59_self_test
+2026-12-25T17:06:56.0908128Z PASSED tests/ci/test_ci_checks.py::test_sr07_imperative_xfail_is_a_failure
+2026-12-25T17:06:56.0908534Z PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_fails_in_gate_mode[a_marker]
+2026-12-25T17:06:56.0909004Z PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_fails_in_gate_mode[b_skip_call]
+2026-12-25T17:06:56.0909478Z PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_fails_in_gate_mode[c_print_and_return]
+2026-12-25T17:06:56.0909938Z PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_fails_in_gate_mode[d_requires_env]
+2026-12-25T17:06:56.0910412Z PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_fails_in_gate_mode[f_fixture_skip]
+2026-12-25T17:06:56.0910861Z PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_fails_in_gate_mode[g_caught_blocked]
+2026-12-25T17:06:56.0911279Z PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_skips_in_dev_mode[a_marker]
+2026-12-25T17:06:56.0911774Z PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_skips_in_dev_mode[b_skip_call]
+2026-12-25T17:06:56.0912201Z PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_skips_in_dev_mode[c_print_and_return]
+2026-12-25T17:06:56.0912699Z PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_skips_in_dev_mode[d_requires_env]
+2026-12-25T17:06:56.0913285Z PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_skips_in_dev_mode[f_fixture_skip]
+2026-12-25T17:06:56.0913717Z PASSED tests/ci/test_ci_checks.py::test_sr06_blocked_skips_in_dev_mode[g_caught_blocked]
+2026-12-25T17:06:56.0914229Z PASSED tests/ci/test_ci_checks.py::test_sr15_collection_skip_fails_in_gate_mode[importorskip]
+2026-12-25T17:06:56.0914712Z PASSED tests/ci/test_ci_checks.py::test_sr15_collection_skip_fails_in_gate_mode[module_report_blocked]
+2026-12-25T17:06:56.0915228Z PASSED tests/ci/test_ci_checks.py::test_sr15_collection_skip_fails_in_gate_mode[module_skip]
+2026-12-25T17:06:56.0915716Z PASSED tests/ci/test_ci_checks.py::test_sr15_collection_skip_dev_mode_is_reported_skipped[importorskip]
+2026-12-25T17:06:56.0916259Z PASSED tests/ci/test_ci_checks.py::test_sr15_collection_skip_dev_mode_is_reported_skipped[module_report_blocked]
+2026-12-25T17:06:56.0916808Z PASSED tests/ci/test_ci_checks.py::test_sr15_collection_skip_dev_mode_is_reported_skipped[module_skip]
+2026-12-25T17:06:56.0917413Z PASSED tests/ci/test_ci_checks.py::test_sr15_print_blocked_under_s_never_passes_gate[-s]
+2026-12-25T17:06:56.0918029Z PASSED tests/ci/test_ci_checks.py::test_sr15_print_blocked_under_s_never_passes_gate[--capture=no]
+2026-12-25T17:06:56.0918676Z PASSED tests/ci/test_ci_checks.py::test_sr15_print_blocked_under_s_dev_mode_is_skip
+2026-12-25T17:06:56.0919230Z PASSED tests/ci/test_ci_checks.py::test_sr15_every_blocked_path_uses_the_helper
+2026-12-25T17:06:56.0919823Z PASSED tests/ci/test_ci_checks.py::test_sec83_production_migrations_have_no_probe_roles
+2026-12-25T17:06:56.0920399Z PASSED tests/ci/test_ci_checks.py::test_sec83_self_test_every_fixture_is_named
+2026-12-25T17:06:56.0921123Z PASSED tests/ci/test_ci_checks.py::test_sec83_scan_of_nothing_fails
+2026-12-25T17:06:56.0921691Z PASSED tests/ci/test_ci_checks.py::test_sec86d_only_role_named_dsn_variables_outside_tests
+2026-12-25T17:06:56.0922230Z PASSED tests/ci/test_ci_checks.py::test_sec86d_self_test
+2026-12-25T17:06:56.0922875Z PASSED tests/ci/test_ci_checks.py::test_sec85_history_baseline_is_exactly_12_fingerprints
+2026-12-25T17:06:56.0923699Z PASSED tests/ci/test_ci_checks.py::test_sec22_application_sets_tenant_context_safely
+2026-12-25T17:06:56.0924229Z PASSED tests/ci/test_ci_checks.py::test_sec22_self_test_every_fixture_is_named
+2026-12-25T17:06:56.0924774Z PASSED tests/ci/test_ci_checks.py::test_sec22_scan_of_nothing_fails
+2026-12-25T17:06:56.0925377Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-local-up]
+2026-12-25T17:06:56.0926084Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-local-down]
+2026-12-25T17:06:56.0926841Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-local-pg-stop]
+2026-12-25T17:06:56.0927587Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-local-pg-start]
+2026-12-25T17:06:56.0928333Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-local-restart]
+2026-12-25T17:06:56.0929042Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-local-status]
+2026-12-25T17:06:56.0929736Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-gate-up]
+2026-12-25T17:06:56.0930229Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-gate-down]
+2026-12-25T17:06:56.0930713Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-gate-pg-stop]
+2026-12-25T17:06:56.0931308Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-gate-pg-start]
+2026-12-25T17:06:56.0931929Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-gate-restart]
+2026-12-25T17:06:56.0932466Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-gate-status]
+2026-12-25T17:06:56.0933139Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-other-up]
+2026-12-25T17:06:56.0933643Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-other-down]
+2026-12-25T17:06:56.0934201Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-other-pg-stop]
+2026-12-25T17:06:56.0934718Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-other-pg-start]
+2026-12-25T17:06:56.0935265Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-other-restart]
+2026-12-25T17:06:56.0935773Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-other-status]
+2026-12-25T17:06:56.0936275Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-suffix-glued-up]
+2026-12-25T17:06:56.0936841Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-suffix-glued-down]
+2026-12-25T17:06:56.0937383Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-suffix-glued-pg-stop]
+2026-12-25T17:06:56.0937940Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-suffix-glued-pg-start]
+2026-12-25T17:06:56.0938528Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-suffix-glued-restart]
+2026-12-25T17:06:56.0939063Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-suffix-glued-status]
+2026-12-25T17:06:56.0939618Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-underscore-up]
+2026-12-25T17:06:56.0940287Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-underscore-down]
+2026-12-25T17:06:56.0941006Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-underscore-pg-stop]
+2026-12-25T17:06:56.0941559Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-underscore-pg-start]
+2026-12-25T17:06:56.0942191Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-underscore-restart]
+2026-12-25T17:06:56.0942748Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-underscore-status]
+2026-12-25T17:06:56.0943458Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-trailing-dash-up]
+2026-12-25T17:06:56.0943997Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-trailing-dash-down]
+2026-12-25T17:06:56.0944549Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-trailing-dash-pg-stop]
+2026-12-25T17:06:56.0945141Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-trailing-dash-pg-start]
+2026-12-25T17:06:56.0945727Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-trailing-dash-restart]
+2026-12-25T17:06:56.0946278Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-trailing-dash-status]
+2026-12-25T17:06:56.0946809Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-uppercase-up]
+2026-12-25T17:06:56.0947340Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-uppercase-down]
+2026-12-25T17:06:56.0947886Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-uppercase-pg-stop]
+2026-12-25T17:06:56.0948431Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-uppercase-pg-start]
+2026-12-25T17:06:56.0948992Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-uppercase-restart]
+2026-12-25T17:06:56.0949526Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-uppercase-status]
+2026-12-25T17:06:56.0950052Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-env-local-up]
+2026-12-25T17:06:56.0950567Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-env-local-down]
+2026-12-25T17:06:56.0951099Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-env-local-pg-stop]
+2026-12-25T17:06:56.0951629Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-env-local-pg-start]
+2026-12-25T17:06:56.0952190Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-env-local-restart]
+2026-12-25T17:06:56.0952773Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[project-env-local-status]
+2026-12-25T17:06:56.0953488Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-dev-up]
+2026-12-25T17:06:56.0954019Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-dev-down]
+2026-12-25T17:06:56.0954508Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-dev-pg-stop]
+2026-12-25T17:06:56.0954998Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-dev-pg-start]
+2026-12-25T17:06:56.0955499Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-dev-restart]
+2026-12-25T17:06:56.0956015Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-dev-status]
+2026-12-25T17:06:56.0956509Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-gate-up]
+2026-12-25T17:06:56.0956988Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-gate-down]
+2026-12-25T17:06:56.0957549Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-gate-pg-stop]
+2026-12-25T17:06:56.0958063Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-gate-pg-start]
+2026-12-25T17:06:56.0958562Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-gate-restart]
+2026-12-25T17:06:56.0959104Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[pg-port-gate-status]
+2026-12-25T17:06:56.0959587Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8000-up]
+2026-12-25T17:06:56.0960051Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8000-down]
+2026-12-25T17:06:56.0960604Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8000-pg-stop]
+2026-12-25T17:06:56.0961108Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8000-pg-start]
+2026-12-25T17:06:56.0961617Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8000-restart]
+2026-12-25T17:06:56.0962113Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8000-status]
+2026-12-25T17:06:56.0962583Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8001-up]
+2026-12-25T17:06:56.0963228Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8001-down]
+2026-12-25T17:06:56.0963724Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8001-pg-stop]
+2026-12-25T17:06:56.0964254Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8001-pg-start]
+2026-12-25T17:06:56.0964746Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8001-restart]
+2026-12-25T17:06:56.0965223Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[api-port-8001-status]
+2026-12-25T17:06:56.0965755Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-58000-up]
+2026-12-25T17:06:56.0966253Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-58000-down]
+2026-12-25T17:06:56.0966750Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-58000-pg-stop]
+2026-12-25T17:06:56.0967304Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-58000-pg-start]
+2026-12-25T17:06:56.0967813Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-58000-restart]
+2026-12-25T17:06:56.0968373Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-58000-status]
+2026-12-25T17:06:56.0968890Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-dev-pg-up]
+2026-12-25T17:06:56.0969406Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-dev-pg-down]
+2026-12-25T17:06:56.0969933Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-dev-pg-pg-stop]
+2026-12-25T17:06:56.0970494Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-dev-pg-pg-start]
+2026-12-25T17:06:56.0971038Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-dev-pg-restart]
+2026-12-25T17:06:56.0971555Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[faulty-port-dev-pg-status]
+2026-12-25T17:06:56.0972144Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ports-equal-up]
+2026-12-25T17:06:56.0972652Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ports-equal-down]
+2026-12-25T17:06:56.0973313Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ports-equal-pg-stop]
+2026-12-25T17:06:56.0973949Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ports-equal-pg-start]
+2026-12-25T17:06:56.0974442Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ports-equal-restart]
+2026-12-25T17:06:56.0974932Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ports-equal-status]
+2026-12-25T17:06:56.0975536Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-privileged-up]
+2026-12-25T17:06:56.0976055Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-privileged-down]
+2026-12-25T17:06:56.0976584Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-privileged-pg-stop]
+2026-12-25T17:06:56.0977109Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-privileged-pg-start]
+2026-12-25T17:06:56.0977669Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-privileged-restart]
+2026-12-25T17:06:56.0978218Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-privileged-status]
+2026-12-25T17:06:56.0978731Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-not-numeric-up]
+2026-12-25T17:06:56.0979257Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-not-numeric-down]
+2026-12-25T17:06:56.0979784Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-not-numeric-pg-stop]
+2026-12-25T17:06:56.0980305Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-not-numeric-pg-start]
+2026-12-25T17:06:56.0980914Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-not-numeric-restart]
+2026-12-25T17:06:56.0981443Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[port-not-numeric-status]
+2026-12-25T17:06:56.0981985Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-production-up]
+2026-12-25T17:06:56.0982505Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-production-down]
+2026-12-25T17:06:56.0983152Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-production-pg-stop]
+2026-12-25T17:06:56.0983754Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-production-pg-start]
+2026-12-25T17:06:56.0984332Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-production-restart]
+2026-12-25T17:06:56.0984901Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-production-status]
+2026-12-25T17:06:56.0985419Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-staging-up]
+2026-12-25T17:06:56.0985919Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-staging-down]
+2026-12-25T17:06:56.0986478Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-staging-pg-stop]
+2026-12-25T17:06:56.0987007Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-staging-pg-start]
+2026-12-25T17:06:56.0987572Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-staging-restart]
+2026-12-25T17:06:56.0988100Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[profile-staging-status]
+2026-12-25T17:06:56.0988607Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-without-opt-in-up]
+2026-12-25T17:06:56.0989169Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-without-opt-in-down]
+2026-12-25T17:06:56.0989695Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-without-opt-in-pg-stop]
+2026-12-25T17:06:56.0990230Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-without-opt-in-pg-start]
+2026-12-25T17:06:56.0990868Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-without-opt-in-restart]
+2026-12-25T17:06:56.0991384Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-without-opt-in-status]
+2026-12-25T17:06:56.0991971Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-other-ci-opt-in-up]
+2026-12-25T17:06:56.0992599Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-other-ci-opt-in-down]
+2026-12-25T17:06:56.0993340Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-other-ci-opt-in-pg-stop]
+2026-12-25T17:06:56.0993968Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-other-ci-opt-in-pg-start]
+2026-12-25T17:06:56.0994616Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-other-ci-opt-in-restart]
+2026-12-25T17:06:56.0995243Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-other-ci-opt-in-status]
+2026-12-25T17:06:56.0995846Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-ci-1-opt-in-up]
+2026-12-25T17:06:56.0996394Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-ci-1-opt-in-down]
+2026-12-25T17:06:56.0996952Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-ci-1-opt-in-pg-stop]
+2026-12-25T17:06:56.0997523Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-ci-1-opt-in-pg-start]
+2026-12-25T17:06:56.0998109Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-ci-1-opt-in-restart]
+2026-12-25T17:06:56.0998644Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-ci-1-opt-in-status]
+2026-12-25T17:06:56.0999204Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-no-runner-env-up]
+2026-12-25T17:06:56.0999769Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-no-runner-env-down]
+2026-12-25T17:06:56.1000377Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-no-runner-env-pg-stop]
+2026-12-25T17:06:56.1000988Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-no-runner-env-pg-start]
+2026-12-25T17:06:56.1001607Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-no-runner-env-restart]
+2026-12-25T17:06:56.1002180Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-no-runner-env-status]
+2026-12-25T17:06:56.1002765Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-self-hosted-up]
+2026-12-25T17:06:56.1003504Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-self-hosted-down]
+2026-12-25T17:06:56.1004089Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-self-hosted-pg-stop]
+2026-12-25T17:06:56.1004657Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-self-hosted-pg-start]
+2026-12-25T17:06:56.1005254Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-self-hosted-restart]
+2026-12-25T17:06:56.1005970Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-self-hosted-status]
+2026-12-25T17:06:56.1006577Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-runner-env-miscased-up]
+2026-12-25T17:06:56.1007190Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-runner-env-miscased-down]
+2026-12-25T17:06:56.1007799Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-runner-env-miscased-pg-stop]
+2026-12-25T17:06:56.1008471Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-runner-env-miscased-pg-start]
+2026-12-25T17:06:56.1009161Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-runner-env-miscased-restart]
+2026-12-25T17:06:56.1009811Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-runner-env-miscased-status]
+2026-12-25T17:06:56.1010401Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-not-true-up]
+2026-12-25T17:06:56.1010939Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-not-true-down]
+2026-12-25T17:06:56.1011465Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-not-true-pg-stop]
+2026-12-25T17:06:56.1012157Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-not-true-pg-start]
+2026-12-25T17:06:56.1012769Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-not-true-restart]
+2026-12-25T17:06:56.1013531Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-not-true-status]
+2026-12-25T17:06:56.1014106Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-only-no-ci-var-up]
+2026-12-25T17:06:56.1014720Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-only-no-ci-var-down]
+2026-12-25T17:06:56.1015373Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-only-no-ci-var-pg-stop]
+2026-12-25T17:06:56.1015985Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-only-no-ci-var-pg-start]
+2026-12-25T17:06:56.1016626Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-only-no-ci-var-restart]
+2026-12-25T17:06:56.1017293Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-only-no-ci-var-status]
+2026-12-25T17:06:56.1018194Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-no-opt-in-up]
+2026-12-25T17:06:56.1018864Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-no-opt-in-down]
+2026-12-25T17:06:56.1019491Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-no-opt-in-pg-stop]
+2026-12-25T17:06:56.1020180Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-no-opt-in-pg-start]
+2026-12-25T17:06:56.1020817Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-no-opt-in-restart]
+2026-12-25T17:06:56.1021440Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-no-opt-in-status]
+2026-12-25T17:06:56.1022115Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-opt-in-not-1-up]
+2026-12-25T17:06:56.1022746Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-opt-in-not-1-down]
+2026-12-25T17:06:56.1023495Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-opt-in-not-1-pg-stop]
+2026-12-25T17:06:56.1024212Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-opt-in-not-1-pg-start]
+2026-12-25T17:06:56.1024844Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-opt-in-not-1-restart]
+2026-12-25T17:06:56.1025539Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-opt-in-not-1-status]
+2026-12-25T17:06:56.1026242Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-up]
+2026-12-25T17:06:56.1026889Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-down]
+2026-12-25T17:06:56.1027589Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-pg-stop]
+2026-12-25T17:06:56.1028329Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-pg-start]
+2026-12-25T17:06:56.1029006Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-restart]
+2026-12-25T17:06:56.1029654Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-status]
+2026-12-25T17:06:56.1030303Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-env-up]
+2026-12-25T17:06:56.1030976Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-env-down]
+2026-12-25T17:06:56.1031661Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-env-pg-stop]
+2026-12-25T17:06:56.1032399Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-env-pg-start]
+2026-12-25T17:06:56.1033223Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-env-restart]
+2026-12-25T17:06:56.1033917Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-variant-project-env-status]
+2026-12-25T17:06:56.1034571Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-project-gate-up]
+2026-12-25T17:06:56.1035163Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-project-gate-down]
+2026-12-25T17:06:56.1035847Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-project-gate-pg-stop]
+2026-12-25T17:06:56.1036474Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-project-gate-pg-start]
+2026-12-25T17:06:56.1037095Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-project-gate-restart]
+2026-12-25T17:06:56.1037726Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-project-gate-status]
+2026-12-25T17:06:56.1038384Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-port-gate-up]
+2026-12-25T17:06:56.1039003Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-port-gate-down]
+2026-12-25T17:06:56.1039639Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-port-gate-pg-stop]
+2026-12-25T17:06:56.1040263Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-port-gate-pg-start]
+2026-12-25T17:06:56.1040914Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-port-gate-restart]
+2026-12-25T17:06:56.1041523Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-port-gate-status]
+2026-12-25T17:06:56.1042165Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-api-port-58000-up]
+2026-12-25T17:06:56.1042807Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-api-port-58000-down]
+2026-12-25T17:06:56.1043595Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-api-port-58000-pg-stop]
+2026-12-25T17:06:56.1044911Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-api-port-58000-pg-start]
+2026-12-25T17:06:56.1045558Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-api-port-58000-restart]
+2026-12-25T17:06:56.1046255Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-api-port-58000-status]
+2026-12-25T17:06:56.1046879Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-profile-production-up]
+2026-12-25T17:06:56.1047576Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-profile-production-down]
+2026-12-25T17:06:56.1048243Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-profile-production-pg-stop]
+2026-12-25T17:06:56.1048919Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-profile-production-pg-start]
+2026-12-25T17:06:56.1049634Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-profile-production-restart]
+2026-12-25T17:06:56.1050274Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[ci-allowance-gha-hosted-profile-production-status]
+2026-12-25T17:06:56.1050840Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[unknown-option-up]
+2026-12-25T17:06:56.1051378Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[unknown-option-down]
+2026-12-25T17:06:56.1052013Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[unknown-option-pg-stop]
+2026-12-25T17:06:56.1052557Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[unknown-option-pg-start]
+2026-12-25T17:06:56.1053205Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[unknown-option-restart]
+2026-12-25T17:06:56.1053729Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_refuses_before_docker[unknown-option-status]
+2026-12-25T17:06:56.1054230Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_unknown_command_refused
+2026-12-25T17:06:56.1054711Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_valid_config_reaches_docker[plain]
+2026-12-25T17:06:56.1055221Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_valid_config_reaches_docker[profile-local]
+2026-12-25T17:06:56.1055720Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_valid_config_reaches_docker[default-project]
+2026-12-25T17:06:56.1056250Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_valid_config_reaches_docker[github-hosted-ci-opt-in]
+2026-12-25T17:06:56.1056853Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_valid_config_reaches_docker[github-hosted-ci-explicit-project]
+2026-12-25T17:06:56.1057459Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_valid_config_reaches_docker[github-hosted-ci-project-env]
+2026-12-25T17:06:56.1058031Z PASSED tests/ci/test_fi_stack_refusals.py::test_fi_stack_never_uses_down_v_or_wildcard_volume_removal
+2026-12-25T17:06:56.1058520Z PASSED tests/ci/test_gate_exclusions.py::test_repository_file_lists_exactly_the_three_n5_ids
+2026-12-25T17:06:56.1059002Z PASSED tests/ci/test_gate_exclusions.py::test_repository_reason_equals_the_real_n5_reason
+2026-12-25T17:06:56.1059515Z PASSED tests/ci/test_gate_exclusions.py::test_repository_ids_are_collected_from_the_real_module
+2026-12-25T17:06:56.1060026Z PASSED tests/ci/test_gate_exclusions.py::test_repository_context_is_local_today
+2026-12-25T17:06:56.1060494Z PASSED tests/ci/test_gate_exclusions.py::test_github_hosted_ci_run_on_loopback_is_a_local_run
+2026-12-25T17:06:56.1061043Z PASSED tests/ci/test_gate_exclusions.py::test_github_hosted_ci_does_not_relax_the_invalidation[profile-unset]
+2026-12-25T17:06:56.1061711Z PASSED tests/ci/test_gate_exclusions.py::test_github_hosted_ci_does_not_relax_the_invalidation[api-remote]
+2026-12-25T17:06:56.1062294Z PASSED tests/ci/test_gate_exclusions.py::test_github_hosted_ci_does_not_relax_the_invalidation[dsn-remote]
+2026-12-25T17:06:56.1062863Z PASSED tests/ci/test_gate_exclusions.py::test_github_hosted_ci_does_not_relax_the_invalidation[deployment-marker]
+2026-12-25T17:06:56.1063563Z PASSED tests/ci/test_gate_exclusions.py::test_excluded_reported_excluded_never_passed
+2026-12-25T17:06:56.1064077Z PASSED tests/ci/test_gate_exclusions.py::test_excluded_reported_excluded_in_github_hosted_ci
+2026-12-25T17:06:56.1064540Z PASSED tests/ci/test_gate_exclusions.py::test_unlisted_blocked_still_fails
+2026-12-25T17:06:56.1065070Z PASSED tests/ci/test_gate_exclusions.py::test_unlisted_parametrisation_of_the_same_function_still_fails
+2026-12-25T17:06:56.1065615Z PASSED tests/ci/test_gate_exclusions.py::test_excluded_test_with_any_other_outcome_fails[passes-stale]
+2026-12-25T17:06:56.1066176Z PASSED tests/ci/test_gate_exclusions.py::test_excluded_test_with_any_other_outcome_fails[other-blocked-reason]
+2026-12-25T17:06:56.1066756Z PASSED tests/ci/test_gate_exclusions.py::test_excluded_test_with_any_other_outcome_fails[real-failure]
+2026-12-25T17:06:56.1067279Z PASSED tests/ci/test_gate_exclusions.py::test_caught_blocked_in_excluded_test_is_not_a_pass
+2026-12-25T17:06:56.1067767Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[no-match]
+2026-12-25T17:06:56.1068233Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[wildcard-star]
+2026-12-25T17:06:56.1068751Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[wildcard-partial]
+2026-12-25T17:06:56.1069258Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[wildcard-qmark]
+2026-12-25T17:06:56.1069745Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[function-prefix]
+2026-12-25T17:06:56.1070232Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[module-prefix]
+2026-12-25T17:06:56.1070715Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[directory-prefix]
+2026-12-25T17:06:56.1071185Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[other-function]
+2026-12-25T17:06:56.1071731Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[unruled-row]
+2026-12-25T17:06:56.1072209Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[no-ruling-ref]
+2026-12-25T17:06:56.1072728Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[entry-without-d52]
+2026-12-25T17:06:56.1073346Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[entry-without-s01-ruling]
+2026-12-25T17:06:56.1073850Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[top-ruling-without-d52]
+2026-12-25T17:06:56.1074376Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[no-control]
+2026-12-25T17:06:56.1074821Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[no-expiry]
+2026-12-25T17:06:56.1075321Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[stage-s01]
+2026-12-25T17:06:56.1075760Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[stage-s03]
+2026-12-25T17:06:56.1076202Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[unknown-top-key]
+2026-12-25T17:06:56.1076725Z PASSED tests/ci/test_gate_exclusions.py::test_invalid_file_fails_the_run[unknown-entry-key]
+2026-12-25T17:06:56.1077173Z PASSED tests/ci/test_gate_exclusions.py::test_duplicate_entry_fails_the_run
+2026-12-25T17:06:56.1077643Z PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[profile-unset]
+2026-12-25T17:06:56.1078197Z PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[profile-production]
+2026-12-25T17:06:56.1078760Z PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[profile-staging]
+2026-12-25T17:06:56.1079419Z PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[profile-miscased]
+2026-12-25T17:06:56.1079958Z PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[api-url-remote]
+2026-12-25T17:06:56.1080479Z PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[edge-url-remote]
+2026-12-25T17:06:56.1081080Z PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[dsn-remote]
+2026-12-25T17:06:56.1081631Z PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[deployment-marker-env]
+2026-12-25T17:06:56.1082213Z PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[g5-gate-record]
+2026-12-25T17:06:56.1082730Z PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[s03-gate-record]
+2026-12-25T17:06:56.1083489Z PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[s10-gate-record]
+2026-12-25T17:06:56.1084044Z PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[s3-lower-case-gate-record]
+2026-12-25T17:06:56.1084633Z PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[unreadable-gate-record]
+2026-12-25T17:06:56.1085196Z PASSED tests/ci/test_gate_exclusions.py::test_non_local_or_expired_invalidates_the_file[infra-non-local-dir]
+2026-12-25T17:06:56.1085694Z PASSED tests/ci/test_gate_exclusions.py::test_the_s02_gate_record_does_not_end_the_exclusion
+2026-12-25T17:06:56.1086266Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S03_GATE.md-for S01 and S02 only (D-52)]
+2026-12-25T17:06:56.1086947Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S3_GATE.md-for S01 and S02 only (D-52)]
+2026-12-25T17:06:56.1087610Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[s03_gate.md-for S01 and S02 only (D-52)]
+2026-12-25T17:06:56.1088807Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S03_Gate.MD-for S01 and S02 only (D-52)]
+2026-12-25T17:06:56.1089448Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S003_GATE.md-for S01 and S02 only (D-52)]
+2026-12-25T17:06:56.1090123Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S100_GATE.md-for S01 and S02 only (D-52)]
+2026-12-25T17:06:56.1090811Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[s12_gate.md-for S01 and S02 only (D-52)]
+2026-12-25T17:06:56.1091463Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S03-GATE.md-for S01 and S02 only (D-52)]
+2026-12-25T17:06:56.1092255Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S03GATE.md-for S01 and S02 only (D-52)]
+2026-12-25T17:06:56.1092935Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S03_GATE_v2.md-for S01 and S02 only (D-52)]
+2026-12-25T17:06:56.1093757Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S03_GATE-for S01 and S02 only (D-52)]
+2026-12-25T17:06:56.1094466Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[s03_gate_0123abc-for S01 and S02 only (D-52)]
+2026-12-25T17:06:56.1095171Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[\uff33\uff10\uff13_GATE.md-for S01 and S02 only (D-52)]
+2026-12-25T17:06:56.1095856Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[G5_GATE.md-G5 reached]
+2026-12-25T17:06:56.1096480Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[g5_gate.md-G5 reached]
+2026-12-25T17:06:56.1097146Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[G5_Gate.md-G5 reached]
+2026-12-25T17:06:56.1097780Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[G05_GATE.md-G5 reached]
+2026-12-25T17:06:56.1098412Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[G6_GATE.md-G5 reached]
+2026-12-25T17:06:56.1099041Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[SXX_GATE.md-stage cannot be read]
+2026-12-25T17:06:56.1099710Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S_GATE.md-stage cannot be read]
+2026-12-25T17:06:56.1100380Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[SGATE.md-stage cannot be read]
+2026-12-25T17:06:56.1101036Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[SXXGATE.md-stage cannot be read]
+2026-12-25T17:06:56.1101714Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S03a_GATE.md-stage cannot be read]
+2026-12-25T17:06:56.1102391Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S2b_GATE.md-stage cannot be read]
+2026-12-25T17:06:56.1103162Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[GATE.md-stage cannot be read]
+2026-12-25T17:06:56.1103874Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[GATE_S02.md-stage cannot be read]
+2026-12-25T17:06:56.1104562Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[stage-3-gate.md-stage cannot be read]
+2026-12-25T17:06:56.1105351Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[S-3_GATE.md-stage cannot be read]
+2026-12-25T17:06:56.1106051Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[Sprint3_GATE.md-stage cannot be read]
+2026-12-25T17:06:56.1106728Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[G_GATE.md-stage cannot be read]
+2026-12-25T17:06:56.1107466Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_gate_record_in_any_spelling_ends_the_exclusion[\u040503_GATE.md-stage cannot be read]
+2026-12-25T17:06:56.1108096Z PASSED tests/ci/test_gate_exclusions.py::test_sr106_records_up_to_s02_and_other_files_do_not_end_the_exclusion
+2026-12-25T17:06:56.1108589Z PASSED tests/ci/test_gate_exclusions.py::test_module_outside_the_run_is_inactive
+2026-12-25T17:06:56.1109049Z PASSED tests/ci/test_gate_exclusions.py::test_missing_module_fails_the_run
+2026-12-25T17:06:56.1109491Z PASSED tests/ci/test_gate_exclusions.py::test_deselection_does_not_hide_a_bad_entry
+2026-12-25T17:06:56.1109952Z PASSED tests/ci/test_gate_exclusions.py::test_dev_mode_ignores_the_file
+2026-12-25T17:06:56.1110429Z PASSED tests/ci/test_gate_report.py::test_s01_clean_run_passes_and_reports_exactly_the_excluded_ids
+2026-12-25T17:06:56.1110919Z PASSED tests/ci/test_gate_report.py::test_s01_warnings_part_is_ignored
+2026-12-25T17:06:56.1111369Z PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[excluded-passed]
+2026-12-25T17:06:56.1111818Z PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[excluded-failed]
+2026-12-25T17:06:56.1112268Z PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[excluded-plain-skip]
+2026-12-25T17:06:56.1112754Z PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[excluded-other-reason]
+2026-12-25T17:06:56.1113316Z PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[excluded-missing]
+2026-12-25T17:06:56.1113785Z PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[extra-skip]
+2026-12-25T17:06:56.1114273Z PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[failure]
+2026-12-25T17:06:56.1114661Z PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[error]
+2026-12-25T17:06:56.1115059Z PASSED tests/ci/test_gate_report.py::test_s01_bad_junit_fails[vacuous]
+2026-12-25T17:06:56.1115444Z PASSED tests/ci/test_gate_report.py::test_s01_bad_log_fails[skip]
+2026-12-25T17:06:56.1115878Z PASSED tests/ci/test_gate_report.py::test_s01_bad_log_fails[mismatch]
+2026-12-25T17:06:56.1116292Z PASSED tests/ci/test_gate_report.py::test_s01_bad_log_fails[deselected]
+2026-12-25T17:06:56.1116694Z PASSED tests/ci/test_gate_report.py::test_s01_bad_log_fails[section-missing-id]
+2026-12-25T17:06:56.1117177Z PASSED tests/ci/test_gate_report.py::test_s01_bad_log_fails[section-other-id]
+2026-12-25T17:06:56.1117579Z PASSED tests/ci/test_gate_report.py::test_s01_bad_log_fails[count]
+2026-12-25T17:06:56.1117965Z PASSED tests/ci/test_gate_report.py::test_s01_bad_log_fails[sha]
+2026-12-25T17:06:56.1118356Z PASSED tests/ci/test_gate_report.py::test_s01_bad_log_fails[no-summary]
+2026-12-25T17:06:56.1118798Z PASSED tests/ci/test_gate_report.py::test_real_shape_is_the_reviewed_run_and_the_floor_is_defined_once
+2026-12-25T17:06:56.1119335Z PASSED tests/ci/test_gate_report.py::test_pinned_required_modules_exist_and_discovery_adds_the_rest
+2026-12-25T17:06:56.1119871Z PASSED tests/ci/test_gate_report.py::test_discovery_requires_new_modules_and_skips_ignored_and_hidden_dirs
+2026-12-25T17:06:56.1120487Z PASSED tests/ci/test_gate_report.py::test_s01_real_shape_passes_and_prints_the_compensating_tests_as_verified
+2026-12-25T17:06:56.1121040Z PASSED tests/ci/test_gate_report.py::test_s01_reviewer_probe_p9_all_14_sec79_tests_removed_counts_fixed_fails
+2026-12-25T17:06:56.1121688Z PASSED tests/ci/test_gate_report.py::test_s01_one_compensating_test_missing_fails_naming_it[tests/security/test_input_limits.py::test_limit_counts_bytes_read]
+2026-12-25T17:06:56.1122504Z PASSED tests/ci/test_gate_report.py::test_s01_one_compensating_test_missing_fails_naming_it[tests/acceptance/test_error_precedence.py::test_row1b_413_streaming]
+2026-12-25T17:06:56.1123425Z PASSED tests/ci/test_gate_report.py::test_s01_one_compensating_test_missing_fails_naming_it[tests/acceptance/test_error_precedence.py::test_row1_413_beats_415]
+2026-12-25T17:06:56.1124231Z PASSED tests/ci/test_gate_report.py::test_s01_one_compensating_test_missing_fails_naming_it[tests/acceptance/test_error_precedence.py::test_n2_413_beats_401]
+2026-12-25T17:06:56.1125022Z PASSED tests/ci/test_gate_report.py::test_s01_compensating_test_not_passed_fails_naming_it[tests/security/test_input_limits.py::test_limit_counts_bytes_read-skipped-skipped]
+2026-12-25T17:06:56.1125834Z PASSED tests/ci/test_gate_report.py::test_s01_compensating_test_not_passed_fails_naming_it[tests/security/test_input_limits.py::test_limit_counts_bytes_read-failure-failed]
+2026-12-25T17:06:56.1126658Z PASSED tests/ci/test_gate_report.py::test_s01_compensating_test_not_passed_fails_naming_it[tests/security/test_input_limits.py::test_limit_counts_bytes_read-error-error]
+2026-12-25T17:06:56.1127564Z PASSED tests/ci/test_gate_report.py::test_s01_compensating_test_not_passed_fails_naming_it[tests/acceptance/test_error_precedence.py::test_row1b_413_streaming[chunked-lying-content-length-10]-skipped-skipped]
+2026-12-25T17:06:56.1128587Z PASSED tests/ci/test_gate_report.py::test_s01_compensating_test_not_passed_fails_naming_it[tests/acceptance/test_error_precedence.py::test_row1b_413_streaming[chunked-lying-content-length-10]-failure-failed]
+2026-12-25T17:06:56.1129555Z PASSED tests/ci/test_gate_report.py::test_s01_compensating_test_not_passed_fails_naming_it[tests/acceptance/test_error_precedence.py::test_row1b_413_streaming[chunked-lying-content-length-10]-error-error]
+2026-12-25T17:06:56.1130215Z PASSED tests/ci/test_gate_report.py::test_s01_required_module_dropped_fails
+2026-12-25T17:06:56.1130664Z PASSED tests/ci/test_gate_report.py::test_s01_below_the_floor_fails_and_at_the_floor_passes
+2026-12-25T17:06:56.1131269Z PASSED tests/ci/test_gate_report.py::test_s01_p10_one_parametrization_of_a_compensating_test_removed_fails
+2026-12-25T17:06:56.1131934Z PASSED tests/ci/test_gate_report.py::test_s01_extra_parametrization_of_a_compensating_test_fails
+2026-12-25T17:06:56.1132400Z PASSED tests/ci/test_gate_report.py::test_s01_duplicate_testcase_entries_fail
+2026-12-25T17:06:56.1132794Z PASSED tests/ci/test_gate_report.py::test_s01_equivalent_control_text_passes
+2026-12-25T17:06:56.1133504Z PASSED tests/ci/test_gate_report.py::test_s01_p13_partly_unparseable_control_text_with_its_tests_removed_fails
+2026-12-25T17:06:56.1134057Z PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[extra-ref]
+2026-12-25T17:06:56.1134585Z PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[ref-removed]
+2026-12-25T17:06:56.1135177Z PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[bare-module-instead]
+2026-12-25T17:06:56.1135743Z PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[single-param-instead]
+2026-12-25T17:06:56.1136309Z PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[dangling-shorthand]
+2026-12-25T17:06:56.1136856Z PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[no-test-named]
+2026-12-25T17:06:56.1137380Z PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[unknown-test]
+2026-12-25T17:06:56.1137914Z PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[self-reference]
+2026-12-25T17:06:56.1138469Z PASSED tests/ci/test_gate_report.py::test_s01_control_text_not_matching_the_pinned_map_fails[module-with-the-exclusion]
+2026-12-25T17:06:56.1139004Z PASSED tests/ci/test_gate_report.py::test_parse_node_refs[shorthand-inherits]
+2026-12-25T17:06:56.1139420Z PASSED tests/ci/test_gate_report.py::test_parse_node_refs[trailing-period]
+2026-12-25T17:06:56.1139807Z PASSED tests/ci/test_gate_report.py::test_parse_node_refs[param]
+2026-12-25T17:06:56.1140185Z PASSED tests/ci/test_gate_report.py::test_parse_node_refs[bare-module]
+2026-12-25T17:06:56.1140552Z PASSED tests/ci/test_gate_report.py::test_parse_node_refs[dedup]
+2026-12-25T17:06:56.1140925Z PASSED tests/ci/test_gate_report.py::test_parse_node_refs[unparseable]
+2026-12-25T17:06:56.1141309Z PASSED tests/ci/test_gate_report.py::test_parse_node_refs[dangling]
+2026-12-25T17:06:56.1141708Z PASSED tests/ci/test_gate_report.py::test_unreadable_junit_is_exit_2
+2026-12-25T17:06:56.1142149Z PASSED tests/ci/test_gate_report.py::test_fi_real_shape_is_the_reviewed_run_and_every_module_is_pinned
+2026-12-25T17:06:56.1142581Z PASSED tests/ci/test_gate_report.py::test_fi_real_shape_passes
+2026-12-25T17:06:56.1143095Z PASSED tests/ci/test_gate_report.py::test_fi_one_testcase_missing_fails[one-test]
+2026-12-25T17:06:56.1143574Z PASSED tests/ci/test_gate_report.py::test_fi_one_testcase_missing_fails[one-parametrization]
+2026-12-25T17:06:56.1144049Z PASSED tests/ci/test_gate_report.py::test_fi_one_testcase_missing_fails[one-test-of-a-small-module]
+2026-12-25T17:06:56.1144583Z PASSED tests/ci/test_gate_report.py::test_fi_added_testcase_without_raising_the_count_fails
+2026-12-25T17:06:56.1145131Z PASSED tests/ci/test_gate_report.py::test_fi_whole_module_missing_fails_even_if_deleted[tests/failure_injection/test_db_outage.py]
+2026-12-25T17:06:56.1145779Z PASSED tests/ci/test_gate_report.py::test_fi_whole_module_missing_fails_even_if_deleted[tests/failure_injection/test_s02_processes.py]
+2026-12-25T17:06:56.1146296Z PASSED tests/ci/test_gate_report.py::test_fi_unpinned_module_fails
+2026-12-25T17:06:56.1146697Z PASSED tests/ci/test_gate_report.py::test_fi_duplicate_testcase_does_not_replace_a_missing_one
+2026-12-25T17:06:56.1147148Z PASSED tests/ci/test_gate_report.py::test_fi_bad_run_fails[module-missing]
+2026-12-25T17:06:56.1147528Z PASSED tests/ci/test_gate_report.py::test_fi_bad_run_fails[skip]
+2026-12-25T17:06:56.1147932Z PASSED tests/ci/test_gate_report.py::test_fi_bad_run_fails[excluded]
+2026-12-25T17:06:56.1148372Z PASSED tests/ci/test_gate_report.py::test_fi_bad_run_fails[failure]
+2026-12-25T17:06:56.1192392Z PASSED tests/ci/test_gate_report.py::test_fi_bad_run_fails[mismatch]
+2026-12-25T17:06:56.1192867Z PASSED tests/ci/test_p18_ci_profile.py::test_p18_no_ci_profile_anywhere
+2026-12-25T17:06:56.1193509Z PASSED tests/ci/test_p18_ci_profile.py::test_p18_detector_self_test
+2026-12-25T17:06:56.1193974Z PASSED tests/ci/test_p18_ci_profile.py::test_p18_makefile_suite_runs_on_the_test_db_use_profile_test
+2026-12-25T17:06:56.1194519Z PASSED tests/ci/test_p18_ci_profile.py::test_p18_gate_script_runs_everything_with_profile_test[infra/local/gate-a07.sh]
+2026-12-25T17:06:56.1195154Z PASSED tests/ci/test_p18_ci_profile.py::test_p18_gate_script_runs_everything_with_profile_test[infra/local/gate-s01.sh]
+2026-12-25T17:06:56.1195653Z PASSED tests/ci/test_p18_ci_profile.py::test_p18_wrapper_refuses_other_profiles[ci]
+2026-12-25T17:06:56.1196115Z PASSED tests/ci/test_p18_ci_profile.py::test_p18_wrapper_refuses_other_profiles[production]
+2026-12-25T17:06:56.1196595Z PASSED tests/ci/test_p18_ci_profile.py::test_p18_wrapper_refuses_other_profiles[staging]
+2026-12-25T17:06:56.1197030Z PASSED tests/ci/test_p18_ci_profile.py::test_p18_wrapper_refuses_other_profiles[]
+2026-12-25T17:06:56.1197516Z PASSED tests/ci/test_p18_ci_profile.py::test_p18_wrapper_refuses_other_profiles[Test]
+2026-12-25T17:06:56.1197977Z PASSED tests/ci/test_p18_ci_profile.py::test_p18_workflow_jobs_that_call_pytest_set_profile_test
+2026-12-25T17:06:56.1198428Z PASSED tests/ci/test_p18_ci_profile.py::test_p18_workflow_job_detector_self_test
+2026-12-25T17:06:56.1198895Z PASSED tests/ci/test_records_guard.py::test_frozen_records_of_this_repository_are_intact
+2026-12-25T17:06:56.1199372Z PASSED tests/ci/test_records_guard.py::test_untouched_copy_passes_and_is_compared_with_the_base
+2026-12-25T17:06:56.1199864Z PASSED tests/ci/test_records_guard.py::test_edit_in_the_middle_fails[docs/evidence/S01_GATE.md]
+2026-12-25T17:06:56.1200373Z PASSED tests/ci/test_records_guard.py::test_edit_in_the_middle_fails[docs/decisions/S01-ratified.md]
+2026-12-25T17:06:56.1200856Z PASSED tests/ci/test_records_guard.py::test_inserted_line_fails[docs/evidence/S01_GATE.md]
+2026-12-25T17:06:56.1201348Z PASSED tests/ci/test_records_guard.py::test_inserted_line_fails[docs/decisions/S01-ratified.md]
+2026-12-25T17:06:56.1201826Z PASSED tests/ci/test_records_guard.py::test_truncation_fails[docs/evidence/S01_GATE.md-changed]
+2026-12-25T17:06:56.1202316Z PASSED tests/ci/test_records_guard.py::test_truncation_fails[docs/decisions/S01-ratified.md-cut]
+2026-12-25T17:06:56.1202808Z PASSED tests/ci/test_records_guard.py::test_deleted_or_renamed_record_fails[docs/evidence/S01_GATE.md]
+2026-12-25T17:06:56.1203498Z PASSED tests/ci/test_records_guard.py::test_deleted_or_renamed_record_fails[docs/decisions/S01-ratified.md]
+2026-12-25T17:06:56.1204012Z PASSED tests/ci/test_records_guard.py::test_append_passes_only_for_append_only_records
+2026-12-25T17:06:56.1204480Z PASSED tests/ci/test_records_guard.py::test_appended_text_cannot_extend_the_last_recorded_line
+2026-12-25T17:06:56.1204949Z PASSED tests/ci/test_records_guard.py::test_file_added_to_an_evidence_directory_fails
+2026-12-25T17:06:56.1205369Z PASSED tests/ci/test_records_guard.py::test_executable_record_fails[False]
+2026-12-25T17:06:56.1205749Z PASSED tests/ci/test_records_guard.py::test_executable_record_fails[True]
+2026-12-25T17:06:56.1206174Z PASSED tests/ci/test_records_guard.py::test_untracked_record_fails
+2026-12-25T17:06:56.1206646Z PASSED tests/ci/test_records_guard.py::test_record_behind_a_symbolic_link_fails[docs/evidence/S01_GATE.md]
+2026-12-25T17:06:56.1207198Z PASSED tests/ci/test_records_guard.py::test_record_behind_a_symbolic_link_fails[docs/evidence]
+2026-12-25T17:06:56.1207652Z PASSED tests/ci/test_records_guard.py::test_record_behind_a_symbolic_link_fails[docs]
+2026-12-25T17:06:56.1208099Z PASSED tests/ci/test_records_guard.py::test_removed_manifest_entry_fails[docs/evidence/S01_GATE.md]
+2026-12-25T17:06:56.1208700Z PASSED tests/ci/test_records_guard.py::test_removed_manifest_entry_fails[docs/decisions/S01-ratified.md]
+2026-12-25T17:06:56.1209152Z PASSED tests/ci/test_records_guard.py::test_removed_closed_directory_fails
+2026-12-25T17:06:56.1209565Z PASSED tests/ci/test_records_guard.py::test_shortened_prefix_fails
+2026-12-25T17:06:56.1209994Z PASSED tests/ci/test_records_guard.py::test_edit_with_a_matching_new_hash_still_fails
+2026-12-25T17:06:56.1210437Z PASSED tests/ci/test_records_guard.py::test_frozen_entry_loosened_to_append_only_fails
+2026-12-25T17:06:56.1210949Z PASSED tests/ci/test_records_guard.py::test_append_after_the_prefix_is_protected_once_it_is_on_the_base
+2026-12-25T17:06:56.1211428Z PASSED tests/ci/test_records_guard.py::test_prefix_moved_forward_after_an_append_passes
+2026-12-25T17:06:56.1211973Z PASSED tests/ci/test_records_guard.py::test_base_without_a_manifest_uses_the_commit_that_added_it
+2026-12-25T17:06:56.1212511Z PASSED tests/ci/test_records_guard.py::test_deleting_and_adding_the_manifest_again_does_not_reset_the_base
+2026-12-25T17:06:56.1213189Z PASSED tests/ci/test_records_guard.py::test_merge_that_hides_the_first_manifest_does_not_reset_the_base
+2026-12-25T17:06:56.1213708Z PASSED tests/ci/test_records_guard.py::test_rewritten_first_commit_fails_closed
+2026-12-25T17:06:56.1214172Z PASSED tests/ci/test_records_guard.py::test_manifest_never_committed_is_a_notice
+2026-12-25T17:06:56.1214632Z PASSED tests/ci/test_records_guard.py::test_shallow_clone_is_not_mistaken_for_the_first_commit
+2026-12-25T17:06:56.1215094Z PASSED tests/ci/test_records_guard.py::test_missing_base_is_a_notice_unless_required
+2026-12-25T17:06:56.1215513Z PASSED tests/ci/test_records_guard.py::test_unusable_manifest_fails[]
+2026-12-25T17:06:56.1215915Z PASSED tests/ci/test_records_guard.py::test_unusable_manifest_fails[[[record]\n]
+2026-12-25T17:06:56.1216388Z PASSED tests/ci/test_records_guard.py::test_unusable_manifest_fails[[[record]]\npath = "../x"\n]
+2026-12-25T17:06:56.1216845Z PASSED tests/ci/test_records_guard.py::test_question_ids_of_this_repository_are_valid
+2026-12-25T17:06:56.1217790Z PASSED tests/ci/test_records_guard.py::test_duplicate_question_id_fails
+2026-12-25T17:06:56.1218204Z PASSED tests/ci/test_records_guard.py::test_new_question_needs_a_new_next_free_note
+2026-12-25T17:06:56.1218610Z PASSED tests/ci/test_records_guard.py::test_removed_question_row_fails
+2026-12-25T17:06:56.1219034Z PASSED tests/ci/test_records_guard.py::test_unregistered_question_id_fails_in_any_tracked_file
+2026-12-25T17:06:56.1219475Z PASSED tests/ci/test_records_guard.py::test_aliases_ranges_and_next_free_mentions_pass
+2026-12-25T17:06:56.1219967Z PASSED tests/ci/test_records_guard.py::test_repeat_section_must_name_a_registered_question
+2026-12-25T17:06:56.1220403Z PASSED tests/ci/test_records_guard.py::test_gap_in_the_register_fails
+2026-12-25T17:06:56.1220825Z PASSED tests/ci/test_records_guard.py::test_unicode_hyphens_are_read_as_hyphens[\u2010]
+2026-12-25T17:06:56.1221272Z PASSED tests/ci/test_records_guard.py::test_unicode_hyphens_are_read_as_hyphens[\u2011]
+2026-12-25T17:06:56.1221695Z PASSED tests/ci/test_records_guard.py::test_unicode_hyphens_are_read_as_hyphens[\u2012]
+2026-12-25T17:06:56.1222156Z PASSED tests/ci/test_records_guard.py::test_unicode_hyphens_are_read_as_hyphens[\u2013]
+2026-12-25T17:06:56.1222635Z PASSED tests/ci/test_records_guard.py::test_unicode_hyphens_are_read_as_hyphens[\u2014]
+2026-12-25T17:06:56.1223238Z PASSED tests/ci/test_records_guard.py::test_unicode_hyphens_are_read_as_hyphens[\u2015]
+2026-12-25T17:06:56.1223683Z PASSED tests/ci/test_records_guard.py::test_unicode_hyphens_are_read_as_hyphens[\u2212]
+2026-12-25T17:06:56.1224106Z PASSED tests/ci/test_records_guard.py::test_unicode_hyphens_are_read_as_hyphens[\uff0d]
+2026-12-25T17:06:56.1224654Z PASSED tests/security/test_superuser_guard.py::test_superuser_dsn_exits_3_without_connecting[revenueos_local_superuser]
+2026-12-25T17:06:56.1225240Z PASSED tests/security/test_superuser_guard.py::test_superuser_dsn_exits_3_without_connecting[postgres]
+2026-12-25T17:06:56.1225811Z PASSED tests/security/test_superuser_guard.py::test_control_non_superuser_dsn_does_not_exit_3
+2026-12-25T17:06:56.1226325Z PASSED tests/security/test_superuser_guard.py::test_guard_dsn_refuses_before_connect[app]
+2026-12-25T17:06:56.1226792Z PASSED tests/security/test_superuser_guard.py::test_guard_dsn_refuses_before_connect[inspector]
+2026-12-25T17:06:56.1227365Z PASSED tests/security/test_superuser_guard.py::test_guard_dsn_refuses_before_connect[owner]
+2026-12-25T17:06:56.1227847Z PASSED tests/security/test_superuser_guard.py::test_guard_dsn_refuses_before_connect[no-user]
+2026-12-25T17:06:56.1228341Z PASSED tests/security/test_superuser_guard.py::test_guard_dsn_refuses_before_connect[kv-superuser]
+2026-12-25T17:06:56.1228889Z PASSED tests/security/test_superuser_guard.py::test_superuser_in_any_dsn_var_exits_3[REVENUEOS_MIGRATION_DATABASE_URL]
+2026-12-25T17:06:56.1229481Z PASSED tests/security/test_superuser_guard.py::test_superuser_in_any_dsn_var_exits_3[REVENUEOS_INSPECTOR_DATABASE_URL]
+2026-12-25T17:06:56.1230085Z PASSED tests/security/test_superuser_guard.py::test_superuser_in_any_dsn_var_exits_3[REVENUEOS_TEST_DATABASE_URL]
+2026-12-25T17:06:56.1230691Z PASSED tests/security/test_superuser_guard.py::test_retired_dsn_names_are_a_usage_error[REVENUEOS_TEST_DATABASE_URL]
+2026-12-25T17:06:56.1231308Z PASSED tests/security/test_superuser_guard.py::test_retired_dsn_names_are_a_usage_error[REVENUEOS_TEST_MIGRATION_DATABASE_URL]
+2026-12-25T17:06:56.1231801Z ======================== 542 passed in 82.02s (0:01:22) ========================
+2026-12-25T17:06:56.1889617Z ##[group]Run tests/.venv/bin/python -I tests/ci/check_frozen_records.py --require-base
+2026-12-25T17:06:56.1890116Z [36;1mtests/.venv/bin/python -I tests/ci/check_frozen_records.py --require-base[0m
+2026-12-25T17:06:56.1890524Z [36;1mtests/.venv/bin/python -I tests/ci/check_question_ids.py[0m
+2026-12-25T17:06:56.1919752Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-25T17:06:56.1920086Z env:
+2026-12-25T17:06:56.1920381Z   UV_VERSION: 0.11.32
+2026-12-25T17:06:56.1920618Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-25T17:06:56.1920849Z   PY_COLORS: 0
+2026-12-25T17:06:56.1921092Z   REVENUEOS_ENV: test
+2026-12-25T17:06:56.1921364Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-25T17:06:56.1921684Z ##[endgroup]
+2026-12-25T17:06:56.3453738Z frozen-records: compared with the base 7dccbfd17dbf
+2026-12-25T17:06:56.3454498Z frozen-records: 72 record(s) checked, 0 finding(s)
+2026-12-25T17:06:56.8372140Z question-ids: 174 registered, highest Q-174, 464 other file(s) scanned, 0 finding(s)
+2026-12-25T17:06:56.8535633Z Post job cleanup.
+2026-12-25T17:06:56.9397482Z UV_PYTHON_INSTALL_DIR is already set to /home/runner/work/_temp/uv-python-dir
+2026-12-25T17:06:56.9515655Z Post job cleanup.
+2026-12-25T17:06:57.0190557Z [command]/usr/bin/git version
+2026-12-25T17:06:57.0221694Z git version 2.56.1
+2026-12-25T17:06:57.0244835Z Temporarily overriding HOME='/home/runner/work/_temp/2fa7a407-0f6f-4a64-8d04-05983338ce7b' before making global git config changes
+2026-12-25T17:06:57.0245731Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-25T17:06:57.0248750Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/crm/crm
+2026-12-25T17:06:57.0278301Z Removing SSH command configuration
+2026-12-25T17:06:57.0282259Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-25T17:06:57.0306351Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-25T17:06:57.0466525Z Removing HTTP extra header
+2026-12-25T17:06:57.0470032Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-25T17:06:57.0492184Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-25T17:06:57.0656017Z Removing includeIf entries pointing to credentials config files
+2026-12-25T17:06:57.0659685Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-25T17:06:57.0681884Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-25T17:06:57.0988762Z Cleaning up orphan processes

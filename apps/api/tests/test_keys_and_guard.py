@@ -144,42 +144,57 @@ def test_boots(env: dict[str, str], key: str) -> None:
 
 
 # -- check 6, pre-connect part (§8.2: APP URL must never resolve to the migration role) --------
-APP = "postgresql://example_app@127.0.0.1:5432/example_db"
+APP = "postgresql://revenueos_app@127.0.0.1:5432/example_db"
+OWN_ROLE = "does not name the API's own role"
+SECOND_USER = "names a second user"
 
 
 @pytest.mark.parametrize("profile", ["test", "local", "production"])
 @pytest.mark.parametrize(
-    "extra",
+    "extra,detail",
     [
-        {"REVENUEOS_APP_DATABASE_URL": ""},
-        {"REVENUEOS_APP_DATABASE_URL": "postgresql://127.0.0.1/example_db"},  # no user
-        {"REVENUEOS_APP_DATABASE_URL": "postgresql://" + "postgres" + "@127.0.0.1/example_db"},  # forbidden user (built from parts: SEC-23 scan)
-        {"REVENUEOS_APP_DATABASE_URL": "mysql://example_app@127.0.0.1/example_db"},
-        {"REVENUEOS_APP_DATABASE_URL": APP,
-         "REVENUEOS_MIGRATION_DATABASE_URL": "postgresql://example_app@127.0.0.1/example_db"},
-        {"REVENUEOS_APP_DATABASE_URL": APP, "REVENUEOS_MIGRATION_DB_ROLE": "example_app"},
+        ({"REVENUEOS_APP_DATABASE_URL": ""}, "not a postgresql:// URL"),
+        ({"REVENUEOS_APP_DATABASE_URL": "postgresql://127.0.0.1/example_db"}, "names no user"),
+        ({"REVENUEOS_APP_DATABASE_URL": "postgresql://" + "postgres" + "@127.0.0.1/example_db"},  # built from parts: SEC-23 scan
+         "forbidden (superuser) user"),
+        ({"REVENUEOS_APP_DATABASE_URL": "mysql://revenueos_app@127.0.0.1/example_db"}, "not a postgresql:// URL"),
+        ({"REVENUEOS_APP_DATABASE_URL": APP,
+          "REVENUEOS_MIGRATION_DATABASE_URL": "postgresql://revenueos_app@127.0.0.1/example_db"}, "resolves to the migration role"),
+        ({"REVENUEOS_APP_DATABASE_URL": APP, "REVENUEOS_MIGRATION_DB_ROLE": "revenueos_app"}, "resolves to the migration role"),
+        # S02-SEC-19: the API's own role and no other.
+        *(({"REVENUEOS_APP_DATABASE_URL": f"postgresql://{user}@127.0.0.1/example_db"}, OWN_ROLE)
+          for user in ("revenueos_relay", "revenueos_purge", "revenueos_owner", "revenueos_qa_" + "inspector", "example_app",  # built from parts: SEC-16 scan
+                       "revenueos_app2", "Revenueos_app", "revenueos_app%20", "revenueos%5Fapp%00")),
+        # No setting renames the role, not even the one the migration reads.
+        ({"REVENUEOS_APP_DATABASE_URL": "postgresql://revenueos_relay@127.0.0.1/example_db",
+          "REVENUEOS_APP_DB_ROLE": "revenueos_relay", "REVENUEOS_APP_USER": "revenueos_relay"}, OWN_ROLE),
+        # The driver would connect as the user in the query.
+        *(({"REVENUEOS_APP_DATABASE_URL": APP + query}, SECOND_USER)
+          for query in ("?user=revenueos_relay", "?" + "user=post" + "gres", "?sslmode=disable&user=revenueos_app", "?user=",
+                        "?%75ser=revenueos_purge")),
     ],
 )
-def test_db_role_refused_before_connect_in_every_profile(profile: str, extra: dict[str, str]) -> None:
+def test_db_role_refused_before_connect_in_every_profile(profile: str, extra: dict[str, str], detail: str) -> None:
     env = {"REVENUEOS_ENV": profile, **TOKENS, **extra}
     with pytest.raises(ProfileSafetyError) as info:
-        assert_profile_safety(env, verification_key=_fresh(), engine=None)
-    assert info.value.check == "db_role"
+        # A factory, so that a connection attempt would fail the test.
+        assert_profile_safety(env, verification_key=_fresh(), engine=lambda: pytest.fail("engine built"))
+    assert info.value.check == "db_role" and detail in str(info.value)
 
 
 def test_app_equal_to_inspector_user_is_refused() -> None:
     env = {"REVENUEOS_ENV": "test", "REVENUEOS_APP_DATABASE_URL": APP,
-           "REVENUEOS_INSPECTOR_DATABASE_URL": "postgresql://example_app@127.0.0.1/example_db"}
+           "REVENUEOS_INSPECTOR_DATABASE_URL": "postgresql://revenueos_app@127.0.0.1/example_db"}
     with pytest.raises(ProfileSafetyError) as info:
         assert_profile_safety(env, verification_key=_syn(), engine=None)
-    assert info.value.check == "db_role"
+    assert info.value.check == "db_role" and "resolves to the inspector role" in str(info.value)
 
 
 def test_refusal_messages_carry_no_dsn_or_password() -> None:
     secret = "example-password-not-real"
     env = {"REVENUEOS_ENV": "test",
-           "REVENUEOS_APP_DATABASE_URL": f"postgresql://example_app:{secret}@127.0.0.1/example_db",
-           "REVENUEOS_MIGRATION_DATABASE_URL": f"postgresql://example_app:{secret}@127.0.0.1/example_db"}
+           "REVENUEOS_APP_DATABASE_URL": f"postgresql://revenueos_app:{secret}@127.0.0.1/example_db",
+           "REVENUEOS_MIGRATION_DATABASE_URL": f"postgresql://revenueos_app:{secret}@127.0.0.1/example_db"}
     with pytest.raises(ProfileSafetyError) as info:
         assert_profile_safety(env, verification_key=_syn(), engine=None)
     assert secret not in str(info.value) and "127.0.0.1" not in str(info.value)

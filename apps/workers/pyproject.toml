@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "revenueos-workers"
+version = "0.1.0"
+description = "Revenue OS workers: event relay with its dispatcher and consumer inbox, and the purge of expired idempotency keys."
+requires-python = ">=3.12"
+license = { text = "Proprietary" }
+# Exact pins only (A-11). Transitive pins live in uv.lock. No HTTP, message or model library.
+dependencies = [
+    "revenueos-contracts==0.4.0",
+    "revenueos-persistence==0.1.0",
+    "SQLAlchemy==2.1.10",
+    "psycopg[binary]==3.3.10",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0"]
+
+[project.scripts]
+revenueos-relay = "revenueos_workers.cli:relay_main"
+revenueos-purge = "revenueos_workers.cli:purge_main"
+
+[tool.uv.sources]
+revenueos-contracts = { workspace = true }
+revenueos-persistence = { workspace = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/revenueos_workers"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+addopts = "-ra --strict-markers"

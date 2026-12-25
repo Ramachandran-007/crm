@@ -1,4 +1,4 @@
-"""Goal intake persistence (ROS-005, ROS-006, ROS-007). No FastAPI import.
+"""Goal, command and event persistence (ROS-005 to ROS-007; S02-T4). No FastAPI import.
 
 Every statement on a tenant table runs inside
 ``revenueos_persistence.tenant_transaction(engine, tenant_id)``, the only sanctioned way to set
@@ -21,11 +21,34 @@ Methods, by step of ``ERROR_CHECK_ORDER`` (docs/contracts/HTTP_ERRORS.md §2.2):
      same principal AND same fingerprint -> the winner's stored 202; otherwise one identical 409;
   4. otherwise: ``INSERT INTO goals``; [test-only fault point ``after_goal_insert``: raises a
      ``DependencyUnavailable`` inside the transaction -> rollback -> 503, SR-05];
-     ``INSERT INTO outbox_events`` (the ``goal.created`` ``EventEnvelopeV1`` mapped through
-     ``OUTBOX_COLUMN_MAP``); COMMIT. The deferred FK ``goal_requests -> goals`` is checked at COMMIT.
+     ``write_event`` (the ``goal.created`` ``EventEnvelopeV1`` mapped through ``OUTBOX_COLUMN_MAP``:
+     first the ``domain_events`` row, then the ``outbox_events`` row, D-30, D-51); COMMIT. The
+     deferred FK ``goal_requests -> goals`` is checked at COMMIT.
 
-``goal_requests`` stores ``principal_id``, ``request_fingerprint``, ``response_status`` = 202 and
-``response_summary`` = the ``GoalAcceptedV1`` body (ids only), never the request body (D-23).
+* ``execute_command`` (steps 9 to 11 of ``COMMAND_CHECK_ORDER`` and the write, S02): ONE transaction.
+
+  1. re-read the tenant status;
+  2. read the goal and the database's ``now()``, **then** read the key again. In that order, a
+     concurrent request with the same key whose change is visible in the goal is also visible as a
+     key, so an identical request gets its stored answer and never ``version_conflict``;
+  3. ``decide_goal_command`` (pure, contracts);
+  4. ``INSERT INTO goal_requests`` with the 200 answer. A concurrent identical request blocks here;
+  5. applied only: ``UPDATE goals … WHERE status = … AND row_version = …``. Zero rows means another
+     command won: ``version_conflict``, never a retry. Then ``write_event``;
+  6. the audit record (never with ``RETURNING``: the app role cannot read ``audit_log``, M7).
+
+  Any refusal raises inside the transaction, so nothing of it is kept, not even the key.
+* ``record_refusal``: the audit record of a refused command, in its own transaction, after the
+  command's transaction has ended. It needs no active tenant.
+* ``read_events``: the goal and one page of ``domain_events`` in one transaction.
+
+Stored answers: both POST routes share the key space, so a key can hold the answer of the other
+route. Principal and fingerprint (which covers method, route and goal id) are compared BEFORE the
+stored body is parsed (M1, NEG-13).
+
+``goal_requests`` stores ``principal_id``, ``request_fingerprint``, ``response_status`` (202 for a
+goal, 200 for a command) and ``response_summary`` = the answer (ids, status, version), never the
+request body (D-23).
 ``created_at`` / ``expires_at`` come from the column defaults, so ``expires_at = created_at + 7
 days`` (the migration's CHECK enforces it).
 """
@@ -44,36 +67,62 @@ import sqlalchemy.exc as sa_exc
 from sqlalchemy import Connection, Engine, text
 
 from revenueos_contracts import (
+    AUDIT_LOG_COLUMN_MAP,
     OUTBOX_COLUMN_MAP,
+    AuditRecordV1,
+    CommandOutcome,
+    CommandRefusalReason,
     EventEnvelopeV1,
     GoalAcceptedV1,
+    GoalCommandDecision,
+    GoalCommandResultV1,
+    GoalCommandV1,
     GoalCreateV1,
     GoalReadV1,
+    PausedBudgetAlert,
+    decide_goal_command,
+    parse_event_for_consumer,
 )
 from revenueos_contracts.events import ActorType, GoalCreatedPayloadV1
 from revenueos_contracts.goals import GoalType
 from revenueos_persistence import new_id, tenant_transaction
 
+from . import metrics
+from .audit import CommandAttempt, Refusal, audit_record, audit_row
 from .tokens import Principal
 
 __all__ = [
+    "FAULT_POINT_AFTER_AUDIT_INSERT",
+    "FAULT_POINT_AFTER_EVENT_INSERT",
     "FAULT_POINT_AFTER_GOAL_INSERT",
+    "FAULT_POINT_AFTER_GOAL_UPDATE",
+    "FAULT_POINT_REFUSAL_AUDIT",
     "POLICY_VERSION",
+    "CommandDone",
+    "CommandReplayed",
     "Conflict",
     "Created",
     "DependencyUnavailable",
+    "EventSlice",
+    "ExecuteOutcome",
     "GoalStore",
+    "Refusal",
     "Replayed",
     "StoredRequest",
     "TenantNotActive",
     "TenantUnknown",
     "classify_db_error",
     "decide_existing",
+    "decide_existing_command",
 ]
 
 # No policy engine exists in S01. A static marker recorded on the goal, never a granted policy.
 POLICY_VERSION: Final = "policy@0.0.0-s01"
 FAULT_POINT_AFTER_GOAL_INSERT: Final = "after_goal_insert"
+FAULT_POINT_AFTER_GOAL_UPDATE: Final = "after_goal_update"
+FAULT_POINT_AFTER_EVENT_INSERT: Final = "after_event_insert"
+FAULT_POINT_AFTER_AUDIT_INSERT: Final = "after_audit_insert"
+FAULT_POINT_REFUSAL_AUDIT: Final = "refusal_audit_write"
 
 # SQLSTATEs that mean "a dependency is unavailable or contended; retry later" -> 503.
 _RETRYABLE_SQLSTATES: Final = {
@@ -119,11 +168,23 @@ class _WinnerVanished(Exception):
     """ON CONFLICT skipped but the winner's row is not visible (only possible with a purge)."""
 
 
+class _RefusedInTransaction(Exception):
+    """Ends a command's transaction with a rollback; carries the refusal out."""
+
+    def __init__(self, refusal: Refusal) -> None:
+        self.refusal = refusal
+        super().__init__(refusal.reason.value)
+
+
 @dataclass(frozen=True)
 class StoredRequest:
+    """A key record as stored. ``response_summary`` is NOT parsed here: it may be the answer of the
+    other route. ``decide_existing`` / ``decide_existing_command`` compare first, then parse (M1)."""
+
     principal_id: str
     request_fingerprint: str
-    accepted: GoalAcceptedV1
+    response_status: int
+    response_summary: Any
 
 
 @dataclass(frozen=True)
@@ -144,10 +205,55 @@ class Conflict:
 CreateOutcome = Created | Replayed | Conflict
 
 
+@dataclass(frozen=True)
+class CommandDone:
+    """The command was applied, or there was nothing to change (``result.event_id`` is None)."""
+
+    result: GoalCommandResultV1
+    alert: PausedBudgetAlert | None = None
+
+
+@dataclass(frozen=True)
+class CommandReplayed:
+    result: GoalCommandResultV1
+
+
+ExecuteOutcome = CommandDone | CommandReplayed | Refusal
+
+
+@dataclass(frozen=True)
+class EventSlice:
+    """Events after the requested position, oldest first. ``beyond_end``: the position is after the
+    goal's last event, so the cursor is not valid."""
+
+    envelopes: tuple[EventEnvelopeV1, ...]
+    has_more: bool
+    beyond_end: bool = False
+
+
+def _is_same_request(stored: StoredRequest, principal_sub: str, fingerprint: str, status: int) -> bool:
+    """D-01: same principal AND same fingerprint. Decided before the stored answer is looked at (M1).
+    The fingerprint covers the route, so an equal one with another status is corrupt data."""
+    if stored.principal_id != principal_sub or stored.request_fingerprint != fingerprint:
+        return False
+    if stored.response_status != status:
+        raise RuntimeError("stored idempotency record has an unexpected status")
+    return True
+
+
 def decide_existing(stored: StoredRequest, *, principal_sub: str, fingerprint: str) -> Replayed | Conflict:
-    """D-01: same principal AND same fingerprint -> replay; anything else -> one identical 409."""
-    if stored.principal_id == principal_sub and stored.request_fingerprint == fingerprint:
-        return Replayed(stored.accepted)
+    """``POST /v1/goals``: replay the stored 202, or one identical 409."""
+    if _is_same_request(stored, principal_sub, fingerprint, 202):
+        return Replayed(GoalAcceptedV1.model_validate(stored.response_summary))
+    return Conflict()
+
+
+def decide_existing_command(
+    stored: StoredRequest, *, principal_sub: str, fingerprint: str
+) -> CommandReplayed | Conflict:
+    """``POST /v1/goals/{goal_id}/commands``: replay the stored 200, or one identical 409."""
+    if _is_same_request(stored, principal_sub, fingerprint, 200):
+        return CommandReplayed(GoalCommandResultV1.model_validate(stored.response_summary))
     return Conflict()
 
 
@@ -175,7 +281,7 @@ _INSERT_REQUEST_SQL = text(
     INSERT INTO goal_requests (id, tenant_id, idempotency_key, principal_id, request_fingerprint,
                                goal_id, response_status, response_summary)
     VALUES (:id, :tenant_id, :idempotency_key, :principal_id, :request_fingerprint,
-            :goal_id, 202, CAST(:response_summary AS jsonb))
+            :goal_id, :response_status, CAST(:response_summary AS jsonb))
     ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
     RETURNING id
     """
@@ -207,21 +313,62 @@ _READ_GOAL_SQL = text(
 )
 
 
-def _outbox_insert_sql() -> Any:
-    """Column list derived from the contract (D-02): every envelope field -> its outbox column."""
-    columns = [OUTBOX_COLUMN_MAP[field] for field in EventEnvelopeV1.model_fields]
-    if len(set(columns)) != len(columns) or not all(_IDENT_RE.fullmatch(c) for c in columns):
-        raise RuntimeError("OUTBOX_COLUMN_MAP must map 1:1 to plain identifiers")
-    values = [f"CAST(:{c} AS jsonb)" if c == "payload" else f":{c}" for c in columns]
-    # Identifiers come from the contract constant (checked above), values are bound parameters.
-    return text(f"INSERT INTO outbox_events ({', '.join(columns)}) VALUES ({', '.join(values)})")  # noqa: S608
+# The goal and the transaction's now(): everything ``decide_goal_command`` needs.
+_COMMAND_GOAL_SQL = text(
+    """
+    SELECT status, row_version, interrupted_status, status_entered_at, now() AS db_now
+      FROM goals
+     WHERE tenant_id = :tenant_id AND id = :goal_id
+    """
+)
+
+# Exactly the five columns the app role may update (GOAL_TRANSITION_COLUMNS), guarded by the state read.
+_UPDATE_GOAL_SQL = text(
+    """
+    UPDATE goals
+       SET status = :to_status, row_version = :new_row_version, interrupted_status = :interrupted_status,
+           status_entered_at = now(), updated_at = now()
+     WHERE tenant_id = :tenant_id AND id = :goal_id AND status = :from_status AND row_version = :row_version
+    """
+)
+
+_DB_NOW_SQL = text("SELECT now()")
 
 
-_INSERT_OUTBOX_SQL = _outbox_insert_sql()
+def _insert_sql(table: str, columns: list[str], casts: dict[str, str]) -> Any:
+    """Column list derived from a contract constant, never from input; values are bound parameters."""
+    if len(set(columns)) != len(columns) or not all(_IDENT_RE.fullmatch(c) for c in (table, *columns)):
+        raise RuntimeError("a contract column map must map 1:1 to plain identifiers")
+    values = [f"CAST(:{c} AS {casts[c]})" if c in casts else f":{c}" for c in columns]
+    return text(f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({', '.join(values)})")  # noqa: S608
+
+
+_EVENT_COLUMNS: Final = [OUTBOX_COLUMN_MAP[field] for field in EventEnvelopeV1.model_fields]
+_INSERT_LEDGER_SQL = _insert_sql("domain_events", _EVENT_COLUMNS, {"payload": "jsonb"})
+_INSERT_OUTBOX_SQL = _insert_sql("outbox_events", _EVENT_COLUMNS, {"payload": "jsonb"})
+_INSERT_AUDIT_SQL = _insert_sql("audit_log", list(AUDIT_LOG_COLUMN_MAP.values()), {"actor_roles": "text[]"})
+
+_READ_EVENTS_SQL = text(
+    f"""
+    SELECT {', '.join(_EVENT_COLUMNS)}
+      FROM domain_events
+     WHERE tenant_id = :tenant_id AND aggregate_type = 'goal' AND aggregate_id = :goal_id
+       AND aggregate_version > :after
+     ORDER BY aggregate_version
+     LIMIT :row_limit
+    """  # noqa: S608 - identifiers checked by _insert_sql above
+)
+_LAST_EVENT_SQL = text(
+    """
+    SELECT COALESCE(max(aggregate_version), 0)
+      FROM domain_events
+     WHERE tenant_id = :tenant_id AND aggregate_type = 'goal' AND aggregate_id = :goal_id
+    """
+)
 
 
 def envelope_row(envelope: EventEnvelopeV1) -> dict[str, Any]:
-    """Map the validated envelope 1:1 onto ``outbox_events`` columns (D-02)."""
+    """Map the validated envelope 1:1 onto the envelope columns of both event tables (D-02)."""
     row: dict[str, Any] = {}
     for field, column in OUTBOX_COLUMN_MAP.items():
         value = getattr(envelope, field)
@@ -233,13 +380,54 @@ def envelope_row(envelope: EventEnvelopeV1) -> dict[str, Any]:
     return row
 
 
+def write_event(conn: Connection, envelope: EventEnvelopeV1) -> None:
+    """The only writer of events: the ledger row, then the delivery row, from the same values
+    (S02_DB_RELAY_DESIGN.md §2.4). The caller's transaction holds the change the event reports."""
+    row = envelope_row(envelope)
+    conn.execute(_INSERT_LEDGER_SQL, row)
+    conn.execute(_INSERT_OUTBOX_SQL, row)
+
+
+def _write_audit(conn: Connection, record: AuditRecordV1) -> None:
+    conn.execute(_INSERT_AUDIT_SQL, audit_row(record))
+
+
 def _stored(row: Any) -> StoredRequest:
-    if row.response_status != 202:
-        raise RuntimeError("stored idempotency record has an unexpected status")
     return StoredRequest(
         principal_id=row.principal_id,
         request_fingerprint=row.request_fingerprint,
-        accepted=GoalAcceptedV1.model_validate(row.response_summary),
+        response_status=row.response_status,
+        response_summary=row.response_summary,
+    )
+
+
+def _decide(request: GoalCommandV1, goal: Any) -> GoalCommandDecision:
+    """Steps 10 and 11 on a row of ``_COMMAND_GOAL_SQL``. Database time only, never this host's clock."""
+    return decide_goal_command(
+        request.command,
+        expected_row_version=request.expected_row_version,
+        status=goal.status,
+        row_version=goal.row_version,
+        interrupted_status=goal.interrupted_status,
+        status_entered_at=goal.status_entered_at,
+        db_now=goal.db_now,
+    )
+
+
+def _refusal_of(decision: GoalCommandDecision) -> Refusal:
+    if decision.refusal_reason is None:
+        raise RuntimeError("not a refusal")
+    return Refusal(decision.refusal_reason, decision.from_status, decision.row_version, decision.alert)
+
+
+def _event_from_row(row: Any) -> EventEnvelopeV1:
+    """Read as a consumer (D-29): an unknown payload field is dropped and counted, never shown."""
+    data = {field: getattr(row, column) for field, column in OUTBOX_COLUMN_MAP.items()}
+    return parse_event_for_consumer(
+        data,
+        on_dropped_fields=lambda event_type, dropped: metrics.count(
+            metrics.EVENT_PAYLOAD_FIELDS_DROPPED, dropped, event_type=event_type
+        ),
     )
 
 
@@ -273,6 +461,11 @@ class GoalStore:
             if reason is not None:
                 raise DependencyUnavailable(reason) from None
             raise
+
+    def _fault(self, point: str) -> None:
+        """Test profile only (D-12): a simulated DB fault at a named point inside the transaction."""
+        if self._fault_hook is not None:
+            self._fault_hook.at(point)
 
     # -- public API ------------------------------------------------------------------------
     def ping(self) -> None:
@@ -371,6 +564,7 @@ class GoalStore:
                     "principal_id": principal.sub,
                     "request_fingerprint": fingerprint,
                     "goal_id": goal_id,
+                    "response_status": 202,
                     "response_summary": accepted.model_dump_json(),
                 },
             ).scalar_one_or_none()
@@ -402,9 +596,8 @@ class GoalStore:
                     "policy_version": POLICY_VERSION,
                 },
             )
-            if self._fault_hook is not None:  # test profile only (D-12); a simulated DB fault, raised
-                # INSIDE the transaction so tenant_transaction rolls everything back (SR-05).
-                self._fault_hook.at(FAULT_POINT_AFTER_GOAL_INSERT)
+            # INSIDE the transaction, so tenant_transaction rolls everything back (SR-05).
+            self._fault(FAULT_POINT_AFTER_GOAL_INSERT)
 
             payload = GoalCreatedPayloadV1(
                 goal_id=goal_id, goal_type=GoalType(goal.goal_type), industry_pack=goal.industry_pack
@@ -425,5 +618,201 @@ class GoalStore:
                 trace_id=request_id,
                 payload=payload,
             )
-            conn.execute(_INSERT_OUTBOX_SQL, envelope_row(envelope))
+            write_event(conn, envelope)
         return Created(accepted)
+
+    # -- commands (S02) --------------------------------------------------------------------
+    def execute_command(self, attempt: CommandAttempt, *, idempotency_key: str, fingerprint: str) -> ExecuteOutcome:
+        """Steps 9 to 11 and the write. ``attempt.request`` and ``attempt.goal_id`` are set (step 8)."""
+        request, goal_id = attempt.request, attempt.goal_id
+        if request is None or goal_id is None:
+            raise ValueError("execute_command needs a validated request")
+        for _attempt in range(2):
+            try:
+                return self._db_call(
+                    lambda: self._execute_once(attempt, request, goal_id, idempotency_key, fingerprint)
+                )
+            except _RefusedInTransaction as refused:  # rolled back
+                return refused.refusal
+            except _WinnerVanished:
+                continue
+        raise DependencyUnavailable("idempotency_record_unavailable")
+
+    def _execute_once(
+        self,
+        attempt: CommandAttempt,
+        request: GoalCommandV1,
+        goal_id: uuid.UUID,
+        idempotency_key: str,
+        fingerprint: str,
+    ) -> CommandDone | CommandReplayed:
+        principal = attempt.principal
+        tenant_id = principal.tenant_id
+        goal_ref = {"tenant_id": tenant_id, "goal_id": goal_id}
+        key_ref = {"tenant_id": tenant_id, "idempotency_key": idempotency_key}
+
+        def replay_or_conflict(row: Any) -> CommandReplayed:
+            decided = decide_existing_command(_stored(row), principal_sub=principal.sub, fingerprint=fingerprint)
+            if isinstance(decided, Conflict):
+                raise _RefusedInTransaction(Refusal(CommandRefusalReason.IDEMPOTENCY_KEY_CONFLICT))
+            return decided
+
+        with tenant_transaction(self._engine, tenant_id) as conn:
+            self._require_active(conn, tenant_id)
+            goal = conn.execute(_COMMAND_GOAL_SQL, goal_ref).one_or_none()
+            # After the goal, never before it: see the module docstring.
+            existing = conn.execute(_SELECT_REQUEST_SQL, key_ref).one_or_none()
+            if existing is not None:
+                return replay_or_conflict(existing)
+            if goal is None:  # unknown or another tenant's: the same query, the same answer (A-01)
+                raise _RefusedInTransaction(Refusal(CommandRefusalReason.GOAL_NOT_FOUND))
+
+            decision = _decide(request, goal)
+            if decision.to_status is None:
+                raise _RefusedInTransaction(_refusal_of(decision))
+
+            applied = decision.outcome is CommandOutcome.APPLIED
+            event_id = new_id() if applied else None
+            result = GoalCommandResultV1(
+                goal_id=goal_id,
+                command=request.command,
+                status=decision.to_status,
+                row_version=decision.row_version,
+                event_id=event_id,
+            )
+            inserted = conn.execute(
+                _INSERT_REQUEST_SQL,
+                {
+                    "id": new_id(),
+                    **key_ref,
+                    "principal_id": principal.sub,
+                    "request_fingerprint": fingerprint,
+                    "goal_id": goal_id,
+                    "response_status": 200,
+                    "response_summary": result.model_dump_json(),
+                },
+            ).scalar_one_or_none()
+            if inserted is None:  # lost the race for the key: the winner has committed
+                winner = conn.execute(_SELECT_REQUEST_SQL, key_ref).one_or_none()
+                if winner is None:
+                    raise _WinnerVanished()
+                return replay_or_conflict(winner)
+
+            if event_id is not None:
+                self._apply(conn, attempt, request, decision, goal_ref, event_id, goal.db_now)
+            _write_audit(
+                conn,
+                audit_record(
+                    attempt,
+                    audit_id=new_id(),
+                    db_now=goal.db_now,
+                    outcome=decision.outcome,
+                    from_status=decision.from_status,
+                    to_status=decision.to_status,
+                    row_version=decision.row_version,
+                    event_id=event_id,
+                    alert=decision.alert,
+                ),
+            )
+            self._fault(FAULT_POINT_AFTER_AUDIT_INSERT)
+        return CommandDone(result, decision.alert)
+
+    def _apply(
+        self,
+        conn: Connection,
+        attempt: CommandAttempt,
+        request: GoalCommandV1,
+        decision: GoalCommandDecision,
+        goal_ref: dict[str, uuid.UUID],
+        event_id: uuid.UUID,
+        db_now: datetime,
+    ) -> None:
+        """The goal change and its event. The only code that changes ``row_version`` (N-25)."""
+        if decision.to_status is None or decision.event_type is None:
+            raise RuntimeError("only an applied command changes the goal")
+        updated = conn.execute(
+            _UPDATE_GOAL_SQL,
+            {
+                **goal_ref,
+                "from_status": decision.from_status.value,
+                "row_version": decision.row_version - 1,
+                "to_status": decision.to_status.value,
+                "new_row_version": decision.row_version,
+                "interrupted_status": (
+                    None if decision.interrupted_status is None else decision.interrupted_status.value
+                ),
+            },
+        ).rowcount
+        if updated != 1:  # another command committed first: refuse, never loop (§2.3 rule 8)
+            # Decided again on the goal as it is now, so the record and the alert describe that goal.
+            again = _decide(request, conn.execute(_COMMAND_GOAL_SQL, goal_ref).one())
+            if again.refusal_reason is not CommandRefusalReason.VERSION_CONFLICT:
+                raise RuntimeError("a goal changed without a new row_version")
+            raise _RefusedInTransaction(_refusal_of(again))
+        self._fault(FAULT_POINT_AFTER_GOAL_UPDATE)
+        goal_id = goal_ref["goal_id"]
+        write_event(
+            conn,
+            EventEnvelopeV1(
+                event_id=event_id,
+                event_type=decision.event_type,
+                event_version=1,
+                tenant_id=attempt.principal.tenant_id,
+                aggregate_type="goal",
+                aggregate_id=goal_id,
+                aggregate_version=decision.row_version,
+                occurred_at_utc=db_now,  # the database's now(), not this host's clock (§5.3)
+                correlation_id=attempt.correlation_id,
+                causation_id=None,  # a person's request caused it, not an event
+                actor_type=ActorType.HUMAN,
+                actor_id=attempt.principal.sub,
+                trace_id=attempt.request_id,
+                payload={
+                    "goal_id": str(goal_id),
+                    "from_status": decision.from_status.value,
+                    "to_status": decision.to_status.value,
+                    "reason_code": request.reason_code.value,
+                },
+            ),
+        )
+        self._fault(FAULT_POINT_AFTER_EVENT_INSERT)
+
+    def record_refusal(self, attempt: CommandAttempt, refusal: Refusal) -> None:
+        """The audit record of a refused command, alone in its own transaction (D-36). The caller
+        answers 503 if this raises anything at all."""
+
+        def _record() -> None:
+            with tenant_transaction(self._engine, attempt.principal.tenant_id) as conn:
+                record = audit_record(
+                    attempt,
+                    audit_id=new_id(),
+                    db_now=conn.execute(_DB_NOW_SQL).scalar_one(),
+                    outcome=CommandOutcome.REFUSED,
+                    refusal=refusal,
+                )
+                _write_audit(conn, record)
+                self._fault(FAULT_POINT_REFUSAL_AUDIT)
+
+        self._db_call(_record)
+
+    # -- event read (S02) --------------------------------------------------------------------
+    def read_events(
+        self, *, tenant_id: uuid.UUID, goal_id: uuid.UUID, limit: int, after: int
+    ) -> EventSlice | None:
+        """One page of the goal's committed events after position ``after``; ``None`` = no such goal
+        in this tenant. Reads the permanent ledger, so delivery makes no difference."""
+        ref = {"tenant_id": tenant_id, "goal_id": goal_id}
+
+        def _read() -> tuple[list[Any], bool] | None:
+            with tenant_transaction(self._engine, tenant_id) as conn:
+                if conn.execute(_COMMAND_GOAL_SQL, ref).one_or_none() is None:
+                    return None
+                rows = list(conn.execute(_READ_EVENTS_SQL, {**ref, "after": after, "row_limit": limit + 1}))
+                beyond = not rows and after > conn.execute(_LAST_EVENT_SQL, ref).scalar_one()
+                return rows, beyond
+
+        found = self._db_call(_read)
+        if found is None:
+            return None
+        rows, beyond_end = found
+        return EventSlice(tuple(_event_from_row(row) for row in rows[:limit]), len(rows) > limit, beyond_end)

@@ -8,6 +8,9 @@ every profile. Checks, in this order (the first failing one is reported):
    ``pilot``, ``production``. Unset or empty means ``production`` (§1.1 check 4, D-12, Q-64 (ADR-Q5)).
 2. ``inspector_url`` - ``REVENUEOS_INSPECTOR_DATABASE_URL`` is present (even empty) outside
    local/test (§1.1 check 1, D-06). Only its presence is checked; the API never connects with it.
+2a. ``relay_or_purge_url`` - ``REVENUEOS_RELAY_DATABASE_URL`` or ``REVENUEOS_PURGE_DATABASE_URL``
+   is present (even empty), in EVERY profile (S02_DB_RELAY_DESIGN.md §1.6, D-27): no process gets
+   a string it does not need. Only presence is checked; the value is never read.
 3. ``fault_inject`` - ``REVENUEOS_FAULT_INJECT`` is present (even empty) and the profile is not
    ``test``; or, in ``test``, names an unsupported fault point (§1.1 check 3, D-12).
 4. ``synthetic_key`` - outside local/test the loaded verification key's fingerprint equals the
@@ -27,7 +30,9 @@ every profile. Checks, in this order (the first failing one is reported):
    before anything is connected.
 7. ``db_role`` - in EVERY profile (Q-65 (ADR-Q6), §8.2): the app DSN names a forbidden (superuser) user,
    or the same user as ``REVENUEOS_MIGRATION_DATABASE_URL`` / ``REVENUEOS_INSPECTOR_DATABASE_URL``
-   (parsed, never connected); or the connected role fails
+   (parsed, never connected); or any user other than the API's own role, ``role_catalog.APP_ROLE``
+   (S02-SEC-19), or a second user in the query (``?user=``, which the driver would prefer); or the
+   connected ``current_user`` is not that role; or the connected role fails
    ``revenueos_persistence.assert_db_role_safe(conn, migration_role=resolve_migration_role(env))``
    (superuser, BYPASSRLS, memberships, ownership, is or can become the migration role, ...); or
    (defence in depth, kept until the Security Reviewer drops it) is a member, directly or
@@ -50,11 +55,13 @@ import time
 import unicodedata
 from collections.abc import Callable, Mapping
 from typing import Final
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 from sqlalchemy import Connection, Engine, text
 
 import sqlalchemy.exc as sa_exc
+
+from revenueos_persistence.role_catalog import APP_ROLE
 
 from .config import (
     APP_DSN_ENV,
@@ -63,6 +70,7 @@ from .config import (
     KNOWN_PROFILES,
     LOCAL_TEST_PROFILES,
     MIGRATION_DSN_ENV,
+    OTHER_PROCESS_DSN_ENVS,
     SUPPORTED_FAULT_POINTS,
     SYNTHETIC_TOKEN_IDENTITY,
     TOKEN_IDENTITY_ENV,
@@ -92,6 +100,7 @@ __all__ = [
 CHECKS: Final = (
     "unknown_profile",
     "inspector_url",
+    "relay_or_purge_url",
     "fault_inject",
     "synthetic_key",
     "token_config",
@@ -102,7 +111,15 @@ CHECKS: Final = (
 # Role NAME of the migration role (no secret); Platform's resolve_migration_role reads it too.
 MIGRATION_ROLE_ENV: Final = "REVENUEOS_MIGRATION_DB_ROLE"
 
-TENANT_TABLES: Final = ("tenants", "goals", "goal_requests", "outbox_events")
+TENANT_TABLES: Final = (
+    "tenants",
+    "goals",
+    "goal_requests",
+    "outbox_events",
+    "domain_events",
+    "consumer_inbox",
+    "audit_log",
+)
 
 
 class DatabaseUnavailableAtStartup(RuntimeError):
@@ -126,6 +143,9 @@ def assert_env_profile_safety(env: Mapping[str, str]) -> str:
         raise ProfileSafetyError("unknown_profile", "REVENUEOS_ENV is not a known profile")
     if profile not in LOCAL_TEST_PROFILES and INSPECTOR_DSN_ENV in env:
         raise ProfileSafetyError("inspector_url", f"{INSPECTOR_DSN_ENV} must be absent outside local/test")
+    for var in OTHER_PROCESS_DSN_ENVS:
+        if var in env:
+            raise ProfileSafetyError("relay_or_purge_url", f"{var} must be absent: it belongs to another process")
     if FAULT_INJECT_ENV in env:
         if profile != "test":
             raise ProfileSafetyError("fault_inject", f"{FAULT_INJECT_ENV} is honoured only when REVENUEOS_ENV=test")
@@ -224,6 +244,14 @@ def assert_dsn_roles_distinct(env: Mapping[str, str]) -> str:
             raise ProfileSafetyError("db_role", f"the app DSN resolves to the {what} role")
     if (env.get(MIGRATION_ROLE_ENV) or "").strip() == app_user:
         raise ProfileSafetyError("db_role", "the app DSN resolves to the migration role")
+    # Allowlist, after the specific messages above: the API runs as its own role and as no other
+    # (S02-SEC-19). The name is the reviewed constant. No setting can change it, or that setting
+    # could name the relay or the purge role.
+    if app_user != APP_ROLE:
+        raise ProfileSafetyError("db_role", "the app DSN does not name the API's own role")
+    # The driver lets ``?user=`` win over the user in front of the ``@``.
+    if any(name == "user" for name, _ in parse_qsl(urlsplit(app_dsn).query, keep_blank_values=True)):
+        raise ProfileSafetyError("db_role", "the app DSN names a second user in its query")
     return app_user
 
 
@@ -287,6 +315,8 @@ def assert_db_role_check(engine: Engine, env: Mapping[str, str]) -> None:
             except UnsafeDatabaseRoleError as exc:
                 raise ProfileSafetyError("db_role", "runtime DB role refused: " + ",".join(exc.problems)) from None
             problems: list[str] = []
+            if current != APP_ROLE:  # what the server says, whatever the DSN said
+                problems.append("not_the_app_role")
             if current in migration_roles:
                 problems.append("is_migration_role")
             if int(conn.execute(_DANGEROUS_MEMBERSHIP_SQL).scalar_one()) != 0:

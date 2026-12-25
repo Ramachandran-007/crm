@@ -1,0 +1,177 @@
+{
+  "$defs": {
+    "ActorType": {
+      "enum": [
+        "human",
+        "agent",
+        "system"
+      ],
+      "title": "ActorType",
+      "type": "string"
+    },
+    "CommandReasonCode": {
+      "description": "Why the caller acts. Recorded, never used to decide anything.\n\nClosed list, confirmed by the security reviewer (S02_SECURITY_REVIEW.md\n§3.2). A new value needs a contract MINOR, the reviewer's confirmation, and\nconsumers deployed before producers.",
+      "enum": [
+        "operator_request",
+        "safety_stop",
+        "review_needed",
+        "review_completed",
+        "no_longer_needed",
+        "created_in_error"
+      ],
+      "title": "CommandReasonCode",
+      "type": "string"
+    },
+    "GoalCreatedEventDataV1": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/GoalStatus"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "GoalCreatedEventDataV1",
+      "type": "object"
+    },
+    "GoalEventItemV1": {
+      "additionalProperties": false,
+      "description": "A projection of one event. Never the envelope: no tenant, actor id,\ncorrelation, causation or trace id, and no delivery state.",
+      "properties": {
+        "actor_type": {
+          "$ref": "#/$defs/ActorType"
+        },
+        "aggregate_version": {
+          "minimum": 1,
+          "title": "Aggregate Version",
+          "type": "integer"
+        },
+        "data": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GoalCreatedEventDataV1"
+            },
+            {
+              "$ref": "#/$defs/GoalStatusChangeEventDataV1"
+            }
+          ],
+          "title": "Data"
+        },
+        "event_id": {
+          "format": "uuid",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "event_type": {
+          "enum": [
+            "goal.created",
+            "goal.paused",
+            "goal.resumed",
+            "goal.cancelled"
+          ],
+          "title": "Event Type",
+          "type": "string"
+        },
+        "event_version": {
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Event Version",
+          "type": "integer"
+        },
+        "occurred_at_utc": {
+          "format": "date-time",
+          "title": "Occurred At Utc",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "event_type",
+        "event_version",
+        "aggregate_version",
+        "occurred_at_utc",
+        "actor_type",
+        "data"
+      ],
+      "title": "GoalEventItemV1",
+      "type": "object"
+    },
+    "GoalStatus": {
+      "enum": [
+        "accepted",
+        "planning",
+        "running",
+        "awaiting_approval",
+        "paused",
+        "paused_budget",
+        "blocked",
+        "completed",
+        "failed",
+        "cancelled"
+      ],
+      "title": "GoalStatus",
+      "type": "string"
+    },
+    "GoalStatusChangeEventDataV1": {
+      "additionalProperties": false,
+      "properties": {
+        "from_status": {
+          "$ref": "#/$defs/GoalStatus"
+        },
+        "reason_code": {
+          "$ref": "#/$defs/CommandReasonCode"
+        },
+        "to_status": {
+          "$ref": "#/$defs/GoalStatus"
+        }
+      },
+      "required": [
+        "from_status",
+        "to_status",
+        "reason_code"
+      ],
+      "title": "GoalStatusChangeEventDataV1",
+      "type": "object"
+    }
+  },
+  "$id": "urn:revenueos:contracts:goal_event_page.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "200 answer: the goal's committed events, oldest first.",
+  "properties": {
+    "events": {
+      "items": {
+        "$ref": "#/$defs/GoalEventItemV1"
+      },
+      "maxItems": 100,
+      "title": "Events",
+      "type": "array"
+    },
+    "goal_id": {
+      "format": "uuid",
+      "title": "Goal Id",
+      "type": "string"
+    },
+    "has_more": {
+      "description": "More events were committed when the page was read",
+      "title": "Has More",
+      "type": "boolean"
+    },
+    "next_cursor": {
+      "description": "Opaque. Send it back unchanged to continue or to poll.",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$",
+      "title": "Next Cursor",
+      "type": "string"
+    }
+  },
+  "required": [
+    "goal_id",
+    "events",
+    "next_cursor",
+    "has_more"
+  ],
+  "title": "GoalEventPageV1",
+  "type": "object",
+  "x-revenueos-contracts-version": "0.4.0"
+}

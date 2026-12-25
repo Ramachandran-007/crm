@@ -1,0 +1,5 @@
+{
+  "command": "pause",
+  "expected_row_version": 1,
+  "reason_code": "operator_request"
+}

@@ -1,0 +1,854 @@
+﻿2026-12-25T17:05:14.8388100Z Current runner version: '2.338.2'
+2026-12-25T17:05:14.8411474Z ##[group]Runner Image Provisioner
+2026-12-25T17:05:14.8412297Z Hosted Compute Agent
+2026-12-25T17:05:14.8412918Z Version: 20261111.635
+2026-12-25T17:05:14.8413781Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-25T17:05:14.8414489Z Build Date: 2026-11-11T01:49:01Z
+2026-12-25T17:05:14.8415104Z Worker ID: {63b3d5ed-d713-402f-b39d-e57a863ae310}
+2026-12-25T17:05:14.8415759Z Region: westus3
+2026-12-25T17:05:14.8416265Z Cloud: Azure
+2026-12-25T17:05:14.8416780Z ##[endgroup]
+2026-12-25T17:05:14.8418187Z ##[group]Operating System
+2026-12-25T17:05:14.8418804Z Ubuntu
+2026-12-25T17:05:14.8419280Z 24.04.5
+2026-12-25T17:05:14.8419838Z LTS
+2026-12-25T17:05:14.8420345Z ##[endgroup]
+2026-12-25T17:05:14.8420873Z ##[group]Runner Image
+2026-12-25T17:05:14.8421429Z Image: ubuntu-24.04
+2026-12-25T17:05:14.8421935Z Version: 20261129.29.1
+2026-12-25T17:05:14.8423108Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-25T17:05:14.8424610Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-25T17:05:14.8425466Z ##[endgroup]
+2026-12-25T17:05:14.8426499Z ##[group]GITHUB_TOKEN Permissions
+2026-12-25T17:05:14.8428328Z Contents: read
+2026-12-25T17:05:14.8428846Z Metadata: read
+2026-12-25T17:05:14.8429406Z ##[endgroup]
+2026-12-25T17:05:14.8431321Z Secret source: Actions
+2026-12-25T17:05:14.8432249Z Cache mode: write
+2026-12-25T17:05:14.8432889Z Prepare workflow directory
+2026-12-25T17:05:14.8860620Z Prepare all required actions
+2026-12-25T17:05:14.8907018Z Getting action download info
+2026-12-25T17:05:15.3064900Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-25T17:05:15.4644773Z Download action repository 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951' (SHA:36300bab3f61b84e19f32b6bd26b7897f3c7e951)
+2026-12-25T17:05:16.1638757Z Download action repository 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+2026-12-25T17:05:16.3278085Z Complete job name: S01 gate G4 (failure injection 5/5 + Q-100 SRQ-3 on the throwaway stack)
+2026-12-25T17:05:16.4214776Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-12-25T17:05:16.4215890Z with:
+2026-12-25T17:05:16.4216393Z   persist-credentials: false
+2026-12-25T17:05:16.4217041Z   repository: Ramachandran-007/crm
+2026-12-25T17:05:16.4221182Z   token: ***
+2026-12-25T17:05:16.4221690Z   ssh-strict: true
+2026-12-25T17:05:16.4222205Z   ssh-user: git
+2026-12-25T17:05:16.4222710Z   clean: true
+2026-12-25T17:05:16.4223397Z   sparse-checkout-cone-mode: true
+2026-12-25T17:05:16.4224036Z   fetch-depth: 1
+2026-12-25T17:05:16.4224551Z   fetch-tags: false
+2026-12-25T17:05:16.4225088Z   show-progress: true
+2026-12-25T17:05:16.4225639Z   lfs: false
+2026-12-25T17:05:16.4226136Z   submodules: false
+2026-12-25T17:05:16.4226678Z   set-safe-directory: true
+2026-12-25T17:05:16.4227324Z   allow-unsafe-pr-checkout: false
+2026-12-25T17:05:16.4228204Z env:
+2026-12-25T17:05:16.4228676Z   UV_VERSION: 0.11.32
+2026-12-25T17:05:16.4229260Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-25T17:05:16.4229907Z   PY_COLORS: 0
+2026-12-25T17:05:16.4230409Z   REVENUEOS_ENV: test
+2026-12-25T17:05:16.4230940Z ##[endgroup]
+2026-12-25T17:05:16.6675686Z Syncing repository: Ramachandran-007/crm
+2026-12-25T17:05:16.6678134Z ##[group]Getting Git version info
+2026-12-25T17:05:16.6678997Z Working directory is '/home/runner/work/crm/crm'
+2026-12-25T17:05:16.6680578Z [command]/usr/bin/git version
+2026-12-25T17:05:16.6734167Z git version 2.56.1
+2026-12-25T17:05:16.6760258Z ##[endgroup]
+2026-12-25T17:05:16.6772145Z Temporarily overriding HOME='/home/runner/work/_temp/931cd8ce-6bff-4c16-97f0-1794a41caefb' before making global git config changes
+2026-12-25T17:05:16.6779664Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-25T17:05:16.6781529Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/crm/crm
+2026-12-25T17:05:16.6825495Z Deleting the contents of '/home/runner/work/crm/crm'
+2026-12-25T17:05:16.6828731Z ##[group]Determining repository object format
+2026-12-25T17:05:16.6830645Z ##[endgroup]
+2026-12-25T17:05:16.6831675Z ##[group]Initializing the repository
+2026-12-25T17:05:16.6836180Z [command]/usr/bin/git init /home/runner/work/crm/crm
+2026-12-25T17:05:16.6934085Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-25T17:05:16.6936504Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-25T17:05:16.6938735Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-25T17:05:16.6940462Z hint: call:
+2026-12-25T17:05:16.6941377Z hint:
+2026-12-25T17:05:16.6942643Z hint: 	git config --global init.defaultBranch <name>
+2026-12-25T17:05:16.6944138Z hint:
+2026-12-25T17:05:16.6945484Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-25T17:05:16.6947606Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-25T17:05:16.6949230Z hint:
+2026-12-25T17:05:16.6950200Z hint: 	git branch -m <name>
+2026-12-25T17:05:16.6951262Z hint:
+2026-12-25T17:05:16.6952725Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-25T17:05:16.6955138Z Initialized empty Git repository in /home/runner/work/crm/crm/.git/
+2026-12-25T17:05:16.6958769Z [command]/usr/bin/git remote add origin https://github.com/Ramachandran-007/crm
+2026-12-25T17:05:16.7007575Z ##[endgroup]
+2026-12-25T17:05:16.7009275Z ##[group]Disabling automatic garbage collection
+2026-12-25T17:05:16.7013798Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-25T17:05:16.7043649Z ##[endgroup]
+2026-12-25T17:05:16.7046292Z ##[group]Setting up auth
+2026-12-25T17:05:16.7047836Z Removing SSH command configuration
+2026-12-25T17:05:16.7050724Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-25T17:05:16.7090052Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-25T17:05:16.7445515Z Removing HTTP extra header
+2026-12-25T17:05:16.7448214Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-25T17:05:16.7516420Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-25T17:05:16.7726786Z Removing includeIf entries pointing to credentials config files
+2026-12-25T17:05:16.7732938Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-25T17:05:16.7766450Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-25T17:05:16.7945966Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-9e1cf5b2-db16-491d-b8e9-acbbf5f6f464.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-25T17:05:16.7981703Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/crm/crm/.git.path /home/runner/work/_temp/git-credentials-9e1cf5b2-db16-491d-b8e9-acbbf5f6f464.config
+2026-12-25T17:05:16.8012850Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-9e1cf5b2-db16-491d-b8e9-acbbf5f6f464.config
+2026-12-25T17:05:16.8040062Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-9e1cf5b2-db16-491d-b8e9-acbbf5f6f464.config
+2026-12-25T17:05:16.8067345Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-9e1cf5b2-db16-491d-b8e9-acbbf5f6f464.config
+2026-12-25T17:05:16.8100742Z ##[endgroup]
+2026-12-25T17:05:16.8109490Z ##[group]Fetching the repository
+2026-12-25T17:05:16.8110998Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +12e2e3832522c0d22847b97b87e78c8772655628:refs/remotes/pull/2/merge
+2026-12-25T17:05:17.6555707Z From https://github.com/Ramachandran-007/crm
+2026-12-25T17:05:17.6558717Z  * [new ref]         12e2e3832522c0d22847b97b87e78c8772655628 -> pull/2/merge
+2026-12-25T17:05:17.6564815Z ##[endgroup]
+2026-12-25T17:05:17.6567514Z ##[group]Determining the checkout info
+2026-12-25T17:05:17.6570621Z ##[endgroup]
+2026-12-25T17:05:17.6572702Z [command]/usr/bin/git sparse-checkout disable
+2026-12-25T17:05:17.6625978Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-25T17:05:17.6655634Z ##[group]Checking out the ref
+2026-12-25T17:05:17.6659018Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/2/merge
+2026-12-25T17:05:17.7036916Z Note: switching to 'refs/remotes/pull/2/merge'.
+2026-12-25T17:05:17.7038040Z 
+2026-12-25T17:05:17.7038810Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-25T17:05:17.7040742Z changes and commit them, and you can discard any commits you make in this
+2026-12-25T17:05:17.7042677Z state without impacting any branches by switching back to a branch.
+2026-12-25T17:05:17.7044415Z 
+2026-12-25T17:05:17.7045211Z If you want to create a new branch to retain commits you create, you may
+2026-12-25T17:05:17.7046990Z do so (now or later) by using -c with the switch command. Example:
+2026-12-25T17:05:17.7048132Z 
+2026-12-25T17:05:17.7048572Z   git switch -c <new-branch-name>
+2026-12-25T17:05:17.7049464Z 
+2026-12-25T17:05:17.7050064Z Or undo this operation with:
+2026-12-25T17:05:17.7050883Z 
+2026-12-25T17:05:17.7051455Z   git switch -
+2026-12-25T17:05:17.7052128Z 
+2026-12-25T17:05:17.7053086Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-25T17:05:17.7054639Z 
+2026-12-25T17:05:17.7056187Z HEAD is now at 12e2e38 Merge 4d62b9b5886cae50f9f14dda27f0ab87e4f48497 into 4b242b7bd3f8c9a7d89d39c97c88e7144b290944
+2026-12-25T17:05:17.7061237Z ##[endgroup]
+2026-12-25T17:05:17.7091682Z [command]/usr/bin/git log -1 --format=%H
+2026-12-25T17:05:17.7116112Z 12e2e3832522c0d22847b97b87e78c8772655628
+2026-12-25T17:05:17.7124053Z ##[group]Removing auth
+2026-12-25T17:05:17.7125424Z Removing SSH command configuration
+2026-12-25T17:05:17.7127824Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-25T17:05:17.7157076Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-25T17:05:17.7334550Z Removing HTTP extra header
+2026-12-25T17:05:17.7337251Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-25T17:05:17.7370311Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-25T17:05:17.7547527Z Removing includeIf entries pointing to credentials config files
+2026-12-25T17:05:17.7550339Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-25T17:05:17.7575530Z includeif.gitdir:/home/runner/work/crm/crm/.git.path
+2026-12-25T17:05:17.7577834Z includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path
+2026-12-25T17:05:17.7579699Z includeif.gitdir:/github/workspace/.git.path
+2026-12-25T17:05:17.7581379Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-25T17:05:17.7586061Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/crm/crm/.git.path
+2026-12-25T17:05:17.7605662Z /home/runner/work/_temp/git-credentials-9e1cf5b2-db16-491d-b8e9-acbbf5f6f464.config
+2026-12-25T17:05:17.7617604Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/crm/crm/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-9e1cf5b2\-db16\-491d\-b8e9\-acbbf5f6f464\.config
+2026-12-25T17:05:17.7650089Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path
+2026-12-25T17:05:17.7672242Z /home/runner/work/_temp/git-credentials-9e1cf5b2-db16-491d-b8e9-acbbf5f6f464.config
+2026-12-25T17:05:17.7683383Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-9e1cf5b2\-db16\-491d\-b8e9\-acbbf5f6f464\.config
+2026-12-25T17:05:17.7716300Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-25T17:05:17.7742072Z /github/runner_temp/git-credentials-9e1cf5b2-db16-491d-b8e9-acbbf5f6f464.config
+2026-12-25T17:05:17.7753014Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-9e1cf5b2\-db16\-491d\-b8e9\-acbbf5f6f464\.config
+2026-12-25T17:05:17.7786171Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-25T17:05:17.7809676Z /github/runner_temp/git-credentials-9e1cf5b2-db16-491d-b8e9-acbbf5f6f464.config
+2026-12-25T17:05:17.7820187Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-9e1cf5b2\-db16\-491d\-b8e9\-acbbf5f6f464\.config
+2026-12-25T17:05:17.7850474Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-25T17:05:17.8024385Z Removing credentials config '/home/runner/work/_temp/git-credentials-9e1cf5b2-db16-491d-b8e9-acbbf5f6f464.config'
+2026-12-25T17:05:17.8033036Z ##[endgroup]
+2026-12-25T17:05:17.8439430Z ##[group]Run astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+2026-12-25T17:05:17.8440907Z with:
+2026-12-25T17:05:17.8441736Z   version: 0.11.32
+2026-12-25T17:05:17.8442630Z   enable-cache: false
+2026-12-25T17:05:17.8443717Z   activate-environment: false
+2026-12-25T17:05:17.8444775Z   no-project: false
+2026-12-25T17:05:17.8445791Z   working-directory: /home/runner/work/crm/crm
+2026-12-25T17:05:17.8447011Z   require-checksums: false
+2026-12-25T17:05:17.8455374Z   github-token: ***
+2026-12-25T17:05:17.8457473Z   cache-dependency-glob: **/*requirements*.txt
+**/*requirements*.in
+**/*constraints*.txt
+**/*constraints*.in
+**/pyproject.toml
+**/uv.lock
+**/*.py.lock
+
+2026-12-25T17:05:17.8459795Z   restore-cache: true
+2026-12-25T17:05:17.8460712Z   save-cache: auto
+2026-12-25T17:05:17.8461594Z   prune-cache: false
+2026-12-25T17:05:17.8462512Z   cache-python: false
+2026-12-25T17:05:17.8463624Z   ignore-nothing-to-cache: false
+2026-12-25T17:05:17.8464754Z   ignore-empty-workdir: false
+2026-12-25T17:05:17.8465841Z   download-from-astral-mirror: true
+2026-12-25T17:05:17.8466970Z   add-problem-matchers: true
+2026-12-25T17:05:17.8467968Z   quiet: false
+2026-12-25T17:05:17.8468853Z   resolution-strategy: highest
+2026-12-25T17:05:17.8469833Z env:
+2026-12-25T17:05:17.8470620Z   UV_VERSION: 0.11.32
+2026-12-25T17:05:17.8471567Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-25T17:05:17.8472560Z   PY_COLORS: 0
+2026-12-25T17:05:17.8473464Z   REVENUEOS_ENV: test
+2026-12-25T17:05:17.8474360Z ##[endgroup]
+2026-12-25T17:05:18.0270605Z Fetching manifest data from https://releases.astral.sh/github/versions/main/v1/uv.ndjson ...
+2026-12-25T17:05:18.1422865Z Downloading uv from "https://releases.astral.sh/github/uv/releases/download/0.11.32/uv-x86_64-unknown-linux-gnu.tar.gz" ...
+2026-12-25T17:05:18.3990459Z [command]/usr/bin/tar xz --warning=no-unknown-keyword --overwrite -C /home/runner/work/_temp/e5583246-90cc-4252-aaac-1cc0f247bc3b -f /home/runner/work/_temp/30d97837-bfa8-43bd-a992-c61a8094c48a
+2026-12-25T17:05:18.8950219Z Added /home/runner/.local/bin to the path
+2026-12-25T17:05:18.8952463Z Added /opt/hostedtoolcache/uv/0.11.32/x86_64 to the path
+2026-12-25T17:05:18.8956202Z Set UV_PYTHON_INSTALL_DIR to /home/runner/work/_temp/uv-python-dir
+2026-12-25T17:05:18.8958011Z Added /home/runner/work/_temp/uv-python-dir to the path
+2026-12-25T17:05:18.8981062Z Successfully installed uv version 0.11.32
+2026-12-25T17:05:19.1091426Z ##[group]Run cp infra/local/.env.example infra/local/.env
+2026-12-25T17:05:19.1092949Z [36;1mcp infra/local/.env.example infra/local/.env[0m
+2026-12-25T17:05:19.1130826Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-25T17:05:19.1132027Z env:
+2026-12-25T17:05:19.1132754Z   UV_VERSION: 0.11.32
+2026-12-25T17:05:19.1133860Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-25T17:05:19.1134781Z   PY_COLORS: 0
+2026-12-25T17:05:19.1135564Z   REVENUEOS_ENV: test
+2026-12-25T17:05:19.1136639Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-25T17:05:19.1137869Z ##[endgroup]
+2026-12-25T17:05:19.1308978Z ##[group]Run make bootstrap
+2026-12-25T17:05:19.1309923Z [36;1mmake bootstrap[0m
+2026-12-25T17:05:19.1338820Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-25T17:05:19.1340017Z env:
+2026-12-25T17:05:19.1340774Z   UV_VERSION: 0.11.32
+2026-12-25T17:05:19.1341633Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-25T17:05:19.1342518Z   PY_COLORS: 0
+2026-12-25T17:05:19.1343398Z   REVENUEOS_ENV: test
+2026-12-25T17:05:19.1344440Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-25T17:05:19.1345609Z ##[endgroup]
+2026-12-25T17:05:19.1639911Z command -v uv >/dev/null || { echo "make: prerequisite missing: uv 0.11.32 (https://docs.astral.sh/uv/)" >&2; exit 2; }
+2026-12-25T17:05:19.1644266Z uv --version | grep -q "^uv 0.11.32\b" || { echo "make: uv 0.11.32 required, found '$(uv --version)'" >&2; exit 2; }
+2026-12-25T17:05:19.1647515Z uv sync --locked --all-packages --all-extras \
+2026-12-25T17:05:19.1652646Z   || { echo "make: uv sync failed. If uv reports 'Workspace members must be declared as workspace sources', a member (apps/api) still uses a path source; it must use { workspace = true } (see pyproject.toml)." >&2; exit 1; }
+2026-12-25T17:05:19.1657503Z uv venv --allow-existing --python 3.13 tests/.venv
+2026-12-25T17:05:19.1658797Z mkdir -p build
+2026-12-25T17:05:19.1660226Z # QA venv: tests/requirements-test.txt pins, constrained to the versions in uv.lock so both agree.
+2026-12-25T17:05:19.1662658Z uv export --frozen --all-packages --all-extras --no-emit-workspace --no-hashes --format requirements.txt \
+2026-12-25T17:05:19.1664734Z   -o build/lock-constraints.txt >/dev/null
+2026-12-25T17:05:19.1666496Z uv pip install --python tests/.venv/bin/python -c build/lock-constraints.txt -r tests/requirements-test.txt
+2026-12-25T17:05:19.1669986Z # All three workspace packages: contracts for the schema tests, and api (with persistence, which it needs)
+2026-12-25T17:05:19.1672499Z # for tests/security/unit, which imports revenueos_api and is a hard error in gate mode without it.
+2026-12-25T17:05:19.1674731Z uv pip install --python tests/.venv/bin/python -c build/lock-constraints.txt \
+2026-12-25T17:05:19.1676547Z   -e packages/contracts -e packages/persistence -e apps/api -e apps/workers
+2026-12-25T17:05:19.1678362Z echo "bootstrap: Python done. JS (pnpm) dependencies: not applicable until S06."
+2026-12-25T17:05:19.3038095Z Downloading cpython-3.13.14-linux-x86_64-gnu (download) (33.2MiB)
+2026-12-25T17:05:19.9859315Z  Downloaded cpython-3.13.14-linux-x86_64-gnu (download)
+2026-12-25T17:05:20.1308071Z Using CPython 3.13.14
+2026-12-25T17:05:20.1308500Z Creating virtual environment at: .venv
+2026-12-25T17:05:20.1404243Z Resolved 67 packages in 1ms
+2026-12-25T17:05:20.1521756Z    Building revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-25T17:05:20.1527181Z    Building revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-25T17:05:20.1532172Z    Building revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-25T17:05:20.1535688Z    Building revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-25T17:05:20.1739392Z Downloading ruff (10.2MiB)
+2026-12-25T17:05:20.1741032Z Downloading sqlalchemy (4.5MiB)
+2026-12-25T17:05:20.1845338Z Downloading cryptography (4.7MiB)
+2026-12-25T17:05:20.1848470Z Downloading pygments (1.2MiB)
+2026-12-25T17:05:20.1854155Z Downloading pydantic-core (2.2MiB)
+2026-12-25T17:05:20.1855431Z Downloading psycopg-binary (3.7MiB)
+2026-12-25T17:05:20.1857521Z Downloading ast-serialize (1.3MiB)
+2026-12-25T17:05:20.1863689Z Downloading mypy (14.8MiB)
+2026-12-25T17:05:20.1866531Z Downloading pip (1.9MiB)
+2026-12-25T17:05:20.4258165Z  Downloaded ast-serialize
+2026-12-25T17:05:20.5263326Z  Downloaded pydantic-core
+2026-12-25T17:05:20.5995315Z  Downloaded psycopg-binary
+2026-12-25T17:05:21.1420666Z  Downloaded ruff
+2026-12-25T17:05:21.1501701Z  Downloaded cryptography
+2026-12-25T17:05:21.3484713Z  Downloaded sqlalchemy
+2026-12-25T17:05:21.4394730Z  Downloaded pygments
+2026-12-25T17:05:21.7575000Z  Downloaded pip
+2026-12-25T17:05:21.8264358Z       Built revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-25T17:05:21.8574680Z       Built revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-25T17:05:21.8714543Z  Downloaded mypy
+2026-12-25T17:05:21.8867866Z       Built revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-25T17:05:21.8951467Z       Built revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-25T17:05:21.8974196Z Prepared 66 packages in 1.75s
+2026-12-25T17:05:21.9381220Z Installed 66 packages in 42ms
+2026-12-25T17:05:21.9381804Z  + alembic==1.20.1
+2026-12-25T17:05:21.9382381Z  + annotated-doc==0.0.7
+2026-12-25T17:05:21.9382891Z  + annotated-types==0.8.0
+2026-12-25T17:05:21.9383498Z  + anyio==4.16.0
+2026-12-25T17:05:21.9384032Z  + ast-serialize==0.13.1
+2026-12-25T17:05:21.9384500Z  + boolean-py==5.0
+2026-12-25T17:05:21.9384868Z  + cachecontrol==0.15.0
+2026-12-25T17:05:21.9385376Z  + certifi==2026.11.20
+2026-12-25T17:05:21.9385851Z  + cffi==2.1.1
+2026-12-25T17:05:21.9386392Z  + charset-normalizer==3.5.3
+2026-12-25T17:05:21.9386917Z  + click==8.5.1
+2026-12-25T17:05:21.9387368Z  + cryptography==51.0.1
+2026-12-25T17:05:21.9387937Z  + cyclonedx-python-lib==11.14.0
+2026-12-25T17:05:21.9388414Z  + defusedxml==0.7.1
+2026-12-25T17:05:21.9388920Z  + fastapi==0.168.0
+2026-12-25T17:05:21.9389363Z  + filelock==4.5.1
+2026-12-25T17:05:21.9389774Z  + h11==0.16.0
+2026-12-25T17:05:21.9390550Z  + httpcore==1.0.9
+2026-12-25T17:05:21.9391498Z  + httpx==0.29.0
+2026-12-25T17:05:21.9392341Z  + idna==3.22
+2026-12-25T17:05:21.9392881Z  + iniconfig==2.3.1
+2026-12-25T17:05:21.9393537Z  + librt==0.17.0
+2026-12-25T17:05:21.9394110Z  + license-expression==30.4.4
+2026-12-25T17:05:21.9394615Z  + mako==1.4.3
+2026-12-25T17:05:21.9395096Z  + markdown-it-py==4.3.0
+2026-12-25T17:05:21.9395641Z  + markupsafe==3.0.4
+2026-12-25T17:05:21.9396089Z  + mdurl==0.1.2
+2026-12-25T17:05:21.9396594Z  + msgpack==1.2.4
+2026-12-25T17:05:21.9397094Z  + mypy==2.4.1
+2026-12-25T17:05:21.9397489Z  + mypy-extensions==1.2.0
+2026-12-25T17:05:21.9397883Z  + opentelemetry-api==1.46.1
+2026-12-25T17:05:21.9398275Z  + packageurl-python==0.17.6
+2026-12-25T17:05:21.9398612Z  + packaging==26.4
+2026-12-25T17:05:21.9398886Z  + pathspec==1.1.1
+2026-12-25T17:05:21.9399147Z  + pip==26.3.1
+2026-12-25T17:05:21.9399480Z  + pip-api==0.0.35
+2026-12-25T17:05:21.9399760Z  + pip-audit==2.10.1
+2026-12-25T17:05:21.9400072Z  + pip-requirements-parser==32.0.1
+2026-12-25T17:05:21.9400421Z  + platformdirs==4.14.10
+2026-12-25T17:05:21.9400728Z  + pluggy==1.7.0
+2026-12-25T17:05:21.9401051Z  + psycopg==3.3.10
+2026-12-25T17:05:21.9401327Z  + psycopg-binary==3.3.10
+2026-12-25T17:05:21.9401634Z  + py-serializable==2.2.0
+2026-12-25T17:05:21.9401942Z  + pycparser==3.12
+2026-12-25T17:05:21.9402211Z  + pydantic==2.14.4
+2026-12-25T17:05:21.9402531Z  + pydantic-core==2.50.5
+2026-12-25T17:05:21.9402822Z  + pygments==2.21.0
+2026-12-25T17:05:21.9403078Z  + pyparsing==3.3.3
+2026-12-25T17:05:21.9403714Z  + pytest==9.2.0
+2026-12-25T17:05:21.9404069Z  + requests==2.34.2
+2026-12-25T17:05:21.9404507Z  + revenueos-api==0.1.0 (from file:///home/runner/work/crm/crm/apps/api)
+2026-12-25T17:05:21.9405307Z  + revenueos-contracts==0.4.0 (from file:///home/runner/work/crm/crm/packages/contracts)
+2026-12-25T17:05:21.9405933Z  + revenueos-persistence==0.1.0 (from file:///home/runner/work/crm/crm/packages/persistence)
+2026-12-25T17:05:21.9406569Z  + revenueos-workers==0.1.0 (from file:///home/runner/work/crm/crm/apps/workers)
+2026-12-25T17:05:21.9407035Z  + rich==15.0.0
+2026-12-25T17:05:21.9407313Z  + ruff==0.17.7
+2026-12-25T17:05:21.9407603Z  + sortedcontainers==2.4.0
+2026-12-25T17:05:21.9407924Z  + sqlalchemy==2.1.10
+2026-12-25T17:05:21.9408248Z  + starlette==1.10.0
+2026-12-25T17:05:21.9408550Z  + tomli==2.5.0
+2026-12-25T17:05:21.9408821Z  + tomli-w==1.2.0
+2026-12-25T17:05:21.9409115Z  + typing-extensions==4.16.0
+2026-12-25T17:05:21.9409430Z  + typing-inspection==0.4.5
+2026-12-25T17:05:21.9409865Z  + tzdata==2026.6
+2026-12-25T17:05:21.9410164Z  + urllib3==2.8.0
+2026-12-25T17:05:21.9410417Z  + uvicorn==0.56.0
+2026-12-25T17:05:22.1051317Z Using CPython 3.13.14
+2026-12-25T17:05:22.1051962Z Creating virtual environment at: tests/.venv
+2026-12-25T17:05:22.1061170Z Activate with: tests/.venv/bin/activate
+2026-12-25T17:05:22.2772384Z Using Python 3.13.14 environment at: tests/.venv
+2026-12-25T17:05:22.4132182Z Resolved 18 packages in 135ms
+2026-12-25T17:05:22.4196133Z Prepared 1 package in 5ms
+2026-12-25T17:05:22.4281029Z Installed 18 packages in 8ms
+2026-12-25T17:05:22.4281738Z  + anyio==4.16.0
+2026-12-25T17:05:22.4282218Z  + certifi==2026.11.20
+2026-12-25T17:05:22.4282687Z  + cffi==2.1.1
+2026-12-25T17:05:22.4283339Z  + cryptography==51.0.1
+2026-12-25T17:05:22.4283853Z  + h11==0.16.0
+2026-12-25T17:05:22.4284270Z  + httpcore==1.0.9
+2026-12-25T17:05:22.4284842Z  + httpx==0.29.0
+2026-12-25T17:05:22.4285213Z  + idna==3.22
+2026-12-25T17:05:22.4285632Z  + iniconfig==2.3.1
+2026-12-25T17:05:22.4286091Z  + packaging==26.4
+2026-12-25T17:05:22.4286545Z  + pluggy==1.7.0
+2026-12-25T17:05:22.4287026Z  + psycopg==3.3.10
+2026-12-25T17:05:22.4287442Z  + psycopg-binary==3.3.10
+2026-12-25T17:05:22.4287938Z  + psycopg-pool==3.3.4
+2026-12-25T17:05:22.4288558Z  + pycparser==3.12
+2026-12-25T17:05:22.4289122Z  + pygments==2.21.0
+2026-12-25T17:05:22.4289713Z  + pytest==9.2.0
+2026-12-25T17:05:22.4290187Z  + typing-extensions==4.16.0
+2026-12-25T17:05:22.5821129Z Using Python 3.13.14 environment at: tests/.venv
+2026-12-25T17:05:22.7951019Z Resolved 28 packages in 211ms
+2026-12-25T17:05:22.7963671Z    Building revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-25T17:05:22.7965036Z    Building revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-25T17:05:22.7966387Z    Building revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-25T17:05:22.7967748Z    Building revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-25T17:05:23.9254609Z       Built revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-25T17:05:23.9267707Z       Built revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-25T17:05:23.9339128Z       Built revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-25T17:05:23.9345392Z       Built revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-25T17:05:23.9351568Z Prepared 4 packages in 1.13s
+2026-12-25T17:05:23.9487840Z Installed 19 packages in 13ms
+2026-12-25T17:05:23.9488408Z  + alembic==1.20.1
+2026-12-25T17:05:23.9488824Z  + annotated-doc==0.0.7
+2026-12-25T17:05:23.9582617Z  + annotated-types==0.8.0
+2026-12-25T17:05:23.9583057Z  + click==8.5.1
+2026-12-25T17:05:23.9583450Z  + fastapi==0.168.0
+2026-12-25T17:05:23.9583745Z  + mako==1.4.3
+2026-12-25T17:05:23.9583943Z  + markupsafe==3.0.4
+2026-12-25T17:05:23.9584195Z  + opentelemetry-api==1.46.1
+2026-12-25T17:05:23.9584423Z  + pydantic==2.14.4
+2026-12-25T17:05:23.9584629Z  + pydantic-core==2.50.5
+2026-12-25T17:05:23.9585041Z  + revenueos-api==0.1.0 (from file:///home/runner/work/crm/crm/apps/api)
+2026-12-25T17:05:23.9585575Z  + revenueos-contracts==0.4.0 (from file:///home/runner/work/crm/crm/packages/contracts)
+2026-12-25T17:05:23.9586418Z  + revenueos-persistence==0.1.0 (from file:///home/runner/work/crm/crm/packages/persistence)
+2026-12-25T17:05:23.9586978Z  + revenueos-workers==0.1.0 (from file:///home/runner/work/crm/crm/apps/workers)
+2026-12-25T17:05:23.9587588Z  + sqlalchemy==2.1.10
+2026-12-25T17:05:23.9587998Z  + starlette==1.10.0
+2026-12-25T17:05:23.9588404Z  + typing-inspection==0.4.5
+2026-12-25T17:05:23.9588691Z  + tzdata==2026.6
+2026-12-25T17:05:23.9588882Z  + uvicorn==0.56.0
+2026-12-25T17:05:23.9622852Z bootstrap: Python done. JS (pnpm) dependencies: not applicable until S06.
+2026-12-25T17:05:23.9660298Z ##[group]Run make gate-fi
+2026-12-25T17:05:23.9660559Z [36;1mmake gate-fi[0m
+2026-12-25T17:05:23.9686109Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-25T17:05:23.9686433Z env:
+2026-12-25T17:05:23.9686626Z   UV_VERSION: 0.11.32
+2026-12-25T17:05:23.9686867Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-25T17:05:23.9687104Z   PY_COLORS: 0
+2026-12-25T17:05:23.9687303Z   REVENUEOS_ENV: test
+2026-12-25T17:05:23.9687591Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-25T17:05:23.9687908Z   REVENUEOS_FI_ALLOW_CI: 1
+2026-12-25T17:05:23.9688125Z ##[endgroup]
+2026-12-25T17:05:23.9743056Z command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+2026-12-25T17:05:23.9744447Z docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+2026-12-25T17:05:23.9745427Z test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+2026-12-25T17:05:23.9746011Z test -x tests/.venv/bin/pytest || { echo "make: tests/.venv missing; run 'make bootstrap'" >&2; exit 2; }
+2026-12-25T17:05:23.9746639Z test -x infra/local/gate-fi.sh || { echo "make: infra/local/gate-fi.sh missing or not executable" >&2; exit 2; }
+2026-12-25T17:05:23.9747090Z infra/local/gate-fi.sh
+2026-12-25T17:05:24.2445518Z 
+2026-12-25T17:05:24.2445973Z == gate-fi [17:05:24Z] 0. prerequisites
+2026-12-25T17:05:24.2485595Z commit: 12e2e3832522c0d22847b97b87e78c8772655628
+2026-12-25T17:05:24.2486403Z context: CI=true GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted REVENUEOS_FI_ALLOW_CI=1
+2026-12-25T17:05:24.2513703Z 
+2026-12-25T17:05:24.2514483Z == gate-fi [17:05:24Z] 1. fi_stack.sh up (throwaway project revenueos-fi)
+2026-12-25T17:05:26.1990318Z == fi_stack [17:05:26Z] 1. PostgreSQL: project revenueos-fi, 127.0.0.1:55441, named volume revenueos-fi_pgdata
+2026-12-25T17:05:26.2947720Z  postgres Pulling 
+2026-12-25T17:05:27.6541094Z  b1dd3d113aab Pulling fs layer 
+2026-12-25T17:05:27.6541656Z  24397a51b4bb Pulling fs layer 
+2026-12-25T17:05:27.6541960Z  bd601577229d Pulling fs layer 
+2026-12-25T17:05:27.6542347Z  273a40752861 Pulling fs layer 
+2026-12-25T17:05:27.6542622Z  2c19f8cb75f9 Pulling fs layer 
+2026-12-25T17:05:27.6542891Z  e4f41589f5ae Pulling fs layer 
+2026-12-25T17:05:27.6543477Z  e82bd47ce1ad Pulling fs layer 
+2026-12-25T17:05:27.6543860Z  65b3d2b711b4 Pulling fs layer 
+2026-12-25T17:05:27.6544343Z  0c806bf4269e Pulling fs layer 
+2026-12-25T17:05:27.6544974Z  b3fe295a0def Pulling fs layer 
+2026-12-25T17:05:27.6545663Z  5becdd7eb439 Pulling fs layer 
+2026-12-25T17:05:27.6546001Z  61e9934b38e3 Pulling fs layer 
+2026-12-25T17:05:27.6546268Z  fc6c6c6e80da Pulling fs layer 
+2026-12-25T17:05:27.6546529Z  65b3d2b711b4 Waiting 
+2026-12-25T17:05:27.6546769Z  0c806bf4269e Waiting 
+2026-12-25T17:05:27.6547027Z  b3fe295a0def Waiting 
+2026-12-25T17:05:27.6547267Z  5becdd7eb439 Waiting 
+2026-12-25T17:05:27.6547504Z  61e9934b38e3 Waiting 
+2026-12-25T17:05:27.6547748Z  fc6c6c6e80da Waiting 
+2026-12-25T17:05:27.6547977Z  273a40752861 Waiting 
+2026-12-25T17:05:27.6548205Z  2c19f8cb75f9 Waiting 
+2026-12-25T17:05:27.6548438Z  e4f41589f5ae Waiting 
+2026-12-25T17:05:27.6548680Z  e82bd47ce1ad Waiting 
+2026-12-25T17:05:28.2184248Z  24397a51b4bb Downloading [=======================================>           ]  1.032kB/1.323kB
+2026-12-25T17:05:28.2185451Z  24397a51b4bb Downloading [==================================================>]  1.323kB/1.323kB
+2026-12-25T17:05:28.2186302Z  24397a51b4bb Download complete 
+2026-12-25T17:05:28.3539798Z  bd601577229d Downloading [>                                                  ]  45.95kB/4.534MB
+2026-12-25T17:05:28.4351817Z  bd601577229d Verifying Checksum 
+2026-12-25T17:05:28.4352285Z  bd601577229d Download complete 
+2026-12-25T17:05:28.5312845Z  b1dd3d113aab Downloading [>                                                  ]  283.3kB/28.25MB
+2026-12-25T17:05:28.6322217Z  b1dd3d113aab Downloading [==================================>                ]  19.31MB/28.25MB
+2026-12-25T17:05:28.6640257Z  b1dd3d113aab Download complete 
+2026-12-25T17:05:28.6886382Z  b1dd3d113aab Extracting [>                                                  ]  294.9kB/28.25MB
+2026-12-25T17:05:28.7916174Z  b1dd3d113aab Extracting [============>                                      ]  7.078MB/28.25MB
+2026-12-25T17:05:28.8952369Z  273a40752861 Downloading [>                                                  ]  13.34kB/1.251MB
+2026-12-25T17:05:28.8996123Z  b1dd3d113aab Extracting [===================>                               ]  11.21MB/28.25MB
+2026-12-25T17:05:28.9720918Z  273a40752861 Download complete 
+2026-12-25T17:05:29.0010908Z  b1dd3d113aab Extracting [==================================>                ]  19.76MB/28.25MB
+2026-12-25T17:05:29.0907552Z  2c19f8cb75f9 Downloading [>                                                  ]  81.16kB/8.066MB
+2026-12-25T17:05:29.1562520Z  b1dd3d113aab Extracting [==========================================>        ]  23.89MB/28.25MB
+2026-12-25T17:05:29.1665437Z  2c19f8cb75f9 Verifying Checksum 
+2026-12-25T17:05:29.1666227Z  2c19f8cb75f9 Download complete 
+2026-12-25T17:05:29.2729240Z  e4f41589f5ae Downloading [>                                                  ]  13.34kB/1.196MB
+2026-12-25T17:05:29.2805631Z  b1dd3d113aab Extracting [================================================>  ]  27.13MB/28.25MB
+2026-12-25T17:05:29.3486118Z  e4f41589f5ae Verifying Checksum 
+2026-12-25T17:05:29.3486592Z  e4f41589f5ae Download complete 
+2026-12-25T17:05:29.4357003Z  b1dd3d113aab Extracting [================================================>  ]  27.43MB/28.25MB
+2026-12-25T17:05:29.4943263Z  e82bd47ce1ad Downloading [==================================================>]     116B/116B
+2026-12-25T17:05:29.4943924Z  e82bd47ce1ad Verifying Checksum 
+2026-12-25T17:05:29.4944212Z  e82bd47ce1ad Download complete 
+2026-12-25T17:05:29.5197620Z  b1dd3d113aab Extracting [==================================================>]  28.25MB/28.25MB
+2026-12-25T17:05:29.5361799Z  b1dd3d113aab Pull complete 
+2026-12-25T17:05:29.5378405Z  24397a51b4bb Extracting [==================================================>]  1.323kB/1.323kB
+2026-12-25T17:05:29.5381637Z  24397a51b4bb Extracting [==================================================>]  1.323kB/1.323kB
+2026-12-25T17:05:29.7041295Z  65b3d2b711b4 Downloading [================>                                  ]  1.032kB/3.139kB
+2026-12-25T17:05:29.7041974Z  65b3d2b711b4 Downloading [==================================================>]  3.139kB/3.139kB
+2026-12-25T17:05:29.7042430Z  65b3d2b711b4 Download complete 
+2026-12-25T17:05:30.0195046Z  b3fe295a0def Downloading [====>                                              ]  1.031kB/10.35kB
+2026-12-25T17:05:30.0209684Z  b3fe295a0def Downloading [==================================================>]  10.35kB/10.35kB
+2026-12-25T17:05:30.0210671Z  b3fe295a0def Verifying Checksum 
+2026-12-25T17:05:30.0211566Z  b3fe295a0def Download complete 
+2026-12-25T17:05:30.0507996Z  0c806bf4269e Downloading [>                                                  ]  525.1kB/119.2MB
+2026-12-25T17:05:30.1513388Z  0c806bf4269e Downloading [=========>                                         ]  23.58MB/119.2MB
+2026-12-25T17:05:30.2314144Z  5becdd7eb439 Downloading [==================================================>]     167B/167B
+2026-12-25T17:05:30.2314789Z  5becdd7eb439 Download complete 
+2026-12-25T17:05:30.2514202Z  0c806bf4269e Downloading [====================>                              ]  47.73MB/119.2MB
+2026-12-25T17:05:30.3518244Z  0c806bf4269e Downloading [=============================>                     ]  70.82MB/119.2MB
+2026-12-25T17:05:30.4518783Z  0c806bf4269e Downloading [============================================>      ]  105.2MB/119.2MB
+2026-12-25T17:05:30.4890182Z  0c806bf4269e Verifying Checksum 
+2026-12-25T17:05:30.4890629Z  0c806bf4269e Download complete 
+2026-12-25T17:05:30.5253364Z  24397a51b4bb Pull complete 
+2026-12-25T17:05:30.5268629Z  bd601577229d Extracting [>                                                  ]  65.54kB/4.534MB
+2026-12-25T17:05:30.5514706Z  61e9934b38e3 Downloading [========>                                          ]  1.032kB/6.1kB
+2026-12-25T17:05:30.5524940Z  61e9934b38e3 Downloading [==================================================>]    6.1kB/6.1kB
+2026-12-25T17:05:30.5525678Z  61e9934b38e3 Verifying Checksum 
+2026-12-25T17:05:30.5526158Z  61e9934b38e3 Download complete 
+2026-12-25T17:05:30.5977425Z  bd601577229d Extracting [==================================================>]  4.534MB/4.534MB
+2026-12-25T17:05:30.7719086Z  fc6c6c6e80da Downloading [==================================================>]     184B/184B
+2026-12-25T17:05:30.8166009Z  fc6c6c6e80da Verifying Checksum 
+2026-12-25T17:05:30.8166616Z  fc6c6c6e80da Download complete 
+2026-12-25T17:05:30.8283396Z  bd601577229d Pull complete 
+2026-12-25T17:05:30.8295035Z  273a40752861 Extracting [=>                                                 ]  32.77kB/1.251MB
+2026-12-25T17:05:30.8488347Z  273a40752861 Extracting [==================================================>]  1.251MB/1.251MB
+2026-12-25T17:05:30.8656043Z  273a40752861 Pull complete 
+2026-12-25T17:05:30.8675468Z  2c19f8cb75f9 Extracting [>                                                  ]   98.3kB/8.066MB
+2026-12-25T17:05:30.9693904Z  2c19f8cb75f9 Extracting [============================>                      ]  4.522MB/8.066MB
+2026-12-25T17:05:31.0696467Z  2c19f8cb75f9 Extracting [=============================================>     ]  7.274MB/8.066MB
+2026-12-25T17:05:31.0840041Z  2c19f8cb75f9 Extracting [==================================================>]  8.066MB/8.066MB
+2026-12-25T17:05:31.1134026Z  2c19f8cb75f9 Pull complete 
+2026-12-25T17:05:31.1143520Z  e4f41589f5ae Extracting [=>                                                 ]  32.77kB/1.196MB
+2026-12-25T17:05:31.1364596Z  e4f41589f5ae Extracting [==================================================>]  1.196MB/1.196MB
+2026-12-25T17:05:31.1393802Z  e4f41589f5ae Extracting [==================================================>]  1.196MB/1.196MB
+2026-12-25T17:05:31.1588643Z  e4f41589f5ae Pull complete 
+2026-12-25T17:05:31.1598509Z  e82bd47ce1ad Extracting [==================================================>]     116B/116B
+2026-12-25T17:05:31.1601490Z  e82bd47ce1ad Extracting [==================================================>]     116B/116B
+2026-12-25T17:05:31.1647412Z  e82bd47ce1ad Pull complete 
+2026-12-25T17:05:31.1656863Z  65b3d2b711b4 Extracting [==================================================>]  3.139kB/3.139kB
+2026-12-25T17:05:31.1660732Z  65b3d2b711b4 Extracting [==================================================>]  3.139kB/3.139kB
+2026-12-25T17:05:31.1730158Z  65b3d2b711b4 Pull complete 
+2026-12-25T17:05:31.2148384Z  0c806bf4269e Extracting [>                                                  ]  557.1kB/119.2MB
+2026-12-25T17:05:31.3193064Z  0c806bf4269e Extracting [===>                                               ]  8.356MB/119.2MB
+2026-12-25T17:05:31.4206202Z  0c806bf4269e Extracting [=====>                                             ]  12.26MB/119.2MB
+2026-12-25T17:05:31.5309869Z  0c806bf4269e Extracting [=======>                                           ]  17.83MB/119.2MB
+2026-12-25T17:05:31.6818465Z  0c806bf4269e Extracting [==========>                                        ]  24.51MB/119.2MB
+2026-12-25T17:05:31.7871422Z  0c806bf4269e Extracting [=============>                                     ]  31.75MB/119.2MB
+2026-12-25T17:05:31.8911740Z  0c806bf4269e Extracting [=================>                                 ]  41.22MB/119.2MB
+2026-12-25T17:05:31.9971335Z  0c806bf4269e Extracting [=====================>                             ]  50.69MB/119.2MB
+2026-12-25T17:05:32.1044725Z  0c806bf4269e Extracting [========================>                          ]  57.93MB/119.2MB
+2026-12-25T17:05:32.2080637Z  0c806bf4269e Extracting [===========================>                       ]  65.18MB/119.2MB
+2026-12-25T17:05:32.3124123Z  0c806bf4269e Extracting [===============================>                   ]   75.2MB/119.2MB
+2026-12-25T17:05:32.4143034Z  0c806bf4269e Extracting [===================================>               ]  84.67MB/119.2MB
+2026-12-25T17:05:32.5164387Z  0c806bf4269e Extracting [=======================================>           ]  93.59MB/119.2MB
+2026-12-25T17:05:32.6465383Z  0c806bf4269e Extracting [==========================================>        ]  100.3MB/119.2MB
+2026-12-25T17:05:32.7481008Z  0c806bf4269e Extracting [============================================>      ]  105.8MB/119.2MB
+2026-12-25T17:05:32.8577190Z  0c806bf4269e Extracting [==============================================>    ]  109.7MB/119.2MB
+2026-12-25T17:05:32.9713347Z  0c806bf4269e Extracting [===============================================>   ]  113.6MB/119.2MB
+2026-12-25T17:05:33.0959139Z  0c806bf4269e Extracting [================================================>  ]  115.9MB/119.2MB
+2026-12-25T17:05:33.2613838Z  0c806bf4269e Extracting [=================================================> ]  117.5MB/119.2MB
+2026-12-25T17:05:33.3765266Z  0c806bf4269e Extracting [=================================================> ]  119.2MB/119.2MB
+2026-12-25T17:05:33.3825739Z  0c806bf4269e Extracting [==================================================>]  119.2MB/119.2MB
+2026-12-25T17:05:33.9837914Z  0c806bf4269e Pull complete 
+2026-12-25T17:05:33.9848867Z  b3fe295a0def Extracting [==================================================>]  10.35kB/10.35kB
+2026-12-25T17:05:33.9852560Z  b3fe295a0def Extracting [==================================================>]  10.35kB/10.35kB
+2026-12-25T17:05:33.9937724Z  b3fe295a0def Pull complete 
+2026-12-25T17:05:33.9948751Z  5becdd7eb439 Extracting [==================================================>]     167B/167B
+2026-12-25T17:05:33.9951987Z  5becdd7eb439 Extracting [==================================================>]     167B/167B
+2026-12-25T17:05:34.0015338Z  5becdd7eb439 Pull complete 
+2026-12-25T17:05:34.0024511Z  61e9934b38e3 Extracting [==================================================>]    6.1kB/6.1kB
+2026-12-25T17:05:34.0027001Z  61e9934b38e3 Extracting [==================================================>]    6.1kB/6.1kB
+2026-12-25T17:05:34.0089718Z  61e9934b38e3 Pull complete 
+2026-12-25T17:05:34.0098122Z  fc6c6c6e80da Extracting [==================================================>]     184B/184B
+2026-12-25T17:05:34.0102220Z  fc6c6c6e80da Extracting [==================================================>]     184B/184B
+2026-12-25T17:05:34.0176307Z  fc6c6c6e80da Pull complete 
+2026-12-25T17:05:34.0221824Z  postgres Pulled 
+2026-12-25T17:05:34.0248061Z  Network revenueos-fi_default  Creating
+2026-12-25T17:05:34.0546173Z  Network revenueos-fi_default  Created
+2026-12-25T17:05:34.0555429Z  Volume "revenueos-fi_pgdata"  Creating
+2026-12-25T17:05:34.0567472Z  Volume "revenueos-fi_pgdata"  Created
+2026-12-25T17:05:34.0570778Z  Container revenueos-fi-postgres-1  Creating
+2026-12-25T17:05:34.0735379Z  Container revenueos-fi-postgres-1  Created
+2026-12-25T17:05:34.0742552Z  Container revenueos-fi-postgres-1  Starting
+2026-12-25T17:05:34.2395320Z  Container revenueos-fi-postgres-1  Started
+2026-12-25T17:05:34.2396219Z  Container revenueos-fi-postgres-1  Waiting
+2026-12-25T17:05:39.7415672Z  Container revenueos-fi-postgres-1  Healthy
+2026-12-25T17:05:39.7536070Z == fi_stack [17:05:39Z] 2. S02 step A (relay and purge roles), migrate (owner role, migration URL only), S02 step B
+2026-12-25T17:05:40.2474474Z s02-operator: step A done: revenueos_relay and revenueos_purge exist (no table privilege given); next: migrate
+2026-12-25T17:05:41.8704298Z s02-operator: step B done: revenueos_purge may delete expired goal_requests rows in database revenueos_test
+2026-12-25T17:05:41.8720302Z == fi_stack [17:05:41Z] 3. seed
+2026-12-25T17:05:42.9397450Z seed: tenant A 019b1a00-5eed-7000-8000-00000000000a active created
+2026-12-25T17:05:42.9479502Z seed: tenant B 019b1a00-5eed-7000-8000-00000000000b active created
+2026-12-25T17:05:42.9563687Z seed: tenant S 019b1a00-5eed-7000-8000-00000000000c suspended created
+2026-12-25T17:05:42.9655046Z seed: tenant R 019b1a00-5eed-7000-8000-00000000000d active created
+2026-12-25T17:05:42.9661013Z seed: wrote /home/runner/work/crm/crm/build/fi/revenueos-fi/seed.env
+2026-12-25T17:05:43.0274303Z == fi_stack [17:05:43Z] 4. inspector (Q-61 (ADR-Q2) operator step, Unix socket)
+2026-12-25T17:05:43.2224672Z rolname|rolsuper|rolbypassrls|rolcreaterole|rolcreatedb|rolreplication|rolinherit|rolcanlogin|memberships|members|role_settings|readable_tables
+2026-12-25T17:05:43.2225988Z revenueos_qa_inspector|f|t|f|f|f|f|t|0|0|{default_transaction_read_only=on}|8
+2026-12-25T17:05:43.2226559Z (1 row)
+2026-12-25T17:05:43.2281632Z inspector role 'revenueos_qa_inspector' provisioned on database revenueos_test (read-only, BYPASSRLS, no superuser).
+2026-12-25T17:05:43.2297893Z == fi_stack [17:05:43Z] 5. Q-100 (SRQ-3) probe chain (Q-84 (PROBE-01) operator step, Unix socket)
+2026-12-25T17:05:43.3476858Z NOTICE:  role "probe_app" does not exist, skipping
+2026-12-25T17:05:43.3477326Z NOTICE:  role "probe_app_ctl" does not exist, skipping
+2026-12-25T17:05:43.3477844Z NOTICE:  role "probe_app_free" does not exist, skipping
+2026-12-25T17:05:43.3478384Z NOTICE:  role "probe_a" does not exist, skipping
+2026-12-25T17:05:43.3478906Z NOTICE:  role "probe_a_ctl" does not exist, skipping
+2026-12-25T17:05:43.3479312Z NOTICE:  role "probe_b" does not exist, skipping
+2026-12-25T17:05:43.3479742Z NOTICE:  role "probe_b_ctl" does not exist, skipping
+2026-12-25T17:05:43.3480334Z NOTICE:  role "probe_su" does not exist, skipping
+2026-12-25T17:05:43.3925381Z rolname|rolsuper|rolcanlogin|string_agg
+2026-12-25T17:05:43.3926041Z probe_a|f|f|probe_b
+2026-12-25T17:05:43.3926669Z probe_a_ctl|f|f|probe_b_ctl
+2026-12-25T17:05:43.3927524Z probe_app|f|t|probe_a
+2026-12-25T17:05:43.3927947Z probe_app_ctl|f|t|probe_a_ctl
+2026-12-25T17:05:43.3928327Z probe_app_free|f|t|
+2026-12-25T17:05:43.3928639Z probe_b|f|f|probe_su
+2026-12-25T17:05:43.3928943Z probe_b_ctl|f|f|
+2026-12-25T17:05:43.3929258Z probe_su|t|f|
+2026-12-25T17:05:43.3929574Z (8 rows)
+2026-12-25T17:05:43.3992863Z == fi_stack [17:05:43Z] 6. APIs
+2026-12-25T17:05:45.4569987Z == fi_stack [17:05:45Z] api API ready on 127.0.0.1:58101 (pid 3423)
+2026-12-25T17:05:46.1857246Z == fi_stack [17:05:46Z] faulty API ready on 127.0.0.1:58102 (pid 3465, REVENUEOS_FAULT_INJECT=after_goal_insert)
+2026-12-25T17:05:46.1870129Z == fi_stack [17:05:46Z] up: revenueos-fi ready (state /home/runner/work/crm/crm/build/fi/revenueos-fi; credentials are throwaway and stay in that mode-600 file)
+2026-12-25T17:05:46.1886184Z 
+2026-12-25T17:05:46.1887067Z == gate-fi [17:05:46Z] 2. failure injection (FI 5/5) + Q-100 (SRQ-3), gate mode, on revenueos-fi only
+2026-12-25T17:05:47.5069457Z ============================= test session starts ==============================
+2026-12-25T17:05:47.5070380Z platform linux -- Python 3.13.14, pytest-9.2.0, pluggy-1.7.0
+2026-12-25T17:05:47.5071115Z rootdir: /home/runner/work/crm/crm
+2026-12-25T17:05:47.5071666Z configfile: pyproject.toml
+2026-12-25T17:05:47.5072066Z plugins: anyio-4.16.0
+2026-12-25T17:05:47.5072322Z collected 153 items
+2026-12-25T17:05:47.5072470Z 
+2026-12-25T17:05:48.2088033Z tests/failure_injection/test_atomic_rollback.py ...                      [  1%]
+2026-12-25T17:05:55.3231128Z tests/failure_injection/test_db_outage.py .                              [  2%]
+2026-12-25T17:06:03.4397531Z tests/failure_injection/test_restart_persistence.py .                    [  3%]
+2026-12-25T17:07:28.2482037Z tests/failure_injection/test_s02_processes.py .......................... [ 20%]
+2026-12-25T17:07:57.9162955Z .......                                                                  [ 24%]
+2026-12-25T17:09:25.8928919Z tests/failure_injection/test_s02_relay_crash.py ................         [ 35%]
+2026-12-25T17:10:27.3269380Z tests/failure_injection/test_s02_relay_delivery.py ..................    [ 47%]
+2026-12-25T17:11:02.0494491Z tests/failure_injection/test_s02_scratch_cluster.py .................... [ 60%]
+2026-12-25T17:11:50.6062218Z .............................................                            [ 89%]
+2026-12-25T17:12:17.2714005Z tests/throwaway/test_srq3_indirect_superuser.py ................         [100%]
+2026-12-25T17:12:17.2714373Z 
+2026-12-25T17:12:17.2714521Z ==================================== PASSES ====================================
+2026-12-25T17:12:17.2715095Z _______ test_random_command_mix_leaves_a_complete_history[seed-20261225] _______
+2026-12-25T17:12:17.2715918Z ----------------------------- Captured stdout call -----------------------------
+2026-12-25T17:12:17.2716545Z S02-SEC-17: seed=20261225
+2026-12-25T17:12:17.2717394Z S02-SEC-17: {'applied': 53, 'version_conflict': 80, 'invalid_transition': 72, 'no change': 44, 'replayed': 34, 'key conflict': 30, 'not_found': 7}
+2026-12-25T17:12:17.2718431Z --- generated xml file: /home/runner/work/crm/crm/build/gate-fi/fi-junit.xml ---
+2026-12-25T17:12:17.2719147Z == gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+2026-12-25T17:12:17.2719820Z file: /home/runner/work/crm/crm/tests/gate_exclusions.toml sha256=5d213513ce0d69a3a2720c2e25ff4efa18b79c8ec39ced99920eef57f1444dd7
+2026-12-25T17:12:17.2720368Z EXCLUDED: 0
+2026-12-25T17:12:17.2721038Z inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+2026-12-25T17:12:17.2721808Z inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+2026-12-25T17:12:17.2722623Z inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+2026-12-25T17:12:17.2723470Z =========================== short test summary info ============================
+2026-12-25T17:12:17.2724027Z PASSED tests/failure_injection/test_atomic_rollback.py::test_fi001_failure_after_goal_insert_rolls_back_everything
+2026-12-25T17:12:17.2724729Z PASSED tests/failure_injection/test_atomic_rollback.py::test_fi002_failed_attempt_does_not_poison_idempotency_key
+2026-12-25T17:12:17.2725423Z PASSED tests/failure_injection/test_atomic_rollback.py::test_fi003_healthy_api_does_not_honour_fault_header
+2026-12-25T17:12:17.2726049Z PASSED tests/failure_injection/test_db_outage.py::test_postgres_stopped_gives_503_without_leak
+2026-12-25T17:12:17.2726686Z PASSED tests/failure_injection/test_restart_persistence.py::test_fi010_goal_readable_after_api_and_db_restart
+2026-12-25T17:12:17.2727347Z PASSED tests/failure_injection/test_s02_processes.py::test_only_the_ruled_strings
+2026-12-25T17:12:17.2727877Z PASSED tests/failure_injection/test_s02_processes.py::test_each_string_names_its_own_role
+2026-12-25T17:12:17.2728423Z PASSED tests/failure_injection/test_s02_processes.py::test_settings_that_break_a_rule
+2026-12-25T17:12:17.2728957Z PASSED tests/failure_injection/test_s02_processes.py::test_profiles_and_test_variables
+2026-12-25T17:12:17.2729487Z PASSED tests/failure_injection/test_s02_processes.py::test_exactly_one_consumer[none]
+2026-12-25T17:12:17.2730017Z PASSED tests/failure_injection/test_s02_processes.py::test_exactly_one_consumer[two]
+2026-12-25T17:12:17.2730644Z PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[relay-bypassrls]
+2026-12-25T17:12:17.2731359Z PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[relay-membership]
+2026-12-25T17:12:17.2732343Z PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[relay-owns-a-table]
+2026-12-25T17:12:17.2733073Z PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[relay-reads-payload]
+2026-12-25T17:12:17.2733972Z PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[app-updates-audit]
+2026-12-25T17:12:17.2734701Z PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[receipt-key-missing]
+2026-12-25T17:12:17.2735561Z PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[receipt-check-missing]
+2026-12-25T17:12:17.2736327Z PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[receipt-key-not-validated]
+2026-12-25T17:12:17.2737104Z PASSED tests/failure_injection/test_s02_processes.py::test_relay_refuses_an_unsound_role_or_schema[receipt-check-not-validated]
+2026-12-25T17:12:17.2737853Z PASSED tests/failure_injection/test_s02_processes.py::test_purge_refuses_an_unsound_role_or_policy[purge-bypassrls]
+2026-12-25T17:12:17.2738566Z PASSED tests/failure_injection/test_s02_processes.py::test_purge_refuses_an_unsound_role_or_policy[purge-membership]
+2026-12-25T17:12:17.2739285Z PASSED tests/failure_injection/test_s02_processes.py::test_purge_refuses_an_unsound_role_or_policy[purge-owns-a-table]
+2026-12-25T17:12:17.2740094Z PASSED tests/failure_injection/test_s02_processes.py::test_purge_refuses_an_unsound_role_or_policy[purge-reads-keys]
+2026-12-25T17:12:17.2740860Z PASSED tests/failure_injection/test_s02_processes.py::test_purge_refuses_an_unsound_role_or_policy[goal_requests_purge-missing]
+2026-12-25T17:12:17.2741631Z PASSED tests/failure_injection/test_s02_processes.py::test_purge_refuses_an_unsound_role_or_policy[goal_requests_purge-altered]
+2026-12-25T17:12:17.2742465Z PASSED tests/failure_injection/test_s02_processes.py::test_purge_refuses_an_unsound_role_or_policy[goal_requests_purge_limit-missing]
+2026-12-25T17:12:17.2743434Z PASSED tests/failure_injection/test_s02_processes.py::test_purge_refuses_an_unsound_role_or_policy[goal_requests_purge_limit-altered]
+2026-12-25T17:12:17.2744108Z PASSED tests/failure_injection/test_s02_processes.py::test_two_databases_are_refused
+2026-12-25T17:12:17.2744662Z PASSED tests/failure_injection/test_s02_processes.py::test_every_session_of_both_processes
+2026-12-25T17:12:17.2745221Z PASSED tests/failure_injection/test_s02_processes.py::test_purge_never_breaks_a_live_key
+2026-12-25T17:12:17.2745812Z PASSED tests/failure_injection/test_s02_processes.py::test_a_wrong_host_clock_changes_nothing[1]
+2026-12-25T17:12:17.2746426Z PASSED tests/failure_injection/test_s02_processes.py::test_a_wrong_host_clock_changes_nothing[-1]
+2026-12-25T17:12:17.2747004Z PASSED tests/failure_injection/test_s02_processes.py::test_corrupt_stored_status[paused]
+2026-12-25T17:12:17.2747576Z PASSED tests/failure_injection/test_s02_processes.py::test_corrupt_stored_status[paused_budget]
+2026-12-25T17:12:17.2748222Z PASSED tests/failure_injection/test_s02_processes.py::test_a_wrong_api_clock_changes_no_paused_budget_exit[30]
+2026-12-25T17:12:17.2748905Z PASSED tests/failure_injection/test_s02_processes.py::test_a_wrong_api_clock_changes_no_paused_budget_exit[-30]
+2026-12-25T17:12:17.2749522Z PASSED tests/failure_injection/test_s02_processes.py::test_no_egress_and_no_listener
+2026-12-25T17:12:17.2750083Z PASSED tests/failure_injection/test_s02_relay_crash.py::test_kill_points[relay_kill_before_claim]
+2026-12-25T17:12:17.2750707Z PASSED tests/failure_injection/test_s02_relay_crash.py::test_kill_points[relay_kill_before_claim_commit]
+2026-12-25T17:12:17.2751317Z PASSED tests/failure_injection/test_s02_relay_crash.py::test_kill_points[relay_kill_after_claim]
+2026-12-25T17:12:17.2751918Z PASSED tests/failure_injection/test_s02_relay_crash.py::test_kill_points[consumer_kill_before_commit]
+2026-12-25T17:12:17.2752525Z PASSED tests/failure_injection/test_s02_relay_crash.py::test_kill_points[relay_kill_after_deliver]
+2026-12-25T17:12:17.2753449Z PASSED tests/failure_injection/test_s02_relay_crash.py::test_kill_points[relay_kill_before_ack_commit]
+2026-12-25T17:12:17.2754091Z PASSED tests/failure_injection/test_s02_relay_crash.py::test_kill_points[relay_kill_after_ack]
+2026-12-25T17:12:17.2754655Z PASSED tests/failure_injection/test_s02_relay_crash.py::test_a_real_lease_ends_by_itself
+2026-12-25T17:12:17.2755235Z PASSED tests/failure_injection/test_s02_relay_crash.py::test_postgresql_killed_during_relay_work
+2026-12-25T17:12:17.2755928Z PASSED tests/failure_injection/test_s02_relay_crash.py::test_poison_event_costs_the_others_one_attempt
+2026-12-25T17:12:17.2756576Z PASSED tests/failure_injection/test_s02_relay_crash.py::test_late_acknowledgement_changes_nothing[taken-over]
+2026-12-25T17:12:17.2757231Z PASSED tests/failure_injection/test_s02_relay_crash.py::test_late_acknowledgement_changes_nothing[alone]
+2026-12-25T17:12:17.2757884Z PASSED tests/failure_injection/test_s02_relay_crash.py::test_api_killed_between_goal_update_and_event_insert
+2026-12-25T17:12:17.2758534Z PASSED tests/failure_injection/test_s02_relay_crash.py::test_purge_killed_before_commit_deletes_nothing
+2026-12-25T17:12:17.2759158Z PASSED tests/failure_injection/test_s02_relay_crash.py::test_four_relays_during_writes[normal-lease]
+2026-12-25T17:12:17.2759796Z PASSED tests/failure_injection/test_s02_relay_crash.py::test_four_relays_during_writes[lease-20ms]
+2026-12-25T17:12:17.2760368Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_delivery_changes_no_goal
+2026-12-25T17:12:17.2760970Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_events_of_a_suspended_tenant_are_delivered
+2026-12-25T17:12:17.2761608Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_events_are_readable_while_no_relay_runs
+2026-12-25T17:12:17.2762254Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_interleaved_tenants_with_the_relay_running
+2026-12-25T17:12:17.2762951Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_random_command_mix_leaves_a_complete_history[seed-20261225]
+2026-12-25T17:12:17.2763877Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_copies_of_one_event_at_the_same_moment_have_one_effect
+2026-12-25T17:12:17.2764545Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_event_reaches_the_consumer_unchanged
+2026-12-25T17:12:17.2765153Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_unknown_fields_and_invalid_events
+2026-12-25T17:12:17.2765754Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_unknown_envelope_field_is_refused
+2026-12-25T17:12:17.2766407Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_a_pair_that_does_not_belong_together_is_refused
+2026-12-25T17:12:17.2767068Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_a_relay_with_a_wrong_pair_quarantines_it
+2026-12-25T17:12:17.2767678Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_one_claimer_wins_every_round
+2026-12-25T17:12:17.2768275Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_only_the_live_token_can_end_a_claim
+2026-12-25T17:12:17.2768846Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_batch_order_and_share
+2026-12-25T17:12:17.2769458Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_always_failing_event_is_quarantined_at_the_limit
+2026-12-25T17:12:17.2770106Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_false_success_is_a_missing_receipt
+2026-12-25T17:12:17.2770764Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_every_state_change_is_logged_and_nothing_else_is
+2026-12-25T17:12:17.2771472Z PASSED tests/failure_injection/test_s02_relay_delivery.py::test_reconciliation_at_start_and_end_finds_a_lost_inbox_row
+2026-12-25T17:12:17.2772202Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_upgrade_copies_every_event_and_leaves_nothing_temporary
+2026-12-25T17:12:17.2772853Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_upgrade_of_a_blank_database
+2026-12-25T17:12:17.2773738Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_upgrade_without_the_copy_policies_fails
+2026-12-25T17:12:17.2774391Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_upgrade_with_a_published_s01_row_stops
+2026-12-25T17:12:17.2775044Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_downgrade_refuses_to_lose_a_record[audit]
+2026-12-25T17:12:17.2775712Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_downgrade_refuses_to_lose_a_record[inbox]
+2026-12-25T17:12:17.2776478Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_downgrade_refuses_to_lose_a_record[quarantine]
+2026-12-25T17:12:17.2777158Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_downgrade_refuses_to_lose_a_record[goal]
+2026-12-25T17:12:17.2777823Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_downgrade_refuses_to_lose_a_record[command-key]
+2026-12-25T17:12:17.2778490Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_clean_downgrade_takes_every_right_away
+2026-12-25T17:12:17.2779133Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_step_b_before_the_migration_grants_nothing
+2026-12-25T17:12:17.2779986Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_step_b_refuses_an_altered_policy[ALTER POLICY goal_requests_purge ON goal_requests USING (true)]
+2026-12-25T17:12:17.2780991Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_step_b_refuses_an_altered_policy[ALTER POLICY goal_requests_purge_limit ON goal_requests USING (true)]
+2026-12-25T17:12:17.2781819Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_step_b_refuses_an_altered_policy[change2]
+2026-12-25T17:12:17.2782643Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_step_b_refuses_an_altered_policy[ALTER POLICY goal_requests_purge ON goal_requests TO PUBLIC]
+2026-12-25T17:12:17.2783802Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_step_b_refuses_an_altered_policy[DROP POLICY goal_requests_purge_limit ON goal_requests]
+2026-12-25T17:12:17.2784732Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_step_b_refuses_an_altered_policy[DROP POLICY goal_requests_purge ON goal_requests]
+2026-12-25T17:12:17.2785601Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[relay-superuser]
+2026-12-25T17:12:17.2786354Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[relay-bypassrls]
+2026-12-25T17:12:17.2787127Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[relay-member-of-owner]
+2026-12-25T17:12:17.2787945Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[relay-member-of-owner-indirect]
+2026-12-25T17:12:17.2788786Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[relay-member-of-unrelated-role]
+2026-12-25T17:12:17.2789592Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[purge-superuser]
+2026-12-25T17:12:17.2790337Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[purge-bypassrls]
+2026-12-25T17:12:17.2791103Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[purge-member-of-owner]
+2026-12-25T17:12:17.2791935Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[purge-member-of-owner-indirect]
+2026-12-25T17:12:17.2792776Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[purge-member-of-unrelated-role]
+2026-12-25T17:12:17.2793713Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_migration_refuses_an_unsafe_target_role[app-member-of-owner]
+2026-12-25T17:12:17.2794597Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_relay_checks_notice_a_removed_control[04-relay-sees-published-rows]
+2026-12-25T17:12:17.2795396Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_relay_checks_notice_a_removed_control[04-relay-limit-dropped]
+2026-12-25T17:12:17.2796158Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_relay_checks_notice_a_removed_control[05-release-allowed]
+2026-12-25T17:12:17.2796896Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_relay_checks_notice_a_removed_control[06-receipt-fk]
+2026-12-25T17:12:17.2797691Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_relay_checks_notice_a_removed_control[06-receipt-check]
+2026-12-25T17:12:17.2798416Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_purge_check_notices_removed_policies[both-dropped]
+2026-12-25T17:12:17.2799125Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_purge_check_notices_removed_policies[limit-dropped]
+2026-12-25T17:12:17.2800001Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[GRANT SELECT (payload) ON outbox_events TO revenueos_relay-payload]
+2026-12-25T17:12:17.2800972Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[GRANT SELECT ON goals TO revenueos_relay-goals]
+2026-12-25T17:12:17.2801853Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[GRANT UPDATE ON goals TO revenueos_app-goals]
+2026-12-25T17:12:17.2802752Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[GRANT SELECT ON audit_log TO revenueos_app-audit_log]
+2026-12-25T17:12:17.2803860Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[GRANT SELECT ON tenants TO PUBLIC-tenants]
+2026-12-25T17:12:17.2804817Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[REVOKE UPDATE (attempts) ON outbox_events FROM revenueos_relay-attempts]
+2026-12-25T17:12:17.2805916Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[CREATE POLICY extra ON audit_log FOR SELECT TO revenueos_relay USING (true)-extra]
+2026-12-25T17:12:17.2807027Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[DROP POLICY goal_requests_purge_limit ON goal_requests-goal_requests_purge_limit]
+2026-12-25T17:12:17.2808223Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[DROP POLICY goal_requests_purge ON goal_requests-goal_requests_purge]
+2026-12-25T17:12:17.2809349Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[ALTER POLICY outbox_events_relay_limit ON outbox_events USING (true)-outbox_events_relay_limit]
+2026-12-25T17:12:17.2810489Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[ALTER POLICY goals_tenant_isolation ON goals USING (true)-goals_tenant_isolation]
+2026-12-25T17:12:17.2811641Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[DROP POLICY outbox_events_relay_bounded_wait ON outbox_events-outbox_events_relay_bounded_wait]
+2026-12-25T17:12:17.2812833Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[ALTER TABLE outbox_events DROP CONSTRAINT outbox_events_receipt_fk-outbox_events_receipt_fk]
+2026-12-25T17:12:17.2814207Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_pinned_catalog_names_each_change[ALTER TABLE outbox_events DROP CONSTRAINT outbox_events_published_needs_receipt-outbox_events_published_needs_receipt]
+2026-12-25T17:12:17.2815185Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_both_checks_name_every_held_event
+2026-12-25T17:12:17.2815820Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_suppressed_event_is_impossible_then_found
+2026-12-25T17:12:17.2816577Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[55432]
+2026-12-25T17:12:17.2817246Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[55433]
+2026-12-25T17:12:17.2817911Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[8000]
+2026-12-25T17:12:17.2818574Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[8001]
+2026-12-25T17:12:17.2819310Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[58000]
+2026-12-25T17:12:17.2819970Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[80]
+2026-12-25T17:12:17.4558795Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[70000]
+2026-12-25T17:12:17.4560032Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[]
+2026-12-25T17:12:17.4560835Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_reserved_ports[x]
+2026-12-25T17:12:17.4561676Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_no_parent_stack_may_be_named_s02[revenueos-fi-s02]
+2026-12-25T17:12:17.4562557Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_no_parent_stack_may_be_named_s02[revenueos-fi-qa-s02]
+2026-12-25T17:12:17.4563933Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_no_parent_stack_may_be_named_s02[revenueos-fi-s02-qa]
+2026-12-25T17:12:17.4564814Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_scratch_script_refuses_the_state_of_another_script
+2026-12-25T17:12:17.4565580Z PASSED tests/failure_injection/test_s02_scratch_cluster.py::test_upgrade_without_step_a_fails
+2026-12-25T17:12:17.4566335Z PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_srq3_chain_is_provisioned_and_not_vacuous
+2026-12-25T17:12:17.4567141Z PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_srq3_indirect_superuser_member_refused_db_role
+2026-12-25T17:12:17.4568000Z PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_srq3_chain_broken_before_superuser_still_refused_any_membership
+2026-12-25T17:12:17.4568857Z PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_srq3_control_chain_broken_at_first_link_boots
+2026-12-25T17:12:17.4569713Z PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_srq3_connected_check_names_the_problem[probe_app-shared0-own0]
+2026-12-25T17:12:17.4570670Z PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_srq3_connected_check_names_the_problem[probe_app_ctl-shared1-own1]
+2026-12-25T17:12:17.4571644Z PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_srq3_connected_check_names_the_problem[probe_app_free-shared2-own2]
+2026-12-25T17:12:17.4572525Z PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_table_owner_connected_check_names_the_problem
+2026-12-25T17:12:17.4573624Z PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_app_role_with_a_fault_is_refused_and_boots_without_it[bypassrls]
+2026-12-25T17:12:17.4574639Z PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_app_role_with_a_fault_is_refused_and_boots_without_it[transitive-member-of-bypassrls]
+2026-12-25T17:12:17.4575725Z PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_app_role_with_a_fault_is_refused_and_boots_without_it[member-of-migration-role]
+2026-12-25T17:12:17.4576832Z PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_app_role_with_a_fault_is_refused_and_boots_without_it[owns-tenant-table]
+2026-12-25T17:12:17.4577793Z PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_app_role_with_a_fault_is_refused_and_boots_without_it[createrole]
+2026-12-25T17:12:17.4578715Z PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_app_role_with_a_fault_is_refused_and_boots_without_it[createdb]
+2026-12-25T17:12:17.4579974Z PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_app_role_with_a_fault_is_refused_and_boots_without_it[replication]
+2026-12-25T17:12:17.4580866Z PASSED tests/throwaway/test_srq3_indirect_superuser.py::test_app_role_with_superuser_attribute_is_named_by_the_rule
+2026-12-25T17:12:17.4581524Z ======================= 153 passed in 389.99s (0:06:29) ========================
+2026-12-25T17:12:17.6245125Z gate-fi: suite exit status 0
+2026-12-25T17:12:17.6257931Z 
+2026-12-25T17:12:17.6259152Z == gate-fi [17:12:17Z] 3. result check (0 failed / errors / skipped / excluded; every FI and throwaway module passed)
+2026-12-25T17:12:17.7046235Z check-gate-report [fi]: OK: 153 passed, 0 failed, 0 errors, 0 skipped, 0 excluded; every module under tests/failure_injection, tests/throwaway passed; floor: 153 >= 153 passed, 8 modules each with its pinned count
+2026-12-25T17:12:17.7179049Z 
+2026-12-25T17:12:17.7179779Z == gate-fi [17:12:17Z] 4. fi_stack.sh down (always)
+2026-12-25T17:12:18.4801186Z == fi_stack [17:12:18Z] probe-role teardown: probe_roles_remaining=0
+2026-12-25T17:12:18.5574788Z  Container revenueos-fi-postgres-1  Stopping
+2026-12-25T17:12:18.6632748Z  Container revenueos-fi-postgres-1  Stopped
+2026-12-25T17:12:18.6633644Z  Container revenueos-fi-postgres-1  Removing
+2026-12-25T17:12:18.6675964Z  Container revenueos-fi-postgres-1  Removed
+2026-12-25T17:12:18.6684746Z  Network revenueos-fi_default  Removing
+2026-12-25T17:12:18.7345281Z  Network revenueos-fi_default  Removed
+2026-12-25T17:12:18.7837545Z s02_scratch: down revenueos-fi-s02 containers=0 volumes=0
+2026-12-25T17:12:18.9304954Z == fi_stack [17:12:18Z] down: revenueos-fi removed (containers=0, volume revenueos-fi_pgdata present=0)
+2026-12-25T17:12:18.9321470Z 
+2026-12-25T17:12:18.9321955Z == gate-fi [17:12:18Z] RESULT: PASS
+2026-12-25T17:12:18.9395867Z ##[group]Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+2026-12-25T17:12:18.9396261Z with:
+2026-12-25T17:12:18.9396468Z   name: s01-fi-artifacts
+2026-12-25T17:12:18.9396689Z   path: build/gate-fi/
+2026-12-25T17:12:18.9396908Z   if-no-files-found: warn
+2026-12-25T17:12:18.9397122Z   retention-days: 30
+2026-12-25T17:12:18.9397330Z   compression-level: 6
+2026-12-25T17:12:18.9397532Z   overwrite: false
+2026-12-25T17:12:18.9397734Z   include-hidden-files: false
+2026-12-25T17:12:18.9397968Z   archive: true
+2026-12-25T17:12:18.9398146Z env:
+2026-12-25T17:12:18.9398319Z   UV_VERSION: 0.11.32
+2026-12-25T17:12:18.9398531Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-25T17:12:18.9398754Z   PY_COLORS: 0
+2026-12-25T17:12:18.9398939Z   REVENUEOS_ENV: test
+2026-12-25T17:12:18.9399212Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-25T17:12:18.9399527Z ##[endgroup]
+2026-12-25T17:12:19.0855046Z With the provided path, there will be 6 files uploaded
+2026-12-25T17:12:19.0861147Z Artifact name is valid!
+2026-12-25T17:12:19.0861595Z Root directory input is valid!
+2026-12-25T17:12:19.4299760Z Uploading artifact: s01-fi-artifacts.zip
+2026-12-25T17:12:19.4339226Z Beginning upload of artifact content to blob storage
+2026-12-25T17:12:19.7223737Z Uploaded bytes 11816
+2026-12-25T17:12:19.7843698Z Finished uploading artifact content to blob storage!
+2026-12-25T17:12:19.7844844Z SHA256 digest of uploaded artifact is 53a9c13864699295e98b672509d3a6977e057c78d95e7e76a6de2e99b1bf616e
+2026-12-25T17:12:19.7845874Z Finalizing artifact upload
+2026-12-25T17:12:20.2458882Z Artifact s01-fi-artifacts successfully finalized. Artifact ID 17861452420
+2026-12-25T17:12:20.2459736Z Artifact s01-fi-artifacts has been successfully uploaded! Final size is 11816 bytes. Artifact ID is 17861452420
+2026-12-25T17:12:20.2464839Z Artifact download URL: https://github.com/Ramachandran-007/crm/actions/runs/51819086649/artifacts/17861452420
+2026-12-25T17:12:20.2690946Z Post job cleanup.
+2026-12-25T17:12:20.3806203Z UV_PYTHON_INSTALL_DIR is already set to /home/runner/work/_temp/uv-python-dir
+2026-12-25T17:12:20.3967908Z Post job cleanup.
+2026-12-25T17:12:20.4871717Z [command]/usr/bin/git version
+2026-12-25T17:12:20.4915217Z git version 2.56.1
+2026-12-25T17:12:20.4949632Z Temporarily overriding HOME='/home/runner/work/_temp/10bdbb6a-d48c-4892-a671-689ca5c1787b' before making global git config changes
+2026-12-25T17:12:20.4951286Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-25T17:12:20.4954868Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/crm/crm
+2026-12-25T17:12:20.4985996Z Removing SSH command configuration
+2026-12-25T17:12:20.4992515Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-25T17:12:20.5024662Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-25T17:12:20.5231937Z Removing HTTP extra header
+2026-12-25T17:12:20.5238775Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-25T17:12:20.5287270Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-25T17:12:20.5519477Z Removing includeIf entries pointing to credentials config files
+2026-12-25T17:12:20.5528284Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-25T17:12:20.5574760Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-25T17:12:20.6078895Z Cleaning up orphan processes

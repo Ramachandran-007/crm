@@ -15,13 +15,17 @@ import revenueos_contracts
 from revenueos_contracts import (
     ApprovalDecisionV1,
     ApprovalRequestV1,
+    AuditRecordV1,
     CanonicalJsonError,
     CanonicalJsonReason,
     ErrorCode,
     ErrorV1,
     EventEnvelopeV1,
     GoalAcceptedV1,
+    GoalCommandResultV1,
+    GoalCommandV1,
     GoalCreateV1,
+    GoalEventPageV1,
     GoalReadV1,
     IndustryPackManifestV1,
     error_code_for_validation,
@@ -92,6 +96,10 @@ EXAMPLE_MODELS: dict[str, type[BaseModel]] = {
     "goal_create": GoalCreateV1,
     "goal_accepted": GoalAcceptedV1,
     "goal_read": GoalReadV1,
+    "goal_command": GoalCommandV1,
+    "goal_command_result": GoalCommandResultV1,
+    "goal_event_page": GoalEventPageV1,
+    "audit_record": AuditRecordV1,
     "event": EventEnvelopeV1,
     "error": ErrorV1,
     "approval_request": ApprovalRequestV1,
@@ -115,6 +123,9 @@ NUMBER_RULE_EXAMPLES: dict[str, CanonicalJsonReason] = {
     "goal_create.invalid.number_exponent_upper.json": CanonicalJsonReason.NON_INTEGER_NUMBER,
     "goal_create.invalid.number_negative_zero.json": CanonicalJsonReason.NEGATIVE_ZERO,
     "goal_create.invalid.amount_above_2_53_minus_1.json": CanonicalJsonReason.INTEGER_OUT_OF_RANGE,
+    "goal_command.invalid.number_fraction_zero.json": CanonicalJsonReason.NON_INTEGER_NUMBER,
+    # NEG-51: not a number, but refused at the same step.
+    "goal_command.invalid.duplicate_command.json": CanonicalJsonReason.DUPLICATE_KEY,
 }
 
 
@@ -162,7 +173,11 @@ def test_examples_cover_required_cases() -> None:
                      "goal_accepted.invalid.free_text_next.json", "event.invalid.legacy_s00_nested_shape.json",
                      "error.spend_cap_reached.json", "error.method_not_allowed.json",
                      "goal_create.invalid.number_negative_zero.json",
-                     "goal_create.invalid.number_exponent.json", "goal_create.invalid.number_fraction_zero.json"):
+                     "goal_create.invalid.number_exponent.json", "goal_create.invalid.number_fraction_zero.json",
+                     "goal_command.valid.json", "goal_command.invalid.reason_not_allowed.json",
+                     "goal_command_result.applied.json", "goal_command_result.no_change.json",
+                     "event.goal_paused.json", "event.goal_resumed.json", "event.goal_cancelled.json",
+                     "goal_event_page.json", "audit_record.applied.json", "audit_record.refused.json"):
         assert required in names
     for code in ErrorCode:
         assert f"error.{code.value}.json" in names, f"no example for {code.value}"
@@ -199,7 +214,7 @@ def test_committed_schemas_up_to_date() -> None:
 def test_export_writes_valid_json(tmp_path: Path) -> None:
     subprocess.run([sys.executable, str(SCRIPT), "--out", str(tmp_path)], check=True, capture_output=True)
     files = sorted(tmp_path.glob("*.json"))
-    assert len(files) == 9
+    assert len(files) == 16  # 9 in S01, 7 added by 0.4.0
     goal = json.loads((tmp_path / "goal_create.v1.json").read_text(encoding="utf-8"))
     assert goal["additionalProperties"] is False
     assert "tenant_id" not in goal["properties"]

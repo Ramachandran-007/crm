@@ -10,5 +10,15 @@
 /tests/revenueos_gate.py                 @ramachandran-007
 /tests/acceptance/test_error_precedence.py @ramachandran-007
 /tests/ci/check_gate_report.py           @ramachandran-007
+# Record protection (S02-ratified D-40; S02_SECURITY_REVIEW.md section 8, R3) and the rules agents work under.
+/docs/process/                           @ramachandran-007
+/tests/ci/check_frozen_records.py        @ramachandran-007
+/tests/ci/check_question_ids.py          @ramachandran-007
+/tests/ci/test_records_guard.py          @ramachandran-007
+/AGENTS.md                               @ramachandran-007
+/docs/specs/                             @ramachandran-007
+# CI workflows and pinned tools (SR-63).
+/.github/workflows/                      @ramachandran-007
+/.github/scripts/                        @ramachandran-007
 # This file.
 /.github/CODEOWNERS                      @ramachandran-007

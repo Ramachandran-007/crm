@@ -60,6 +60,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0   # the frozen-records check compares with origin/main
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -81,6 +82,10 @@ jobs:
           "$RUNNER_TEMP/bin/actionlint" -color
       - name: CI rows S01-SEC-18/21/23 (superuser guard, migration-safety-scan, dsn-hygiene-scan)
         run: tests/.venv/bin/pytest tests/ci tests/security/test_superuser_guard.py -rA -p no:cacheprovider
+      - name: Frozen records and question IDs (S02-ratified D-40)
+        run: |
+          tests/.venv/bin/python -I tests/ci/check_frozen_records.py --require-base
+          tests/.venv/bin/python -I tests/ci/check_question_ids.py
 
   secret-scan:
     name: secret-scan (gitleaks; working tree incl. docs/** + full history vs ADR 1 baseline)

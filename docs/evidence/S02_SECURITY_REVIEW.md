@@ -605,3 +605,226 @@ This section issues SR-85 and SR-86. **The next free finding ID is SR-87.** I di
 Both commands ran in parallel, after §7.1 to §7.6 and the test list were written:
 - `tests/.venv/bin/pytest tests/ci -q -p no:cacheprovider` → `404 passed in 23.53s`, exit 0.
 - `make scan-secrets` → `secret-scan: PASS (working tree clean; history: no finding outside the 12 baselined fingerprints)`, exit 0. No secret values were printed.
+
+## 8. Pre-commit review of ticket S02-T3: record guards (D-40), 2026-12-25
+
+Scope, as assigned: `docs/process/FROZEN.toml`, `docs/process/README.md`, `tests/ci/check_frozen_records.py`, `tests/ci/check_question_ids.py`, `tests/ci/test_records_guard.py`, and the `static` job change in `.github/workflows/ci.yml`. Other uncommitted files in the tree were not reviewed. The reviewer wrote no implementation or test code; the tampering script below is a reviewer's probe in the scratchpad and is not part of the repository.
+
+### 8.1 Verdict
+
+**Approved to commit once R1 (SR-88) is made** and the commands of §8.8 are run again. **SR-87 is an owner action that must be done before pull request 1 is merged to `main`.** SR-89 and SR-90 are recommended and do not block.
+
+### 8.2 The manifest against S01-ratified §8.6 to §8.11, S01 review §10.1 and D-40
+
+| Check | Result |
+|---|---|
+| Every entry against committed content | All 56 entries checked by a script against `git show <commit>:<path>`, `HEAD` and `origin/main`. Frozen: the sha256 matches at the named commit and at `HEAD`. Append-only: `bytes` and `sha256` match the whole file at the named commit, which is the file's last commit. 0 mismatches. |
+| §8.6 classes | Ratified decisions (S01-ratified, S02-ratified: append-only), signed gates (S00_GATE at `87036fa`, S01_GATE at `212312c`: frozen), issued reviews (S00_REVIEW frozen; S01 and S02 security reviews append-only), evidence logs (the three `s01_*` directories closed, every file frozen), S00 deliverables (ADR-001 to 008, C4, MIGRATION, DEPLOYMENT_PROFILES, GLOSSARY, PRODUCT_CHARTER, UX_CONTRACT, wireframes, the four S00 security documents, S00_EXECUTION_PLAN). Every tracked file under `docs/evidence/` and `docs/decisions/` is listed. |
+| §8.8 | `S01_TEST_PLAN.md` frozen at `a9174c9`, its last commit, which is an ancestor of the signature `212312c`. Correct. |
+| §8.9 | The root `README.md` is a living document and is not listed. Correct. |
+| §10.1 | Same classes as my S01 classification, plus ADR_QUESTIONS (see §8.6). `docs/contracts/**`, `A07_RLS_DESIGN.md`, `API_DESIGN.md` and `S01_SECURITY_TEST_LIST.md` are not listed, as in §10.1. |
+| D-40 | The manifest adds to §8.6 and does not narrow it; README and the file header repeat the D-40 sentence. Nothing frozen wrongly, nothing missing. |
+
+### 8.3 Tampering tests of `check_frozen_records.py` (my own, in throwaway git copies)
+
+Each case ran `check_frozen_records.py --root <copy> --require-base` on a copy holding the tracked `docs/**`, `AGENTS.md`, `README.md` and the manifest, with `origin/main` set to the first commit.
+
+| Case | Exit | Judgement |
+|---|---|---|
+| Untouched copy | 0 | control |
+| Frozen record replaced by a symlink to an identical copy | 1 | refused |
+| Frozen record converted to CRLF | 1 | refused |
+| First 5 lines of an append-only prefix converted to CRLF | 1 | refused |
+| New file in a new hidden subdirectory of a closed directory | 1 | refused |
+| New symlink in a closed directory | 1 | refused |
+| Entry removed and record edited in one commit, base has the manifest | 1 | refused |
+| Text appended after the prefix with CRLF endings | 0 | correct: appended text is free |
+| `chmod +x` on a frozen record | 0 | **not noticed** (SR-89) |
+| `docs/evidence` replaced by a symlink to an identical copy | 0 | **not noticed** (SR-89); the content is still checked through the link |
+| Entry removed and record edited in one commit, **base without a manifest** | 0, NOTICE | **not refused** (SR-88) |
+
+The implementer's own suite also covers: edit in the middle, inserted line, truncation, rename, append to a frozen record, appended text extending the last line, entry removed, closed directory removed, prefix lowered, record and hash changed together, frozen loosened to append-only, base missing (exit 2 with `--require-base`), and unusable manifests. `test_records_guard.py`: 32 passed.
+
+### 8.4 `check_question_ids.py`: false negatives and false alarms
+
+| Case | Exit | Judgement |
+|---|---|---|
+| Repository as it is | 0 | 171 registered, highest Q-171, 347 files scanned |
+| Unregistered ID in lower case, or zero-padded | 1 | caught |
+| Middle register row removed | 1 | caught (and the register is append-only in the manifest) |
+| Aliases (`Q-71 (Q-9)`, `ADR-Q7`) | 0 | no false alarm |
+| Unregistered ID written with U+2011 (non-breaking hyphen) | 0 | **missed** (SR-90) |
+| Register jumps from Q-171 to a number far above it, with a matching "next free ID" note (the test numbers are not written here, because they would trip this check) | 0 | **missed** (SR-90): a gap is accepted |
+| Unregistered ID in a file with a NUL byte | 0 | skipped as binary; accepted |
+
+No false alarm was found in the 347 tracked text files.
+
+### 8.5 The `ci.yml` change
+
+No job is renamed: `static` keeps "lint, typecheck, pin-check, CI rows" and `gate-s01` is untouched, so the required check of §8.11 is unchanged. `defaults.run.shell: bash` makes GitHub run each step with `-e -o pipefail`, so the first failing command fails the step. There is no `continue-on-error`. `persist-credentials: false` is kept, so `fetch-depth: 0` adds history but no token. No existing step is changed or weakened. However, the new step sits in a job that is **not** required (SR-87).
+
+### 8.6 Points the implementer reported as ambiguous
+
+| Point | Decision |
+|---|---|
+| `DEPLOYMENT_PROFILES.md` frozen | **Agree.** It is the restrictive default of §10.1. S02 roles are documented in the S02 design; a later profile change needs an owner ruling and a new document. |
+| Signed gates fully frozen | **Agree.** A signature closes the gate. Notes after signing go into the decision record or a new evidence file. |
+| `ADR_QUESTIONS.md` append-only | **Agree.** Since the one acknowledged SR-24 edit (`98d0a8a`), every commit to it has been a pure append (checked: `a2e8fb7`, `b3a77b9`, `b225beb`, `c078d90`, `513975c`, `2239e8f`). The §8.6 mapping table grows by appended sections. |
+| `docs/specs/**`, `AGENTS.md` not listed | **Agree.** They are inputs and policy, not a §8.6 class; the owner may revise them. Recommended: protect them by code-owner review (R3). |
+| ADR-009 to 012 not listed | **Agree.** Their status is "Proposed". Each must be added as frozen in the commit that records the owner's acceptance. |
+| `S02_SECURITY_TEST_LIST.md` not listed | **Agree.** It is a living list, like the S01 list in §10.1. |
+| Removed entries only noticed before the merge | **Acceptable for the S02-T3 commit itself only**, because that commit introduces the manifest and is reviewed here. It is **not acceptable for the rest of this branch**: every later commit would also be compared with nothing (SR-88). |
+
+### 8.7 Findings
+
+| ID | Severity | Finding | Required action |
+|---|---|---|---|
+| **SR-87** | Medium | The base comparison runs only in `static`, and `protect-main` requires only the `gate-s01` check (§8.11). `gate-s01` runs `tests/ci` through pytest on a shallow checkout. By reading the workflow (not run on GitHub), that gives no `origin/main`, so the base comparison is a NOTICE there. A pull request that changes a frozen record and its hash together is refused only by a check that does not block the merge. | **Owner action before pull request 1 is merged:** add the reported name `lint, typecheck, pin-check, CI rows` (GitHub Actions) as a required check in `protect-main`, and record it in a dated owner section. No job is renamed. |
+| **SR-88** | Medium | When the merge base has no manifest, the base comparison is skipped. That holds for every commit on this branch until the merge. Removing an entry and editing its record in one later commit passes with exit 0 (§8.3). | **R1, required before commit:** if the base has no manifest, compare with the oldest commit on `HEAD` that added it (`git log --diff-filter=A --format=%H -- docs/process/FROZEN.toml`, last line), and print that commit as the base. Keep the NOTICE only while the manifest is not yet committed. Add one negative test: a base without a manifest, a commit adding it, then a commit that removes an entry and edits its record, which must fail. |
+| **SR-89** | Low | Mode changes are not checked, and a symlink in a parent directory is followed. No content can be changed this way, but the structure changes quietly. | **R2, recommended:** require git mode `100644` for every listed path (`git ls-files -s`), and refuse a record if any component of its path below the root is a symlink. Add one test for each. |
+| **SR-90** | Low | A gap in the register is accepted, and IDs written with a Unicode hyphen are not read. | **R4, recommended:** require the registered set to be exactly Q-01 to the highest ID (true today), and read U+2010 to U+2015 and U+2212 as `-` before matching. Add one test for each. |
+
+R3, recommended: add `/docs/process/`, `/tests/ci/check_frozen_records.py`, `/tests/ci/check_question_ids.py`, `/tests/ci/test_records_guard.py`, `/AGENTS.md` and `/docs/specs/` to `.github/CODEOWNERS`. This only takes effect if the owner turns on code-owner review.
+
+After this section is committed, the prefix of this file in the manifest must be moved forward by the README procedure, using committed content.
+
+### 8.8 Commands
+
+Every result here comes from output I saw in this session.
+
+| Command | Result |
+|---|---|
+| `tests/.venv/bin/python -I tests/ci/check_frozen_records.py` (real tree, before this section) | exit 0, 56 records, 0 findings, NOTICE: no manifest at base `4b242b7bd3f8` |
+| `tests/.venv/bin/python -I tests/ci/check_question_ids.py` | exit 0, 171 registered, 0 findings |
+| `tests/.venv/bin/pytest tests/ci/test_records_guard.py -q -p no:cacheprovider` | 32 passed in 10.25s |
+| Reviewer tampering script `tamper8.sh` (scratchpad; throwaway copies) | results as in §8.3 and §8.4 |
+| Guard, `tests/ci` and `make scan-secrets` after appending this section | see §8.9 |
+
+### 8.9 Commands after appending this section
+
+| Command | Result |
+|---|---|
+| `check_frozen_records.py` (real tree, with §8 appended) | exit 0, 56 records, 0 findings, NOTICE about the base as before. The append passes the guard. |
+| `check_question_ids.py` | The first run gave 2 findings in this section: I had written the two test numbers of the §8.4 gap case. I reworded that row before issuing; the run after it gave exit 0, 171 registered, 0 findings. |
+| `tests/.venv/bin/pytest tests/ci -q -p no:cacheprovider` | 1 failed, 469 passed in 33.43s. The failure is `test_ci_checks.py::test_sec21_positive_control_has_no_false_positive`: "POLICY NOT REVIEWED" from `check_migrations.py`. That file and `test_ci_checks.py` are modified by a running ticket outside this scope. The failure does not come from S02-T3; it must be green before that ticket is committed. All 32 tests in `test_records_guard.py` passed. |
+| `make scan-secrets` | PASS, exit 0 (working tree clean; history: no finding outside the 12 baselined fingerprints). No secret values were printed. |
+
+## 9. Pre-commit review of ticket S02-T1: contracts 0.4.0, 2026-12-25
+
+Scope: the uncommitted changes in `packages/contracts/**`, `docs/contracts/**` and `tests/contract/**`, plus the `uv.lock` line `revenueos-contracts` 0.3.2 → 0.4.0. Nothing else in that diff. Checked against `S02_COMMAND_CONTRACT.md` (sha256 prefix `0a1f6e2fdd419693`, commit `2239e8f`), D-26 to D-51, SR-71 to SR-73 and M1 to M3. The probes are mine, in the scratchpad, with synthetic values; I wrote no product or test code.
+
+**Reviewed versions** (sha256, first 12 hex digits; 61 files in total, list kept in the scratchpad as `t1/hashes.txt`):
+
+| File | sha256 |
+|---|---|
+| `commands.py` | `61e5468631c0` |
+| `audit.py` | `f415e92d2684` |
+| `event_page.py` | `51e3eee6a4a3` |
+| `events.py` | `f4ecd1557706` |
+| `errors.py` | `9bae0f0305e1` |
+| `hashing.py` | `735ccfa51e95` |
+| `validation.py` | `f38d6d1b4b70` |
+| `columns.py` | `3a11210c4432` |
+| `__init__.py` | `adfa46e1200e` |
+| `tests/contract/test_contracts_s01.py` | `649ebbb7e83d` |
+| `tests/contract/test_contracts_s02.py` | `45b0dbbca1b7` |
+| `uv.lock` | `54830ecd6fe9` |
+
+If S02-T4 changes any of them, this review does not cover the new version.
+
+### 9.1 Verdict
+
+**Approved to commit once two small changes are made:** SR-92 (required), and one of the two options of SR-91. Nothing else blocks.
+
+### 9.2 Probe results
+
+| Point | Result |
+|---|---|
+| 30-cell decision function | All 30 cells match §2.1. Every applied cell is an allowed pair in `GOAL_TRANSITIONS`, raises `row_version` by one and names the right event. Pause stores the interrupted status; resume and cancel clear it. *No change* and refused cells keep the version, write no event and leave the column alone. A stale version, one too low or one too high, gives `version_conflict` in all 30 cells, including the two *no change* cells and closed goals. §2.2 matches: `planning` and `running` resume; `accepted`, `awaiting_approval` and `blocked` give `interrupted_status_not_resumable`. `paused_budget` gives `paused_budget_pause_refused`, `paused_budget_resume_unavailable` at 1 day, `auto_cancel_due` at 7 and 8 days, and cancel is applied. 0 mismatches. |
+| Corrupt stored status | I tried 15 corrupt values: `None`, empty, `Planning`, `RUNNING`, `failed`, `cancelled`, `completed`, `paused`, `paused_budget`, one with a space in front, one with a trailing newline, `5`, `True`, bytes and a list. Each was tried with `paused` and `paused_budget`, all three commands, and 1 and 8 days. The result is always the alert. Resume is always refused with `invalid_previous_state`, and cancel is always applied, so no goal is stuck. A corrupt *current* status, a version below 1 or a bool, a float version, `Pause`, and a missing or naive `status_entered_at` for `paused_budget` each raise `ValueError`, which is fail-closed. `GoalCommandDecision` refuses contradictory field sets. **A stale version on a corrupt goal gives no alert** (SR-91). |
+| `COMMAND_CHECK_ORDER` | The 14 steps match §4.2. It is built from `ERROR_CHECK_ORDER` in code, and the diff leaves `ERROR_CHECK_ORDER` untouched. A test asserts the derivation (M2). Every refusal reason's error code belongs to its step. |
+| Fingerprint (SR-72) | Both §1.3 vectors match. Upper case, mixed case and a `UUID` object give the same value. `ValueError` for 17 odd ids: braces, `urn:uuid:`, no hyphens, leading or trailing space, trailing newline, a fullwidth digit, an Arabic-Indic digit, too short, too long, empty, `not-a-uuid`, int, `None`, bytes, a list, and underscores. `ValueError` also for 7 bad `path` values: none, empty, a wrong key, an extra key, upper-case keys, a list and a string. A `path` on a route without parameters, and a repeated parameter, also raise `ValueError`. |
+| S01 fingerprint byte-identical | 1506 comparisons between this tree and the `HEAD` package, exported with `git archive` and imported side by side: 502 bodies (both golden goal examples and 500 random bodies) × 3 routes without parameters. All equal. The S01 golden-vector test is unchanged. |
+| Consumer tolerance (D-29, SR-71, M3) | T1 to T8 match the table in §8. Unknown `tenant_id`, `status` and `capabilities` in the payload are dropped, and the envelope's tenant is used. A float, a large integer or a nested float inside an unknown field is rejected. Unknown envelope fields, a mismatched `payload.goal_id`, `aggregate_version` 1, a wrong `from_status` and a non-object payload are rejected. `on_dropped_fields` is keyword-only and has no default (calling without it gives `TypeError`). It is called once, with the event type and the count only. The input is not mutated, and rejections do not echo the dropped value. A `true` inside an unknown field is accepted and dropped. That is correct: the number rule is about numbers. |
+| Cursor (D-19, D-31) | The content is `{"g": <goal>, "p": <position>, "v": 1}` as RFC 8785 JSON, 75 characters long at most for the largest position, and holds nothing shared between tenants. I tried 25 forged or bad cursors: another goal, `v` 2 or missing, an extra key, spaces, an upper-case goal, `p` set to -1, the maximum plus one, `true`, `5.0` or `"5"`, a list, `null`, a string, a number, non-UTF-8 bytes, a duplicate key, padding, 129 characters, empty, `+`, one character changed, and a non-string. Each raises only `InvalidEventCursorError`, and the value is never repeated. The 422 for a foreign cursor is identical to the one for garbage. 11 bad queries (`limit` set to 0, 101, `05`, `+5`, `1.0`, empty, repeated, or an Arabic-Indic digit; an unknown parameter; a repeated cursor; a 129-character cursor) all give 422, and none echoes a name or value. |
+| Audit model | Valid baselines pass (the examples, *no change*, a transition refusal, a version conflict, an early refusal), and so does the invalid example being refused. 42 of 43 contradictory records are refused, among them: applied without an event, an illegal pair, version +2, a refusal reason on an applied record, a *no change* record that moved, a refusal with `to_status` or an event, a wrong code, a transition judged on a stale version, request fields before validation, `command` on `body_invalid`, 6a for pause, an alert at step 4, `invalid_previous_state` without an alert, agent mixed with a human role, `actor_type` not fitting the roles, unsorted, repeated or unknown roles, `system`, extra fields (`note`, `intent`), bad id or time formats, and a bool or float version. The one accepted is SR-92. No field can hold request text: every field is an enum, a UUID, a bounded integer, `OpaqueId` or a time. `request_id` is server-made (`"req-" + uuid4().hex`, `app.py`). The largest record is 953 bytes, under the 2048 limit. |
+| 422 details | Command bodies with unknown `tenant_id`, `status` and an invented name give `loc: ["body", "*"]`. Wrong values (strings, a nested object, a list) appear in no `loc` or `msg`. The S01 `GoalCreateV1` rule is unchanged: an invented name and a value are not echoed. |
+| Widened S01 assertions | `test_error_codes_exact_d03_set_plus_q8_and_adr_q7` still pins the 13 S01 codes exactly and now also 15 in total. `test_every_client_error_code_has_a_check_step` still requires the S01 order to cover exactly the S01 codes, and adds that the two new codes are on the command route only. CT-017 and CT-028b keep their 13-code and `server_side` assertions and add the new codes on top. `test_request_fingerprint_binds_method_route_and_body` passes a path and adds the `ValueError` case. The outbox column test keeps the S01 set exactly and adds the seven 0003 columns by name. None of these assertions was weakened. |
+| Private data | None added. The only email-like values in scope are the existing synthetic test values on `example.com` and `example.invalid`. |
+
+### 9.3 The implementer's three choices
+
+| Choice | Decision |
+|---|---|
+| A *no change* pause of a paused goal whose stored status is corrupt raises the alert | **Agreed.** Corrupt data is reported whenever a decision sees it. The audit model allows the alert on *no change*. The same rule should cover a stale version (SR-91). |
+| A 422 `loc` echoes only the field names of that request | **Agreed.** It is stricter than the S01 rule and needed for NEG-02, where `tenant_id` and `status` are real names in other contracts. The S01 request keeps its rule, so no S01 answer changes. |
+| `tenant_not_active` and `idempotency_key_conflict` records may carry request fields when they are found inside the transaction | **Agreed.** At that point step 8 has passed, which is what §6.2 asks for. The model must then also require what step 8 proves (SR-92). |
+
+### 9.4 Findings
+
+| ID | Severity | Finding | Required action |
+|---|---|---|---|
+| **SR-91** | Low | `decide_goal_command` checks the version first and returns `version_conflict` before it computes the alert. A stale request on a goal with a corrupt stored status raises no alert, although the docstring says "gives `alert` for every command". The audit model also forbids an alert before the transition step. | **One of the two, before commit:** (a, recommended) compute the alert before the version check, keep it on the `version_conflict` decision, and allow `alert` at step `row_version` in `AuditRecordV1`, with one test each; or (b) change the docstring to "for every command with the current version". |
+| **SR-92** | Low | `AuditRecordV1` accepts a `tenant_not_active` or `idempotency_key_conflict` record that carries `expected_row_version` and `reason_code` but has `goal_id` `null`. Request fields mean step 8 passed, and step 8 proves the path id was a UUID, so the record contradicts itself. | **Required before commit:** if `reason_code` is set, require `command` and `goal_id` (for every reason), and add the case to the negative tests. |
+
+### 9.5 Commands
+
+| Command | Result |
+|---|---|
+| `.venv/bin/python -m pytest packages/contracts/tests tests/contract -q -p no:cacheprovider` | 2040 passed in 4.52s |
+| Probes `t1/p1_decide.py`, `p2_fp.py`, `p3_more.py`, `p4_audit.py` (scratchpad, root `.venv`, contracts 0.4.0 from this tree) | 0, 0, 0 and 1 mismatches; the 1 is SR-92 |
+| `check_question_ids.py` | exit 0, 171 registered, 0 findings |
+
+## 10. Re-check of S02-T3 (SR-88, SR-89, SR-90, CODEOWNERS), 2026-12-25
+
+**Reviewed versions** (sha256, first 12 hex digits):
+
+| File | sha256 |
+|---|---|
+| `FROZEN.toml` | `17556da5c0fb` |
+| `docs/process/README.md` | `174f88eab826` |
+| `check_frozen_records.py` | `0f9466ca8272` |
+| `check_question_ids.py` | `dc2db1d0e47d` |
+| `test_records_guard.py` | `807599e8d9cd` |
+| `.github/CODEOWNERS` | `75630f407b81` |
+| `ci.yml` | `a86188116d29` |
+
+### 10.1 Verdict for T3, separate from T1
+
+**Approved to commit as it stands.** SR-88, SR-89 and SR-90 are fixed. SR-87 stays with the owner, before pull request 1 is merged. SR-93 is an owner action that should follow right after the T3 commit is pushed.
+
+### 10.2 Tampering cases, run again (my script `tamper9.sh`, throwaway git copies)
+
+| Case | Exit | Judgement |
+|---|---|---|
+| Control, base with the manifest; control, base without it | 0, 0 | |
+| `chmod +x` in the working tree; mode 100755 in the index only | 1, 1 | SR-89 fixed |
+| `docs/evidence` replaced by a symlink to an identical copy; record replaced by a symlink | 1, 1 | SR-89 fixed |
+| Hidden file in a closed directory | 1 | |
+| **Entry removed and record edited, base without a manifest** | 1 | SR-88 fixed: compared with the commit that added the manifest |
+| **Manifest deleted in one commit, re-added without the entry, record edited** | 1 | every adding commit is a base |
+| **Adding commit rewritten while the original is still on a branch** | 2 | refused as rewritten history |
+| Adding commit rewritten, original branch deleted and pruned; fresh clone after the force-push | 0, 0 | **the stated gap** (SR-93) |
+| Same as above, with the original commit tagged under `audit/` | 2 | the tag closes the gap |
+| Unregistered next ID written with U+2011 or U+2212 | 1, 1 | SR-90 fixed |
+| Register skips ahead with a matching "next free" note | 1 | SR-90 fixed |
+| Aliases (`Q-71 (Q-9)`, `Q-11a`, `ADR-Q7`, a "next free" mention) | 0 | no false alarm |
+
+### 10.3 Points to judge
+
+| Point | Decision |
+|---|---|
+| **The remaining gap** (amend or rebase, force-push, a fresh clone keeps no trace) | **SR-93, Low.** It is real until the first merge to `main`. A session that can push to the work branch can move the anchor. Owner action, preferred: once the T3 commit is pushed, push the annotated tag `audit/frozen-manifest-<short sha>` at it. `protect-audit-tags` already makes it immutable, CI fetches tags with `fetch-depth: 0`, and the check then refuses a rewritten history in any clone (tested above). Blocking force-pushes on the work branch also works. Accepting the gap until the merge is the weaker option. |
+| **"An entry added wrongly can never be removed"** | **Right as the default,** and correct for D-40, which never narrows. But README's route ("an owner ruling and a reviewed change to the check") means changing the guard itself, which is the very bypass the check exists to block. **Recommended, not blocking:** a data-only, owner-only route in place of a code change. A `[[released]]` table, append-only in the base comparison, where each row names the path and a dated section of a ratified decision record. The check accepts a removed entry only if such a row exists and the named heading is in the record at its anchored prefix. Until it exists, README should say that a wrong entry stays and that the record is superseded by a new file. I checked §8.2 again: no entry is wrong today. |
+| CODEOWNERS | The added lines cover `docs/process/`, both checkers, the guard tests, `AGENTS.md`, `docs/specs/`, `.github/workflows/` and `.github/scripts/`. That matches R3 and goes further. It takes effect only with code-owner review turned on in `protect-main`. |
+| Residual, accepted | Before the merge, another pushed branch that adds its own manifest (for example a cherry-pick of the T3 commit) makes this branch's check exit 2 until that branch is deleted. It fails closed, so it is accepted. |
+
+### 10.4 Commands (real tree; both checks re-run after appending §9 and §10, the test run and the scan before, with §8 in place)
+
+| Command | Result |
+|---|---|
+| `check_frozen_records.py --require-base` | exit 0, 56 records, 0 findings; NOTICE: the manifest was never committed, so the comparison is skipped |
+| `check_question_ids.py` | exit 0, 171 registered, 0 findings |
+| `tests/.venv/bin/pytest tests/ci -q -p no:cacheprovider` | 491 passed in 48.55s, exit 0 |
+| `tests/.venv/bin/pytest tests/ci/test_records_guard.py -q -p no:cacheprovider` | 53 passed in 21.52s |
+| `make scan-secrets` | PASS, exit 0 (working tree clean; history: no finding outside the 12 baselined fingerprints) |

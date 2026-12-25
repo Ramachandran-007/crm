@@ -1,0 +1,434 @@
+# Frozen and append-only records (S02-ratified D-40). Checked by tests/ci/check_frozen_records.py.
+# This list adds to S01-ratified §8.6 and never narrows it: a record that §8.6 freezes stays frozen
+# whether or not it is listed here. How to correct a record or move a prefix forward: README.md, same folder.
+#
+# mode = "frozen":      sha256 of the whole file.
+# mode = "append_only": sha256 of the first `bytes` bytes; text may be added after them, nothing above may change.
+# commit: the last commit that changed the recorded content. Hashes are taken from committed content only.
+
+[[closed_directory]]  # no file may be added, changed or removed
+path = "docs/evidence/s01_gate_98d0a8a"
+ruling = "S01-ratified §8.6: evidence logs"
+
+[[closed_directory]]  # no file may be added, changed or removed
+path = "docs/evidence/s01_gate_hosted_78668fe"
+ruling = "S01-ratified §8.6: evidence logs"
+
+[[closed_directory]]  # no file may be added, changed or removed
+path = "docs/evidence/s01_owner_demo"
+ruling = "S01-ratified §8.6: evidence logs"
+
+# ---- Signed gates ----
+
+[[record]]
+path = "docs/evidence/S00_GATE.md"
+mode = "frozen"
+commit = "87036fa"
+sha256 = "70ae6e83eb0976e05be372ea9efcc599affaf7404e80364e004fe4a8a909be9f"
+ruling = "S01-ratified §8.6: signed gate (owner signature in its §6, 87036fa)"
+
+[[record]]
+path = "docs/evidence/S01_GATE.md"
+mode = "frozen"
+commit = "212312c"
+sha256 = "6d0ecc82357adfda27d2a4f9b75c99cbf1e5fb8359a6a34ef2a8df1422cd7017"
+ruling = "S01-ratified §8.6: signed gate (owner sign-off in its §11, final text 212312c)"
+
+# ---- Decision records: grow only by appended, dated sections ----
+
+[[record]]
+path = "docs/decisions/S01-ratified.md"
+mode = "append_only"
+commit = "f84a471"
+bytes = 35030
+sha256 = "35a78ffac91a7b74d1d81cfb1bf96028c691fa723ffa85839f4fff81241c9ece"
+ruling = "S01-ratified §8.6: a decision record grows only by appending dated sections"
+
+[[record]]
+path = "docs/decisions/S02-ratified.md"
+mode = "append_only"
+commit = "9e35c66"
+bytes = 10686
+sha256 = "1da0f086beaef5f4d76a4d9f641392794ad47c1dfdec088937810b3918c50c82"
+ruling = "S01-ratified §8.6; S02-ratified header, growth rule"
+
+# ---- Security reviews: issued sections are frozen, new sections are appended ----
+
+[[record]]
+path = "docs/evidence/S01_SECURITY_REVIEW.md"
+mode = "append_only"
+commit = "f7537cb"
+bytes = 225574
+sha256 = "1c5276dc68bedc2081d83e7ae86c16bd93fc58ed1276c8e43895e904cb901d0a"
+ruling = "S01-ratified §8.6: review sections already issued"
+
+[[record]]
+path = "docs/evidence/S02_SECURITY_REVIEW.md"
+mode = "append_only"
+commit = "2239e8f"
+bytes = 79673
+sha256 = "207099a44fe4f349c6ae189d48eefd043dfd24a0a270aba9aabaf6210fff74b4"
+ruling = "S01-ratified §8.6: review sections already issued; header of the file"
+
+# ---- Test plan ----
+
+[[record]]
+path = "docs/evidence/S01_TEST_PLAN.md"
+mode = "frozen"
+commit = "a9174c9"
+sha256 = "7d3d2c24f84fe0ea3f9816911064db1edb23e55f9cce616914966dbf749e9de2"
+ruling = "S01-ratified §8.8: append-only until the owner signs S01_GATE.md §7, frozen after; signed in S01_GATE.md §11 (212312c)"
+
+# ---- Question register: not frozen by §8.6 (S01_SECURITY_REVIEW §10.1), added here under D-40 ----
+
+[[record]]
+path = "docs/architecture/ADR_QUESTIONS.md"
+mode = "append_only"
+commit = "2239e8f"
+bytes = 106888
+sha256 = "4595e7d784c0841e276e2bbb8ff3284e30de4322dadea979b3cea431e220097a"
+ruling = "S02-ratified D-40 (the list adds to §8.6); ADR_QUESTIONS.md rule 2 and its 'left as written' notes; AGENTS.md: new IDs are added, records are not edited"
+
+# ---- S00 deliverables ----
+
+[[record]]
+path = "docs/evidence/S00_EXECUTION_PLAN.md"
+mode = "frozen"
+commit = "dbb42e1"
+sha256 = "9d20a9e260542a5a14c23c27b71479803e607dfbd3f231c7428d65126f210a3e"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1"
+
+[[record]]
+path = "docs/evidence/S00_REVIEW.md"
+mode = "frozen"
+commit = "0dea291"
+sha256 = "a5a9c9b0cf1abe1a2cea7c14d07a19809a614d42795a041509d9738741082490"
+ruling = "S01-ratified §8.6: issued review; restored to the signed bytes under §8.8 (SR-24 option a)"
+
+[[record]]
+path = "docs/architecture/adr-001-conversational-pwa.md"
+mode = "frozen"
+commit = "a2e8fb7"
+sha256 = "2a85719c065b4659aaa1576db5c168c29674eb8703599287165f215cff457991"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1"
+
+[[record]]
+path = "docs/architecture/adr-002-backend-python-fastapi.md"
+mode = "frozen"
+commit = "a2e8fb7"
+sha256 = "48e153c3da98f5614d348e03f9f29388b61d0ecc10e661f287851d0abb4ab8a1"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1"
+
+[[record]]
+path = "docs/architecture/adr-003-durable-workflow-temporal.md"
+mode = "frozen"
+commit = "a2e8fb7"
+sha256 = "4855aa8688fe6aae5a0d15786a85cc6b3fe0972ebb5441475b13605d550ebde4"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1"
+
+[[record]]
+path = "docs/architecture/adr-004-postgresql-transactional-outbox.md"
+mode = "frozen"
+commit = "a2e8fb7"
+sha256 = "4f3c49e33ed5ca04e1c4a171865f7c65bd21a0dd8039277570caac873f83e524"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1"
+
+[[record]]
+path = "docs/architecture/adr-005-policy-tool-gateway.md"
+mode = "frozen"
+commit = "a2e8fb7"
+sha256 = "5317819bfa0a15eab959ca3738cd02fdbfd66592692da8d39833433e04d6a694"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1"
+
+[[record]]
+path = "docs/architecture/adr-006-tenant-isolation-profile.md"
+mode = "frozen"
+commit = "a2e8fb7"
+sha256 = "ac26f782b3dd65b0e9d92b58725db23724573f9e54dc3bba1af8c54b9bec3f82"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1"
+
+[[record]]
+path = "docs/architecture/adr-007-ai-execution-model-port.md"
+mode = "frozen"
+commit = "a2e8fb7"
+sha256 = "c57816c33ed816786b3a53dbc9cd29d430de33130d94582e13397563480191b7"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1"
+
+[[record]]
+path = "docs/architecture/adr-008-idempotency-semantics.md"
+mode = "frozen"
+commit = "a2e8fb7"
+sha256 = "84df9f9b05fe56a7bd7aa465d03d3a2d947a899b0e427003f7cd5ff1226430ae"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1"
+
+[[record]]
+path = "docs/architecture/C4.md"
+mode = "frozen"
+commit = "a2e8fb7"
+sha256 = "02bb1b5bc909e076b6885c340c1a6a40333cbd8347ab46ad80ad441c5b3cba7b"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1"
+
+[[record]]
+path = "docs/architecture/MIGRATION_FROM_V1_1.md"
+mode = "frozen"
+commit = "a2e8fb7"
+sha256 = "11e4ab72cb3873c7cd7002268f1d998058660c444ad46e3110fe85d6b4f4c685"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1"
+
+[[record]]
+path = "docs/architecture/DEPLOYMENT_PROFILES.md"
+mode = "frozen"
+commit = "98d0a8a"
+sha256 = "4929d94247e4a33edc795c479128dc231361e8f73cfc1a3154bfd060526d27d7"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1 as the restrictive default, because it was amended once in S01 (b4fcd36) before §8.6; ID-token edits as in §13.1"
+
+[[record]]
+path = "docs/product/GLOSSARY.md"
+mode = "frozen"
+commit = "a2e8fb7"
+sha256 = "28d3e9e0e3db9ded728b897122d87f13d928e1a9a8ba888f9edcc79301d24b36"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1"
+
+[[record]]
+path = "docs/product/PRODUCT_CHARTER.md"
+mode = "frozen"
+commit = "a2e8fb7"
+sha256 = "0fe9dfec8a0a0f1cef1255e8808bae39af607e34b055cc64a9b9b5825525a09f"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1"
+
+[[record]]
+path = "docs/product/UX_CONTRACT.md"
+mode = "frozen"
+commit = "98d0a8a"
+sha256 = "766f96c912005600607115b6a03f0b1ba25f2ea60ab120a0f2c3e8949a36d0d1"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1; the ID-token edits of 98d0a8a were acknowledged under SR-24 (§8.6; S01_SECURITY_REVIEW §13.1)"
+
+[[record]]
+path = "docs/product/wireframes/README.md"
+mode = "frozen"
+commit = "22b4557"
+sha256 = "171c1def645894d735c84e61a11fc02104e562875c58534c2b02aea24fb9958f"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1"
+
+[[record]]
+path = "docs/product/wireframes/desktop-1366.md"
+mode = "frozen"
+commit = "22b4557"
+sha256 = "7387ca0716aac9c355d673d78de9f7c71ff9f8452400922fe13d6a5e6d78bcbc"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1"
+
+[[record]]
+path = "docs/product/wireframes/mobile-360.md"
+mode = "frozen"
+commit = "22b4557"
+sha256 = "9b9d8ce923351210f8e6f16ccf13c4acc3f979e2e7f735bd86153dfe329718d0"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1"
+
+[[record]]
+path = "docs/security/ADVERSARIAL_TESTS.md"
+mode = "frozen"
+commit = "98d0a8a"
+sha256 = "185487b36c2e3ba8a9bf95cb74f9da1ccd1f86ce9a51e46bf6ea47a8d4270eb5"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1; the ID-token edits of 98d0a8a were acknowledged under SR-24 (§8.6; S01_SECURITY_REVIEW §13.1)"
+
+[[record]]
+path = "docs/security/CAPABILITY_POLICY.md"
+mode = "frozen"
+commit = "2e36c93"
+sha256 = "10533363d062bdb73093dba0919745d96daee6aacce5016126c066337d2d78dd"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1"
+
+[[record]]
+path = "docs/security/PRIVACY_DATA_MAP.md"
+mode = "frozen"
+commit = "98d0a8a"
+sha256 = "023eb699384cb1ee0087e80f7b0533bf3c25147acfdcca0aa2f3dfa82bc46951"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1; the ID-token edits of 98d0a8a were acknowledged under SR-24 (§8.6; S01_SECURITY_REVIEW §13.1)"
+
+[[record]]
+path = "docs/security/THREAT_MODEL.md"
+mode = "frozen"
+commit = "98d0a8a"
+sha256 = "b0df68a94e716b155d2d5399d332bb449eb11e25448c7d35dc0ba58f7c0628fd"
+ruling = "S01-ratified §8.6: S00 deliverable; classified frozen in S01_SECURITY_REVIEW §10.1; the ID-token edits of 98d0a8a were acknowledged under SR-24 (§8.6; S01_SECURITY_REVIEW §13.1)"
+
+# ---- Evidence logs: docs/evidence/s01_gate_98d0a8a ----
+
+[[record]]
+path = "docs/evidence/s01_gate_98d0a8a/COMMIT"
+mode = "frozen"
+commit = "c658388"
+sha256 = "9a605541311a8973a6864eb74630a611be488766f956ecbc4e15510d4c924538"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_98d0a8a/SHA256SUMS"
+mode = "frozen"
+commit = "c658388"
+sha256 = "9659e0d57a7f1fea1d7732f66836b767ed1f0612232d89f99a48b31513636096"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_98d0a8a/api8000.log.gz"
+mode = "frozen"
+commit = "c658388"
+sha256 = "784779b71114b374dac388357c12a63c672b46e8a5d8c6c18575f886bb50ae91"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_98d0a8a/checks.log"
+mode = "frozen"
+commit = "c658388"
+sha256 = "d08d28660e2eabaae1bfb94510fca17f2216c1d8fb4428141c31924f04903d3d"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_98d0a8a/fi-down.log"
+mode = "frozen"
+commit = "c658388"
+sha256 = "dae8bd48bc2b0af8177185959f96db43d90e24b16a48c5758f0b6736852590a2"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_98d0a8a/fi-run.log"
+mode = "frozen"
+commit = "c658388"
+sha256 = "9346706078e4ce8530660dc074d293f6bc3512b231b79c595b2aa8d006bf6e86"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_98d0a8a/fi-up.log"
+mode = "frozen"
+commit = "c658388"
+sha256 = "832419649e72452e7eb842a62f167e9fe7c81e41da3fdb37c73c0644bb06a206"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_98d0a8a/gate-a07.log"
+mode = "frozen"
+commit = "c658388"
+sha256 = "70ea13f4c02712e0af72823256160fa6c7210e54d1ef65cd3e2ba4f3760bd464"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_98d0a8a/gate-down.log"
+mode = "frozen"
+commit = "c658388"
+sha256 = "ca7fa863998592f9fd0a6f4e511f68f173764dd09ae7b461b495842526536103"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_98d0a8a/gate-full.log"
+mode = "frozen"
+commit = "c658388"
+sha256 = "0f020345bcc899027cab7e41d639099694a8ae733dd2e21730d9caf95b961d5e"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_98d0a8a/prep.log"
+mode = "frozen"
+commit = "c658388"
+sha256 = "d046dbd6e30db45ed1d55e06ebfe7489b5a2409be0b7b379e0193ab6142c24c8"
+ruling = "S01-ratified §8.6: evidence log"
+
+# ---- Evidence logs: docs/evidence/s01_gate_hosted_78668fe ----
+
+[[record]]
+path = "docs/evidence/s01_gate_hosted_78668fe/COMMIT"
+mode = "frozen"
+commit = "ced003c"
+sha256 = "4fe89a1911a072782f3f2cd06f20de67c947fd62c4512c8043d24eb72d713f3d"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_hosted_78668fe/SHA256SUMS"
+mode = "frozen"
+commit = "ced003c"
+sha256 = "a1b08c785133a3b36f56372348cfc2117bcbd36fe14c3077c703e53dbe9d0f6d"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_hosted_78668fe/artifacts.json"
+mode = "frozen"
+commit = "ced003c"
+sha256 = "5df26ab4c6687be79f6c31a4e3aa3bec68302fabad657d3c957f90b13e20caf6"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_hosted_78668fe/db-tests.log"
+mode = "frozen"
+commit = "ced003c"
+sha256 = "9307f5a2361b27cb47fc3cd670147e14a6a4c3b6fc19522789bd993119826af5"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_hosted_78668fe/dependency-audit.log"
+mode = "frozen"
+commit = "ced003c"
+sha256 = "f16ffe68773e186a338b1c67da99e94b9df00cd427e228d4aa2872e840e2ece1"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_hosted_78668fe/gate-a07.log"
+mode = "frozen"
+commit = "ced003c"
+sha256 = "e5a78590b1e111f22edd612261b1a78b8ee5f2148509d5e8e6acb79ecdd03fb3"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_hosted_78668fe/gate-g1-g3.log"
+mode = "frozen"
+commit = "ced003c"
+sha256 = "480b01a86a05984d9227f1324f4d1b3ddeb7bdaad5b0fb290f5dd49dbbce9ae2"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_hosted_78668fe/gate-g4-failure-injection.log"
+mode = "frozen"
+commit = "ced003c"
+sha256 = "6394f77d2c9c04b9b99d3774555ee6916543b014af64bafd5beccc4e8b91137e"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_hosted_78668fe/run.json"
+mode = "frozen"
+commit = "ced003c"
+sha256 = "9bf43e4d0407cd8996c96cc06240c21af8c367390323d8275ab9ab5ffdc94084"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_hosted_78668fe/secret-scan.log"
+mode = "frozen"
+commit = "ced003c"
+sha256 = "81a042c3d3976da52edd2245f7e2eb20ec5dfb98c76920e0c8996a50eeea33e8"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_gate_hosted_78668fe/static.log"
+mode = "frozen"
+commit = "ced003c"
+sha256 = "5132d8ca5d2131c06ebf72340a266a567cdd99aa298fa65021b55b54bc78e555"
+ruling = "S01-ratified §8.6: evidence log"
+
+# ---- Evidence logs: docs/evidence/s01_owner_demo ----
+
+[[record]]
+path = "docs/evidence/s01_owner_demo/SHA256SUMS"
+mode = "frozen"
+commit = "f7537cb"
+sha256 = "d25529429459a19391c5866f7e3725b02d7762d82913d64af188e959b2b970c2"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_owner_demo/run1-ced003c-FAIL.txt"
+mode = "frozen"
+commit = "f7537cb"
+sha256 = "12833a2618a78c10ec7f03afffefb14dc0723a710297875908b2debabe17111d"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s01_owner_demo/run2-f84a471-PASS.txt"
+mode = "frozen"
+commit = "f7537cb"
+sha256 = "a79ed840dc373fcabe46086cf621c150b60188e7e6197ca4159d5cccc5e492eb"
+ruling = "S01-ratified §8.6: evidence log"

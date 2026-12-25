@@ -828,3 +828,33 @@ If S02-T4 changes any of them, this review does not cover the new version.
 | `tests/.venv/bin/pytest tests/ci -q -p no:cacheprovider` | 491 passed in 48.55s, exit 0 |
 | `tests/.venv/bin/pytest tests/ci/test_records_guard.py -q -p no:cacheprovider` | 53 passed in 21.52s |
 | `make scan-secrets` | PASS, exit 0 (working tree clean; history: no finding outside the 12 baselined fingerprints) |
+
+## 11. Re-check of S02-T1 after SR-91 and SR-92, 2026-12-25
+
+**Verdict: T1 approved to commit.**
+
+**Files.** A hash comparison of all 61 files in scope against §9 found exactly the five files that were named as changed, and nothing else:
+
+| File | sha256 (first 12 hex digits) |
+|---|---|
+| `commands.py` | `7ec4846100a9` |
+| `audit.py` | `7eaf1ef14d30` |
+| `test_audit_and_event_page.py` | `473494aeec63` |
+| `test_goal_commands.py` | `1dd31178a0bf` |
+| `STATE_MACHINES.md` | `b6e3abc9bf02` |
+
+**SR-91, option (a): fixed.** The alert is now computed before the version check. My re-run of `p1` asserts the alert on every stale request against a corrupt goal: 0 mismatches. One side effect: for `paused_budget`, a missing `status_entered_at` now raises `ValueError` even when the version is stale. That fails closed, and the column cannot be null.
+
+**SR-92: fixed.** A record that has `reason_code` set must also have `goal_id`; re-run of `p4`: 0 mismatches.
+
+**The reversed negative case is accepted.** The audit rule is now "no alert before the goal was read". So a `version_conflict` record with an alert is legal, which is consistent with SR-91. It stays illegal for `goal_not_found`, `capability_missing` and `validation_failed`, and for `goal_not_found` when `from_status` is set. All of these were checked.
+
+**Tests.** `pytest packages/contracts/tests tests/contract`: 2095 passed.
+
+**Committing T1 before T2.** I see no security reason against it. CI runs only on pull requests and on pushes to `main`, and no evidence or gate may cite this intermediate commit as green. HEAD plus only the T1 files, in a throwaway copy:
+
+- `uv lock --check --offline`: exit 0.
+- `packages/persistence/tests/test_schema_contract.py`: 7 passed.
+- The database tests were not run.
+
+**Recommended.** `apps/api` (`==0.3.2`) and `packages/persistence` (`==0.3.0`) keep stale pins at HEAD until T2 and T4 land. The uncommitted changes in those tickets move both to `==0.4.0`. Commit those two lines with T1 if their owners agree, because contract §9 makes them part of the bump. Next finding ID is still SR-94.

@@ -11,25 +11,32 @@ Registry rule: an envelope is valid only if ``event_type`` is registered in
 ``EVENT_PAYLOADS`` and ``payload`` validates against that model. Unknown or
 incompatible events are rejected, never guessed at. Payloads carry references,
 never free-text intent or PII.
+
+Unknown fields (D-29, 0.4.0): producers use ``EventEnvelopeV1``, which rejects
+them everywhere. Consumers use ``parse_event_for_consumer``, which drops and
+counts unknown **payload** fields and is as strict as the producer in everything
+else. The relay uses neither: it delivers the stored event unchanged (SR-71).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Annotated, Final, Literal
+from typing import Annotated, Any, Final, Literal
 from uuid import UUID
 
 from pydantic import (
     Field,
     StrictBool,
     StrictInt,
+    TypeAdapter,
     field_validator,
     model_validator,
 )
 
 from ._base import ContractModel, IntegerOnlyJsonObject, OpaqueId, PackRef, UtcDatetime
+from .commands import CommandReasonCode
 from .goals import OUTBOUND_DISABLED_MESSAGE, GoalType
 from .lifecycle import GoalStatus
 
@@ -43,7 +50,11 @@ __all__ = [
     "OUTBOX_RELAY_COLUMNS",
     "ActorType",
     "EventEnvelopeV1",
+    "GoalCancelledPayloadV1",
     "GoalCreatedPayloadV1",
+    "GoalPausedPayloadV1",
+    "GoalResumedPayloadV1",
+    "parse_event_for_consumer",
 ]
 
 EVENT_SCHEMA_ID: Final = "revenueos.event.v1"
@@ -80,10 +91,67 @@ class GoalCreatedPayloadV1(ContractModel):
         return value
 
 
-EVENT_PAYLOADS: Mapping[str, type[ContractModel]] = MappingProxyType(
-    {"goal.created": GoalCreatedPayloadV1}
+# Payloads of the three command events (0.4.0; S02_COMMAND_CONTRACT.md §5.1). The
+# value lists equal the *applied* cells of the state table and
+# ``COMMAND_REASON_CODES`` (asserted by package tests).
+_S = GoalStatus
+_RC = CommandReasonCode
+
+
+class GoalPausedPayloadV1(ContractModel):
+    """Payload of ``goal.paused``."""
+
+    goal_id: UUID
+    from_status: Literal[
+        _S.ACCEPTED, _S.PLANNING, _S.RUNNING, _S.AWAITING_APPROVAL, _S.BLOCKED
+    ]
+    to_status: Literal[_S.PAUSED]
+    reason_code: Literal[_RC.OPERATOR_REQUEST, _RC.SAFETY_STOP, _RC.REVIEW_NEEDED]
+
+
+class GoalResumedPayloadV1(ContractModel):
+    """Payload of ``goal.resumed``."""
+
+    goal_id: UUID
+    from_status: Literal[_S.PAUSED]
+    to_status: Literal[_S.PLANNING, _S.RUNNING]
+    reason_code: Literal[_RC.OPERATOR_REQUEST, _RC.REVIEW_COMPLETED]
+
+
+class GoalCancelledPayloadV1(ContractModel):
+    """Payload of ``goal.cancelled``."""
+
+    goal_id: UUID
+    from_status: Literal[
+        _S.ACCEPTED,
+        _S.PLANNING,
+        _S.RUNNING,
+        _S.AWAITING_APPROVAL,
+        _S.PAUSED,
+        _S.PAUSED_BUDGET,
+        _S.BLOCKED,
+    ]
+    to_status: Literal[_S.CANCELLED]
+    reason_code: Literal[
+        _RC.OPERATOR_REQUEST, _RC.SAFETY_STOP, _RC.NO_LONGER_NEEDED, _RC.CREATED_IN_ERROR
+    ]
+
+
+GoalEventPayload = (
+    GoalCreatedPayloadV1 | GoalPausedPayloadV1 | GoalResumedPayloadV1 | GoalCancelledPayloadV1
 )
-EVENT_AGGREGATE_TYPES: Mapping[str, str] = MappingProxyType({"goal.created": "goal"})
+
+EVENT_PAYLOADS: Mapping[str, type[GoalEventPayload]] = MappingProxyType(
+    {
+        "goal.created": GoalCreatedPayloadV1,
+        "goal.paused": GoalPausedPayloadV1,
+        "goal.resumed": GoalResumedPayloadV1,
+        "goal.cancelled": GoalCancelledPayloadV1,
+    }
+)
+EVENT_AGGREGATE_TYPES: Mapping[str, str] = MappingProxyType(
+    {event_type: "goal" for event_type in EVENT_PAYLOADS}
+)
 
 
 class EventEnvelopeV1(ContractModel):
@@ -117,19 +185,59 @@ class EventEnvelopeV1(ContractModel):
         if self.aggregate_type != expected_aggregate:
             raise ValueError(f"aggregate_type must be '{expected_aggregate}' for {self.event_type}")
         parsed = model.model_validate(self.payload)
+        if parsed.goal_id != self.aggregate_id:
+            raise ValueError("payload.goal_id must equal aggregate_id")
         if self.event_type == "goal.created":
-            assert isinstance(parsed, GoalCreatedPayloadV1)
-            if parsed.goal_id != self.aggregate_id:
-                raise ValueError("payload.goal_id must equal aggregate_id")
             if self.aggregate_version != 1:
                 raise ValueError("goal.created must have aggregate_version 1")
+        elif self.aggregate_version < 2:
+            raise ValueError(f"{self.event_type} must have aggregate_version 2 or more")
         if self.causation_id is not None and self.causation_id == self.event_id:
             raise ValueError("causation_id must not equal event_id")
         return self
 
-    def typed_payload(self) -> ContractModel:
+    def typed_payload(self) -> GoalEventPayload:
         """Return the payload parsed into its registered model."""
         return EVENT_PAYLOADS[self.event_type].model_validate(self.payload)
+
+
+# ---- consumer side (D-29) ----------------------------------------------------------
+
+_JSON_OBJECT: TypeAdapter[dict[str, Any]] = TypeAdapter(
+    IntegerOnlyJsonObject, config={"hide_input_in_errors": True}
+)
+
+
+def parse_event_for_consumer(
+    data: object, *, on_dropped_fields: Callable[[str, int], None]
+) -> EventEnvelopeV1:
+    """Validate a delivered event for a consumer (S02_COMMAND_CONTRACT.md §8).
+
+    ``data`` is the envelope with ``payload`` as parsed JSON. Unknown fields
+    **inside ``payload``** are removed, so the handler never sees them: an unknown
+    ``tenant_id`` or ``status`` there can never become authority. Everything else
+    is rejected as on the producer side (``ValidationError``): unknown envelope
+    fields, a known field that is missing or wrong, an unregistered
+    ``event_type``, an unsupported ``event_version``, and a number that breaks the
+    number rule anywhere in the payload, also inside an unknown field.
+
+    ``on_dropped_fields(event_type, count)`` is the metric hook (M3). It is a
+    required argument so that no consumer can forget to count. It is called once
+    for each accepted event that had unknown payload fields, and it gets only the
+    registered event type and the number of fields, never a name or a value.
+    """
+    if not isinstance(data, Mapping):
+        return EventEnvelopeV1.model_validate(data)  # raises
+    event_type, payload = data.get("event_type"), data.get("payload")
+    model = EVENT_PAYLOADS.get(event_type) if isinstance(event_type, str) else None
+    if model is None or not isinstance(payload, dict):
+        return EventEnvelopeV1.model_validate(dict(data))  # raises: nothing to tolerate here
+    _JSON_OBJECT.validate_python(payload)  # before dropping: also covers unknown fields
+    known = {name: value for name, value in payload.items() if name in model.model_fields}
+    envelope = EventEnvelopeV1.model_validate({**data, "payload": known})
+    if len(known) != len(payload):
+        on_dropped_fields(envelope.event_type, len(payload) - len(known))
+    return envelope
 
 
 # ---- envelope <-> outbox_events column map (D-02) -------------------------------
@@ -156,15 +264,30 @@ OUTBOX_COLUMN_MAP: Mapping[str, str] = MappingProxyType(
     }
 )
 
-# Relay bookkeeping columns: not part of the envelope, never published.
-OUTBOX_RELAY_COLUMNS: frozenset[str] = frozenset({"published_at", "attempts"})
+# Delivery columns: not part of the envelope, never published. These nine are
+# exactly the columns the relay role may UPDATE (S02_DB_RELAY_DESIGN.md §1.2, W).
+# S01 had only ``published_at`` and ``attempts``; migration 0003 adds the rest.
+OUTBOX_RELAY_COLUMNS: frozenset[str] = frozenset(
+    {
+        "published_at",
+        "delivered_by",
+        "attempts",
+        "claim_token",
+        "claimed_until",
+        "next_attempt_at",
+        "last_error_code",
+        "quarantined_at",
+        "quarantine_reason",
+    }
+)
 
-# Every column the S01 ``outbox_events`` migration must have.
+# Every column ``outbox_events`` must have after migration 0003.
 OUTBOX_COLUMNS: frozenset[str] = frozenset(OUTBOX_COLUMN_MAP.values()) | OUTBOX_RELAY_COLUMNS
 
-# Columns present in the blueprint §9.2 illustrative DDL. The migration ADDS
-# ``OUTBOX_COLUMNS - OUTBOX_BLUEPRINT_DDL_COLUMNS`` (aggregate_version,
-# correlation_id, causation_id, actor_type, actor_id, trace_id).
+# Columns present in the blueprint §9.2 illustrative DDL. The migrations ADD
+# ``OUTBOX_COLUMNS - OUTBOX_BLUEPRINT_DDL_COLUMNS``: six envelope columns in 0001
+# (aggregate_version, correlation_id, causation_id, actor_type, actor_id,
+# trace_id) and the seven delivery columns that S01 did not have in 0003.
 OUTBOX_BLUEPRINT_DDL_COLUMNS: frozenset[str] = frozenset(
     {
         "id",

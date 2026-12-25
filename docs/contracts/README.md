@@ -1,16 +1,17 @@
-# Revenue OS Contracts (package 0.3.2)
+# Revenue OS Contracts (package 0.4.0)
 
 **Status:** S00 baseline amended by the ratified pre-S01 contract amendments
 (`docs/decisions/S01-ratified.md` §6, items 1–7, package 0.2.0) and by the later owner rulings
 (§8, §8.2; execution step §8.3(1), package 0.3.0), the third owner ruling set (§8.4: Q-66 (ADR-Q7),
 Q-85 (Q-11), Q-86 (Q-12), Q-87 (Q-13); package 0.3.1) and the fourth owner ruling set (§8.5: SR-17, Q-86 details,
-tzdata, Q-96 (Q-14), Q-95 (Q-11a); plus reviewer finding SR-16; package **0.3.2**, see §7 changelog). These are
-contracts only: no API, database or service implementation exists yet. Source of truth: `packages/contracts/src/revenueos_contracts`
+tzdata, Q-96 (Q-14), Q-95 (Q-11a); plus reviewer finding SR-16; package 0.3.2), and by the S02 rulings (`docs/decisions/S02-ratified.md`; package **0.4.0**, see §7
+changelog). These are contracts only; the services that use them live elsewhere. Source of truth: `packages/contracts/src/revenueos_contracts`
 (Pydantic v2). Everything in `schemas/` is **generated** by
 `packages/contracts/scripts/export_schemas.py`, so do not edit those files by hand.
 
 Authoritative spec: `docs/specs/REVENUE_OS_AGENT_NATIVE_MASTER_BLUEPRINT_V2.md` §2.2, §9, §10, as
-amended by `docs/decisions/S01-ratified.md` (D-01…D-25), which wins where the two disagree.
+amended by `docs/decisions/S01-ratified.md` (D-01…D-25) and `docs/decisions/S02-ratified.md` (D-26 and
+later), which win where they disagree with it.
 
 ## 1. Contract index
 
@@ -19,12 +20,22 @@ amended by `docs/decisions/S01-ratified.md` (D-01…D-25), which wins where the 
 | Goal create request (`POST /v1/goals`) | `GoalCreateV1` | `schemas/goal_create.v1.json` | client → API | S01 |
 | Goal accepted (`202`, also replayed verbatim) | `GoalAcceptedV1`, `GoalNextV1`, `goal_href` | `schemas/goal_accepted.v1.json` | API → client | S01 |
 | Goal read (`GET /v1/goals/{id}`) | `GoalReadV1` | `schemas/goal_read.v1.json` | API → client | S01 |
+| Goal command request (`POST /v1/goals/{goal_id}/commands`) | `GoalCommandV1`, `GoalCommand`, `CommandReasonCode`, `COMMAND_REASON_CODES`, `GOAL_COMMANDS_ROUTE` | `schemas/goal_command.v1.json` | client → API | S02 |
+| Goal command result (`200`, also replayed verbatim) | `GoalCommandResultV1` | `schemas/goal_command_result.v1.json` | API → client | S02 |
+| Command decision (30-row state table) | `decide_goal_command`, `GoalCommandDecision`, `CommandOutcome`, `INTERRUPTED_GOAL_STATUSES`, `RESUMABLE_INTERRUPTED_STATUSES` | see [`STATE_MACHINES.md`](STATE_MACHINES.md) | domain | S02 |
+| Refusal reasons (audit only) | `CommandRefusalReason`, `REFUSAL_CHECK_STEPS`, `REFUSAL_ERROR_CODES` | in `audit_record.v1` | API | S02 |
+| Audit record of a command | `AuditRecordV1`, `ActorRole`, `AUDIT_RECORD_MAX_BYTES` | `schemas/audit_record.v1.json` | API → `audit_log` | S02 |
+| Event page (`GET /v1/goals/{goal_id}/events`) | `GoalEventPageV1`, `GoalEventItemV1`, `build_goal_event_page`, `project_goal_event`, `EVENT_PAGE_DATA`, `GOAL_EVENTS_ROUTE` | `schemas/goal_event_page.v1.json` | API → client | S02 |
+| Event page query and opaque cursor | `parse_goal_events_query`, `encode_event_cursor`, `decode_event_cursor`, `InvalidEventCursorError` | pattern `^[A-Za-z0-9_-]{1,128}$` | client → API | S02 |
 | Error body (all non-2xx) | `ErrorV1`, `ErrorCode` | `schemas/error.v1.json` | API → client | S01 |
 | `Allow` on 405 (Q-66 (ADR-Q7)) | `ALLOW_HEADER_ERROR_CODES`, `requires_allow_header` | see [`HTTP_ERRORS.md`](HTTP_ERRORS.md) §1 | API | S01 |
 | Safe 422 details / 422 code choice | `safe_validation_details`, `error_code_for_validation`, `is_unsupported_goal_type` | see [`HTTP_ERRORS.md`](HTTP_ERRORS.md) §4 | API | S01 |
 | Event envelope `revenueos.event.v1` | `EventEnvelopeV1` | `schemas/event_envelope.v1.json` | outbox → consumers | S01 (write), S02 (relay) |
 | Envelope ↔ `outbox_events` columns | `OUTBOX_COLUMN_MAP`, `OUTBOX_COLUMNS`, `OUTBOX_RELAY_COLUMNS` | §5 below | persistence | S01 |
+| Other S02 columns | `OUTBOX_RELAY_READ_COLUMNS`, `DOMAIN_EVENTS_COLUMNS`, `AUDIT_LOG_COLUMN_MAP`, `GOAL_TRANSITION_COLUMNS`, `CONSUMER_INBOX_COLUMNS` and the value lists beside them | §5.1 below | persistence, relay, API | S02 |
 | `goal.created` payload | `GoalCreatedPayloadV1` | `schemas/event_payload.goal_created.v1.json` | outbox → consumers | S01 |
+| `goal.paused`, `goal.resumed`, `goal.cancelled` payloads | `GoalPausedPayloadV1`, `GoalResumedPayloadV1`, `GoalCancelledPayloadV1` | `schemas/event_payload.goal_{paused,resumed,cancelled}.v1.json` | outbox → consumers | S02 |
+| Event parsing for consumers (D-29) | `parse_event_for_consumer` | §4.1 below | consumers | S02 |
 | Goal lifecycle | `GoalStatus`, `GOAL_TRANSITIONS`, `can_transition` | see [`STATE_MACHINES.md`](STATE_MACHINES.md) | domain | S01 (`accepted` only), S02+ |
 | `paused_budget` exits (Q-86 (Q-12), §8.5) | `decide_paused_budget_exit`, `PausedBudgetExitDecision`, `PausedBudgetExitReason`, `PausedBudgetAlert`, `can_exit_paused_budget` (bool wrapper), `resume_target`, `paused_budget_auto_cancel_due`, `PAUSED_BUDGET_AUTO_CANCEL_AFTER`, `PAUSED_BUDGET_RESUMABLE_STATES` | see [`STATE_MACHINES.md`](STATE_MACHINES.md) | domain | S04 |
 | Approval request (server-authored card) | `ApprovalRequestV1`, `ApprovalScopeV1` | `schemas/approval_request.v1.json` | API → client | later (outbound disabled) |
@@ -36,6 +47,7 @@ amended by `docs/decisions/S01-ratified.md` (D-01…D-25), which wins where the 
 | `Idempotency-Key` header | `validate_idempotency_key` | pattern `^[A-Za-z0-9_-]{8,128}$` | client → API | S01 |
 | HTTP status ↔ error code | `HTTP_STATUS_BY_ERROR_CODE`, `RETRY_AFTER_ERROR_CODES` | see [`HTTP_ERRORS.md`](HTTP_ERRORS.md) | API | S01 |
 | Error precedence (routing + Q-71 (Q-9)) | `ERROR_CHECK_ORDER`, `ErrorCheck` | see [`HTTP_ERRORS.md`](HTTP_ERRORS.md) §2 | API, QA | S01 |
+| Error precedence of the command route (D-43) | `COMMAND_CHECK_ORDER` | see [`HTTP_ERRORS.md`](HTTP_ERRORS.md) §2.3a | API, QA | S02 |
 | Money | `AmountMinor`, `Currency`, `DecimalString` | in each schema | all | S01 |
 | Spend caps (Q-70 (Q-8)) | `SPEND_CAP_PER_GOAL_MINOR`, `SPEND_CAP_PER_TENANT_DAY_MINOR`, `SPEND_CAP_GLOBAL_MONTH_MINOR`, `SPEND_CAP_CURRENCY` | n/a | budget layer | constants now; enforced S04 |
 | Remaining budget / reservation (Q-85 (Q-11)) | `window_remaining_minor`, `remaining_budget_minor`, `reservation_allowed` | n/a | budget layer | pure functions now; enforced S04 |
@@ -63,6 +75,11 @@ from revenueos_contracts import (
     # added in 0.3.2 (can_exit_paused_budget / paused_budget_auto_cancel_due now take db_now=)
     decide_paused_budget_exit, PausedBudgetExitDecision, PausedBudgetExitReason, PausedBudgetAlert,
     load_spend_window_zone, SpendWindowZoneError, SpendWindowZoneErrorReason,
+    # added in 0.4.0 (full list: revenueos_contracts.__all__)
+    GoalCommandV1, GoalCommandResultV1, decide_goal_command, COMMAND_CHECK_ORDER,
+    CommandRefusalReason, REFUSAL_ERROR_CODES, AuditRecordV1, AUDIT_LOG_COLUMN_MAP,
+    parse_event_for_consumer, parse_goal_events_query, build_goal_event_page,
+    InvalidEventCursorError, OUTBOX_RELAY_READ_COLUMNS, DOMAIN_EVENTS_COLUMNS,
 )
 ```
 
@@ -117,6 +134,12 @@ These rules are enforced by `packages/contracts/tests/test_public_surface_and_ar
    - `request_fingerprint(method, route, body)` = SHA-256 hex of the JCS bytes of
      `{"body_hash": canonical_request_hash(body), "method": method, "route": route}`. `route` is
      the route **template** (`/v1/goals`), not the raw path.
+   - For a template with parameters (0.4.0, D-44) the call needs `path`, and the hashed object gains
+     `"path": {"goal_id": "<lower-case hyphenated uuid>"}`. Missing, extra or misnamed keys, a value
+     that is not a UUID, and a `path` for a template without parameters all raise `ValueError`. So no
+     code can produce a fingerprint that is equal for all goals (SR-72). Every S01 fingerprint is
+     unchanged. Golden vectors for the example body `goal_command.valid.json`: goal `…1a01` →
+     `e28fe216…2d0d93527`, goal `…1a99` → `60529740…0973d3372`.
    - Compute both over the body *as sent*, i.e. the output of `parse_json_strict`, never over a
      model dump with defaults filled in. Under the Q-71 (Q-9) order the fingerprint is computed for the
      idempotency lookup (step 7), after the strict parse and **before** model validation; the key
@@ -136,7 +159,8 @@ These rules are enforced by `packages/contracts/tests/test_public_surface_and_ar
    server-chosen sentence. Error bodies never contain secrets, SQL, stack traces or tenant ids.
 7. **Event payloads hold references, not PII.** `goal.created` carries `goal_id`, `goal_type`,
    `industry_pack`, `status`, `outbound_enabled`. It does not carry the free-text `intent` or the
-   target details. `payload` is `extra="forbid"`.
+   target details. The three command events carry `goal_id`, `from_status`, `to_status` and
+   `reason_code` (a closed list, no free text). `payload` is `extra="forbid"` for producers.
 8. **Time.** Every timestamp must be RFC 3339 with an offset. Naive timestamps and numeric
    epochs are rejected. Event `occurred_at_utc` must be UTC. Clock-relative checks, such as a
    deadline in the future, belong to the API layer via `check_deadline_window(deadline, now)`
@@ -172,13 +196,15 @@ These rules are enforced by `packages/contracts/tests/test_public_surface_and_ar
   `revenueos.event.v1`). The package version (`revenueos_contracts.__version__`, also
   `x-revenueos-contracts-version` in every schema) follows SemVer. **0.2.0** carried the breaking
   pre-S01 amendments; **0.3.0** carries the §8/§8.2 owner rulings; **0.3.1** the §8.4 rulings;
-  **0.3.2** the §8.5 rulings and SR-16 (§7 changelog). Breaking changes are allowed in 0.x before any S01 migration exists. From
+  **0.3.2** the §8.5 rulings and SR-16; **0.4.0** the S02 rulings (§7 changelog). Breaking changes are allowed in 0.x before any S01 migration exists. From
   the first S01 migration on, the rules below apply strictly.
 - **Request contracts are closed** (`additionalProperties: false`), so every change is visible:
   - *Additive, compatible (MINOR):* a new **optional** request field, a new response field
     after all known clients tolerate it, a new event type added to the registry, new enum
     values in **server-produced** fields after consumers are updated, **a new `ErrorCode`**
-    (clients treat unknown codes as generic failures for the HTTP status), or widening the S01
+    (clients treat unknown codes as generic failures for the HTTP status), a new
+    `CommandReasonCode` (also needs the security reviewer's confirmation, and consumers deployed before
+    producers), or widening the S01
     allowlists (`goal_type`, `industry_pack`, `currency`) after an owner decision.
   - *Breaking (new `V2` model, schema file and/or event version):* removing or renaming a field,
     making an optional field required, narrowing a type, range or pattern, changing hash
@@ -191,12 +217,14 @@ These rules are enforced by `packages/contracts/tests/test_public_surface_and_ar
   and V1 is never rewritten in place.
 - **Drift gate:** `python scripts/export_schemas.py --check` exits `1` when committed schemas do
   not match the code (also enforced by a unit test). CI should run it.
-- **Error codes:** the `ErrorCode` set is exactly the D-03 set plus Q-70 (Q-8) and Q-66 (ADR-Q7) (13 codes):
+- **Error codes:** the `ErrorCode` set is exactly the D-03 set plus Q-70 (Q-8), Q-66 (ADR-Q7) and D-34 (15 codes):
   `unauthenticated` 401, `forbidden` 403, `not_found` 404, **`method_not_allowed` 405** (with
-  `Allow`), `idempotency_key_conflict` 409, `payload_too_large` 413, `unsupported_media_type` 415,
+  `Allow`), `idempotency_key_conflict` 409, **`version_conflict` 409**,
+  **`invalid_transition` 409** (both on the command route only), `payload_too_large` 413, `unsupported_media_type` 415,
   `validation_failed` 422, `unsupported_goal_type` 422, `rate_limited` 429, **`spend_cap_reached`
   429**, `internal_error` 500, `dependency_unavailable` 503. `Retry-After` on all three 429/503
-  codes. Precedence: `ERROR_CHECK_ORDER` (routing, then Q-71 (Q-9)). See `HTTP_ERRORS.md`.
+  codes. Precedence: `ERROR_CHECK_ORDER` (routing, then Q-71 (Q-9)); on the command route
+  `COMMAND_CHECK_ORDER`. See `HTTP_ERRORS.md`.
 
 ## 4. Event envelope (D-02)
 
@@ -205,12 +233,12 @@ Field names are the blueprint §9.3 names, plus `aggregate_type`:
 | Field | Type | Rule |
 |---|---|---|
 | `event_id` | UUID | |
-| `event_type` | string | registered in `EVENT_PAYLOADS` (`goal.created`) |
+| `event_type` | string | registered in `EVENT_PAYLOADS` (`goal.created`; from 0.4.0 `goal.paused`, `goal.resumed`, `goal.cancelled`) |
 | `event_version` | int ≥ 1 | only `1` supported (default `1`) |
 | `tenant_id` | UUID | server-derived from the principal |
 | `aggregate_type` | string | must equal `EVENT_AGGREGATE_TYPES[event_type]` (`goal`) |
-| `aggregate_id` | UUID | `goal.created`: equals `payload.goal_id` |
-| `aggregate_version` | int ≥ 1 | aggregate `row_version` after the change; `goal.created`: `1` |
+| `aggregate_id` | UUID | equals `payload.goal_id` |
+| `aggregate_version` | int ≥ 1 | aggregate `row_version` after the change; `goal.created`: `1`; the command events: `2` or more |
 | `occurred_at_utc` | RFC 3339 | UTC only |
 | `correlation_id` | UUID | |
 | `causation_id` | UUID \| null | must not equal `event_id` |
@@ -221,6 +249,22 @@ Field names are the blueprint §9.3 names, plus `aggregate_type`:
 
 The S00 fields `schema_version`, `aggregate{type,id}`, `actor{type,id}` and `occurred_at` no longer
 exist. The constant `EVENT_SCHEMA_ID = "revenueos.event.v1"` remains as the envelope's name.
+
+### 4.1 Unknown fields (D-29, 0.4.0)
+
+| Side | Use | Unknown envelope field | Unknown payload field |
+|---|---|---|---|
+| Producer | `EventEnvelopeV1` | rejected | rejected: the event is not written |
+| Relay | neither | delivers the stored event unchanged | delivers the stored event unchanged |
+| Consumer | `parse_event_for_consumer(data, on_dropped_fields=…)` | rejected | dropped and **counted** |
+
+- A dropped field has no effect. An unknown `tenant_id` or `status` in a payload never becomes authority.
+- `on_dropped_fields(event_type, count)` is the metric hook. It is a required argument, so a consumer
+  cannot forget it. It never gets a name or a value.
+- Still rejected: a known field that is missing or wrong, an unregistered `event_type`, an unsupported
+  `event_version`, and a number that breaks the number rule anywhere in the payload, also inside an
+  unknown field.
+- When a consumer rejects an event, it must not log `str(exc)`: a validation error names the field.
 
 ## 5. Envelope ↔ `outbox_events` column map (D-02)
 
@@ -245,11 +289,27 @@ exist. The constant `EVENT_SCHEMA_ID = "revenueos.event.v1"` remains as the enve
 | `payload` | `payload` | `JSONB NOT NULL` | yes |
 | *(relay only)* | `published_at` | `TIMESTAMPTZ NULL` | yes |
 | *(relay only)* | `attempts` | `INTEGER NOT NULL DEFAULT 0` | yes |
+| *(relay only, migration 0003)* | `delivered_by`, `claim_token`, `claimed_until`, `next_attempt_at`, `last_error_code`, `quarantined_at`, `quarantine_reason` | see `docs/architecture/S02_DB_RELAY_DESIGN.md` §2.2 | **add** |
 
-`OUTBOX_COLUMNS - OUTBOX_BLUEPRINT_DDL_COLUMNS` lists the six columns the S01 migration adds to
-the blueprint DDL. The persistence agent should assert in its migration test that the table's
+`OUTBOX_COLUMNS - OUTBOX_BLUEPRINT_DDL_COLUMNS` lists the six envelope columns the S01 migration adds
+to the blueprint DDL and the seven delivery columns of migration 0003. The persistence agent should assert in its migration test that the table's
 columns equal `OUTBOX_COLUMNS`. `occurred_at` must be written from the envelope's
 `occurred_at_utc`, not from the DDL default `now()`, so the row and the envelope agree.
+
+### 5.1 Other column lists of migration 0003 (0.4.0)
+
+Defined once in `revenueos_contracts.columns`, from `docs/architecture/S02_DB_RELAY_DESIGN.md` §1.2 and §2.
+
+| Name | Meaning |
+|---|---|
+| `OUTBOX_RELAY_COLUMNS` | the 9 columns the relay role may update |
+| `OUTBOX_RELAY_READ_COLUMNS` | the 15 columns the relay role may read; never `payload`, `actor_id` or `trace_id` |
+| `DOMAIN_EVENTS_COLUMNS` | the ledger: exactly the 14 envelope columns |
+| `AUDIT_LOG_COLUMN_MAP`, `AUDIT_LOG_COLUMNS` | `AuditRecordV1` field → `audit_log` column; only `audit_id` → `id` and `occurred_at_utc` → `occurred_at` differ |
+| `GOAL_TRANSITION_COLUMNS` | the 5 `goals` columns the app role may update |
+| `CONSUMER_INBOX_COLUMNS`, `CONSUMER_INBOX_OUTCOMES`, `DELIVERY_PROBE_CONSUMER` | `consumer_inbox`, its two outcomes and the one S02 consumer |
+| `OUTBOX_QUARANTINE_REASONS` | `attempts_exhausted`, `rejected` |
+| `GOAL_REQUEST_RESPONSE_STATUSES` | 200 (command) and 202 (goal creation) |
 
 ## 6. ADR questions
 
@@ -260,9 +320,9 @@ Per `AGENTS.md`, the blueprint wins when it conflicts with other inputs. The rat
 |---|---|---|---|
 | Q-02 (Q-1) | Idempotency scope | **RESOLVED by D-01** | `UNIQUE (tenant_id, idempotency_key)` with `principal_id` and fingerprint stored; principal or fingerprint mismatch → one identical 409 `idempotency_key_conflict`. Recorded owner deviation from the blueprint §9.2 PK. |
 | Q-50 (Q-2) | Envelope field names | **RESOLVED by D-02** | Blueprint §9.3 names, plus `aggregate_type` and `aggregate_version` (now present). Column map in §5. |
-| Q-51 (Q-3) | Unknown fields in events | OPEN | Producer models stay `extra="forbid"`. §9.3 says consumers ignore unknown additive fields. Should a tolerant consumer model exist for the S02 relay? |
+| Q-51 (Q-3) | Unknown fields in events | **RESOLVED by D-29 (S02)** | Producers stay closed. Consumers accept unknown fields inside `payload` only, drop and count them (`parse_event_for_consumer`, §4.1). The relay changes nothing. |
 | Q-52 (Q-4) | Goal transitions | OPEN | See `STATE_MACHINES.md`. Not touched by the ratified record. |
-| Q-53 (Q-5) | Error codes | **RESOLVED by D-03, extended by Q-70 (Q-8) and Q-66 (ADR-Q7)** | The D-03 set (11 codes) plus `spend_cap_reached` (429) and `method_not_allowed` (405 + `Allow`, owner override of the interim `not_found`) = 13 codes, see §3 and `HTTP_ERRORS.md`. |
+| Q-53 (Q-5) | Error codes | **RESOLVED by D-03, extended by Q-70 (Q-8) and Q-66 (ADR-Q7)** | The D-03 set (11 codes) plus `spend_cap_reached` (429) and `method_not_allowed` (405 + `Allow`, owner override of the interim `not_found`) = 13 codes; D-34 adds `version_conflict` and `invalid_transition` (409) = 15 codes, see §3 and `HTTP_ERRORS.md`. |
 | Q-54 (Q-6) | Deadline horizon | OPEN | Absolute bounds `[2025-01-01, 2100-01-01)`. API helper defaults: ≥ now+5 min, ≤ now+366 days. |
 | Q-55 (Q-7) | Currency list | **RESOLVED by D-22** | `INR` only in contracts and DB. `ISO_4217_CODES` remains available for future widening. |
 | Q-70 (Q-8) | Model-spend ceiling | **RESOLVED by owner Q-70 (2026-12-12)** | Hard caps, fail closed: ₹500 per goal, ₹2,000 per tenant per day, ₹25,000 per month global (`spend_caps.py`, integer paise). Reserve before each provider call, reconcile after. On breach the goal goes to `paused_budget` and new goals get `429 spend_cap_reached` + `Retry-After`. Cap changes are audited owner actions. Enforcement ships with S04; 0.3.0 adds only the contract surface. |
@@ -276,6 +336,32 @@ Per `AGENTS.md`, the blueprint wins when it conflicts with other inputs. The rat
 | Q-96 (Q-14) | Routing position (404/405 vs 413/415/401) | **RESOLVED: accepted by the owner (§8.5)** | `route` (404) → `method` (405) precede the Q-71 (Q-9) order: an unserved route or method never reads the body or authenticates; the app reads **no body byte** before routing. The route set is public. Through the edge an oversized body may get the edge's 413 first (Q-72 (Q-10)). See `HTTP_ERRORS.md` §2.6. |
 
 ## 7. Changelog
+
+### 0.4.0 (S02-ratified D-28 to D-47; design `docs/architecture/S02_COMMAND_CONTRACT.md`)
+
+MINOR. No S01 model, status, transition, check order or stored fingerprint changes.
+
+- **Goal commands:** `GoalCommandV1`, `GoalCommandResultV1`, the closed lists `CommandReasonCode` and
+  `CommandRefusalReason`, and the pure function `decide_goal_command` for the 30-row state table
+  (`STATE_MACHINES.md`).
+- **Two error codes** (15 now): `version_conflict` and `invalid_transition`, both 409, on the command route
+  only. **`COMMAND_CHECK_ORDER`** is built from `ERROR_CHECK_ORDER`, which is unchanged
+  (`HTTP_ERRORS.md` §2.3a).
+- **Fingerprint (D-44, SR-72):** `request_fingerprint(..., path)` covers the path ids. **Stricter:** a
+  template with parameters and no `path` now raises `ValueError`.
+- **Events:** `goal.paused`, `goal.resumed`, `goal.cancelled`; `parse_event_for_consumer` (D-29, §4.1).
+  Deploy readers before the API: a 0.3.x reader rejects the new types.
+- **Audit:** `AuditRecordV1` (D-32, D-36). The model also refuses records whose fields contradict each
+  other.
+- **Event page:** `GoalEventPageV1`, `parse_goal_events_query` and the opaque cursor (D-31).
+- **Columns:** `OUTBOX_RELAY_COLUMNS` grows from 2 to 9 names, and so `OUTBOX_COLUMNS` from 16 to 23; the
+  lists of §5.1 are new. **Persistence:** needs migration 0003.
+- **422 details:** for `GoalCommandV1` and the event query only the request's own field names are echoed.
+  `GoalCreateV1` keeps the S01 rule.
+- **D-47** (a token with `agent` and a human role is 401) is a change of the API. The package does not
+  change for it; `HTTP_ERRORS.md` names the cause.
+- 7 new schemas (16 in all). In the 9 existing files only the version changed, and in `error.v1` the
+  list of codes.
 
 ### 0.3.2 (S01-ratified §8.5, fourth owner ruling set; reviewer findings SR-16, SR-17)
 

@@ -1,0 +1,54 @@
+{
+  "$defs": {
+    "CommandReasonCode": {
+      "description": "Why the caller acts. Recorded, never used to decide anything.\n\nClosed list, confirmed by the security reviewer (S02_SECURITY_REVIEW.md\n§3.2). A new value needs a contract MINOR, the reviewer's confirmation, and\nconsumers deployed before producers.",
+      "enum": [
+        "operator_request",
+        "safety_stop",
+        "review_needed",
+        "review_completed",
+        "no_longer_needed",
+        "created_in_error"
+      ],
+      "title": "CommandReasonCode",
+      "type": "string"
+    },
+    "GoalCommand": {
+      "enum": [
+        "pause",
+        "resume",
+        "cancel"
+      ],
+      "title": "GoalCommand",
+      "type": "string"
+    }
+  },
+  "$id": "urn:revenueos:contracts:goal_command.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Body of ``POST /v1/goals/{goal_id}/commands``: closed, all fields required.\n\nThere is no free-text field, so nothing personal can reach an event, an\naudit record or a log through a command.",
+  "properties": {
+    "command": {
+      "$ref": "#/$defs/GoalCommand"
+    },
+    "expected_row_version": {
+      "description": "The row_version the caller last read",
+      "maximum": 2147483647,
+      "minimum": 1,
+      "title": "Expected Row Version",
+      "type": "integer"
+    },
+    "reason_code": {
+      "$ref": "#/$defs/CommandReasonCode",
+      "description": "pause: operator_request, safety_stop, review_needed. resume: operator_request, review_completed. cancel: operator_request, safety_stop, no_longer_needed, created_in_error."
+    }
+  },
+  "required": [
+    "command",
+    "expected_row_version",
+    "reason_code"
+  ],
+  "title": "GoalCommandV1",
+  "type": "object",
+  "x-revenueos-contracts-version": "0.4.0"
+}

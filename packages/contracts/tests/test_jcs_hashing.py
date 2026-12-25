@@ -160,7 +160,12 @@ def test_request_fingerprint_golden_vector() -> None:
 def test_request_fingerprint_binds_method_route_and_body(valid_goal: dict[str, Any]) -> None:
     base = request_fingerprint("POST", "/v1/goals", valid_goal)
     assert request_fingerprint("PUT", "/v1/goals", valid_goal) != base
-    assert request_fingerprint("POST", "/v1/goals/{goal_id}/commands", valid_goal) != base
+    # 0.4.0 (D-44, SR-72): a template with a parameter needs its path id.
+    commands = "/v1/goals/{goal_id}/commands"
+    goal = {"goal_id": "3f1c2a7e-5b8d-4e2f-9a61-0c4d8e7b1a01"}
+    assert request_fingerprint("POST", commands, valid_goal, goal) != base
+    with pytest.raises(ValueError):
+        request_fingerprint("POST", commands, valid_goal)
     changed = {**valid_goal, "intent": valid_goal["intent"] + "."}
     assert request_fingerprint("POST", "/v1/goals", changed) != base
     assert base != canonical_request_hash(valid_goal)

@@ -1,0 +1,31 @@
+{
+  "goal_id": "3f1c2a7e-5b8d-4e2f-9a61-0c4d8e7b1a01",
+  "events": [
+    {
+      "event_id": "7a9e4b12-0c3d-4f5e-8b6a-2d1c0e9f8a02",
+      "event_type": "goal.created",
+      "event_version": 1,
+      "aggregate_version": 1,
+      "occurred_at_utc": "2026-12-25T09:59:00Z",
+      "actor_type": "human",
+      "data": {
+        "status": "accepted"
+      }
+    },
+    {
+      "event_id": "9d0c5a10-3b7e-4c61-8f20-5a1e6b7c8d04",
+      "event_type": "goal.paused",
+      "event_version": 1,
+      "aggregate_version": 2,
+      "occurred_at_utc": "2026-12-25T10:00:00Z",
+      "actor_type": "human",
+      "data": {
+        "from_status": "accepted",
+        "to_status": "paused",
+        "reason_code": "operator_request"
+      }
+    }
+  ],
+  "next_cursor": "eyJnIjoiM2YxYzJhN2UtNWI4ZC00ZTJmLTlhNjEtMGM0ZDhlN2IxYTAxIiwicCI6MiwidiI6MX0",
+  "has_more": false
+}

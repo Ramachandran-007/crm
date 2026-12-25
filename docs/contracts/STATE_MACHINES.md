@@ -15,7 +15,9 @@ ruled by owner Q-86 (Q-12) (contract 0.3.1) and amended by the fourth owner ruli
 > `test_goal_status_check_matches_contract` fail until then, by design.
 
 > **S01 scope:** goal creation writes only `accepted`. S01 implements no transitions.
-> Typed transitions, enforced with expected-state and `row_version` checks, arrive in S02.
+> **S02 scope (contract 0.4.0):** the commands `pause`, `resume` and `cancel`, enforced with
+> expected-state and `row_version` checks. See [Goal commands](#goal-commands-contract-040).
+> `GOAL_TRANSITIONS` itself does not change.
 >
 > Contract 0.2.0 (D-10, D-02): `GoalAcceptedV1.status` is the literal `accepted`, and its `next`
 > is always `{"action": "poll", "href": "/v1/goals/<goal_id>"}`. No text claims that planning
@@ -97,6 +99,46 @@ for any transition out of a terminal state, and for unknown or mis-cased state s
 `planning` and `running`. For any exit from `paused_budget`, `can_transition` is necessary but
 **not sufficient**: callers MUST use `decide_paused_budget_exit` (below), which also checks the
 stored previous state, the actor and the database time.
+
+## Goal commands (contract 0.4.0)
+
+`POST /v1/goals/{goal_id}/commands`; rulings D-28, D-34, D-45, D-46 (`docs/decisions/S02-ratified.md`);
+design in `docs/architecture/S02_COMMAND_CONTRACT.md` §2. The decision is the pure function
+`decide_goal_command(command, expected_row_version=…, status=…, row_version=…, interrupted_status=…,
+status_entered_at=…, db_now=…) -> GoalCommandDecision`. The table assumes a current version. A **stale
+version is refused with `version_conflict` in every cell**, the *no change* cells included.
+
+| Current status | `pause` | `resume` | `cancel` |
+|---|---|---|---|
+| `accepted`, `planning`, `running`, `awaiting_approval`, `blocked` | applied → `paused` | refused (`goal_not_paused`) | applied → `cancelled` |
+| `paused` | no change | by the stored interrupted status, below | applied → `cancelled` |
+| `paused_budget` | refused (`paused_budget_pause_refused`) | refused in S02 (`invalid_previous_state`, `auto_cancel_due` or `paused_budget_resume_unavailable`) | applied → `cancelled` |
+| `completed`, `failed` | refused (`goal_closed`) | refused (`goal_closed`) | refused (`goal_closed`) |
+| `cancelled` | refused (`goal_closed`) | refused (`goal_closed`) | no change |
+
+Every refusal in the table is `409 invalid_transition`. The reason in brackets goes to the audit record only.
+
+| Stored interrupted status of a `paused` goal | `resume` |
+|---|---|
+| `planning`, `running` | applied, back to that status |
+| `accepted`, `awaiting_approval`, `blocked` | refused (`interrupted_status_not_resumable`, D-28) |
+| missing, unknown or any other value | refused (`invalid_previous_state`), with an alert |
+
+- **`can_transition` is not enough for a resume.** It also allows `paused → failed`, `cancelled` and
+  `blocked`, so a corrupt stored status would end the goal. The target is checked against exactly
+  `planning` and `running`.
+- **Stored interrupted status.** An applied pause stores the status it interrupted
+  (`INTERRUPTED_GOAL_STATUSES`). An applied resume or cancel clears it. *No change* does not touch it.
+- **Alert.** If the stored status of a `paused` or `paused_budget` goal is missing or not legal, the
+  decision carries `alert = invalid_previous_state` for **every** command, also on a stale version, an
+  applied cancel and a *no change* pause included. The caller must emit and record it.
+- **Never stuck.** Cancel is applied from every status that is not closed, whatever is stored.
+- **`db_now`** is the database's `now()` of the deciding transaction. Zero rows changed by the
+  conditional `UPDATE` means another command won: `version_conflict`, never a retry loop.
+- An applied command raises `row_version` by one and writes one event (`COMMAND_EVENT_TYPES`) whose
+  `aggregate_version` is the new `row_version`. *No change* and refused commands write no event.
+- **In S02 no resume can succeed through the product** (D-45): nothing writes `planning` or `running`
+  yet. The rule is tested with synthetic goals.
 
 ## `paused_budget` (Q-70 (Q-8), contract 0.3.0; exits Q-86 (Q-12), contract 0.3.1; amended §8.5, contract 0.3.2)
 
@@ -202,7 +244,9 @@ checks (for example, whether to show a Resume button).
    `paused_budget` must not: the reservation is refused **before** the call, so no call starts.
 5. Resuming from `paused`, `paused_budget` or `blocked` returns to the phase that was
    interrupted. The previous phase must be persisted. It must not be inferred. For `paused_budget`
-   this is enforced by `resume_target` / `decide_paused_budget_exit` (Q-86 (Q-12), §8.5).
+   this is enforced by `resume_target` / `decide_paused_budget_exit` (Q-86 (Q-12), §8.5), and for
+   `paused` by `decide_goal_command` (0.4.0). Clearing a block is a separate action that does not
+   exist yet, so `resume` of a `blocked` goal is refused.
 
 ## ADR question Q-52 (Q-4): interpretation of §9.5
 

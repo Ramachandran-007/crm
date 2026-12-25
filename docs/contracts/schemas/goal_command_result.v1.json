@@ -1,0 +1,76 @@
+{
+  "$defs": {
+    "GoalCommand": {
+      "enum": [
+        "pause",
+        "resume",
+        "cancel"
+      ],
+      "title": "GoalCommand",
+      "type": "string"
+    },
+    "GoalStatus": {
+      "enum": [
+        "accepted",
+        "planning",
+        "running",
+        "awaiting_approval",
+        "paused",
+        "paused_budget",
+        "blocked",
+        "completed",
+        "failed",
+        "cancelled"
+      ],
+      "title": "GoalStatus",
+      "type": "string"
+    }
+  },
+  "$id": "urn:revenueos:contracts:goal_command_result.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The 200 answer, also stored and replayed for the same key.\n\nIt describes the moment of the command, not the present.",
+  "properties": {
+    "command": {
+      "$ref": "#/$defs/GoalCommand"
+    },
+    "event_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The event written; null means no change",
+      "title": "Event Id"
+    },
+    "goal_id": {
+      "format": "uuid",
+      "title": "Goal Id",
+      "type": "string"
+    },
+    "row_version": {
+      "description": "The goal's row_version after the command",
+      "minimum": 1,
+      "title": "Row Version",
+      "type": "integer"
+    },
+    "status": {
+      "$ref": "#/$defs/GoalStatus",
+      "description": "The goal's status after the command"
+    }
+  },
+  "required": [
+    "goal_id",
+    "command",
+    "status",
+    "row_version",
+    "event_id"
+  ],
+  "title": "GoalCommandResultV1",
+  "type": "object",
+  "x-revenueos-contracts-version": "0.4.0"
+}

@@ -1,10 +1,12 @@
-# HTTP Status ↔ Error Code Mapping (contract v1, package 0.3.1)
+# HTTP Status ↔ Error Code Mapping (contract v1, package 0.4.0)
 
 Binding source: `docs/decisions/S01-ratified.md` D-01, D-03, D-08, D-09, D-14, D-21, and the later
 owner rulings in §8 / §8.2: **Q-70 (Q-8)** (spend caps, `spend_cap_reached`), **Q-71 (Q-9)** (error precedence,
 which **replaces the D-04 check order**), **Q-72 (Q-10)** (edge 413) and the **contract-wide number rule**;
 and in §8.4: **Q-66 (ADR-Q7)** (405 `method_not_allowed`, owner override), **Q-85 (Q-11)** (no clamping) and
 **Q-87 (Q-13)** (calendar windows, `Retry-After`).
+From `docs/decisions/S02-ratified.md`: **D-34** (`version_conflict`, `invalid_transition`), **D-43** (order of
+the command route), **D-44** (goal id in the fingerprint) and **D-47** (a token that is both agent and person).
 
 Every non-2xx response body is an `ErrorV1` (`schemas/error.v1.json`):
 
@@ -17,15 +19,17 @@ The mapping is in `revenueos_contracts.errors.HTTP_STATUS_BY_ERROR_CODE` and
 ratified error format for v1. It is not RFC 9457 Problem Details, and its correlation field is
 `request_id` (REV-19).
 
-## 1. v1 codes (D-03 set + Q-70 (Q-8) `spend_cap_reached` + Q-66 (ADR-Q7) `method_not_allowed`, exactly this set, 13 codes)
+## 1. v1 codes (D-03 set + Q-70 (Q-8) `spend_cap_reached` + Q-66 (ADR-Q7) `method_not_allowed` + D-34 `version_conflict` and `invalid_transition`, exactly this set, 15 codes)
 
 | HTTP | `code` | When | Notes / negative cases |
 |---|---|---|---|
-| 401 | `unauthenticated` | Missing, expired, malformed or unverifiable credentials, a bad signature, **or an unknown tenant** | **One identical body** for unknown tenant and bad signature. The reason is logged server-side only (D-04). Never fall back to a default tenant. |
+| 401 | `unauthenticated` | Missing, expired, malformed or unverifiable credentials, a bad signature, **an unknown tenant, or a token that holds `agent` together with a human role** (D-47, on every route) | **One identical body** for all of these causes. It never says that roles are the cause. The reason is logged server-side only (D-04). Never fall back to a default tenant. |
 | 403 | `forbidden` | Known but **suspended/closed tenant** (D-04), or the principal lacks the capability (e.g. `goal.create`) **within its own tenant** | Never used for another tenant's object, which is 404. |
 | 404 | `not_found` | No route matches the path (step `route`, any method), **or** the object does not exist, **or** belongs to another tenant, **or** is not visible to the principal | Same body and timing class for "missing" and "cross-tenant", so the response cannot be used to enumerate objects. An unknown path is 404 for **every** method, never 405. |
 | 405 | `method_not_allowed` | The path matches a route but the route does not serve the method (step `method`), e.g. `PUT /v1/goals`, `DELETE /v1/goals/{id}`, `POST /health/live`, `TRACE /v1/goals` | **`Allow` header required** (`requires_allow_header(code)`): exactly the methods the matched route serves, comma-separated (RFC 9110 §10.2.1, §15.5.6). Fixed message, `details: null`, no `Retry-After`. The body is never read. Q-66 (ADR-Q7) owner override (0.3.1): **replaces the interim `not_found` on 405**. |
-| 409 | `idempotency_key_conflict` | `Idempotency-Key` already used in this tenant by a **different principal** **or** with a **different request fingerprint** (D-01) | **One identical body** for both causes, so it cannot be used to test whether a key exists. Same principal + same fingerprint is **not** an error: return `202` with the original `GoalAcceptedV1`. Renamed from S00 `idempotency_conflict`. |
+| 409 | `idempotency_key_conflict` | `Idempotency-Key` already used in this tenant by a **different principal** **or** with a **different request fingerprint** (D-01) | **One identical body** for both causes, so it cannot be used to test whether a key exists. Same principal + same fingerprint is **not** an error: return `202` with the original `GoalAcceptedV1`. Renamed from S00 `idempotency_conflict`. One key space covers `POST /v1/goals` and the command route. |
+| 409 | `version_conflict` | Command route only: `expected_row_version` is not the goal's current `row_version`, higher or lower (D-34) | Also when the goal already has the wanted status. `details: null`. No `Retry-After`: read the goal, decide again, and send a **new** key. |
+| 409 | `invalid_transition` | Command route only: the version is current, but the goal's state does not allow the command (D-34; table in `STATE_MACHINES.md`) | `details: null`. The body never says which rule refused; the reason is in the audit record only. The same request will not succeed. |
 | 413 | `payload_too_large` | Body larger than the limit: 64 KiB default (`DEFAULT_MAX_BODY_BYTES`, D-21) | Checked **before** JSON parsing. `details: null`. |
 | 415 | `unsupported_media_type` | `Content-Type` is not `application/json` on a request with a body | `details: null`. |
 | 422 | `validation_failed` | Body not strict I-JSON (`parse_json_strict`: invalid UTF-8, BOM, malformed, duplicate keys, lone surrogates, NaN/±Infinity, **any number token with `.`, `e` or `E`** (`json_non_integer_number`), **`-0`** (`json_negative_zero`), integer outside ±(2^53−1), depth > 32, non-object), body fails `GoalCreateV1` (unknown fields incl. `tenant_id`, bounds, naive deadline, currency ≠ `INR`, pack ≠ `b2b_technology_services@0.1.0`, money not integer paise, `outbound_enabled: true`), malformed or missing `Idempotency-Key`, or a non-UUID path id | `details = {"errors": safe_validation_details(exc)}`: `{loc, type, msg}` only. See §4. |
@@ -81,7 +85,7 @@ it by contract 0.3.1 as a restrictive default (ADR question **Q-96 (Q-14)**, §2
 | R2 | `method` | 405 | `method_not_allowed` | The path matches a route, but the route does not serve the method. `Allow` header required. Decided from the request line only. |
 | 1 | `body_size` | 413 | `payload_too_large` | Body > 64 KiB (`DEFAULT_MAX_BODY_BYTES`, D-21), counted **while streaming**, never from `Content-Length` alone. Never buffered unbounded. |
 | 2 | `content_type` | 415 | `unsupported_media_type` | `Content-Type` is not `application/json` on a request with a body. |
-| 3 | `authn` | 401 | `unauthenticated` | Missing/expired/malformed token, bad signature, unknown tenant (one identical body; reason logged server-side only). |
+| 3 | `authn` | 401 | `unauthenticated` | Missing/expired/malformed token, bad signature, unknown tenant, `agent` together with a human role (D-47) (one identical body; reason logged server-side only). |
 | 4 | `tenant_status_and_capability` | 403 | `forbidden` | Suspended/closed tenant first, then the capability (e.g. `goal.create`) within the own tenant. |
 | 5 | `rate_and_spend` | 429 | `rate_limited`, `spend_cap_reached` | Rate limit first, then the Q-70 (Q-8) spend caps (new goals only). Both send `Retry-After`. |
 | 6 | `parse_canonical` | 422 | `validation_failed` | `parse_json_strict(raw)` (I-JSON + **number rule**), then `validate_idempotency_key(header)`. `details.errors` has the one failing reason (`loc: ["body"]` or `["header","idempotency_key"]`). |
@@ -148,6 +152,46 @@ steps 1–2 and 6–7 do not apply: `401` → `403` (tenant status, capability) 
 `422` → `404` (missing or other tenant) → `200 GoalReadV1`. A goal owned by another tenant is `404`,
 never `403`. The route template matches any single path segment, so a malformed id is the `422` of
 the validation step, not a routing `404`.
+
+### 2.3a `POST /v1/goals/{goal_id}/commands` (0.4.0; D-43, D-34)
+
+Machine-readable form: `revenueos_contracts.COMMAND_CHECK_ORDER`. It is **built from**
+`ERROR_CHECK_ORDER`: the same steps in the same order, with four steps inserted (bold). The order of
+every other route is unchanged.
+
+| # | Step | HTTP | Code | On this route |
+|---|---|---|---|---|
+| R1, R2, 1–3 | `route` … `authn` | 404, 405, 413, 415, 401 | as in §2 | `Allow: POST` |
+| 4 | `tenant_status_and_capability` | 403 | `forbidden` | tenant not active; then the only known role is `agent`; then no role that may send any command |
+| 5 | `rate_and_spend` | 429 | `rate_limited` | never `spend_cap_reached`, which is for new goals |
+| 6 | `parse_canonical` | 422 | `validation_failed` | body, then `Idempotency-Key` |
+| 6a | **`command_authorization`** | 403 | `forbidden` | this principal may not send **this** command (resume by a supervisor or by security compliance) |
+| 7 | `idempotency` | 409 | `idempotency_key_conflict` | or replay of the stored `200` |
+| 8 | `validation` | 422 | `validation_failed` | path id and `GoalCommandV1`, all errors listed |
+| 9 | **`resource`** | 404 | `not_found` | unknown goal or another tenant's goal, one identical body |
+| 10 | **`row_version`** | 409 | `version_conflict` | before `transition`: the caller judged a state that is gone |
+| 11 | **`transition`** | 409 | `invalid_transition` | `decide_goal_command(...)` refuses |
+
+- **Fingerprint:** `request_fingerprint("POST", "/v1/goals/{goal_id}/commands", body, {"goal_id": id})`.
+  The goal id is part of it, in any letter case. Without it the function raises `ValueError`. If the path
+  id is not a UUID, a key that is found is answered `409` **without** computing a fingerprint.
+- **Compare before parsing.** Compare principal and fingerprint before the stored answer is parsed, on
+  both routes: a key can hold the answer of the other route.
+- **A refused command never reserves its key.** Only a `200` (applied or no change) is stored.
+- **Every refusal from step 4 on is audited** (`AuditRecordV1`, D-36). `REFUSAL_CHECK_STEPS` and
+  `REFUSAL_ERROR_CODES` give the step and the code for each reason. If the audit write fails, the
+  answer is `503 dependency_unavailable`.
+
+### 2.3b `GET /v1/goals/{goal_id}/events` (0.4.0)
+
+`404` route → `405` (`Allow: GET`, plus `HEAD` where served) → `401` → `403` (tenant status, then
+capability) → `429` → `422` (path id, `limit`, `cursor`, all errors listed) → `404` goal → `422` (cursor
+beyond the goal's last event) → `200 GoalEventPageV1`.
+
+Every bad cursor gives one and the same `422` entry, `loc: ["query", "cursor"]`: wrong characters or
+length, not decodable, unknown format version, another spelling, made for another goal, or beyond the
+end. The value is never repeated. Parse the query with `parse_goal_events_query(pairs, goal_id=…)`; for
+the last case pass `InvalidEventCursorError()` to `safe_validation_details`.
 
 ### 2.4 Edge 413 (Q-72 (Q-10))
 
@@ -242,9 +286,10 @@ edge's `413` first (§2.4, Q-72 (Q-10)); the edge case itself is the S01 named e
 
 | Situation | Body rule |
 |---|---|
-| Unknown tenant vs bad signature vs expired token | Same `code`, `message` and `details: null`. Only `request_id` differs. |
+| Unknown tenant vs bad signature vs expired token vs `agent` with a human role (D-47) | Same `code`, `message` and `details: null`. Only `request_id` differs. |
 | 409 for principal mismatch vs fingerprint mismatch | Same `code`, `message` and `details: null`. Only `request_id` differs. |
 | 404 for missing vs cross-tenant vs unknown route | Same `code`, `message` and `details: null`. Only `request_id` differs. |
+| 403 on the command route, for a goal that exists vs one that does not | Same `code`, `message` and `details: null`. Only `request_id` differs. Decided before the goal is looked up. |
 | 405 for every route and method | Same `code`, `message` and `details: null`. Only `request_id` and `Allow` differ. |
 
 ## 4. 422 `details` (REV-08)
@@ -256,13 +301,16 @@ contain the rejected input. The API MUST build 422 details **only** with
 
 - no `input`, no `ctx`, no `url`;
 - `loc` starts with `body`, `path`, `query` or `header`. A segment is echoed only if it is a
-  list index or a field name declared by a contract. A key the client invented becomes `"*"`;
+  list index or a field name declared by a contract. A key the client invented becomes `"*"`. For
+  `GoalCommandV1` and the query string of `GET …/events` only that request's own field names are
+  echoed, so an unknown `tenant_id` or `status` becomes `"*"` there too;
 - a `msg` that contains any part of the rejected input is replaced by `"Invalid value."`;
 - at most 50 entries (`MAX_VALIDATION_DETAILS`);
 - it also accepts `CanonicalJsonError` (`loc: ["body"]`, `type: "json_duplicate_key"`,
   `"json_non_integer_number"`, `"json_negative_zero"`, `"json_integer_out_of_range"` etc.; the full
   list is `CanonicalJsonReason`) and
-  `InvalidIdempotencyKeyError` (`loc: ["header", "idempotency_key"]`).
+  `InvalidIdempotencyKeyError` (`loc: ["header", "idempotency_key"]`), and from 0.4.0
+  `InvalidEventCursorError` (`loc: ["query", "cursor"]`).
 
 Examples: `examples/error.validation_failed.json`, `examples/error.unsupported_goal_type.json`.
 

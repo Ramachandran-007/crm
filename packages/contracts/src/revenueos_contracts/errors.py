@@ -8,6 +8,10 @@ status, so adding a code is a MINOR change (docs/contracts/HTTP_ERRORS.md).
 ``ERROR_CHECK_ORDER`` is the Q-71 (Q-9) error precedence (supersedes the D-04 order),
 preceded by the routing steps (404 / 405; contract 0.3.1; ADR question Q-96 (Q-14),
 accepted by the owner in S01-ratified §8.5).
+
+0.4.0 (S02-ratified D-34, D-43): ``version_conflict`` and ``invalid_transition``
+(both 409), and ``COMMAND_CHECK_ORDER`` for ``POST /v1/goals/{goal_id}/commands``.
+It is derived from ``ERROR_CHECK_ORDER``, which does not change.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ from ._base import ContractModel, IntegerOnlyJsonObject, OpaqueId, ShortText
 
 __all__ = [
     "ALLOW_HEADER_ERROR_CODES",
+    "COMMAND_CHECK_ORDER",
     "DEFAULT_MAX_BODY_BYTES",
     "ERROR_CHECK_ORDER",
     "HTTP_STATUS_BY_ERROR_CODE",
@@ -51,6 +56,8 @@ class ErrorCode(StrEnum):
     NOT_FOUND = "not_found"
     METHOD_NOT_ALLOWED = "method_not_allowed"  # Q-66 (ADR-Q7) owner override (0.3.1): 405 + Allow
     IDEMPOTENCY_KEY_CONFLICT = "idempotency_key_conflict"
+    VERSION_CONFLICT = "version_conflict"  # D-34 (0.4.0): expected_row_version is not current
+    INVALID_TRANSITION = "invalid_transition"  # D-34 (0.4.0): current version, change not allowed
     PAYLOAD_TOO_LARGE = "payload_too_large"
     UNSUPPORTED_MEDIA_TYPE = "unsupported_media_type"
     VALIDATION_FAILED = "validation_failed"
@@ -68,6 +75,8 @@ HTTP_STATUS_BY_ERROR_CODE: Mapping[ErrorCode, int] = MappingProxyType(
         ErrorCode.NOT_FOUND: 404,
         ErrorCode.METHOD_NOT_ALLOWED: 405,
         ErrorCode.IDEMPOTENCY_KEY_CONFLICT: 409,
+        ErrorCode.VERSION_CONFLICT: 409,
+        ErrorCode.INVALID_TRANSITION: 409,
         ErrorCode.PAYLOAD_TOO_LARGE: 413,
         ErrorCode.UNSUPPORTED_MEDIA_TYPE: 415,
         ErrorCode.VALIDATION_FAILED: 422,
@@ -150,6 +159,46 @@ ERROR_CHECK_ORDER: tuple[ErrorCheck, ...] = (
 )
 
 
+# ``POST /v1/goals/{goal_id}/commands`` (D-43; S02_COMMAND_CONTRACT.md §4.2).
+#
+# Built from ``ERROR_CHECK_ORDER`` so that the ratified steps cannot drift: the
+# same steps in the same order, with four steps inserted. On this route the
+# rate step never answers ``spend_cap_reached`` (that is for new goals) and the
+# validation step never answers ``unsupported_goal_type`` (there is no goal_type).
+#
+#   command_authorization  may THIS principal send THIS command (resume by a
+#                          supervisor or by security compliance -> 403)? The command
+#                          is in the body, so this is the first point where it can be
+#                          asked, and it comes before the idempotency lookup, so that
+#                          no stored resume answer is replayed to such a principal
+#   resource               unknown goal or another tenant's goal, one identical 404
+#   row_version            expected_row_version is not the current version. Before
+#                          ``transition``: the caller judged a state that is gone
+#   transition             ``commands.decide_goal_command`` refuses the change
+_COMMAND_STEPS_AFTER: Mapping[str, tuple[ErrorCheck, ...]] = MappingProxyType(
+    {
+        "parse_canonical": (ErrorCheck("command_authorization", 403, (ErrorCode.FORBIDDEN,)),),
+        "validation": (
+            ErrorCheck("resource", 404, (ErrorCode.NOT_FOUND,)),
+            ErrorCheck("row_version", 409, (ErrorCode.VERSION_CONFLICT,)),
+            ErrorCheck("transition", 409, (ErrorCode.INVALID_TRANSITION,)),
+        ),
+    }
+)
+_NOT_ON_COMMAND_ROUTE: frozenset[ErrorCode] = frozenset(
+    {ErrorCode.SPEND_CAP_REACHED, ErrorCode.UNSUPPORTED_GOAL_TYPE}
+)
+
+COMMAND_CHECK_ORDER: tuple[ErrorCheck, ...] = tuple(
+    check
+    for ratified in ERROR_CHECK_ORDER
+    for check in (
+        ratified._replace(codes=tuple(c for c in ratified.codes if c not in _NOT_ON_COMMAND_ROUTE)),
+        *_COMMAND_STEPS_AFTER.get(ratified.step, ()),
+    )
+)
+
+
 def http_status_for(code: ErrorCode | str) -> int:
     """HTTP status for a known code. Raises ``ValueError`` for an unknown code:
     the server must never emit a code outside ``ErrorCode``."""
@@ -181,7 +230,8 @@ class ErrorV1(ContractModel):
     The same shape is returned by the edge proxy for its own 413 (Q-72 (Q-10)).
     A 405 ``method_not_allowed`` body is sent with an ``Allow`` header
     (``requires_allow_header``) and ``details: null``.
-    Precedence when several checks fail: ``ERROR_CHECK_ORDER``.
+    Precedence when several checks fail: ``ERROR_CHECK_ORDER``; on the command
+    route ``COMMAND_CHECK_ORDER``.
     """
 
     code: ErrorCode

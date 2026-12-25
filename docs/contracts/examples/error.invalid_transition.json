@@ -1,0 +1,6 @@
+{
+  "code": "invalid_transition",
+  "message": "The goal cannot make this change from its current state.",
+  "request_id": "req-synthetic-0105",
+  "details": null
+}

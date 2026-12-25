@@ -1,0 +1,5 @@
+{
+  "command": "resume",
+  "expected_row_version": 2,
+  "reason_code": "safety_stop"
+}

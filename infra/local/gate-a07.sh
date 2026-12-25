@@ -170,7 +170,7 @@ if [[ "$api_state" == present ]]; then
   ((ready)) || { tail -n 20 "$ART/api.log" >&2; die "API not ready at $API_URL/health/ready after 60 s"; }
 
   step "9c. preload: one accepted POST /v1/goals per tenant (S01-SEC-02 non-vacuity rows come from the API)"
-  REVENUEOS_API_URL="$API_URL" python3 -I infra/local/gate_preload.py || die "preload POSTs were not all 202"
+  REVENUEOS_API_URL="$API_URL" .venv/bin/python -I infra/local/gate_preload.py || die "preload POSTs were not all 202"
 
   step "10. A-07 rows S01-SEC-01..08 in GATE MODE (REVENUEOS_REQUIRE_IMPLEMENTATION=1)"
   $RUN --dsns app,inspector env "${qa_common[@]}" REVENUEOS_REQUIRE_IMPLEMENTATION=1 REVENUEOS_DB_POOL_SIZE=1 \
@@ -196,7 +196,7 @@ fi
 # ---- 12. superuser-use audit (S01-SEC-19) -------------------------------------------------------
 step "12. S01-SEC-19 superuser-use audit of the gate connection log"
 compose logs --no-color --no-log-prefix postgres >"$ART/postgres.log" 2>&1
-python3 -I infra/local/audit_pg_connections.py "$ART/postgres.log" --app-user revenueos_app \
+.venv/bin/python -I infra/local/audit_pg_connections.py "$ART/postgres.log" --app-user revenueos_app \
   --operator-windows "$OPWIN" --operator-app-names psql || rc=1
 
 if ((rc)); then step "RESULT: FAIL (see $ART/)"; exit 1; fi

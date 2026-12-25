@@ -185,7 +185,7 @@ stop_api
 echo
 echo "Safety check (S01-SEC-19 audit of the PostgreSQL connection log; details in $ART/audit.log)"
 compose logs --no-color --no-log-prefix postgres >"$ART/postgres.log" 2>&1
-if python3 -I infra/local/audit_pg_connections.py "$ART/postgres.log" --app-user revenueos_app \
+if .venv/bin/python -I infra/local/audit_pg_connections.py "$ART/postgres.log" --app-user revenueos_app \
      --operator-windows "$OPWIN" --operator-app-names psql >"$ART/audit.log" 2>&1; then
   echo "  [ok] no superuser database session over the network during the demo"
 else

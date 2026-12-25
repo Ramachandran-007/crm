@@ -307,3 +307,11 @@ Appended 2026-12-25. Nothing above this section is changed.
 | **`main`** (completes the §8.9 row) | Created by the owner at `87036fa`, a Verified commit on top of `3cf2665` that only appends §6 (8 lines) to `docs/evidence/S00_GATE.md`. It is the default branch. |
 | **Protection** (carries out §8.6 and §8.8) | The owner created two active rulesets with no bypass. `protect-main`: pull request required, the S01 gate G1-G3 check required, no force-push, no deletion. `protect-audit-tags` (`audit/*`): no update, no force-push, no deletion. |
 | **Hosted CI** (carries out §8.6) | The owner opened pull request 1 from the S01 branch to `main` on 2026-12-25. It was opened as a normal pull request and switched to a draft the same day, on the owner's instruction. |
+
+### 8.11 Correction to §8.10: the required check on `main` (appended 2026-12-25)
+
+Appended 2026-12-25. Nothing above this section is changed.
+
+| Item | Correction |
+|---|---|
+| **`protect-main` required check** (§8.10, "Protection" row) | GitHub cuts check names at 100 characters. The name first entered in the ruleset was the full 112-character job name from `ci.yml`, which GitHub never reports, so the rule waited for a check that could not arrive. It failed closed: no merge was possible. The owner replaced it on 2026-12-25 (05:58Z) with the name GitHub reports, `S01 gate G1-G3 (blank gate DB, migrate, seed, inspector, API, full QA suite in gate mode, SRQ-1 E...`, bound to GitHub Actions. If the `gate-s01` job is ever renamed in `ci.yml`, this ruleset must be updated with it. |

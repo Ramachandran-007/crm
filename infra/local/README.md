@@ -76,6 +76,11 @@ make bootstrap                                 # once
 make demo                                      # about 15 seconds; the first run also downloads the PostgreSQL image
 ```
 
+Needs Docker with Compose 2.24.4 or newer (needed for `!override`; not tested on older versions), `make`, `python3`
+3.10 or newer (tested with 3.10.20 and 3.13) and `uv` exactly 0.11.32. `make bootstrap` installs the project's own
+Python 3.13 in `.venv`. The API, the migrations, the tests, the connection-log audit and the A-07 preload run with it;
+the pin check, the secret scan and small helper commands in the scripts use the system `python3`.
+
 It uses the **gate stack** (project `revenueos-gate`, port 55433, data on tmpfs), so it starts from a blank database
 every time and never touches the local stack or its volume. Each check prints what was done, the expected result and
 the actual result. The last line is `DEMO RESULT: PASS` (exit 0) or `DEMO RESULT: FAIL` (exit 1); a missing

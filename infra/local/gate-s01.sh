@@ -147,7 +147,7 @@ echo "API stopped"
 # ---- 8. superuser-use audit (S01-SEC-19, SR-12) -------------------------------------------------
 step "8. S01-SEC-19 superuser-use audit of the gate connection log (operator windows: $(cut -d' ' -f1 "$OPWIN" | sort | uniq -c | tr -s ' ' | tr '\n' ',' | sed 's/,$//'))"
 compose logs --no-color --no-log-prefix postgres >"$ART/postgres.log" 2>&1
-python3 -I infra/local/audit_pg_connections.py "$ART/postgres.log" --app-user revenueos_app \
+.venv/bin/python -I infra/local/audit_pg_connections.py "$ART/postgres.log" --app-user revenueos_app \
   --operator-windows "$OPWIN" --operator-app-names psql || rc=1
 
 # ---- 9. result check: exactly the SRQ-1 EXCLUDED ids, nothing skipped/failed --------------------

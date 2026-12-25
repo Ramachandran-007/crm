@@ -1089,3 +1089,89 @@ Not run by me this round: any gate (no code changed), `scan-pins`.
 At 05:12Z `docker ps` could not reach the Docker daemon. I did not start or stop dockerd in this round and ran no container.
 
 **Verdict: APPROVE FOR COMMIT** of `S01_GATE.md` §9, `README.md` and the 11 evidence files as they stand. SR-44 is met. SR-51 is closed as recorded. SR-54 is corrected (17.4) and remains an owner action. Branch only, never `main`. This is not an S01 pass: `S01_GATE.md` §7 must be signed. Nothing was committed or pushed; the only file I changed is this one (append).
+
+## 18. Audit interpreter fix (owner's demo on Python 3.10) and §8.11: pre-commit re-check (2026-12-25, 06:56–07:12Z)
+
+Base: HEAD `ced003c`. Uncommitted:
+- `Makefile` `4 2`
+- `infra/local/demo-s01.sh` `1 1`, `gate-s01.sh` `1 1`, `gate-a07.sh` `2 2`
+- `infra/local/README.md` `4 0`
+- `docs/decisions/S01-ratified.md` `8 0`
+
+`git diff --stat ced003c -- tests apps packages .github docs/evidence docs/specs` is empty (before this section). My runs used my own fresh clone of `ced003c`, with `infra/local/.env` copied from `.env.example`, and with `/tmp/…/scratchpad/shim310` (Python 3.10.20) first on `PATH` and no `FORCE_COLOR`. The patched files are byte-identical to the working tree (`cmp`).
+
+### 18.1 The audit is not weakened (item 1)
+- **Diff scope.** Each change replaces only the interpreter: `python3 -I` becomes `.venv/bin/python -I` (scripts) or `$(VENV)/python -I` (Makefile). Script path, arguments (`--app-user revenueos_app --operator-windows "$OPWIN" --operator-app-names psql`; Makefile: the log, `--operator-app-names psql`, `opwin_args`), window files and exit handling (`|| rc=1`, `if …; then ok else FAIL`) are unchanged. `-I` is kept. The audit imports only the stdlib.
+- **Missing `.venv`.**
+  - `demo-s01.sh:70` refuses at the prerequisite check (exit 2).
+  - `scan-pins` and `audit-superuser` now start with `$(need_venv)` (exit 2).
+  - In `gate-s01.sh:150` and `gate-a07.sh:199`, a missing interpreter exits 127, so `rc=1` and RESULT FAIL.
+  - Gate checkers already ran with `tests/.venv/bin/python` (`gate-s01.sh:155`, `gate-fi.sh:86`).
+- **Reproduced.** Unpatched `make demo` under 3.10: `Checks: 15 as expected`, then `ImportError: cannot import name 'UTC' from 'datetime'`, `DEMO RESULT: FAIL`, make exit 2, cleanup complete. This is the owner's result, and it failed closed. `python3.10 -I audit_pg_connections.py --self-test` gives the same ImportError, exit 1.
+- **Your `audit-superuser` result.** Your reading of the 21 violations is confirmed by the code. `Makefile:49` uses `build/test/operator-windows-gate.txt`, and only when its first line names this container. `gate-s01.sh:44` writes `build/gate-s01/operator-windows.txt`. On a gate-s01 stack the target therefore sees no window, counts the probe and inspector sessions as violations, and fails closed. This is no defect.
+
+### 18.2 The remaining `python3` calls (item 2)
+**No false PASS on an older Python.**
+- **Security-relevant users.** These are `check_pins.py` (S01-SEC-75), `gitleaks_baseline.py` and the `secret_scan.sh` heredocs (S01-SEC-73). The scripts use `set -euo pipefail`, and the heredoc verdicts must start with `ok`.
+- **Same results on 3.10.** With `python3` = 3.10.20, `make scan-pins` (exit 0, output identical to 3.13) and `make scan-secrets` (exit 0; self-tests (a) (v) (b) (c) (d) (e) ok; `secret-scan: PASS …`) give the same results as on 3.13.
+- **Crashing `python3`.** With a `python3` that crashes (a shim that prints a traceback and exits 1), `make scan-pins` exits 2 and `make scan-secrets` exits 2 with `secret-scan: FAIL: the history check could not establish …`.
+- **Other one-liners.** Port and readiness probes, the ready-body echo, the SBOM format assert and random-value generators are preconditions or self-test inputs. A failure refuses or makes the self-test fail.
+- **One soft spot (Info, not tested).** In `tests/fixtures/fi_stack.sh:244-256`, `$(pw)` runs inside a heredoc, where `set -e` does not catch a failure. A broken `python3` would write empty passwords into the throwaway env file. PostgreSQL init should then refuse the empty superuser password, so the stack would not come up. Optional hardening: generate the values into variables before the heredoc.
+
+### 18.3 §8.11 against GitHub (item 3)
+- **Append-only.** One hunk at the end (`@@ -309,0 +310,8 @@`), 0 removed lines.
+- **Ruleset `30478315` (`protect-main`).**
+  - Active, 0 bypass actors, `updated_at` 2026-12-25T05:58:59Z.
+  - The required context is 100 characters, `integration_id` 15368, and ends `SRQ-1 E...`.
+  - On `ced003c`, the 7 check runs all have conclusion success and app `github-actions`/15368. The G1-G3 check run's name is exactly that 100-character string.
+  - The `ci.yml:190` job name is 112 characters.
+- **What I can and cannot confirm.** The facts in §8.11 are confirmed. "It failed closed: no merge was possible" matches how GitHub treats a required context that never reports, but the earlier state cannot be observed now: the ruleset history API returned 403 to this session. Who made the 05:58Z change is attributable only to the credential (SR-54).
+- **Correction to my §16.4 (SR-62).** I compared the ruleset context with `ci.yml:190` and called it "Accurate". That was wrong about its effect: GitHub reports at most 100 characters, so the 112-character context could never be satisfied. It failed closed rather than open.
+- **Merge state now.** With the corrected rule, PR 1 reads `mergeable_state=clean`; only the draft state blocks a merge. This makes SR-54 (0 approvals; the session credential is admin) concrete.
+
+### 18.4 README claims (item 4)
+- **"`python3` (any version from 3.10)".** Only 3.10.20 (you and me) and 3.13 were run. A minimum is fine; "any version" is broader than the evidence.
+- **"Compose v2 (2.24.4 or newer)".** Untested. It comes from when the `!override` tag used in `docker-compose.gate.yml:39,41` appeared. Compose here is v5.7.1; the CI logs do not print a Compose version.
+- **"the scripts use that one, not the system Python, for the project's tools".** This is inaccurate. Only the connection-log audit and the A-07 preload moved to `.venv`. `check_pins.py`, `gitleaks_baseline.py`, the `secret_scan.sh` heredocs and the shell one-liners still use the system `python3`.
+
+### 18.5 Runs (real summary lines)
+| Run (my clone, 3.10 first on PATH, sequential on the gate stack) | Result |
+|---|---|
+| `make demo`, unpatched `ced003c` | 15 as expected, then the ImportError above; `DEMO RESULT: FAIL`; make exit 2 |
+| `make demo`, patched | exit 0; `Checks: 15 as expected, 0 different`; `[ok] no superuser database session over the network`; `DEMO RESULT: PASS`; gate stack removed |
+| CI sequence: `make up STACK=gate`, `make test STACK=gate`, `make audit-superuser STACK=gate` | 0 / 0 / 0. `1195 passed`, `150 passed`, `776 passed, 1 warning`, `695 passed, 603 skipped`, `make test: all suites passed`. `superuser-use-audit: 1326 log line(s) parsed, 329 connection(s) received, 47 revenueos_app TCP session(s), 0 violation(s)`; operator sessions 4 (init 4). The stale windows file of the earlier stack was ignored (fail closed, as designed) |
+| `make gate-a07` | exit 0; `14 passed in 7.47s`; audit `0 violation(s)`; `RESULT: PASS` |
+| `make gate-s01` | exit 0; `commit: ced003ca3ca4…`; `1286 passed, 1 warning, 3 excluded in 258.96s`; `check-gate-report [s01]: OK …`; audit `14197 … 54 revenueos_app TCP session(s), 0 violation(s)`; `probe_roles_remaining=0`; the three sha256 values equal §8 |
+| `make gate-down` after each | exit 0 |
+| `make scan-pins` / `make scan-secrets` under 3.13, 3.10 and a crashing `python3` (main repo) | 0 / 0 / **2**, and 0 / 0 / **2** (18.2) |
+| `pytest tests/ci -q` / `make lint` (main repo) | `404 passed in 24.55s` / `All checks passed!` |
+
+Not run by me: `make gate-fi` (`fi_stack.sh` and the `gate-fi` target are unchanged; you report exit 0, 9 passed under 3.10) and `actionlint` (`ci.yml` is unchanged).
+
+### 18.6 Findings
+| ID | Severity | Location | Finding | Action |
+|---|---|---|---|---|
+| SR-60 | Low (accuracy) | `infra/local/README.md`, new prerequisites note | The version claims are broader than the evidence (18.4, bullets 1–2). | **C1:** say "`python3` 3.10 or newer (tested with 3.10.20 and 3.13)", and "Compose 2.24.4 or newer (needed for the `!override` tag; not tested on older versions)", or equivalent. |
+| SR-61 | Low (accuracy) | same note, last sentence | It overclaims which scripts use the project's Python (18.4, bullet 3). | **C2:** say that the connection-log audit and the A-07 preload run with the project's Python 3.13, and that the other helper scripts use the system `python3`. |
+| SR-62 | Info (record correction) | my §16.4 "Rulesets" bullet | I compared the context with `ci.yml`, not with the reported check name. §8.11 records the correction. | None beyond this note. |
+| SR-63 | Low (forward control; owner) | `protect-main` required check; `.github/CODEOWNERS` | Any GitHub Actions check run with this name satisfies the rule. A PR can change `.github/workflows/ci.yml`, which CODEOWNERS does not list, and Code Owner review is off (SR-42). The check therefore proves "the PR's own workflow reported a green job of this name". What ties it to the reviewed gate is the reviewer's `ci.yml` diff check at each head and the §8 checksums in the log. | When Code Owner review becomes usable (SR-42/SR-54 remedy), add `/.github/workflows/` to CODEOWNERS. Until then, keep the per-head `ci.yml` diff check in each review. |
+
+### 18.7 Verdict and cleanup
+**APPROVE WITH CONDITIONS.** The script and Makefile changes and §8.11 are approved as they stand. They fix the owner's failure without weakening the audit, and with 3.10 as the system Python the demo, the CI db-tests sequence, `gate-a07` and `gate-s01` all pass. C1 and C2 are README wording only, and I can confirm them by diff with no re-run. SR-54 (Medium, owner) is now concrete (18.3). Branch only, never `main`. This is not an S01 pass: `S01_GATE.md` §7 must be signed.
+
+Cleanup (07:10Z):
+- `docker ps -a` shows only `revenueos-local-postgres-1` (StartedAt 06:54:54Z, before my runs, 0 restarts; untouched).
+- No gate or fi stack or volume is left, ports 55433 and 58000 are free (bind test), and no `revenueos-api` process is running.
+- I did not touch `/home/user/crm/infra/local/.env`.
+- Nothing was committed or pushed, and nothing was changed on GitHub. The only file I changed in `/home/user/crm` is this one (append).
+
+**18.1 C1/C2 check (2026-12-25, 07:12Z): C1 and C2 accepted; APPROVE FOR COMMIT.**
+- `infra/local/README.md` (`5 0`) now reads:
+  - "Compose 2.24.4 or newer (needed for `!override`; not tested on older versions)" (C1).
+  - "`python3` 3.10 or newer (tested with 3.10.20 and 3.13)" (C1).
+  - That the API, migrations, tests, connection-log audit and A-07 preload run with the project's Python 3.13, while the pin check, the secret scan and small helper commands use the system `python3` (C2).
+- Info: the tests run in `tests/.venv`, a separate venv created with the same Python 3.13 (`Makefile:94`, `uv venv --python $(PYTHON_VERSION)`), not in `.venv` itself. The version statement is correct, and no change is needed.
+- `Makefile`, `demo-s01.sh`, `gate-s01.sh` and `gate-a07.sh` are byte-identical to the files I tested in §18.5 (`cmp`). `S01-ratified.md` is still `8 0`, and nothing under `tests/`, `apps/`, `packages/`, `.github/` or `docs/specs` changed since `ced003c`.
+- No re-run was needed.
+- SR-54 (Medium) and SR-63 (Low) remain owner actions.
+- Branch only, never `main`; this is not an S01 pass.

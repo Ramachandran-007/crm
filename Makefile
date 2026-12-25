@@ -267,11 +267,12 @@ sbom: ## CycloneDX 1.5 SBOM of the runtime dependency set from uv.lock -> build/
 scan: scan-pins scan-secrets scan-deps ## All supply-chain scans: pins, secrets, dependencies (each with a self-test)
 
 scan-pins: ## S01-SEC-75 digest/SHA pin check + no `down -v`; plus the superuser-audit tool self-test
+	$(need_venv)
 	echo "== scan-pins: pin-check self-test, then repository"
 	python3 -I .github/scripts/check_pins.py --self-test
 	python3 -I .github/scripts/check_pins.py
 	echo "== scan-pins: superuser-use audit tool self-test (S01-SEC-19)"
-	python3 -I infra/local/audit_pg_connections.py --self-test
+	$(VENV)/python -I infra/local/audit_pg_connections.py --self-test
 
 scan-secrets: ## S01-SEC-73 gitleaks 8.30.1: working tree incl. docs/** + all history (Q-83 (ADR 1) baseline by fingerprint) + self-tests
 	GITLEAKS=$(GITLEAKS) .github/scripts/secret_scan.sh
@@ -296,6 +297,7 @@ scan-deps: ## S01-SEC-74 lock freshness + pip-audit (hash-pinned uv.lock; QA req
 audit-superuser: ## S01-SEC-19 + SR-12: no TCP superuser session; [local] operator sessions only at init / in recorded windows
 	$(need_docker)
 	$(need_envfile)
+	$(need_venv)
 	test "$(STACK)" = gate || { echo "make: audit-superuser needs STACK=gate (connection logging is on only there)" >&2; exit 2; }
 	mkdir -p $(ART)
 	$(RUN) compose logs --no-color --no-log-prefix postgres > $(ART)/postgres-connections.log
@@ -311,5 +313,5 @@ audit-superuser: ## S01-SEC-19 + SR-12: no TCP superuser session; [local] operat
 	    echo "audit-superuser: $(OPWIN) was recorded for another container; ignored (fail closed)"
 	  fi
 	fi
-	python3 -I infra/local/audit_pg_connections.py $(ART)/postgres-connections.log --operator-app-names psql \
+	$(VENV)/python -I infra/local/audit_pg_connections.py $(ART)/postgres-connections.log --operator-app-names psql \
 	  "$${opwin_args[@]}"

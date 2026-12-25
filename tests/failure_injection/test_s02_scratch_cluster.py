@@ -1,4 +1,4 @@
-"""S02-SEC-12, -14, -15, -51 and the MUTATION half of S02-SEC-01, -04, -05, -06, -11 (list section 7 rule 6).
+"""S02-SEC-12, -14, -15, -19 (``env.py``), -51 and the MUTATION half of S02-SEC-01, -04, -05, -06, -11 (list section 7 rule 6).
 
 Everything here runs on a second, empty, throwaway cluster (``tests/fixtures/s02_scratch.sh``, own project,
 removed afterwards). Set-up, mutations and evidence are operator SQL inside the container; this process connects
@@ -210,6 +210,50 @@ def test_step_b_refuses_an_altered_policy(scratch, s02, change) -> None:
 
 
 # ---------------------------------------------------------------------------
+# S02-SEC-19: env.py and the two target roles
+# ---------------------------------------------------------------------------
+def _roles_image(db: Database) -> list[list[list[str]]]:
+    return [db.sql("SELECT rolname, rolsuper, rolbypassrls, rolinherit, rolcreaterole, rolcreatedb, rolreplication, rolconnlimit "
+                   "FROM pg_roles WHERE rolname LIKE 'revenueos%' ORDER BY 1"),
+            db.sql("SELECT roleid::regrole, member::regrole FROM pg_auth_members ORDER BY 1, 2")]
+
+
+# id: (give, take, the word that names the fault)
+_UNSAFE = {
+    "superuser": ("ALTER ROLE {r} SUPERUSER;", "ALTER ROLE {r} NOSUPERUSER;", "superuser"),
+    "bypassrls": ("ALTER ROLE {r} BYPASSRLS;", "ALTER ROLE {r} NOBYPASSRLS;", "bypassrls"),
+    "member-of-owner": ("GRANT revenueos_owner TO {r};", "REVOKE revenueos_owner FROM {r};", "member"),
+    "member-of-owner-indirect": (
+        "CREATE ROLE qa_middle NOLOGIN; GRANT revenueos_owner TO qa_middle; GRANT qa_middle TO {r};", "DROP ROLE qa_middle;", "member"),
+    "member-of-unrelated-role": ("CREATE ROLE qa_group NOLOGIN; GRANT qa_group TO {r};", "DROP ROLE qa_group;", "member"),
+}
+
+
+@sec(19)
+@pytest.mark.parametrize(
+    ("role", "fault"),
+    [pytest.param(r, f, id=f"{r.removeprefix('revenueos_')}-{f}") for r in ("revenueos_relay", "revenueos_purge") for f in _UNSAFE]
+    + [pytest.param("revenueos_app", "member-of-owner", id="app-member-of-owner")],
+)
+def test_migration_refuses_an_unsafe_target_role(scratch, s01, role, fault) -> None:
+    """S02-SEC-19 (DB design 1.5): ``env.py`` refuses to upgrade while a role that gets rights could get round row level
+    security, names role and fault, and changes nothing. With the fault gone the same command works."""
+    give, take, named = _UNSAFE[fault]
+    db = scratch.new(s01.name)
+    db.sql(give.format(r=role))
+    try:
+        roles = _roles_image(db)
+        p = db.migrate("upgrade", S02)
+        after = (db.version(), db.leftovers(), db.s02_objects(), _roles_image(db))
+    finally:
+        db.sql(take.format(r=role))
+    assert after == (S01, [], [], roles), (p.returncode, after)
+    assert p.returncode != 0 and role in p.stderr and named in p.stderr, p.stderr[-400:]
+    if fault == "member-of-owner":  # control; one per role is enough
+        assert db.migrate("upgrade", S02).returncode == 0
+
+
+# ---------------------------------------------------------------------------
 # Mutations: the checks of tests/security/_s02_checks.py must notice a missing control
 # ---------------------------------------------------------------------------
 def _publish_committed(db: Database, event: str, tenant: uuid.UUID) -> None:
@@ -234,6 +278,7 @@ OPEN_RELAY = (
 @pytest.mark.parametrize(
     ("row", "mutation"),
     [pytest.param(4, OPEN_RELAY, marks=sec(4), id="04-relay-sees-published-rows"),
+     pytest.param(4, "DROP POLICY outbox_events_relay_limit ON outbox_events;", marks=sec(4), id="04-relay-limit-dropped"),
      pytest.param(5, "DROP POLICY outbox_events_relay_no_release ON outbox_events;", marks=sec(5), id="05-release-allowed"),
      pytest.param(6, "ALTER TABLE outbox_events DROP CONSTRAINT outbox_events_receipt_fk;", marks=sec(6), id="06-receipt-fk"),
      pytest.param(6, "ALTER TABLE outbox_events DROP CONSTRAINT outbox_events_published_needs_receipt;", marks=sec(6),
@@ -260,13 +305,23 @@ def test_relay_checks_notice_a_removed_control(scratch, s02, row, mutation) -> N
 
     check()
     db.sql(mutation)
-    with pytest.raises(AssertionError):
+    # Without the limit alone, only the tenant's context shows the hole (finding F1): there the tenant policy lets the row in.
+    seen_in = f"context {TA}" if mutation.startswith("DROP POLICY outbox_events_relay_limit") else None
+    with pytest.raises(AssertionError, match=seen_in):
         check()
 
 
+_DROP_LIMIT = "DROP POLICY goal_requests_purge_limit ON goal_requests;"
+
+
 @sec(11)
-def test_purge_check_notices_removed_policies(scratch, s02) -> None:
-    """MUT of S02-SEC-11 (SR-77): without the two purge policies, the purge role in a tenant's context reaches live keys."""
+@pytest.mark.parametrize(
+    ("mutation", "seen_in"),
+    [pytest.param(f"DROP POLICY goal_requests_purge ON goal_requests; {_DROP_LIMIT}", None, id="both-dropped"),
+     pytest.param(_DROP_LIMIT, f"context {TA}", id="limit-dropped")],
+)
+def test_purge_check_notices_removed_policies(scratch, s02, mutation, seen_in) -> None:
+    """MUT of S02-SEC-11 (SR-77): without the limit, the purge role in a tenant's context reaches live keys."""
     db = scratch.new(s02.name)
     for tenant in (TA, TB):
         db.goal(tenant, ledger=True, key_age_days=8)
@@ -283,8 +338,8 @@ def test_purge_check_notices_removed_policies(scratch, s02) -> None:
             purge.close()
 
     check()
-    db.sql("DROP POLICY goal_requests_purge ON goal_requests; DROP POLICY goal_requests_purge_limit ON goal_requests;")
-    with pytest.raises(AssertionError):
+    db.sql(mutation)
+    with pytest.raises(AssertionError, match=seen_in):
         check()
 
 
@@ -298,6 +353,10 @@ def test_purge_check_notices_removed_policies(scratch, s02) -> None:
      ("GRANT SELECT ON tenants TO PUBLIC", "tenants"),
      ("REVOKE UPDATE (attempts) ON outbox_events FROM revenueos_relay", "attempts"),
      ("CREATE POLICY extra ON audit_log FOR SELECT TO revenueos_relay USING (true)", "extra"),
+     ("DROP POLICY goal_requests_purge_limit ON goal_requests", "goal_requests_purge_limit"),
+     ("DROP POLICY goal_requests_purge ON goal_requests", "goal_requests_purge"),
+     ("ALTER POLICY outbox_events_relay_limit ON outbox_events USING (true)", "outbox_events_relay_limit"),
+     ("ALTER POLICY goals_tenant_isolation ON goals USING (true)", "goals_tenant_isolation"),
      ("DROP POLICY outbox_events_relay_bounded_wait ON outbox_events", "outbox_events_relay_bounded_wait"),
      ("ALTER TABLE outbox_events DROP CONSTRAINT outbox_events_receipt_fk", "outbox_events_receipt_fk"),
      ("ALTER TABLE outbox_events DROP CONSTRAINT outbox_events_published_needs_receipt", "outbox_events_published_needs_receipt")],

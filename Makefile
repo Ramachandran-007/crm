@@ -90,7 +90,7 @@ define s02_operator
 	if [[ $$s02_rc != 0 ]]; then exit $$s02_rc; fi
 endef
 
-.PHONY: help bootstrap tools up down migrate check-events relay-once purge-keys seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-down demo \
+.PHONY: help bootstrap tools up down migrate check-events relay-once purge-keys seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-down demo demo-s02 \
         lint typecheck sbom scan scan-pins scan-secrets scan-deps audit-superuser rotate-local-passwords \
         test-rotation
 
@@ -271,6 +271,13 @@ demo: ## S01 demo (ROS-009) on the GATE stack (blank tmpfs DB, synthetic tenants
 	$(need_venv)
 	test -x infra/local/demo-s01.sh || { echo "make: infra/local/demo-s01.sh missing or not executable" >&2; exit 2; }
 	infra/local/demo-s01.sh
+
+demo-s02: ## S02 demo on its own THROWAWAY stack (blank in-memory DB, synthetic tenants): commands, events, audit records, relay; always torn down
+	@# quiet recipe (.ONESHELL: the prefix covers every line), as for demo
+	$(need_docker)
+	$(need_venv)
+	test -x infra/local/demo-s02.sh || { echo "make: infra/local/demo-s02.sh missing or not executable" >&2; exit 2; }
+	infra/local/demo-s02.sh
 
 rotate-local-passwords: ## Rotate stale role passwords in infra/local/.env and the running LOCAL cluster (Q-83 (ADR 1); ALL=1: every one)
 	$(need_docker)

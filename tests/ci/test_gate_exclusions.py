@@ -335,12 +335,14 @@ def test_duplicate_entry_fails_the_run(tmp_path: Path) -> None:
         ({}, {"docs/evidence/G5_GATE.md": "# G5\n"}, "G5 reached"),
         ({}, {"docs/evidence/S03_GATE.md": "# S03\n"}, "for S01 and S02 only (D-52)"),
         ({}, {"docs/evidence/S10_GATE.md": "# S10\n"}, "for S01 and S02 only (D-52)"),
+        ({}, {"docs/evidence/s3_gate.md": "# S03\n"}, "for S01 and S02 only (D-52)"),
+        ({}, {"docs/evidence/SXX_GATE.md": "# ?\n"}, "stage cannot be read"),
         ({}, {"infra/cloud/": "/"}, "non-local deployment configuration"),
     ],
     ids=[
         "profile-unset", "profile-production", "profile-staging", "profile-miscased", "api-url-remote",
         "edge-url-remote", "dsn-remote", "deployment-marker-env", "g5-gate-record", "s03-gate-record",
-        "s10-gate-record", "infra-non-local-dir",
+        "s10-gate-record", "s3-lower-case-gate-record", "unreadable-gate-record", "infra-non-local-dir",
     ],
 )
 def test_non_local_or_expired_invalidates_the_file(tmp_path: Path, env: dict, files: dict, why: str) -> None:
@@ -358,6 +360,43 @@ def test_the_s02_gate_record_does_not_end_the_exclusion(tmp_path: Path) -> None:
     summary = _summary(out)
     assert r.returncode == 0 and summary.startswith("3 excluded") and "passed" not in summary, out[-3000:]
     assert "EXCLUDED: 3" in out and "INVALID" not in out, out[-3000:]
+
+
+def _evidence_problems(tmp_path: Path, *names: str) -> list[str]:
+    """``context_problems`` of a local run in a temporary tree whose docs/evidence holds exactly ``names``."""
+    for name in names:
+        (tmp_path / "docs" / "evidence" / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "docs" / "evidence" / name).touch()
+    return rg.context_problems({"REVENUEOS_ENV": "test"}, tmp_path)
+
+
+@pytest.mark.parametrize(
+    "name,why",
+    [
+        *((n, "for S01 and S02 only (D-52)") for n in (
+            "S03_GATE.md", "S3_GATE.md", "s03_gate.md", "S03_Gate.MD", "S003_GATE.md", "S100_GATE.md", "s12_gate.md",
+            "S03-GATE.md", "S03GATE.md", "S03_GATE_v2.md", "S03_GATE", "s03_gate_0123abc", "\uff33\uff10\uff13_GATE.md")),
+        *((n, "G5 reached") for n in ("G5_GATE.md", "g5_gate.md", "G5_Gate.md", "G05_GATE.md", "G6_GATE.md")),
+        *((n, "stage cannot be read") for n in (
+            "SXX_GATE.md", "S_GATE.md", "SGATE.md", "SXXGATE.md", "S03a_GATE.md", "S2b_GATE.md", "GATE.md", "GATE_S02.md",
+            "stage-3-gate.md", "S-3_GATE.md", "Sprint3_GATE.md", "G_GATE.md", "\u040503_GATE.md")),
+    ],
+)
+def test_sr106_gate_record_in_any_spelling_ends_the_exclusion(tmp_path: Path, name: str, why: str) -> None:
+    """SR-106: any case, any number of digits; a gate record whose stage cannot be read is refused (fail closed). The S01
+    and S02 records beside it do not hide it, and it is the only problem reported."""
+    problems = _evidence_problems(tmp_path, "S01_GATE.md", "S02_GATE.md", name)
+    assert len(problems) == 1 and why in problems[0] and f"docs/evidence/{name} " in problems[0], problems
+
+
+def test_sr106_records_up_to_s02_and_other_files_do_not_end_the_exclusion(tmp_path: Path) -> None:
+    """Negative control: S00 to S02 in every spelling, G gates before G5, and names that only contain the letters."""
+    assert _evidence_problems(
+        tmp_path,
+        *(f"{s}{n}_{g}" for s in "Ss" for n in ("0", "00", "1", "01", "2", "02", "002") for g in ("GATE.md", "gate.md")),
+        "S02GATE.md", "s02_gate_0123abc", "s01_gate_hosted_78668fe", "S02_GATE_NOTES.md", "G4_GATE.md", "g0_gate.md",
+        "S03_SECURITY_REVIEW.md", "S03_TEST_PLAN.md", "investigate.md", "s03_aggregate.json", "s02_baseline",
+    ) == []
 
 
 # ---------------------------------------------------------------------------

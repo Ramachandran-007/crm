@@ -525,3 +525,9 @@ Security-reviewer answers need no ID: DB design OQ-2, OQ-3, OQ-5 (review §4.5) 
 **Next free ID.** As of 2026-12-25 (before the S02 gate): next free ID is **Q-174**. (This supersedes the note above, which is left as written.)
 
 **Status of Q-173, 2026-12-25:** decided by the owner: D-52 (`docs/decisions/S02-ratified.md` §6, commit `f2768e0`). The exclusion is extended to S02 and does not carry over to S03. The row above is left as written.
+
+| ID | Source | Question | Status | Who |
+|---|---|---|---|---|
+| Q-174 | `S02_DB_RELAY_DESIGN.md` §1.5; `S02_SECURITY_REVIEW.md` §27 point 4 | On a managed PostgreSQL 16 or later without a superuser, the role that creates the app, relay and purge roles becomes a member of each of them, and the migration refuses a role that has a member (SR-113). A different role setup, or a ruled exception? | Open. Default applied: refuse. To be answered before the first cloud stage; nothing changes while everything runs locally. | OWN |
+
+**Next free ID.** As of 2026-12-25 (S02-T16): next free ID is **Q-175**. (This supersedes the notes above, which are left as written.)

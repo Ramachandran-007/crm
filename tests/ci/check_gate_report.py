@@ -98,6 +98,8 @@ EXCLUDED_ID_RE = re.compile(r"^EXCLUDED (tests/\S+)$")
 #    testcase of row S02-SEC-37 (``test_s02_tenant.py`` 28 -> 29). Counted by collection (1718 - 3 exclusions).
 #    Then from 1715 to 1721: 6 self-testcases of the exclusion rules for S02 (S02-ratified §6, D-52;
 #    ``test_gate_exclusions.py`` 48 -> 54).
+#    Then from 1721 to 1755: 34 self-testcases of the gate record names (SR-106; the same module 54 -> 88).
+#    Then from 1755 to 1758: 3 testcases for S02-SEC-26 and -40 (S02-T14; tests/security/unit/test_s02_units.py 10 -> 13).
 # 3. Compensating testcases: S01_COMPENSATING_CASES pins, per test reference, the exact number of PASSED
 #    testcases the Q-98 (SRQ-1) compensating control (S01-SEC-79) must have in the run (SR-36). The
 #    references parsed from every exclusion's ``compensating_control`` must EQUAL the map's keys (an
@@ -159,7 +161,7 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/security/unit/test_s02_units.py",
     "tests/security/unit/test_token_clock.py",
 )
-S01_MIN_PASSED = 1721
+S01_MIN_PASSED = 1758
 _EP = "tests/acceptance/test_error_precedence.py"
 S01_COMPENSATING_CASES: dict[str, int] = {
     "tests/security/test_input_limits.py::test_limit_counts_bytes_read": 1,
@@ -185,19 +187,21 @@ S01_COMPENSATING_CASES: dict[str, int] = {
 # the environment (the parameters are literals in the modules), so the count is the same locally and in CI.
 # S01 had 9 of these: 5 failure-injection testcases and 4 in ``test_srq3_indirect_superuser.py``, which has 16
 # now. S02 adds four modules with 108: 5 + 16 + 108 = 129.
+# S02-T14 closes the gaps of the row map with 24 more: processes 29 -> 33, relay_delivery 15 -> 18,
+# scratch_cluster 48 -> 65, so 5 + 16 + 132 = 153 (collected; the run on the commit is in the S02 gate record).
 #
 # Not detected: one testcase replaced by another in the same module. That stays with the review (as SR-40).
 FI_MODULE_CASES: dict[str, int] = {
     "tests/failure_injection/test_atomic_rollback.py": 3,
     "tests/failure_injection/test_db_outage.py": 1,
     "tests/failure_injection/test_restart_persistence.py": 1,
-    "tests/failure_injection/test_s02_processes.py": 29,
+    "tests/failure_injection/test_s02_processes.py": 33,
     "tests/failure_injection/test_s02_relay_crash.py": 16,
-    "tests/failure_injection/test_s02_relay_delivery.py": 15,
-    "tests/failure_injection/test_s02_scratch_cluster.py": 48,
+    "tests/failure_injection/test_s02_relay_delivery.py": 18,
+    "tests/failure_injection/test_s02_scratch_cluster.py": 65,
     "tests/throwaway/test_srq3_indirect_superuser.py": 16,
 }
-FI_MIN_PASSED = 129
+FI_MIN_PASSED = 153
 
 # A test node named in an exclusion's ``compensating_control`` (SR-30): ``tests/<path>.py::name`` (a class
 # path ``::Class::name`` and a ``[param]`` suffix are allowed), a bare module ``tests/<path>.py`` (all of

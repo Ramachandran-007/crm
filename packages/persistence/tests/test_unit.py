@@ -20,6 +20,7 @@ from revenueos_persistence.roles import (
     UnsafeDatabaseRoleError,
     assert_db_role_safe,
     migration_role_problems,
+    privilege_target_problems,
     resolve_migration_role,
     runtime_role_problems,
 )
@@ -33,6 +34,7 @@ SAFE_APP = {
     "rolreplication": False,
     "no_set_role": True,
     "memberships": 0,
+    "members": 0,
     "member_of": [],
     "member_of_superuser": [],
     "member_of_bypassrls": [],
@@ -133,12 +135,46 @@ def test_runtime_role_evaluator_rejects(change: dict[str, object], problem: str)
 
 
 @pytest.mark.parametrize(
-    "key", ["rolsuper", "rolbypassrls", "member_of_superuser", "member_of_bypassrls", "owned_tenant_tables",
-            "no_set_role", "memberships", "owned_relations"],
+    "key", [k for k in SAFE_APP if k != "members"],
 )
 def test_runtime_role_evaluator_fails_closed_on_missing_or_null(key: str) -> None:
     assert runtime_role_problems({**SAFE_APP, key: None}, migration_role=MIG) != []
     assert runtime_role_problems({k: v for k, v in SAFE_APP.items() if k != key}, migration_role=MIG) != []
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        ({}, []),
+        ({"rolsuper": True}, ["target_superuser"]),
+        ({"rolbypassrls": True}, ["target_bypassrls"]),
+        ({"rolname": MIG}, ["target_is_migration_role"]),
+        ({"memberships": 1, "member_of": ["grp"]}, ["role_membership"]),
+        ({"memberships": 1, "member_of": ["a", MIG]}, ["member_of_migration_role", "role_membership"]),
+        ({"memberships": 1, "member_of": ["a"], "member_of_superuser": ["a"]}, ["member_of_superuser", "role_membership"]),
+        ({"memberships": 1, "member_of": ["a"], "member_of_bypassrls": ["a"]}, ["member_of_bypassrls", "role_membership"]),
+        # S02-T16: the rest of the start check, and members of the role
+        ({"rolreplication": True}, ["replication"]),
+        ({"rolcreaterole": True}, ["createrole"]),
+        ({"rolcreatedb": True}, ["createdb"]),
+        ({"owned_tenant_tables": ["public.goals"], "owned_relations": 1}, ["owns_tenant_table", "owns_relations"]),
+        ({"owned_schemas": 1}, ["owns_schemas"]),
+        ({"owned_databases": 1}, ["owns_databases"]),
+        ({"members": 1}, ["has_members"]),
+    ],
+)
+def test_privilege_target_evaluator(change: dict[str, object], expected: list[str]) -> None:
+    assert privilege_target_problems({**SAFE_APP, **change}, migration_role=MIG) == expected
+
+
+def test_a_member_of_the_role_does_not_stop_its_start_check() -> None:
+    assert runtime_role_problems({**SAFE_APP, "members": 1}, migration_role=MIG) == []
+
+
+@pytest.mark.parametrize("key", SAFE_APP)
+def test_privilege_target_evaluator_fails_closed_on_missing_or_null(key: str) -> None:
+    assert privilege_target_problems({**SAFE_APP, key: None}, migration_role=MIG) != []
+    assert privilege_target_problems({k: v for k, v in SAFE_APP.items() if k != key}, migration_role=MIG) != []
 
 
 @pytest.mark.parametrize("bad", ["", "Revenueos_Owner", "x; drop role y", "a" * 64, None])

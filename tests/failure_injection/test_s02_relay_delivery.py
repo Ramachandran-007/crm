@@ -1,4 +1,4 @@
-"""S02-SEC-35, -38, -39, -44, -45, -46, -47, -48, -50, -52, -54: what the relay delivers, and what it leaves alone.
+"""S02-SEC-17, -35, -38, -39, -44, -45, -46, -47, -48, -50, -52, -54: what the relay delivers, and what it leaves alone.
 
 The real commands run as processes on a database of their own (``security/_relay.py``). Where a row looks inside the
 process (consumer boundary, claim statement), the product's class is used directly with the reviewed roles.
@@ -6,17 +6,19 @@ process (consumer boundary, claim statement), the product's class is used direct
 
 from __future__ import annotations
 
+import random
 import threading
+import time
 import uuid
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from revenueos_testlib import report_blocked
+from revenueos_testlib import new_key, report_blocked
 from security._relay import CONSUMER, LOG_KEYS, MARKER, RELAY_ENV, Bench, history
 from security._proc import RUN_ENV
-from security._s02 import command_body
+from security._s02 import ENVELOPE, command_body
 from security._scratch import TA, TB
 
 pytestmark = [pytest.mark.security, pytest.mark.failure_injection, pytest.mark.requires_env(*RELAY_ENV, *RUN_ENV)]
@@ -120,12 +122,223 @@ def test_interleaved_tenants_with_the_relay_running(bench: Bench) -> None:
 
 
 def _wait_until(done, timeout: float = 60) -> None:
-    import time
-
     end = time.monotonic() + timeout
     while not done():
         assert time.monotonic() < end, "the relay did not finish in time"
         time.sleep(0.1)
+
+
+# ---------------------------------------------------------------------------
+# S02-SEC-17: every state change has its event
+# ---------------------------------------------------------------------------
+SEED = 20261225
+CLIENTS, STEPS = 8, 40
+
+
+def _history_problems(bench: Bench) -> dict[str, str]:
+    """Goal id -> what is wrong: ``row_version`` against the highest event version, versions 1 ... n without a gap, each
+    outbox row against its ledger row in every envelope column, tenant, and status against the last event."""
+    columns = ", ".join(ENVELOPE)
+    differ = "(SELECT count(*) FROM (SELECT {c} FROM {a} WHERE aggregate_id = g.id EXCEPT ALL SELECT {c} FROM {b} WHERE aggregate_id = g.id) d)"
+    out = {}
+    for goal, version, status, versions, last, foreign, *sides in bench.db.sql(
+        "SELECT g.id, g.row_version, g.status, "
+        "(SELECT string_agg(e.aggregate_version::text, ',' ORDER BY e.aggregate_version) FROM domain_events e WHERE e.aggregate_id = g.id), "
+        "(SELECT e.payload->>'to_status' FROM domain_events e WHERE e.aggregate_id = g.id AND e.aggregate_version > 1 "
+        " ORDER BY e.aggregate_version DESC LIMIT 1), "
+        "(SELECT count(*) FROM domain_events e WHERE e.aggregate_id = g.id AND e.tenant_id <> g.tenant_id), "
+        + differ.format(c=columns, a="domain_events", b="outbox_events") + ", "
+        + differ.format(c=columns, a="outbox_events", b="domain_events") + " FROM goals g"
+    ):
+        got = [int(v) for v in versions.split(",") if v]
+        found = [text for wrong, text in (
+            (int(version) != max(got, default=0), f"row_version {version}, highest event version {max(got, default=0)}"),
+            (got != list(range(1, len(got) + 1)), f"versions {got}"),
+            (sides != ["0", "0"], f"outbox and ledger differ: {sides}"),
+            (last and last != status, f"status {status}, last event says {last}"),
+            (foreign != "0", "an event of another tenant"),
+        ) if wrong]
+        if found:
+            out[goal] = "; ".join(found)
+    return out
+
+
+def _plan(seed: int, goals: dict[str, list[str]]) -> list[list[tuple]]:
+    """What each client sends, in order. Only the seed decides it; how the clients interleave is up to the machine."""
+    rng = random.Random(seed)
+    plan = []
+    for client in range(CLIENTS):
+        mine, other = ("a", "b") if client % 2 == 0 else ("b", "a")
+        steps = []
+        for i in range(STEPS):
+            tenant = other if rng.random() < 0.04 else mine
+            command = rng.choice(["pause"] * 5 + ["resume"] * 5 + ["cancel"] * (i > STEPS * 3 // 4))
+            steps.append((rng.choice(goals[tenant]), tenant == mine, command,
+                          rng.choice([0] * 8 + [-1, 1]), rng.choice(["new"] * 7 + ["repeat"] * 2 + ["other-body"])))
+        plan.append(steps)
+    return plan
+
+
+@sec(17)
+@pytest.mark.parametrize("seed", [pytest.param(SEED, id=f"seed-{SEED}")])
+def test_random_command_mix_leaves_a_complete_history(bench: Bench, seed: int) -> None:
+    """S02-SEC-17 (review 3.6 point 7; N-24, N-25; NEG-42): 8 clients of two tenants send 320 commands to 12 goals at once,
+    with stale versions, repeated keys, keys with another body and goals of the other tenant, while a relay runs."""
+    print(f"S02-SEC-17: seed={seed}")
+    seen: list[Counter] = [Counter() for _ in range(CLIENTS)]
+    events: list[list[tuple]] = [[] for _ in range(CLIENTS)]
+    with bench.api(REVENUEOS_DB_POOL_SIZE=5) as cast:
+        goals = {t: [cast.goal(t) for _ in range(6)] for t in "ab"}
+        # Resume works only for a goal that was paused while running, and no S02 path starts a goal (D-45): fixture state.
+        running = [g for t in "ab" for g in goals[t][:4]]
+        bench.db.sql(f"UPDATE goals SET status = 'running' WHERE id IN ({', '.join(repr(g) for g in running)});")
+        plan, known = _plan(seed, goals), dict.fromkeys(goals["a"] + goals["b"], 1)
+        relay = bench.start_relay(REVENUEOS_RELAY_POLL_INTERVAL_MS=10)
+        start = threading.Barrier(CLIENTS)
+
+        def client(n: int) -> None:
+            who = cast.as_roles("business_owner", sub=f"sec-s02-mix-{n}", tenant=str(TA if n % 2 == 0 else TB))
+            sent: list[tuple] = []  # (goal, body, key, answer), own goals and new keys only
+            start.wait(30)
+            for turn, (goal, own, command, offset, how) in enumerate(plan[n]):
+                if how != "new" and sent:
+                    stored = [i for i, x in enumerate(sent) if x[3].status_code == 200] if how == "other-body" else []
+                    at = stored[-1] if stored else turn % len(sent)
+                    goal, body, key, first = sent[at]
+                    if how == "other-body":
+                        body = {**body, "expected_row_version": body["expected_row_version"] + 100}
+                    r = who.send(goal, body, key)
+                    if first.status_code != 200:
+                        kind = "refused key used again"  # a refusal reserves nothing (D-09): judged like a new one
+                        sent[at] = (goal, body, key, r)
+                    elif how == "repeat":
+                        assert (r.status_code, r.json()) == (200, first.json()), f"not the stored answer: {r.text[:200]}"
+                        seen[n]["replayed"] += 1
+                        continue
+                    else:
+                        assert (r.status_code, r.json()["code"]) == (409, "idempotency_key_conflict"), r.text[:200]
+                        seen[n]["key conflict"] += 1
+                        continue
+                else:
+                    body, key, kind = command_body(command, max(known[goal] + offset, 1)), new_key(), None
+                    r = who.send(goal, body, key)
+                    if own:
+                        sent.append((goal, body, key, r))
+                data = r.json()
+                if r.status_code == 200:
+                    known[goal] = max(known[goal], data["row_version"])
+                    if data["event_id"]:
+                        events[n].append((data["event_id"], goal, str(data["row_version"]), data["status"]))
+                    kind = "applied" if data["event_id"] else "no change"
+                else:
+                    allowed = {(409, "version_conflict"), (409, "invalid_transition")} if own or kind else {(404, "not_found")}
+                    assert (r.status_code, data["code"]) in allowed, f"client {n}: {r.status_code} {r.text[:200]}"
+                    kind = data["code"]
+                seen[n][kind] += 1
+
+        try:
+            relay.wait_for('"startup"')
+            with ThreadPoolExecutor(CLIENTS) as pool:
+                list(pool.map(client, range(CLIENTS)))
+            _wait_until(lambda: all(e.published or e.quarantine for e in bench.queue().values()))
+        finally:
+            stopped = relay.stop()
+    total = sum(seen, Counter())
+    print(f"S02-SEC-17: {dict(total)}")
+    assert stopped.rc == 0 and total.total() == CLIENTS * STEPS
+    assert _history_problems(bench) == {}, f"seed {seed}"
+    # The API said "applied" exactly as often as there is an event, with the same goal, version and status.
+    ledger = {tuple(r) for r in bench.db.sql(
+        "SELECT id, aggregate_id, aggregate_version, payload->>'to_status' FROM domain_events WHERE aggregate_version > 1")}
+    told = [e for part in events for e in part]
+    assert len(told) == len(set(told)) and set(told) == ledger, f"seed {seed}"
+    assert bench.db.one("SELECT count(*) FROM pg_class WHERE relkind = 'S' AND relnamespace = 'public'::regnamespace") == "0"
+    bench.delivered_exactly_once()
+    # Not vacuous: every kind of request happened, in both tenants, and some history is long.
+    for part in (sum(seen[0::2], Counter()), sum(seen[1::2], Counter())):
+        assert part["applied"] >= 10 and part["replayed"] >= 3 and part["key conflict"] >= 1, f"seed {seed}: {part}"
+        assert part["version_conflict"] >= 5 and part["not_found"] >= 1, f"seed {seed}: {part}"
+    by_goal = Counter(e[1] for e in told)
+    assert max(by_goal.values()) >= 5 and set(by_goal) >= set(running), f"seed {seed}: {by_goal}"
+
+    # The comparison sees each kind of damage, and names the goal (foreign keys off for one operator session).
+    first, second, third, *_ = (g for g, count in by_goal.most_common() if count >= 2)
+    middle = f"aggregate_id = '{third}' AND aggregate_version = 2"
+    bench.db.sql(f"SET session_replication_role = replica; UPDATE goals SET row_version = row_version + 1 WHERE id = '{first}'; "
+                 f"UPDATE outbox_events SET correlation_id = gen_random_uuid() WHERE aggregate_id = '{second}' AND aggregate_version = 1; "
+                 f"DELETE FROM outbox_events WHERE {middle}; DELETE FROM domain_events WHERE {middle};")
+    found = _history_problems(bench)
+    assert set(found) == {first, second, third}, found
+    assert "row_version" in found[first] and "differ" in found[second] and "versions [1, 3" in found[third], found
+
+
+# ---------------------------------------------------------------------------
+# Dedupe under concurrency (S02 exit line of the blueprint)
+# ---------------------------------------------------------------------------
+class _Copies:
+    """One event given to the product's dispatcher by ``n`` threads, each with its own connection, as the app role. The
+    consumer is the product's one plus an effect that can be counted: a row in a table without any key, written in the
+    transaction of the inbox row. The first copy stays in its transaction until every other copy waits for a lock, so the
+    copies really overlap (``overlapped``); it then commits, or fails if ``first_fails``."""
+
+    def __init__(self, bench: Bench, event: str, n: int, *, first_fails: bool = False, hold: float = 20) -> None:
+        _, consumer, db, dispatcher, _, _ = _product()
+        outer, self.bench, self.first, self.overlapped = self, bench, threading.Lock(), False
+        waiting = ("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND "
+                   "application_name = 'qa-copy' AND wait_event_type = 'Lock'")
+
+        class Counted(consumer.DeliveryProbe):
+            def apply(self, conn, envelope) -> None:
+                from sqlalchemy import text
+
+                super().apply(conn, envelope)
+                conn.execute(text("INSERT INTO qa_effects VALUES (:e)"), {"e": envelope.event_id})
+                if outer.first.acquire(blocking=False):
+                    end = time.monotonic() + hold
+                    while not outer.overlapped and time.monotonic() < end:
+                        outer.overlapped = bench.db.one(waiting) == str(n - 1)
+                    if first_fails:
+                        raise RuntimeError("the first copy fails after its effect")
+
+        start = threading.Barrier(n)
+
+        def copy(_: int) -> object:
+            engine = db.one_connection_engine(bench.dsn["app"], "qa-copy")
+            try:
+                d = dispatcher.Dispatcher(engine, Counted(), timeout_seconds=30)
+                start.wait(30)
+                return d.deliver(TA, uuid.UUID(event))
+            except dispatcher.DeliveryFailed as exc:
+                return exc.code
+            finally:
+                engine.dispose()
+
+        with ThreadPoolExecutor(n) as pool:
+            self.answers = Counter(pool.map(copy, range(n)))
+        self.effects = int(bench.db.one(f"SELECT count(*) FROM qa_effects WHERE event_id = '{event}'"))
+        self.inbox = bench.inbox()[(str(TA), CONSUMER, event)]
+
+
+@sec(49)
+def test_copies_of_one_event_at_the_same_moment_have_one_effect(bench: Bench) -> None:
+    """Blueprint exit line "dedupe under concurrency", S02-SEC-49 (one effect per event): 8 copies of one event at the same
+    moment give one inbox row and one effect; the other 7 are told that it was already processed. If the copy that came
+    first fails, exactly one other copy does the work. Without the key of the inbox the same count sees 8 effects."""
+    n = 8
+    with bench.api() as cast:
+        once, first_fails, unprotected = (bench.event_of(cast.goal("a")) for _ in range(3))
+    bench.db.sql("CREATE TABLE qa_effects (event_id uuid); GRANT INSERT ON qa_effects TO revenueos_app;")
+    before = bench.goals()
+    c = _Copies(bench, once, n)
+    assert (c.overlapped, c.answers, c.inbox, c.effects) == (True, Counter({False: n - 1, True: 1}), 1, 1)
+    c = _Copies(bench, first_fails, n, first_fails=True)
+    assert (c.overlapped, c.answers, c.inbox, c.effects) == (
+        True, Counter({False: n - 2, True: 1, "consumer_error": 1}), 1, 1)
+    assert bench.goals() == before and set(bench.inbox()) == {(str(TA), CONSUMER, e) for e in (once, first_fails)}
+    bench.db.sql("ALTER TABLE outbox_events DROP CONSTRAINT outbox_events_receipt_fk; "  # this test's own database
+                 "ALTER TABLE consumer_inbox DROP CONSTRAINT consumer_inbox_pkey;")
+    c = _Copies(bench, unprotected, n, hold=0.5)
+    assert (c.answers, c.inbox, c.effects) == (Counter({True: n}), n, n)
 
 
 # ---------------------------------------------------------------------------
@@ -259,6 +472,32 @@ def test_a_pair_that_does_not_belong_together_is_refused(bench: Bench) -> None:
     finally:
         engine.dispose()
     assert bench.inbox() == Counter({(str(TA), CONSUMER, str(event)): 1})
+
+
+_WRONG_TENANT = """
+from uuid import UUID
+claim = c.OutboxQueue.claim
+def wrong(self, **kw):
+    return [x._replace(tenant_id=UUID('{tenant}')) if x.event_id == UUID('{event}') else x for x in claim(self, **kw)]
+c.OutboxQueue.claim = wrong
+"""
+
+
+@sec(47)
+def test_a_relay_with_a_wrong_pair_quarantines_it(bench: Bench) -> None:
+    """S02-SEC-47 (N-35), end to end. The table cannot hold a wrong pair (foreign key), so a copy of the relay changes the tenant
+    of one claimed event. Quarantined at the first attempt, with an alert; its neighbours of both tenants are delivered."""
+    with bench.api() as cast:
+        bad, *good = (bench.event_of(cast.goal(t)) for t in "aab")
+    before = bench.goals()
+    run = bench.changed_relay(_WRONG_TENANT.format(tenant=TB, event=bad))
+    assert (run.rc, run.outcomes()) == (5, Counter(acknowledged=2, quarantined_rejected=1))
+    (record,) = (r for r in run.of("delivery") if r["event_id"] == bad)
+    assert (record["alert"], record["error_code"]) == ("event_quarantined", "event_not_found")
+    e = bench.queue()[bad]
+    assert (e.published, e.quarantine, e.error, e.attempts, e.claimed) == (False, "rejected", "event_not_found", 1, False)
+    assert bench.goals() == before
+    assert bench.inbox() == Counter({(str(t), CONSUMER, g): 1 for t, g in zip((TA, TB), good, strict=True)})
 
 
 # ---------------------------------------------------------------------------

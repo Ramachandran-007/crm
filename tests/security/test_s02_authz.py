@@ -100,19 +100,22 @@ def test_second_permission_check_sits_between_parse_and_key(cast: Cast, inspecto
 
 @sec(22)
 def test_stored_resume_is_never_replayed_to_a_supervisor(env, cast: Cast, inspector, tenants) -> None:
-    """S02-SEC-22 (NEG-29, NEG-52). Resume success on a FIXTURE goal only (D-45): no product path reaches it."""
+    """S02-SEC-22 (NEG-29, NEG-52). Resume success on a FIXTURE goal only (D-45): no product path reaches it.
+    The four 403s are one answer: stored key, running goal, unknown goal, goal of another tenant."""
     goal = fixture_goal(env.app_database_url, tenants.a, "paused", "running")
     running = fixture_goal(env.app_database_url, tenants.a, "running")
     key, body = new_key(), command_body("resume", VERSION)
     applied(cast.own.send(goal, body, key), status="running", version=VERSION + 1)
     demoted = cast.as_roles("enterprise_supervisor")  # the same sub as OWN
-    with watch(inspector, goal, running) as w:
-        replay, on_running = demoted.send(goal, body, key), demoted.send(running, body)
-    for r in (replay, on_running):
+    foreign = cast.goal("b")
+    with watch(inspector, goal, running, foreign) as w:
+        replay = demoted.send(goal, body, key)
+        others = [demoted.send(g, body) for g in (running, str(uuid.uuid4()), foreign)]
+    for r in (replay, *others):
         assert_one_error(r, 403, "forbidden")
-    SAME_BODY(replay, on_running)
+        SAME_BODY(r, replay)
     w.unchanged()
-    w.audit(*[(tenants.a, "step_up_unavailable")] * 2)
+    w.audit(*[(tenants.a, "step_up_unavailable")] * 4)
 
 
 # ---------------------------------------------------------------------------

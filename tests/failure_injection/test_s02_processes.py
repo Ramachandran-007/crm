@@ -1,4 +1,4 @@
-"""S02-SEC-12 (e), -13, -19, -20, -53, -55 for ``revenueos-relay`` and ``revenueos-purge`` as processes, and the S01 rows
+"""S02-SEC-12 (e), -13, -19, -20, -31, -32 (corrupt rows, wrong clock), -53, -55 for ``revenueos-relay`` and ``revenueos-purge`` as processes, and the S01 rows
 -SEC-10 and -SEC-19 widened to them (S02_SECURITY_TEST_LIST section 5).
 
 Startup rules and exit codes: S02_DB_RELAY_DESIGN section 10.1 and 10.2 (N-17, N-37, N-48, N-49, N-52 to N-55). A refusal is
@@ -7,12 +7,13 @@ one line on stderr without a value; settings are refused with exit 2, safety che
 
 from __future__ import annotations
 
+import json
 import os
 import shlex
 import subprocess
-import sys
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -23,7 +24,7 @@ import pytest
 from revenueos_testlib import Api, new_key, report_blocked, valid_goal_body
 from security._proc import RUN_ENV, process_sockets
 from security._relay import APP_DSN_ENV, KILLED, RELAY_ENV, Bench, Run
-from security._s02 import PINNED_CONSTRAINTS, PURGE_DSN_ENV, RELAY_DSN_ENV, applied, command_body
+from security._s02 import PINNED_CONSTRAINTS, PURGE_DSN_ENV, RELAY_DSN_ENV, Commands, applied, command_body
 from security._scratch import TA
 from security.test_outbound_disabled import Sink, _is_loopback
 
@@ -157,16 +158,9 @@ def test_exactly_one_consumer(bench: Bench, subscribed: str) -> None:
     except ImportError:
         report_blocked("revenueos_workers is not installed in the test environment")
     event = _one_event(bench)
-    env = bench.environment({RELAY_DSN_ENV: bench.dsn["relay"], APP_DSN_ENV: bench.dsn["app"]}, {})
-
-    def start(change: str) -> Run:
-        program = f"import sys, revenueos_workers.cli as c; {change}; sys.exit(c.relay_main(['--once']))"
-        p = subprocess.run([sys.executable, "-c", program], env=env, text=True, capture_output=True, timeout=60)
-        return Run(p.returncode, p.stdout, p.stderr, bench.secrets)
-
-    start(f"c.SUBSCRIBED = {subscribed}").refused("profile_safety_refused:consumers")
+    bench.changed_relay(f"c.SUBSCRIBED = {subscribed}").refused("profile_safety_refused:consumers")
     _untouched(bench, event)
-    assert start("pass").rc == 0  # control: the same program with the reviewed list
+    assert bench.changed_relay("").rc == 0  # control: the same program with the reviewed list
 
 
 # ---------------------------------------------------------------------------
@@ -322,11 +316,15 @@ def test_purge_never_breaks_a_live_key(bench: Bench) -> None:
 # ---------------------------------------------------------------------------
 _CLOCK = """
 import datetime, time
+import psycopg, sqlalchemy  # first: their tables of types must know the real datetime
 _shift = {shift}
 _time, _time_ns, _datetime = time.time, time.time_ns, datetime.datetime
 time.time = lambda: _time() + _shift
 time.time_ns = lambda: _time_ns() + int(_shift) * 10**9
-class _Shifted(_datetime):
+class _AnyDatetime(type(_datetime)):  # a time from the database is still a datetime
+    def __instancecheck__(cls, value):
+        return isinstance(value, _datetime)
+class _Shifted(_datetime, metaclass=_AnyDatetime):
     @classmethod
     def now(cls, tz=None):
         return _datetime.now(tz) + datetime.timedelta(seconds=_shift)
@@ -335,6 +333,35 @@ class _Shifted(_datetime):
         return _datetime.utcnow() + datetime.timedelta(seconds=_shift)
 datetime.datetime = _Shifted
 """
+
+
+_EDGES = """
+BEGIN;
+LOCK TABLE goal_requests IN SHARE ROW EXCLUSIVE MODE;
+DO $$
+DECLARE began timestamptz;
+BEGIN
+  FOR i IN 1..400 LOOP
+    PERFORM pg_stat_clear_snapshot();
+    SELECT xact_start INTO began FROM pg_stat_activity
+     WHERE usename = 'revenueos_purge' AND wait_event_type = 'Lock' AND query LIKE 'DELETE FROM goal_requests%';
+    EXIT WHEN began IS NOT NULL;
+    PERFORM pg_sleep(0.05);
+  END LOOP;
+  IF began IS NULL THEN RAISE EXCEPTION 'the purge never waited for the table'; END IF;
+  UPDATE goal_requests r SET expires_at = began + e.edge, created_at = began + e.edge - interval '7 days'
+    FROM (VALUES ('{0}'::uuid, interval '-1 second'), ('{1}', interval '1 second'), ('{2}', interval '7 days')) e(goal, edge)
+   WHERE r.goal_id = e.goal;
+END $$;
+COMMIT;
+"""
+
+
+def _until(done, timeout: float = 20) -> None:
+    end = time.monotonic() + timeout
+    while not done():
+        assert time.monotonic() < end, "condition not reached in time"
+        time.sleep(0.05)
 
 
 @sec(53)
@@ -360,12 +387,86 @@ def test_a_wrong_host_clock_changes_nothing(bench: Bench, tmp_path: Path, days: 
     bench.end_leases()
     assert shifted(bench.relay(**wrong)).rc == 0
     bench.delivered_exactly_once()
+    # One key ended 1 s before the purge's own transaction began and one ends 1 s after it. The DELETE waits for the table
+    # lock while the rows are set, relative to its ``now()``, so the time that a process needs to start does not matter.
     keys = [r[0] for r in bench.db.sql("SELECT goal_id FROM goal_requests ORDER BY created_at")]
-    for goal, due in zip(keys, ("- interval '1 second'", "+ interval '20 seconds'", "+ interval '7 days'"), strict=True):
-        bench.db.sql(f"UPDATE goal_requests SET created_at = now() {due} - interval '7 days', expires_at = now() {due} WHERE goal_id = '{goal}';")
-    run = shifted(bench.purge(**wrong))
+    with ThreadPoolExecutor(1) as pool:
+        edges = pool.submit(bench.db.sql, _EDGES.format(*keys))
+        _until(lambda: bench.db.one("SELECT count(*) FROM pg_locks WHERE mode = 'ShareRowExclusiveLock' AND granted "
+                                    "AND relation = 'goal_requests'::regclass") == "1")
+        run = shifted(bench.purge(**wrong))
+        edges.result()
     assert (run.rc, [r["count"] for r in run.of("purge")]) == (0, [1])
     assert {r[0] for r in bench.db.sql("SELECT goal_id FROM goal_requests")} == set(keys[1:])
+
+
+# ---------------------------------------------------------------------------
+# S02-SEC-31, -32: corrupt stored statuses, and the API host's clock
+# ---------------------------------------------------------------------------
+_AUDIT = "SELECT outcome, coalesce(refusal_reason, ''), coalesce(alert, '') FROM audit_log WHERE goal_id = '{}' ORDER BY occurred_at"
+_CORRUPT = ("invalid_previous_state",) * 2
+
+
+@sec(31)
+@sec(32)
+@pytest.mark.parametrize("status", ["paused", "paused_budget"])
+def test_corrupt_stored_status(bench: Bench, status: str) -> None:
+    """S02-SEC-31, -32 (NEG-19, -21, -22; S01-ratified 8.5), end to end. The schema refuses such rows, so this database of the
+    test's own loses three constraints first, as the contract allows. Resume: 409, an alert, still paused. Cancel: 200, an alert."""
+    stored = ("NULL", "'failed'", "'cancelled'", "'Planning'")
+    with bench.api() as cast:
+        goals = [cast.goal("a") for _ in stored]
+        bench.db.sql("".join(f"ALTER TABLE goals DROP CONSTRAINT goals_interrupted_status_{c}; " for c in ("values", "presence", "origin")))
+        for goal, value in zip(goals, stored, strict=True):
+            bench.db.sql(f"UPDATE goals SET status = '{status}', interrupted_status = {value}, status_entered_at = now() WHERE id = '{goal}';")
+            row = f"SELECT status, coalesce(interrupted_status, 'NULL'), row_version FROM goals WHERE id = '{goal}'"
+            before = bench.db.sql(row)
+            r = cast.own.send(goal, command_body("resume", 1))
+            assert (r.status_code, r.json()["code"]) == (409, "invalid_transition") and _CORRUPT[0] not in r.text, r.text[:300]
+            assert bench.db.sql(row) == before == [[status, value.strip("'"), "1"]]
+            assert bench.db.sql(_AUDIT.format(goal)) == [["refused", *_CORRUPT]]
+            applied(cast.own.send(goal, command_body("cancel", 1)), status="cancelled", version=2)
+            assert bench.db.sql(row) == [["cancelled", "NULL", "2"]]
+            assert bench.db.sql(_AUDIT.format(goal)) == [["refused", *_CORRUPT], ["applied", "", _CORRUPT[0]]]
+        _until(lambda: cast.log().count('"goal_command_alert"') >= 2 * len(goals))
+        alerts = Counter((r["goal_id"], r["alert"]) for r in map(json.loads, cast.log().splitlines()) if r.get("event") == "goal_command_alert")
+    assert alerts == Counter({(goal, _CORRUPT[0]): 2 for goal in goals})
+
+
+@sec(32)
+@pytest.mark.parametrize("days", [30, -30])
+def test_a_wrong_api_clock_changes_no_paused_budget_exit(bench: Bench, tmp_path: Path, days: int) -> None:
+    """S02-SEC-32 (NEG-21, NEG-22): the API's clock is 30 days wrong. The refusal of day 1 and of day 7, the cancels at 1 and at
+    8 days, and every stored time follow the database. Judged by the API's clock, one of the two refusals would differ."""
+    ages = {"1 day": "paused_budget_resume_unavailable", "7 days": "auto_cancel_due", "8 days": "auto_cancel_due"}
+    with bench.api() as cast:
+        goals = {age: cast.goal("a") for age in ages}
+    for age, goal in goals.items():
+        bench.db.sql(f"UPDATE goals SET status = 'paused_budget', interrupted_status = 'running', "
+                     f"status_entered_at = now() - interval '{age}' WHERE id = '{goal}';")
+    (tmp_path / "sitecustomize.py").write_text(_CLOCK.format(shift=days * 86400), encoding="utf-8")
+    with bench.api(PYTHONPATH=tmp_path) as cast:
+        assert cast.own.events(goals["1 day"]).status_code == 401, "a token of today is valid: the clock was not shifted"
+        now = int(time.time()) + days * 86400
+        own = Commands(cast.url, cast.p.mint(str(TA), "sec-s02-own", ["business_owner"], iat=now, nbf=now, exp=now + 600))
+        for age, goal in goals.items():
+            for command in ("pause", "resume"):
+                r = own.send(goal, command_body(command, 1))
+                assert (r.status_code, r.json()["code"]) == (409, "invalid_transition"), (age, r.text[:300])
+            applied(own.send(goal, command_body("cancel", 1)), status="cancelled", version=2)
+            assert bench.db.sql(_AUDIT.format(goal)) == [
+                ["refused", "paused_budget_pause_refused", ""], ["refused", ages[age], ""], ["applied", "", ""]]
+        # Control: S01's goal.created carries the API's own time (contract 5.3), so a wrong clock can be seen in the database.
+        body = valid_goal_body("qa-clock")
+        body["execution"]["deadline"] = (datetime.now(UTC) + timedelta(days=days + 10)).isoformat()
+        r = Api(cast.url, own.token).post_goal(body, new_key())
+        assert r.status_code == 202, r.text[:300]
+        assert bench.db.one(f"SELECT round(extract(epoch FROM occurred_at - now()) / 86400) FROM domain_events WHERE id = '{r.json()['event_id']}'") == str(days)
+    times = {"audit": "SELECT occurred_at AS t FROM audit_log", "event": "SELECT occurred_at AS t FROM domain_events WHERE aggregate_version = 2",
+             "entered": "SELECT status_entered_at AS t FROM goals", "updated": "SELECT updated_at AS t FROM goals",
+             "key": "SELECT created_at AS t FROM goal_requests"}
+    wrong = {n: bench.db.one(f"SELECT count(*) FROM ({q}) x WHERE t NOT BETWEEN now() - interval '5 minutes' AND now()") for n, q in times.items()}
+    assert wrong == dict.fromkeys(times, "0")
 
 
 # ---------------------------------------------------------------------------

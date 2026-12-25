@@ -7,7 +7,7 @@ Fail-closed rules, applied on every entry path (``revenueos-migrate`` or ``alemb
 3. After connecting, ``pg_roles`` is read for ``current_user``
    (``roles.assert_migration_role_safe``): an unsafe role refuses.
 4. The runtime role that receives privileges must exist, must differ from the
-   migration role and must pass ``roles.assert_privilege_target_safe``. The same holds for
+   migration role, must be a member of no role and must pass ``roles.assert_privilege_target_safe``. The same holds for
    the S02 relay and purge roles (operator step A creates them). All three names are fixed
    (``role_catalog``): migration 0003 writes the last two into policy text, and the API and the
    relay start only as ``revenueos_app`` (SR-98, SR-100). ``REVENUEOS_APP_DB_ROLE``,

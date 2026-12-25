@@ -7,12 +7,15 @@
 #
 #   before-migration  Step A, before migration 0003, on the whole cluster. Creates or corrects
 #                     revenueos_relay and revenueos_purge: attributes, limits, time-outs, passwords, no
-#                     membership, CONNECT and USAGE on both databases. Grants NOTHING on any table.
+#                     membership in either direction, CONNECT and USAGE on both databases. Grants NOTHING on
+#                     any table. Fails, with the statements to run by hand, if one of the two roles passed a
+#                     membership on to another role.
 #                     Fails if the purge role holds DELETE while its two policies are not there.
 #   after-migration   Step B, after 0003 and again after every downgrade and new upgrade, on one database
 #                     (--db). Gives the purge role DELETE on goal_requests. Refuses unless both purge
-#                     policies exist with the reviewed role, command, kind and text; check and grant run in
-#                     one transaction.
+#                     policies exist with the reviewed role, command, kind and text, and unless the role has
+#                     no special attribute, owns nothing, is a member of nothing and has no members; checks and
+#                     grant run in one transaction.
 #   check-events      Read only, on one database (--db). Lists, for every tenant, each quarantined event,
 #                     each event waiting longer than REVENUEOS_HELD_EVENT_LIMIT_SECONDS (default 3600, at
 #                     least 2880 = 8 attempts x (60 s lease + 300 s backoff)) and each published event
@@ -114,10 +117,37 @@ ALTER ROLE revenueos_purge RESET ALL;
 ALTER ROLE revenueos_purge SET statement_timeout = '60s';
 ALTER ROLE revenueos_purge SET lock_timeout = '5s';
 ALTER ROLE revenueos_purge SET idle_in_transaction_session_timeout = '15s';
--- Members of nothing, and nobody is a member of them.
-SELECT format('REVOKE %I FROM %I', g.rolname, m.rolname)
+-- What a third role holds is not step A's to remove: name it, deepest grant first.
+DO $$ DECLARE ours oid[] := '{revenueos_relay,revenueos_purge}'::regrole[]::oid[]; by_hand text; BEGIN
+  WITH RECURSIVE passed_on (roleid, member, grantor, depth) AS (
+    SELECT roleid, member, grantor, 1 FROM pg_auth_members WHERE grantor = ANY (ours) AND roleid <> ALL (ours)
+    UNION
+    SELECT a.roleid, a.member, a.grantor, p.depth + 1
+      FROM pg_auth_members a JOIN passed_on p ON a.roleid = p.roleid AND a.grantor = p.member
+  ), grants AS (SELECT roleid, member, grantor, max(depth) AS depth FROM passed_on GROUP BY 1, 2, 3)
+  SELECT string_agg(format('REVOKE %s FROM %s GRANTED BY %s;', roleid::regrole, member::regrole, grantor::regrole),
+                    E'\n  ' ORDER BY depth DESC)
+    INTO by_hand FROM grants HAVING bool_or(member <> ALL (ours));
+  IF by_hand IS NOT NULL THEN
+    RAISE EXCEPTION E'step A refused: revenueos_relay or revenueos_purge has passed a membership on to another role. '
+      'Step A does not remove a membership that another role holds. Remove it by hand: run these statements in this '
+      'order as the database superuser (psql in the postgres container), then repeat step A. If the other role still '
+      'needs the membership, grant it again afterwards as the superuser.\n  %', by_hand;
+  END IF;
+END $$;
+-- Members of nothing, and nobody is a member of them. Without GRANTED BY, a membership that another
+-- role gave would stay, with only a warning. CASCADE reaches only grants that this list names too (see
+-- above); the statement for a grant that is already gone would warn, so warnings are off here.
+SET LOCAL client_min_messages = error;
+SELECT format('REVOKE %I FROM %I GRANTED BY %I CASCADE', g.rolname, m.rolname, b.rolname)
   FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid JOIN pg_roles m ON m.oid = a.member
+  JOIN pg_roles b ON b.oid = a.grantor
  WHERE m.rolname IN ('revenueos_relay', 'revenueos_purge') OR g.rolname IN ('revenueos_relay', 'revenueos_purge') \gexec
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_auth_members WHERE member IN ('revenueos_relay'::regrole, 'revenueos_purge'::regrole)
+                                              OR roleid IN ('revenueos_relay'::regrole, 'revenueos_purge'::regrole))
+  THEN RAISE EXCEPTION 'step A refused: a membership of revenueos_relay or revenueos_purge is still there'; END IF;
+END $$;
 REVOKE ALL ON DATABASE :"db", :"test_db", postgres FROM revenueos_relay, revenueos_purge;
 GRANT CONNECT ON DATABASE :"db", :"test_db" TO revenueos_relay, revenueos_purge;
 COMMIT;
@@ -162,6 +192,13 @@ DO $$ BEGIN
          AND (policyname, permissive) IN (('goal_requests_purge', 'PERMISSIVE'),
                                           ('goal_requests_purge_limit', 'RESTRICTIVE'))) <> 2
   THEN RAISE EXCEPTION 'step B refused: the two purge policies are missing or differ'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = 'revenueos_purge' AND NOT r.rolsuper AND NOT r.rolbypassrls
+                    AND NOT r.rolreplication AND NOT r.rolcreaterole AND NOT r.rolcreatedb
+                    AND NOT EXISTS (SELECT 1 FROM pg_auth_members a WHERE r.oid IN (a.member, a.roleid))
+                    AND NOT EXISTS (SELECT 1 FROM pg_shdepend d WHERE d.refclassid = 'pg_authid'::regclass
+                                       AND d.refobjid = r.oid AND d.deptype = 'o'))
+  THEN RAISE EXCEPTION 'step B refused: revenueos_purge is missing, a superuser, BYPASSRLS, REPLICATION, CREATEROLE '
+                       'or CREATEDB, is a member of a role, has a member, or owns something'; END IF;
 END $$;
 GRANT DELETE ON public.goal_requests TO revenueos_purge;
 COMMIT;

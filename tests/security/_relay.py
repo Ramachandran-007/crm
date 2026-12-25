@@ -14,6 +14,7 @@ import os
 import shlex
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 from collections import Counter
@@ -136,6 +137,12 @@ class Bench:
 
     def relay(self, **extra: Any) -> Run:
         return self.start_relay("--once", **extra).finish()
+
+    def changed_relay(self, change: str) -> Run:
+        """``revenueos-relay --once`` from a copy of the command, after ``change`` (Python; ``c`` is the module ``cli``)."""
+        program = f"import sys, revenueos_workers.cli as c\n{change}\nsys.exit(c.relay_main(['--once']))"
+        env = self.environment({RELAY_DSN_ENV: self.dsn["relay"], APP_DSN_ENV: self.dsn["app"]}, {})
+        return Process([sys.executable, "-c", program], env, self.secrets).finish()
 
     def start_purge(self, **extra: Any) -> Process:
         env = self.environment({PURGE_DSN_ENV: self.dsn["purge"]}, extra)

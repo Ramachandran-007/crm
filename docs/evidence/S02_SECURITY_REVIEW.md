@@ -1541,3 +1541,166 @@ One verdict per item. My mutation runs used copies and my own project names, aft
 - the human gate.
 
 Next finding ID: SR-107.
+
+## 23. S02-T9: the owner's S02 demo (`infra/local/demo-s02.sh` `2a7e6c96ea0e`, Makefile `d03e6182ca3e`), 2026-12-25
+
+Verdict: **approved for the owner's gate demo**, with one low finding. The coordinator's gate runs had ended (gate-s01, gate-fi and gate-a07, rc 0 each) before I started. I ran on a tree copy with its own `.venv`; the only change was the project name `revenueos-demo-s02-rv`. That copy is removed. No container or network of mine is left. `revenueos-local-postgres-1` was not restarted (started 12:00:07Z).
+
+1. **Unchanged run: PASS.** 33 of 33 checks passed, the operator check found 0 findings with exit code 0, and the superuser audit was ok. The clean-up removed the project, and `stack.env` is gone.
+2. **Isolation: right.**
+   - The script unsets every `REVENUEOS_`, `COMPOSE_`, `POSTGRES_` and `PG` variable it inherits.
+   - It uses one fixed project with the in-memory gate overlay. It refuses to start while that project exists, and picks free loopback ports outside the ports of the shared stacks.
+   - Every compose call, `down --remove-orphans`, `project_left` and the printed command name only `-p revenueos-demo-s02`. The operator scripts get that project through `COMPOSE_PROJECT_NAME`.
+   - The demo container's own log shows all 12 superuser sessions on its own socket.
+3. **The handling of passwords is right.**
+   - Six are generated per run (`demo-` followed by 40 hex characters). Three are in `stack.env`, written under umask 077 and deleted by `finish`; the other three live only in child environments.
+   - After the run I searched the console output and every file in `build/demo-s02/` for that password pattern and for a DSN with a password: none was found.
+   - `seed.env`, which stays behind, holds only the synthetic tenant ids (mode 600).
+4. **Superuser use and the audit: right.**
+   - The superuser is used only in the four recorded windows (step A, step B, inspector, check-events) and at container init.
+   - The audit read the demo container's own log: 31 connections, the positive control of 5 app TCP sessions, and 0 violations.
+   - **Cosmetic.** The audit's count per window gives the 3 inspector sessions to `s02-step-b`. The windows are 0.58 s apart, within the 1 s slack of the S01 tool, and the first matching window wins. The verdict is not affected.
+5. **Expected values: written by hand, and the sentences are true.**
+   - Every expected value is a fixed string, and `ALL_CHECKS` requires all 33 checks.
+   - Checks 3.2 and 5.x compare two answers with each other; no expected value is derived from an answer.
+   - The counts are right: 7 events (3+2+2) and 9 audit records (10 commands; the replayed command adds none).
+   - Note 2.4 states D-45: no resume succeeds in S02.
+   - Step 8 shows the kill point in effect: the event is not marked as delivered and has 1 inbox row. The rerun delivers it once, and it still has 1 inbox row.
+6. **Broken copy: FAIL, as required.** In the copy, the API wrote no audit record for `goal_not_found` refusals, which hides cross-tenant probes. The demo then reported "31 as expected, 2 different" (6.1 and 6.2, 7 records instead of 9) and `DEMO RESULT: FAIL`, exit 1.
+   - My first attempt used the HTTP error code `not_found` instead of the internal reason, so it changed nothing and the demo passed. That was my error, not the demo's.
+7. **SR-107 (low, not blocking): a Ctrl-C during an operator step is lost.**
+   - I sent SIGINT to the demo's process group during the inspector step. The `date` that closes the window was killed, but bash did not exit, and the demo ran to its end.
+   - The window line had no end time, so the audit refused the windows file. The run ended with `DEMO RESULT: FAIL` after a complete clean-up, so it fails closed, but the owner's Ctrl-C was not obeyed.
+   - Fix: in `operator()`, treat an empty or failed timestamp as a failure and stop.
+8. **Known limits, not checked by me:** after kill -9 the stack and `stack.env` remain until the printed command is run; the script has not been tested on WSL; shellcheck has not been run.
+
+Next finding ID: SR-108.
+
+## 24. Scan false alarm, S02-T13 (SR-106) and README.md, 2026-12-25
+
+1. **The scan-secrets alarm was false.**
+   - The flagged text was the bold §23 heading of item 3: the plural word for passwords, a colon, then "right". The rule `revenueos-password-assignment` read "right" as a password value. No secret was involved.
+   - I changed the heading wording only (§23 was not yet committed), without an allowlist entry. `make scan-secrets` now gives rc 0 and PASS.
+2. **T13 approved; SR-106 is closed.** Bytes: `revenueos_gate.py` `bd476a9f3996`, `test_gate_exclusions.py` `2c232f2fe9b1`, `check_gate_report.py` `4cf009d85dea`, `test_gate_report.py` `62f04825168e`.
+   - Self-tests: 161 passed. Main floor: 1758 collected − 3 = 1755, which equals `S01_MIN_PASSED`.
+   - **Refused, as required:** `s3_gate.md`, `S100_GATE.md`, `S03-GATE.md`, `S03GATE.md`, fullwidth and Arabic-Indic digits, `ſ03`, Cyrillic `Ѕ03`, `GATE_S03.md` and `S3.0_GATE.md`.
+   - **Accepted, as required:** every current name in `docs/evidence` and the expected S02 names (`S02_GATE.md` and `s02_gate_<sha>/`).
+3. **SR-108 (low, not blocking): two ways around the check, plus mistaken refusals.**
+   - Around: a record nested in a subdirectory (`docs/evidence/s03_owner/S03_GATE.md`; only the top level is read), and a Cyrillic `А` inside "GATE".
+   - Fix: check names recursively, and refuse any non-ASCII name in `docs/evidence`.
+   - Mistaken refusals: `gate-fi.log`, `gate_logs` and `fi_gate_s02.log` would be refused. Name S02 evidence directories `s02_gate_*`.
+4. **README.md (`137331d7c0b1`): true, with one wording change.**
+   - "Built", "not signed off and not merged into `main`", "gate evidence and owner's decision still to come", "resume refused until S03 (D-45)" and `make demo-s02` are all true.
+   - "Security-reviewed" is not yet true: the SR-107 fix still has to be reviewed. Say "security review nearly complete" until then.
+   - "Survives crashes" is backed by demo step 8 and the crash tests.
+
+Next finding ID: SR-109.
+
+## 25. S02-T15: role memberships (`roles.py` `68bec11c01c4`, `env.py` `0f1010a8aff0`, `s02-operator.sh` `a5976bfb55dc`, tests `f683b456e7bf` / `ccb962150a1f`, design `aad6a40cd5ce`), 2026-12-25
+
+All probes ran on my own container, which is removed. The T15 persistence tests (`test_s02_roles_db.py`, `test_unit.py`, `test_migrations_db.py`) gave 223 passed there.
+
+1. **Three faults: issued and closed.** I agree with all three, and each is closed in the reviewed bytes.
+
+   | ID | Severity | Fault | Probe |
+   |---|---|---|---|
+   | SR-109 | medium | The migration accepted a target that is a member of the owner. | The migration now refuses relay as a direct member of the owner, purge as a member WITH INHERIT FALSE and SET FALSE, and app through an intermediate role. It also refuses app as a member of relay. |
+   | SR-110 | medium | Step B had the same gap for purge. | Covered by the new tests. |
+   | SR-111 | medium | Step A did not remove a membership granted by another role. | A membership granted by the owner via ADMIN OPTION was gone after step A. A dependent grant made by relay stops step A with exit 1 (fail closed). |
+
+2. **SR-112 (medium, open; fix before S02_GATE.md): the same gap in `tests/fixtures/create_inspector_role.sh`.**
+   - Its `REVOKE` has no `GRANTED BY`. A grant of `revenueos_owner` to the inspector, made by another role with ADMIN OPTION, survived with only a WARNING, and the script ended with exit 0 and the message "provisioned … read-only". The script's own report showed memberships 1.
+   - With that membership the BYPASSRLS inspector can `SET ROLE revenueos_owner` and switch off forced row security on `goals`. I showed this and rolled it back.
+   - Fix: use `GRANTED BY` for each grantor, also remove the memberships other roles hold in the inspector role, and fail unless 0 memberships remain.
+3. **SR-113 (low): the narrower target check is not right.**
+   - REPLICATION alone can read the whole cluster around RLS, and ownership of a table, schema or database gives power over the tables.
+   - Every target must pass what its start check passes: reuse `runtime_role_problems` without its migration-role parts. It costs nothing, because such a role cannot start anyway.
+   - Add the other direction: no role may be a member of app, relay or purge. Today only step A removes such memberships, and only for relay and purge; P2c showed a login role in relay passing the migration.
+4. **Accepted residual: a membership granted between check and grant.** Only a superuser or a holder of ADMIN on the owner can grant it, and every start check is the real line. The blank-cluster init creates its roles with no memberships.
+
+Next finding ID: SR-114.
+
+## 26. The SR-107 fix: the whole demo again (`infra/local/demo-s02.sh` `679ad83f92b3`, `infra/local/README.md` `dcef1dee8aff`), 2026-12-25
+
+**Verdict: approved, and SR-107 is closed.** One low finding remains, SR-114.
+
+I ran every check on a copy with its own project name `revenueos-demo-s02-rv`. The copy is removed.
+
+1. **My SR-107 case was a background start.** I started the demo with `(setsid … &)` from a script, so it began with Ctrl-C ignored. The fix re-execs with Ctrl-C restored.
+2. **Results of the runs:**
+
+   | Run | Result | Left over |
+   |---|---|---|
+   | Unchanged | PASS, 33 of 33 | nothing |
+   | Background start, then Ctrl-C | `FAIL (interrupted …)` after 3.8 s | nothing |
+   | Inner process killed with kill -9 | FAIL | nothing; the API was also gone |
+
+3. **The outer process cannot report PASS unless the inner one ran to the end with exit 0.** It reports only the exit status of `wait`, and a killed inner process gives 137.
+   - `setsid` does not fork in this setting: I checked twice, and the inner process is the session leader each time, so the kill reaches its whole session.
+   - Clean-up still runs only `-p` on its own project, and only when the `started` file names this outer process.
+   - The audit has not changed. It now also has both times of every operator step, and a missing time stops the demo.
+4. **Ubuntu 22.04** (util-linux 2.37.2, tested in an `ubuntu:22.04` container): `setpriv --pdeathsig KILL`, `setsid --wait` and `flock` all work.
+5. **SR-114 (low): after kill -9 of the outer process, the inner one goes on.** It ran the whole demo with no result line and left the stack and `stack.env` behind. The printed `docker compose -p … down`, run from the repository root, removed everything.
+   - Fix: give the inner process `setpriv --pdeathsig TERM`, or have it check for its outer process, and have the next start remove `stack.env`. It does that already (`rm -f "$ART"/*.env`).
+6. **The README section is right and can be followed.** Two small points:
+   - "pausing, resuming and cancelling": the demo shows that resuming is refused until S03, and the text should say so.
+   - The `stack.env` left after a hard stop holds generated test passwords. The next run deletes it.
+
+## 27. S02-T16: the SR-112 and SR-113 fixes (`roles.py` `c91a19b3f02c`, `s02-operator.sh` `1291992509c7`, `create_inspector_role.sh` `a4529bd4b843`, tests `25f496bb3711` / `208ca9bac379`, design `33b268593661`), 2026-12-25
+
+**Verdict: approved; SR-112 and SR-113 are closed.** The persistence tests gave 281 passed on my own container, which is removed.
+
+1. **Probes of the migration and step A:**
+   - The migration now refuses a role that has a member (`has_members`), purge with REPLICATION, relay owning a table, and app with CREATEDB.
+   - For a grant that relay passed on, step A prints the exact `REVOKE … GRANTED BY revenueos_relay` statement and changes nothing. After that statement was run, step A succeeded with 0 memberships.
+2. **Probes of the inspector script:**
+   - It removed an owner membership granted by another role, and a member of the inspector role, ending with 0 memberships.
+   - For a grant the inspector passed on, it stops with exit 3 and changes nothing.
+3. **Re-running the inspector script while the probe roles exist.**
+   - It removes `probe_mid` from the inspector role. S01-SEC-20 cannot then pass for the wrong reason: `test_probe_roles.py` and `test_profile_safety.py` check the chain itself (a BYPASSRLS role at depth 2), so the row goes red.
+   - The gate always provisions the inspector before the probe roles.
+4. **The managed PostgreSQL ≥ 16 creator membership.** This is not a finding today. It is a question for the register (next free ID), to be answered before the first cloud stage, because it decides between a different role setup and a ruled exception. Keep the design note.
+5. **`create_probe_roles.sh` and the inspector step of `s02_scratch.sh`.** They are acceptable on throwaway blank clusters, where every role is created fresh, and for the probe roles the membership is the point. They must not run against the shared local stack.
+
+Next finding ID: SR-115.
+
+## 28. S02-T14: row coverage (QA files `bffc66032a92` `ce7e6f5e1eee` `1f118e6a9d70` `7448a9d0e8b6` `90de3cb017cc` `f65b5c250d62` `cdd748173a93`; map `309efe8456aa`; counts `check_gate_report.py` `f1da3d6fe3d3`, `test_gate_report.py` `b261d78fc6fd`), 2026-12-25
+
+**Verdict:** approved. The map's claim holds for the 13 rows I checked, and the counts are right.
+
+All test runs were on a copy with my own fi stack `revenueos-fi-rv2`, which is removed, as is the copy.
+
+1. **Rows checked against the row text.**
+   - Row 17: equal versions per goal, outbox equals ledger, 0 sequences, and three kinds of damage detected.
+   - Row 19:
+     - every listed start case, each with exit 3 and stderr equal to the one line, so no value is echoed;
+     - the relay faults: BYPASSRLS, a membership, ownership, an extra grant, and the receipt FK and CHECK each missing or not validated;
+     - 0 or 2 consumers, and the lease settings.
+   - Row 31: `planning` and `running` give 200; `awaiting_approval` and `blocked` give 409; a double pause gives 200 with no event; the corrupt values are NULL, `failed`, `cancelled` and `Planning`.
+   - Row 32: ages of 1, 7.01 and 8 days in gate-s01. The fi test uses exactly 7 days and an API clock ±30 days.
+   - Row 34: see item 3.
+   - Row 40: the order is written out by hand; the adjacent pairs, the 429 and the two 405s; the S01 pins are widened.
+   - Row 47: see item 2.
+   - Row 49: K1 to K14 as mapped, a 20 ms lease, and exit 4 against a live lease.
+   - Row 57: `make scan-secrets` PASS. The allowlist and baseline last changed in `98d0a8a`, before the S01 gate, and the relay and purge DSNs in `.env.example` are `example-*`.
+   - Rows 58 to 62: deferred, with the same due points as the test list.
+2. **Product mutations: every one turned its tests red.** Before them, the target modules gave 93 passed.
+
+   | Mutation | Part | Result |
+   |---|---|---|
+   | Resume allowed from `accepted` | exit line, invalid transition | red (got 500 instead of 409) |
+   | Dispatcher inbox dedupe removed | exit line, dedupe | 8 effects instead of 1 |
+   | Outbox payload differs from the ledger | row 17 | red at the history comparison |
+   | No event for `goal.cancelled` | row 17 | red (500) |
+   | Dispatcher goal check removed | row 47 | the "pair that does not belong together" test is red |
+
+   Two mutations were first stopped by a database rule, which showed as a 500; the tests were red all the same. The copy was byte-equal to the tree afterwards.
+3. **Row 34: searching only the values is enough.**
+   - The response is searched for the field's name in every case.
+   - In the audit record and the log, `tenant_id`, `status` and `actor_type` are legitimate member names, so the proof is the unique sentinel value (`sec-…`, `…ff`), which is searched in the response, the whole audit record and the API log.
+   - `note` and `previous_state` are also searched by name.
+4. **Counts.**
+   - Collection gives 1761 − 3 = 1758, which equals `S01_MIN_PASSED`, and 153, which equals `FI_MIN_PASSED`. The per-module counts are 33, 18 and 65.
+   - `test_gate_report.py`: 73 passed.
+
+**No new finding.** Next finding ID: SR-115.

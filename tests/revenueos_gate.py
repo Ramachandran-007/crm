@@ -29,9 +29,11 @@ Fail-closed rules implemented here (each has a self-test in ``tests/ci/test_gate
        host of any ``*DATABASE_URL`` is not loopback (``127.0.0.1``, ``::1``, ``localhost``) or a Unix
        socket.
 5. **Expiry markers** (any one makes the file INVALID):
-     * ``docs/evidence/G5_GATE.md`` exists (G5 reached);
-     * any ``docs/evidence/S<NN>_GATE.md`` with NN >= 03 exists (``EXPIRES_AT_STAGE``; the exclusion is for S01
-       and S02 only, D-52);
+     * ``docs/evidence/G5_GATE.md`` exists (G5 reached; a later G gate counts too);
+     * any ``docs/evidence/S<number>_GATE.md`` with a number >= 3 exists (``EXPIRES_AT_STAGE``; the exclusion is
+       for S01 and S02 only, D-52). An evidence directory such as ``s03_gate_<commit>`` counts as well;
+     * a name in ``docs/evidence`` looks like a gate record, but its stage cannot be read (SR-106).
+     Names are read in any case and with any number of digits: ``s3_gate.md`` is S03 (SR-106);
      * any directory under ``infra/`` other than ``infra/local`` exists (non-local deployment
        configuration has been added to the repository);
      * the environment variable ``REVENUEOS_DEPLOYMENT_TARGET`` is set to anything (an operator marker
@@ -51,6 +53,7 @@ import hashlib
 import os
 import re
 import tomllib
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -67,6 +70,13 @@ RULED_EXCLUSIONS: dict[str, tuple[str, str]] = {
 
 LAST_STAGE = "S02"  # D-52: the last stage the exclusion file is valid for
 EXPIRES_AT_STAGE = 3  # the gate record of this stage, or of any later one, ends the exclusion
+EXPIRES_AT_G = 5  # the same for the G gates
+
+# Names in docs/evidence, after NFKC and casefold (SR-106). A name whose stage is read by GATE_RECORD_RE is judged by
+# its number. Any other name that GATE_LOOKALIKE_RE finds is refused: "gate" as a word of its own (so not
+# "investigate"), or directly after a short S or G prefix ("sxxgate").
+GATE_RECORD_RE = re.compile(r"(?P<kind>[sg])(?P<number>\d+)[\W_]*gate")
+GATE_LOOKALIKE_RE = re.compile(r"(?<![a-z])gates?(?![a-z])|^[sg][a-z0-9]{0,3}[\W_]*gates?(?![a-z])")
 
 TOP_KEYS = {"schema", "stage", "ruling", "expiry", "exclusion"}
 ENTRY_KEYS = {"id", "row", "ruling", "compensating_control", "expires", "blocked_reason"}
@@ -220,6 +230,22 @@ def _dsn_host(dsn: str) -> str | None:
     return m.group(1).strip("'") if m else None
 
 
+def _gate_record_problem(name: str) -> str | None:
+    """Rule 5: why this name in docs/evidence ends the exclusion, or None if it does not."""
+    text = unicodedata.normalize("NFKC", name).casefold()
+    m = GATE_RECORD_RE.match(text)
+    if m is None:
+        if GATE_LOOKALIKE_RE.search(text):
+            return f"docs/evidence/{name} looks like a gate record but its stage cannot be read: refused (expiry)"
+        return None
+    number = int(m.group("number"))
+    if m.group("kind") == "g":
+        return f"docs/evidence/{name} exists: G5 reached (expiry)" if number >= EXPIRES_AT_G else None
+    if number >= EXPIRES_AT_STAGE:
+        return f"docs/evidence/{name} exists: the exclusion is for S01 and S02 only (D-52) (expiry)"
+    return None
+
+
 def context_problems(env: dict[str, str], repo_root: Path) -> list[str]:
     """Rules 4 and 5: why this run is not a local S01 or S02 run (empty list = the exclusions may apply)."""
     problems: list[str] = []
@@ -241,13 +267,8 @@ def context_problems(env: dict[str, str], repo_root: Path) -> list[str]:
     if (env.get(DEPLOYMENT_MARKER_ENV) or "").strip():
         problems.append(f"{DEPLOYMENT_MARKER_ENV} is set: non-local deployment marker (expiry)")
     evidence = repo_root / "docs" / "evidence"
-    if (evidence / "G5_GATE.md").exists():
-        problems.append("docs/evidence/G5_GATE.md exists: G5 reached (expiry)")
     if evidence.is_dir():
-        for p in sorted(evidence.iterdir()):
-            m = re.fullmatch(r"S(\d{2})_GATE\.md", p.name)
-            if m and int(m.group(1)) >= EXPIRES_AT_STAGE:
-                problems.append(f"docs/evidence/{p.name} exists: the exclusion is for S01 and S02 only (D-52) (expiry)")
+        problems += [why for p in sorted(evidence.iterdir()) if (why := _gate_record_problem(p.name))]
     infra = repo_root / "infra"
     if infra.is_dir():
         for p in sorted(infra.iterdir()):

@@ -2,9 +2,9 @@
 
 The states an API client can reach (accepted, paused, cancelled) are tested end to end. The other seven need
 fixture goals (``_fixture_goals.py``, approved in S02_SECURITY_REVIEW section 13): "integration on a fixture
-goal", never evidence that a product path reaches the state. Not covered here, by review section 13.3: corrupt
-stored statuses (NEG-19, NEG-22) and the moved host clock, which belong to packages/persistence/tests (the schema
-refuses such rows) and apps/api/tests (a stub goal row).
+goal", never evidence that a product path reaches the state. Not here, by review section 13.3: corrupt stored
+statuses (NEG-19, NEG-22) and the moved host clock. The schema refuses such rows, so they are tested on databases
+of their own, in tests/failure_injection/test_s02_processes.py.
 """
 
 from __future__ import annotations
@@ -178,7 +178,7 @@ def test_resume_follows_the_interrupted_status(env, cast: Cast, inspector, tenan
 @pytest.mark.parametrize(("days", "resume_reason"), [(1, "paused_budget_resume_unavailable"), (7.01, "auto_cancel_due"), (8, "auto_cancel_due")])
 def test_paused_budget_exits(env, cast: Cast, inspector, tenants, days, resume_reason) -> None:
     """S02-SEC-32 (S01-ratified section 8.5, NEG-21, NEG-22) on fixture goals. The corrupt stored status and the moved
-    host clock are not covered (see the module text)."""
+    host clock: see the module text."""
     goal, own = fixture_goal(env.app_database_url, tenants.a, "paused_budget", "running", entered_days_ago=days), cast.own
     with watch(inspector, goal) as w:
         for command in ("pause", "resume"):
@@ -246,8 +246,8 @@ def test_client_authority_is_ignored(cast: Cast, inspector, tenants, case) -> No
         if case.startswith("extra-"):
             field = case.removeprefix("extra-")
             assert values and field not in r.text, "the unknown field's name is repeated"
-            if field == "note":  # the others are member names of the audit record or the log itself
-                values.append('"note"')
+            if field in ("note", "previous_state"):  # the others are member names of the audit record or the log itself
+                values.append(f'"{field}"')
         kept = r.text + json.dumps(record) + log.text()
         assert [v for v in values if v in kept] == [], "a refused value is in the response, the audit record or the log"
 

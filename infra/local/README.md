@@ -23,6 +23,7 @@ provisions cloud resources, and nothing here may be pointed at staging, pilot or
 | `rotation_selftest.py` | `make test-rotation` (SR-22): the rotation tool's automated test, on a throwaway tmpfs project and an env file generated from `.env.example` only |
 | `gate_preload.py` | Gate step: one accepted `POST /v1/goals` per tenant through the real API (non-vacuity rows) |
 | `demo-s01.sh` (+ `demo_s01.py`) | `make demo` (ROS-009): the S01 demonstration on the gate stack, see [Demo](#demo-make-demo-ros-009) |
+| `demo-s02.sh` | `make demo-s02`: the S02 demonstration on its own throwaway stack, see [S02 demo](#s02-demo-make-demo-s02) |
 
 | Service | Image (exact tag) | Host address | Profile | First needed |
 |---|---|---|---|---|
@@ -110,6 +111,42 @@ or written there by the demo.
 * `REVENUEOS_DEMO_SELFTEST_FAIL=1 make demo` is the demo's own self-test: check 4.2 then expects a wrong status on
   purpose, and the run must end with `DEMO RESULT: FAIL` and exit 1.
 
+## S02 demo (`make demo-s02`)
+
+Shows what S02 added: pausing and cancelling a goal, the list of events, the audit records, and the delivery of
+events, also after a crash. It also shows that resuming a goal is refused: that comes with S03. All companies and goals in it are made up. Nothing is sent to anyone.
+
+**What it needs.** Docker must be running, and the project must be set up once. You do not need an `.env` file.
+
+```bash
+make bootstrap    # once
+make demo-s02     # about 20 seconds; the first run also downloads the PostgreSQL image
+```
+
+**What it touches.** It starts its own temporary database (project `revenueos-demo-s02`), uses it only for this run,
+and removes it at the end. Your local database is not touched and can keep running.
+
+**How to read it.** Each check shows what was done, what was expected and what happened. The last line is the result:
+
+| Last line | Meaning |
+|---|---|
+| `DEMO RESULT: PASS` | Every check gave the expected result |
+| `DEMO RESULT: FAIL` | Something was different, or the demo was stopped. The lines marked `FAIL` or `FAILED` say what; details are in `build/demo-s02/` |
+| `demo: prerequisite missing: …` | The demo did not start. The line says what is missing and what to do |
+
+**To stop it early,** press Ctrl-C once and wait a few seconds. It cleans up and ends with
+`DEMO RESULT: FAIL (interrupted before the end)`. That is normal.
+
+**If it was cut off hard** (power cut, computer restarted, or the program was killed), it could not clean up. The next
+`make demo-s02` may then refuse to start and say that the project already exists. Run these two commands:
+
+```bash
+docker compose -p revenueos-demo-s02 down    # removes only what is left of this demo
+make demo-s02
+```
+
+If it says that another `make demo-s02` is running, wait a minute and try again.
+
 ## Connecting
 
 | Who | Role | DSN variable in `.env.example` | Rights |
@@ -142,7 +179,7 @@ runs `s02-operator.sh` as the superuser over the container's Unix socket (design
 |---|---|---|
 | 1 | `infra/local/run-with-env.sh --stack local --dsns s02-operator infra/local/s02-operator.sh before-migration` | Step A: create or correct both roles. Gives no right on any table |
 | 2 | `make migrate` | 0003 refuses with `target_role_missing` if step 1 was skipped |
-| 3 | the same as 1, with `after-migration` | Step B: `DELETE` on `goal_requests` for the purge role. Refuses unless both purge policies are exactly as reviewed |
+| 3 | the same as 1, with `after-migration` | Step B: `DELETE` on `goal_requests` for the purge role. Refuses unless both purge policies are exactly as reviewed and the purge role itself is safe (for example: no superuser, member of no role, and no role is a member of it) |
 | any time | the same as 1, with `check-events` | Lists every quarantined event, and every event waiting longer than 1 hour. Exit 0: none. 3: findings. 1 or 2: the check did not run |
 
 Steps 1 and 3 are safe to repeat. Step 3 is needed again after each downgrade and new upgrade, and for each database

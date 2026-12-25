@@ -1,4 +1,4 @@
-"""S02-SEC-24 and the unit half of S02-SEC-26: documented constants and functions, called directly."""
+"""S02-SEC-24, the unit half of S02-SEC-26 and the order of S02-SEC-40: documented constants and functions, called directly."""
 
 from __future__ import annotations
 
@@ -60,3 +60,56 @@ def test_fingerprint_refuses_a_wrong_path_member(route, path) -> None:
     rc = _contracts()
     with pytest.raises(ValueError):
         rc.request_fingerprint("POST", route, E1, path=path) if path is not None else rc.request_fingerprint("POST", route, E1)
+
+
+# Computed with the ratified S01 package (contracts 0.3.2, commit 4b242b7), not with the package under test. If one of these
+# changes, every key stored before S02 answers 409 instead of its replay.
+S01_VECTORS = {
+    "de9450d7263b79ed6caa8b55d90b17c6cb7597ffde4e58a3b5acbeab51a16696": {
+        "goal_type": "generate_qualified_opportunities",
+        "intent": "Synthetic: r\u00e9union with 3 \"example\" leads \u2013 \u6771\u4eac \U0001f600\nline two",
+        "budget": {"currency": "EUR", "limit_minor": 9007199254740991}, "deadline": "2030-01-31T12:00:00Z",
+        "flags": [True, False, None, 0, -5], "\u20ac": 1, "a": {"b": [], "A": {}},
+    },
+    "775a762f819f028798007108d1641d7c8c6e5ef91fc56e5870c1733d2f98e381": {},
+}
+
+
+@pytest.mark.S02_SEC_26
+@pytest.mark.parametrize("digest", S01_VECTORS, ids=lambda d: d[:8])
+def test_s01_fingerprints_are_still_the_ratified_ones(digest) -> None:
+    """S02-SEC-26 (SR-72 rule 2, D-44): the route without a parameter keeps its S01 value, byte for byte."""
+    assert _contracts().request_fingerprint("POST", "/v1/goals", S01_VECTORS[digest]) == digest
+
+
+# The ten ratified steps (Q-71, Q-96), then contract section 4.2: both written out by hand.
+S01_ORDER = [
+    ("route", 404, {"not_found"}), ("method", 405, {"method_not_allowed"}), ("body_size", 413, {"payload_too_large"}),
+    ("content_type", 415, {"unsupported_media_type"}), ("authn", 401, {"unauthenticated"}),
+    ("tenant_status_and_capability", 403, {"forbidden"}), ("rate_and_spend", 429, {"rate_limited", "spend_cap_reached"}),
+    ("parse_canonical", 422, {"validation_failed"}), ("idempotency", 409, {"idempotency_key_conflict"}),
+    ("validation", 422, {"validation_failed", "unsupported_goal_type"}),
+]
+INSERTED = {  # new step -> the step it follows
+    ("command_authorization", 403, "forbidden"): "parse_canonical", ("resource", 404, "not_found"): "validation",
+    ("row_version", 409, "version_conflict"): "resource", ("transition", 409, "invalid_transition"): "row_version",
+}
+
+
+@pytest.mark.S02_SEC_40
+def test_command_order_is_the_ratified_order_with_four_steps_inserted() -> None:
+    """S02-SEC-40, contract part (D-43): S01 keeps its order; the command route adds four steps, and leaves out only what is
+    for new goals. Every code has a step, except the two that can come from any step."""
+    rc = _contracts()
+
+    def plain(order) -> list:
+        return [(c.step, c.http_status, {getattr(x, "value", x) for x in c.codes}) for c in order]
+
+    want = [(step, http, codes - {"spend_cap_reached", "unsupported_goal_type"}) for step, http, codes in S01_ORDER]
+    for (step, http, code), after in INSERTED.items():
+        want.insert(next(i for i, w in enumerate(want) if w[0] == after) + 1, (step, http, {code}))
+    assert plain(rc.ERROR_CHECK_ORDER) == S01_ORDER
+    assert plain(rc.COMMAND_CHECK_ORDER) == want and len(want) == 14
+    listed = {code for _, _, codes in (*S01_ORDER, *want) for code in codes}
+    assert {c.value for c in rc.ErrorCode} - listed == {"internal_error", "dependency_unavailable"}
+    assert len(rc.ErrorCode) == 15

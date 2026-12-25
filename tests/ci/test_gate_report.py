@@ -89,7 +89,8 @@ def _log(summary: str, listed: list[str] | None = None, count: int | None = None
 # 65 testcases, so the sum equalled S01_MIN_PASSED (1286; ruling §12.5(1), C1). S02 widened four of these
 # modules and added 14, so the sum and the floor became 1706 in 52 modules; the fi floor
 # (SR-105) adds 8 testcases here and row S02-SEC-37 adds 1 to test_s02_tenant.py (1715); D-52 adds
-# 6 to test_gate_exclusions.py: now 1721. The SEC-79
+# 6 to test_gate_exclusions.py (1721) and SR-106 adds 34 there (1755);
+# S02-T14 adds 3 to test_s02_units.py: now 1758. The SEC-79
 # compensating testcases carry their real node ids (14 = all 10 of test_input_limits.py + the 4 named
 # test_error_precedence.py cases); every other testcase gets a synthetic name in its real module.
 REAL_SHAPE: dict[str, int] = {
@@ -105,7 +106,7 @@ REAL_SHAPE: dict[str, int] = {
     "tests/ci/test_check_migrations_reviewed.py": 36,
     "tests/ci/test_ci_checks.py": 43,
     "tests/ci/test_fi_stack_refusals.py": 236,
-    "tests/ci/test_gate_exclusions.py": 54,  # 48 until D-52
+    "tests/ci/test_gate_exclusions.py": 88,  # 48 until D-52; 54 until SR-106
     "tests/ci/test_gate_report.py": 73,  # 27 at b3a77b9; 52 after SR-30 (§12.3 R3); 65 after SR-35/36; 73 after SR-105
     "tests/ci/test_p18_ci_profile.py": 12,
     "tests/ci/test_records_guard.py": 53,
@@ -143,7 +144,7 @@ REAL_SHAPE: dict[str, int] = {
     "tests/security/test_tenant_status.py": 16,
     "tests/security/test_tokens_helper.py": 9,
     "tests/security/test_validation_rules.py": 50,
-    "tests/security/unit/test_s02_units.py": 10,
+    "tests/security/unit/test_s02_units.py": 13,
     "tests/security/unit/test_token_clock.py": 16,
 }
 _EP, _IL = "tests/acceptance/test_error_precedence.py", "tests/security/test_input_limits.py"
@@ -500,15 +501,15 @@ def _fi_out(tmp_path: Path, cases, summary: str) -> tuple[int, list[str]]:
 
 
 # The REAL shape of the fi gate run (SR-105): PASSED testcases per module, from the JUnit of the reviewed run
-# (S02_SECURITY_REVIEW §21.1: `129 passed`). Written out here as well, so a change of the pinned map alone fails.
+# (S02_SECURITY_REVIEW §21.1: `129 passed`) plus the 24 testcases of S02-T14 (153). Written out here as well, so a change of the pinned map alone fails.
 FI_REAL_SHAPE: dict[str, int] = {
     "tests/failure_injection/test_atomic_rollback.py": 3,
     "tests/failure_injection/test_db_outage.py": 1,
     "tests/failure_injection/test_restart_persistence.py": 1,
-    "tests/failure_injection/test_s02_processes.py": 29,
+    "tests/failure_injection/test_s02_processes.py": 33,
     "tests/failure_injection/test_s02_relay_crash.py": 16,
-    "tests/failure_injection/test_s02_relay_delivery.py": 15,
-    "tests/failure_injection/test_s02_scratch_cluster.py": 48,
+    "tests/failure_injection/test_s02_relay_delivery.py": 18,
+    "tests/failure_injection/test_s02_scratch_cluster.py": 65,
     "tests/throwaway/test_srq3_indirect_superuser.py": 16,
 }
 _SC = "tests/failure_injection/test_s02_scratch_cluster.py"
@@ -521,7 +522,7 @@ F = len(FI_GOOD)
 
 def test_fi_real_shape_is_the_reviewed_run_and_every_module_is_pinned() -> None:
     assert cgr.FI_MODULE_CASES == FI_REAL_SHAPE
-    assert sum(FI_REAL_SHAPE.values()) == cgr.FI_MIN_PASSED == F == 129
+    assert sum(FI_REAL_SHAPE.values()) == cgr.FI_MIN_PASSED == F == 153
     assert sorted(FI_REAL_SHAPE) == FI_MODULES  # exactly the modules on disk: none missing, none unpinned
     assert {m.rsplit("/", 1)[0] for m in FI_REAL_SHAPE} == set(cgr.S01_IGNORED_DIRS)  # what gate-s01 leaves to gate-fi
 
@@ -552,7 +553,7 @@ def test_fi_one_testcase_missing_fails(tmp_path: Path, drop: str) -> None:
 def test_fi_added_testcase_without_raising_the_count_fails(tmp_path: Path) -> None:
     extra = f"{_SC}::test_scratch_script_refuses_reserved_ports[443]"
     rc, fails = _fi_out(tmp_path, [*FI_GOOD, (extra, "passed", "")], f"{F + 1} passed")
-    assert rc == 1 and len(fails) == 1 and f"module {_SC} has 49 PASSED testcase(s), expected exactly 48" in fails[0]
+    assert rc == 1 and len(fails) == 1 and f"module {_SC} has 66 PASSED testcase(s), expected exactly 65" in fails[0]
 
 
 @pytest.mark.parametrize("mod", ["tests/failure_injection/test_db_outage.py", "tests/failure_injection/test_s02_processes.py"])

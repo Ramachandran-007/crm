@@ -20,6 +20,7 @@ import subprocess
 import time
 import uuid
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -140,6 +141,13 @@ class Stack:
         r = self.script(OPERATOR, step, **overrides)
         assert not any(p in r.stdout + r.stderr for p in self.pw.values()), "a password was printed"
         return r
+
+    def as_operator(self, sql: str) -> str:
+        """SQL as the bootstrap superuser inside the container, over the Unix socket, in one transaction."""
+        psql = 'exec psql -X -q -A -t -v ON_ERROR_STOP=1 -1 -U "$POSTGRES_USER" -d revenueos_test -c "$1"'
+        r = self.compose("exec", "-T", "postgres", "bash", "-c", psql, "_", sql)
+        assert r.returncode == 0, r.stderr
+        return r.stdout
 
     def migrate(self, *args: str) -> subprocess.CompletedProcess[str]:
         return run_migrate(*args, dsn=self.dsn("owner"))
@@ -294,6 +302,268 @@ def test_step_a_sends_no_password_to_the_server(stack: Stack) -> None:
         with stack.engines[role].connect() as c:
             assert c.execute(text("SELECT current_user")).scalar() == ROLES[role]
     assert not any(p in log for p in stack.pw.values())
+
+
+# ---- S02-T15: a role that is a member of another role gets no rights ------------------------------
+
+BOOTSTRAP = "s02test_bootstrap"  # the superuser of this stack; the inspector is its BYPASSRLS role
+MIDDLE = ("s02test_mid1", "s02test_mid2")
+NO_OPTIONS = " WITH INHERIT FALSE, SET FALSE"
+OWNER, SUPER, BYPASS = "member_of_migration_role", "member_of_superuser", "member_of_bypassrls"
+MEMBERSHIPS = {
+    "owner": (ROLES["owner"], 1, "", {OWNER}),
+    "owner, no inherit": (ROLES["owner"], 1, " WITH INHERIT FALSE", {OWNER}),
+    "owner, no option at all": (ROLES["owner"], 1, NO_OPTIONS, {OWNER}),
+    "owner, three steps": (ROLES["owner"], 3, "", {OWNER}),
+    "owner, three steps, no option": (ROLES["owner"], 3, NO_OPTIONS, {OWNER}),
+    "superuser": (BOOTSTRAP, 1, NO_OPTIONS, {SUPER, BYPASS}),
+    "superuser, three steps": (BOOTSTRAP, 3, "", {SUPER, BYPASS}),
+    "bypassrls": (ROLES["inspector"], 1, "", {BYPASS}),
+    "bypassrls, three steps": (ROLES["inspector"], 3, NO_OPTIONS, {BYPASS}),
+    "harmless": (MIDDLE[0], 1, "", set()),
+}
+_IMAGE = """
+    SELECT (SELECT version_num FROM alembic_version),
+           (SELECT md5(string_agg(concat_ws('|', c.relname, c.relkind, c.relacl), ',' ORDER BY c.oid))
+              FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace),
+           (SELECT md5(string_agg(concat_ws('|', a.attrelid, a.attname, a.attacl), ',' ORDER BY a.attrelid, a.attnum))
+              FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid WHERE c.relnamespace = 'public'::regnamespace),
+           (SELECT md5(string_agg(p::text, ',' ORDER BY policyname)) FROM pg_policies p),
+           (SELECT md5(string_agg(concat_ws('|', oid, conname), ',' ORDER BY oid)) FROM pg_constraint),
+           (SELECT md5(string_agg(m::text, ',' ORDER BY oid)) FROM pg_auth_members m),
+           (SELECT md5(string_agg(r::text, ',' ORDER BY rolname)) FROM pg_roles r)
+"""
+
+
+@contextmanager
+def membership(stack: Stack, role: str, target: str, steps: int, options: str) -> Iterator[None]:
+    chain = [role, *MIDDLE[: steps - 1], target]
+    pairs = list(zip(chain, chain[1:], strict=False))
+    stack.as_operator("".join(f"GRANT {upper} TO {lower}{options};" for lower, upper in pairs))
+    try:
+        yield
+    finally:
+        stack.as_operator("".join(f"REVOKE {upper} FROM {lower};" for lower, upper in pairs))
+
+
+@pytest.fixture(scope="module")
+def with_middle_roles(stack: Stack) -> Iterator[Stack]:
+    stack.as_operator("".join(f"CREATE ROLE {name} NOLOGIN;" for name in MIDDLE))
+    yield stack
+    stack.as_operator("".join(f"DROP ROLE {name};" for name in MIDDLE))
+
+
+@pytest.fixture(scope="module")
+def at_0002(with_middle_roles: Stack) -> Stack:
+    with_middle_roles.reset(S01_HEAD)
+    r = with_middle_roles.script(INSPECTOR)
+    assert r.returncode == 0, r.stderr
+    return with_middle_roles
+
+
+@pytest.mark.parametrize("role", ["app", "relay", "purge"])
+@pytest.mark.parametrize("case", MEMBERSHIPS)
+def test_migration_refuses_a_target_role_with_a_membership(at_0002: Stack, role: str, case: str) -> None:
+    target, steps, options, reasons = MEMBERSHIPS[case]
+    with membership(at_0002, ROLES[role], target, steps, options):
+        before = at_0002.as_operator(_IMAGE)
+        r = at_0002.migrate("upgrade", "head")
+        after = at_0002.as_operator(_IMAGE)
+    assert r.returncode == 2, r.stderr[-400:]
+    assert r.stderr.startswith("migrate_refused:db_role")
+    assert f"'{ROLES[role]}' refused: " in r.stderr
+    named = set(r.stderr.split("refused: ", 1)[1].split("\n")[0].replace(",", " ").split())
+    assert named == reasons | {"role_membership"}
+    assert after == before
+
+
+# S02-T16: what the start check of the role refuses, and a member of the role. {r} is the role.
+TARGET_FAULTS = {
+    "replication": ("ALTER ROLE {r} REPLICATION", "ALTER ROLE {r} NOREPLICATION", {"replication"}),
+    "createrole": ("ALTER ROLE {r} CREATEROLE", "ALTER ROLE {r} NOCREATEROLE", {"createrole"}),
+    "createdb": ("ALTER ROLE {r} CREATEDB", "ALTER ROLE {r} NOCREATEDB", {"createdb"}),
+    "tenant table": ("ALTER TABLE goals OWNER TO {r}", "ALTER TABLE goals OWNER TO revenueos_owner",
+                     {"owns_tenant_table", "owns_relations"}),
+    "schema": ("CREATE SCHEMA s02test AUTHORIZATION {r}", "DROP SCHEMA s02test", {"owns_schemas"}),
+    "database": ("ALTER DATABASE revenueos OWNER TO {r}", "ALTER DATABASE revenueos OWNER TO revenueos_owner",
+                 {"owns_databases"}),
+    "member": (f"GRANT {{r}} TO {MIDDLE[0]}{NO_OPTIONS}", f"REVOKE {{r}} FROM {MIDDLE[0]}", {"has_members"}),
+}
+
+
+@pytest.mark.parametrize("role", ["app", "relay", "purge"])
+@pytest.mark.parametrize("fault", TARGET_FAULTS)
+def test_migration_refuses_what_the_start_check_refuses(at_0002: Stack, role: str, fault: str) -> None:
+    give, take, reasons = TARGET_FAULTS[fault]
+    at_0002.as_operator(give.format(r=ROLES[role]))
+    try:
+        before = at_0002.as_operator(_IMAGE)
+        r = at_0002.migrate("upgrade", "head")
+        after = at_0002.as_operator(_IMAGE)
+    finally:
+        at_0002.as_operator(take.format(r=ROLES[role]))
+    assert r.returncode == 2, r.stderr[-400:]
+    assert f"'{ROLES[role]}' refused: " in r.stderr
+    assert set(r.stderr.split("refused: ", 1)[1].split("\n")[0].replace(",", " ").split()) == reasons
+    assert after == before
+
+
+def test_migration_goes_on_once_the_membership_is_gone(at_0002: Stack) -> None:
+    up = at_0002.migrate("upgrade", "head")
+    assert up.returncode == 0, up.stderr
+
+
+def test_step_a_takes_away_a_membership_that_another_role_gave(with_middle_roles: Stack) -> None:
+    """A plain REVOKE by the superuser leaves it and only warns."""
+    s, group = with_middle_roles, MIDDLE[0]
+    s.as_operator(f"GRANT {group} TO {ROLES['owner']} WITH ADMIN OPTION")
+    try:
+        with s.engines["owner"].begin() as c:
+            c.execute(text(f"GRANT {group} TO {RELAY_ROLE}, {PURGE_ROLE}"))
+        count = f"SELECT count(*) FROM pg_auth_members WHERE member IN ('{RELAY_ROLE}'::regrole, '{PURGE_ROLE}'::regrole)"
+        assert s.as_operator(count).strip() == "2"
+        assert s.operator("before-migration").returncode == 0
+        assert s.as_operator(count).strip() == "0"
+    finally:
+        s.as_operator(f"REVOKE {group} FROM {ROLES['owner']} CASCADE")
+
+
+def grants_of(stack: Stack, *names: str) -> set[str]:
+    """Every membership that names one of these roles, as 'group > member by grantor'."""
+    rows = stack.as_operator("SELECT roleid::regrole || ' > ' || member::regrole || ' by ' || grantor::regrole FROM pg_auth_members")
+    return {row for row in rows.splitlines() if any(name in row for name in names)}
+
+
+def test_step_a_names_the_grant_to_remove_by_hand(with_middle_roles: Stack) -> None:
+    """The relay role passed a membership on, and the next role did too. The statements in the message, run in
+    their order, let step A pass."""
+    s, (group, second) = with_middle_roles, MIDDLE
+    s.as_operator(
+        f"GRANT {group} TO {RELAY_ROLE} WITH ADMIN OPTION; GRANT {group} TO {second} WITH ADMIN OPTION GRANTED BY {RELAY_ROLE};"
+        f"GRANT {group} TO {ROLES['app']} GRANTED BY {second}; ALTER ROLE {RELAY_ROLE} CONNECTION LIMIT 7;"
+    )
+    try:
+        before = s.as_operator(_IMAGE)
+        r = s.operator("before-migration")
+        assert r.returncode == 1 and s.as_operator(_IMAGE) == before
+        assert "has passed a membership on to another role" in r.stderr and "by hand" in r.stderr
+        statements = [line.strip() for line in r.stderr.splitlines() if line.startswith("  REVOKE ")]
+        assert statements == [
+            f"REVOKE {group} FROM {ROLES['app']} GRANTED BY {second};",
+            f"REVOKE {group} FROM {second} GRANTED BY {RELAY_ROLE};",
+        ]
+        s.as_operator(" ".join(statements))
+        again = s.operator("before-migration")
+        assert again.returncode == 0, again.stderr
+        assert grants_of(s, RELAY_ROLE, group) == set()
+    finally:
+        s.as_operator(f"REVOKE {group} FROM {RELAY_ROLE} CASCADE")
+
+
+def test_step_a_removes_nested_grants_of_its_own_two_roles(with_middle_roles: Stack) -> None:
+    """Grants that depend on each other, in both directions, but reach no third role's membership."""
+    s, (group, member) = with_middle_roles, MIDDLE
+    s.as_operator(
+        f"GRANT {group} TO {RELAY_ROLE} WITH ADMIN OPTION; GRANT {group} TO {PURGE_ROLE} GRANTED BY {RELAY_ROLE};"
+        f"GRANT {PURGE_ROLE} TO {member} WITH ADMIN OPTION; GRANT {PURGE_ROLE} TO {ROLES['app']} GRANTED BY {member};"
+    )
+    assert len(grants_of(s, RELAY_ROLE, PURGE_ROLE)) == 4
+    r = s.operator("before-migration")
+    assert r.returncode == 0 and "WARNING" not in r.stderr, r.stderr
+    assert grants_of(s, RELAY_ROLE, PURGE_ROLE) == set()
+
+
+# ---- S02-T16 (SR-112): the inspector fixture ------------------------------------------------------
+
+
+def test_inspector_loses_every_membership(with_middle_roles: Stack) -> None:
+    s, (first, second), inspector = with_middle_roles, MIDDLE, ROLES["inspector"]
+    s.reset("head")
+    assert s.script(INSPECTOR).returncode == 0
+    s.as_operator(
+        f"GRANT {ROLES['owner']} TO {first} WITH ADMIN OPTION; GRANT {ROLES['owner']} TO {inspector} GRANTED BY {first};"
+        f"GRANT {inspector} TO {second} WITH ADMIN OPTION; GRANT {inspector} TO {ROLES['app']} GRANTED BY {second};"
+    )
+    try:
+        assert len(grants_of(s, inspector)) == 3
+        r = s.script(INSPECTOR)
+        assert r.returncode == 0 and "provisioned" in r.stdout, r.stderr
+        assert grants_of(s, inspector) == set()
+        assert len(grants_of(s, first)) == 1  # the grant between two other roles is not touched
+    finally:
+        s.as_operator(f"REVOKE {ROLES['owner']} FROM {first} CASCADE")
+
+
+def test_inspector_script_fails_when_the_inspector_passed_a_membership_on(with_middle_roles: Stack) -> None:
+    s, (group, other), inspector = with_middle_roles, MIDDLE, ROLES["inspector"]
+    s.reset("head")
+    assert s.script(INSPECTOR).returncode == 0
+    s.as_operator(
+        f"GRANT {group} TO {inspector} WITH ADMIN OPTION; GRANT {group} TO {other} GRANTED BY {inspector};"
+        f"ALTER ROLE {inspector} CONNECTION LIMIT 7 CREATEDB"
+    )
+    try:
+        before = s.as_operator(_IMAGE)
+        r = s.script(INSPECTOR)
+        assert r.returncode != 0 and "provisioned" not in r.stdout
+        assert "dependent privileges exist" in r.stderr
+        assert s.as_operator(_IMAGE) == before
+    finally:
+        s.as_operator(f"REVOKE {group} FROM {inspector} CASCADE; ALTER ROLE {inspector} CONNECTION LIMIT -1 NOCREATEDB")
+
+
+@pytest.mark.parametrize("script", [INSPECTOR, OPERATOR], ids=["inspector", "step A"])
+def test_a_membership_that_survives_the_revoke_is_a_failure(with_middle_roles: Stack, tmp_path: Path, script: Path) -> None:
+    """The final count, on a copy of the script whose REVOKE does nothing."""
+    s, role = with_middle_roles, ROLES["inspector"] if script == INSPECTOR else RELAY_ROLE
+    s.reset("head")
+    assert s.script(INSPECTOR).returncode == 0
+    source = script.read_text().replace('"$(dirname "${BASH_SOURCE[0]}")/../.."', f'"{REPO}"')
+    assert source.count("format('REVOKE %I FROM %I GRANTED BY") == 1
+    copy = tmp_path / script.name
+    copy.write_text(source.replace("format('REVOKE %I FROM", "format('-- %I FROM"))
+    copy.chmod(0o700)
+    s.as_operator(f"GRANT {MIDDLE[0]} TO {role}")
+    try:
+        before = s.as_operator(_IMAGE)
+        r = s.script(copy, *(["before-migration"] if script == OPERATOR else []))
+        assert r.returncode != 0 and "is still there" in r.stderr
+        assert s.as_operator(_IMAGE) == before
+    finally:
+        s.as_operator(f"REVOKE {MIDDLE[0]} FROM {role}")
+
+
+@pytest.mark.parametrize("case", ["owner", "owner, three steps, no option", "superuser", "harmless"])
+def test_step_b_refuses_a_purge_role_with_a_membership(with_middle_roles: Stack, case: str) -> None:
+    s = with_middle_roles
+    s.reset("head")
+    target, steps, options, _ = MEMBERSHIPS[case]
+    with membership(s, PURGE_ROLE, target, steps, options):
+        r = s.operator("after-migration")
+    assert r.returncode == 1 and "step B refused: revenueos_purge is" in r.stderr
+    with s.engines["owner"].connect() as c:
+        assert catalog_differences(c, purge_granted=False) == []
+    assert s.operator("after-migration").returncode == 0
+
+
+STEP_B_FAULTS = {
+    "superuser": (f"ALTER ROLE {PURGE_ROLE} SUPERUSER", f"ALTER ROLE {PURGE_ROLE} NOSUPERUSER"),
+    "bypassrls": (f"ALTER ROLE {PURGE_ROLE} BYPASSRLS", f"ALTER ROLE {PURGE_ROLE} NOBYPASSRLS"),
+} | {name: (give.format(r=PURGE_ROLE), take.format(r=PURGE_ROLE)) for name, (give, take, _) in TARGET_FAULTS.items()}
+
+
+@pytest.mark.parametrize("fault", STEP_B_FAULTS)
+def test_step_b_refuses_what_the_migration_refuses(with_middle_roles: Stack, fault: str) -> None:
+    s, (give, take) = with_middle_roles, STEP_B_FAULTS[fault]
+    s.reset("head")
+    s.as_operator(give)
+    try:
+        before = s.as_operator(_IMAGE)
+        r = s.operator("after-migration")
+        assert s.as_operator(_IMAGE) == before
+    finally:
+        s.as_operator(take)
+    assert r.returncode == 1 and "step B refused: revenueos_purge is" in r.stderr
 
 
 # ---- 0003 on a database with S01 rows -----------------------------------------------------------

@@ -531,3 +531,17 @@ Security-reviewer answers need no ID: DB design OQ-2, OQ-3, OQ-5 (review §4.5) 
 | Q-174 | `S02_DB_RELAY_DESIGN.md` §1.5; `S02_SECURITY_REVIEW.md` §27 point 4 | On a managed PostgreSQL 16 or later without a superuser, the role that creates the app, relay and purge roles becomes a member of each of them, and the migration refuses a role that has a member (SR-113). A different role setup, or a ruled exception? | Open. Default applied: refuse. To be answered before the first cloud stage; nothing changes while everything runs locally. | OWN |
 
 **Next free ID.** As of 2026-12-25 (S02-T16): next free ID is **Q-175**. (This supersedes the notes above, which are left as written.)
+
+## Questions registered 2026-12-25 (S03 design), permanent IDs
+
+The design is a proposal. The owner has not answered its §16 points; none of these questions is decided.
+
+| ID | Source | Question | Status | Who |
+|---|---|---|---|---|
+| Q-175 | `S03_WORKFLOW_DESIGN.md` §8, §16 point 1 | May a monitor process have its own read-only database role and connection string that sees IDs, states and times of all tenants, no content, and may it start a missing workflow? | Open. Default if unanswered: migration 0004 is not written. | OWN |
+| Q-176 | `S03_WORKFLOW_DESIGN.md` §5, §6, §16 point 4 | Does a goal become `failed` when its deadline passes, also while it is paused? | Open. The design proposes yes. | OWN |
+| Q-177 | `S03_WORKFLOW_DESIGN.md` §5, §16 point 5 | Is it right that no goal becomes `completed` in S03, because no real work is done yet? | Open. The design proposes yes: the goal stays in `planning`. | OWN |
+| Q-178 | `S03_WORKFLOW_DESIGN.md` §4.4, OD-1 | When does the activity worker get a database role of its own instead of the app role? | Open. Orchestrator default: together with SR-83, before the first non-local deployment. | ORC |
+| Q-179 | `S03_WORKFLOW_DESIGN.md` §4.4, OD-4 | Does a transition made by the system need a row in `audit_log` besides its permanent ledger event? | Open. Orchestrator default: no; the ledger event with a system actor is the record. | ORC |
+
+**Next free ID.** As of 2026-12-25 (S03 design): next free ID is **Q-180**. (This supersedes the notes above, which are left as written.)

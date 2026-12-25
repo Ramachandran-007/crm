@@ -429,27 +429,43 @@ def test_migrate_refuses_as_runtime_role(app_dsn: str, owner_engine: Engine) -> 
     assert _snapshot(owner_engine) == before
 
 
-def test_migrate_refuses_bad_app_role_identifier(owner_dsn: str, owner_engine: Engine) -> None:
-    before = _snapshot(owner_engine)
-    r = run_migrate("upgrade", "head", dsn=owner_dsn, extra_env={"REVENUEOS_APP_DB_ROLE": "x; drop table goals"})
+PINNED = {
+    "REVENUEOS_APP_DB_ROLE": "revenueos_app",
+    "REVENUEOS_RELAY_DB_ROLE": "revenueos_relay",
+    "REVENUEOS_PURGE_DB_ROLE": "revenueos_purge",
+}
+
+
+@pytest.mark.parametrize("var", PINNED)
+@pytest.mark.parametrize(
+    "value",
+    ["revenueos_app", "revenueos_relay", "revenueos_purge", "revenueos_owner", "revenueos_app2", "Revenueos_app",
+     "no_such_role_x", "x; drop table goals"],
+)  # fmt: skip
+def test_migrate_refuses_another_role_name_before_connecting(var: str, value: str) -> None:
+    """SR-100: no setting can send a role's rights to another role, whether that role exists or not."""
+    # Port 1 on loopback: the pinned name gets as far as the connection, any other name does not.
+    dsn = "postgresql://revenueos_owner:example-not-a-password@127.0.0.1:1/revenueos_test"
+    r = run_migrate("upgrade", "head", dsn=dsn, extra_env={var: value})
     assert r.returncode != 0
+    refused = r.returncode == 2 and f"{var.lower()}_differs_from_pinned_name" in r.stderr
+    assert refused is (value != PINNED[var]), r.stderr[-300:]
+    assert "example-not-a-password" not in r.stderr + r.stdout
+
+
+@pytest.mark.parametrize("var", PINNED)
+def test_refused_role_name_changes_nothing(owner_dsn: str, owner_engine: Engine, var: str) -> None:
+    before = _snapshot(owner_engine)
+    r = run_migrate("downgrade", "base", dsn=owner_dsn, extra_env={var: "revenueos_other"})
+    assert r.returncode == 2
+    assert r.stderr.startswith("migrate_refused:db_role")
     assert _snapshot(owner_engine) == before
 
 
-@pytest.mark.parametrize("var", ["REVENUEOS_RELAY_DB_ROLE", "REVENUEOS_PURGE_DB_ROLE"])
-def test_migrate_refuses_another_relay_or_purge_role_name(owner_dsn: str, owner_engine: Engine, var: str) -> None:
+def test_migrate_accepts_the_pinned_role_names(owner_dsn: str, owner_engine: Engine) -> None:
     before = _snapshot(owner_engine)
-    r = run_migrate("downgrade", "base", dsn=owner_dsn, extra_env={var: "revenueos_app"})
-    assert r.returncode == 2
-    assert f"{var.lower()}_differs_from_pinned_name" in r.stderr
-    assert _snapshot(owner_engine) == before
-
-
-def test_migrate_refuses_missing_app_role(owner_dsn: str, owner_engine: Engine) -> None:
-    before = _snapshot(owner_engine)
-    r = run_migrate("downgrade", "base", dsn=owner_dsn, extra_env={"REVENUEOS_APP_DB_ROLE": "no_such_role_x"})
-    assert r.returncode == 2
-    assert "target_role_missing" in r.stderr
+    r = run_migrate("upgrade", "head", dsn=owner_dsn, extra_env=PINNED)
+    assert r.returncode == 0, r.stderr
     assert _snapshot(owner_engine) == before
 
 

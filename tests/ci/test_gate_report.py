@@ -87,7 +87,9 @@ def _log(summary: str, listed: list[str] | None = None, count: int | None = None
 # The REAL shape of the s01 gate run: PASSED testcases per module, read from the reviewed run's JUnit
 # (S01_SECURITY_REVIEW §12.3 R3: `1273 passed, 3 excluded`, 38 modules), with this module at its current
 # 65 testcases, so the sum equalled S01_MIN_PASSED (1286; ruling §12.5(1), C1). S02 widened four of these
-# modules and added 14, so the sum and the floor are now 1706 in 52 modules. The SEC-79
+# modules and added 14, so the sum and the floor became 1706 in 52 modules; the fi floor
+# (SR-105) adds 8 testcases here and row S02-SEC-37 adds 1 to test_s02_tenant.py (1715); D-52 adds
+# 6 to test_gate_exclusions.py: now 1721. The SEC-79
 # compensating testcases carry their real node ids (14 = all 10 of test_input_limits.py + the 4 named
 # test_error_precedence.py cases); every other testcase gets a synthetic name in its real module.
 REAL_SHAPE: dict[str, int] = {
@@ -103,8 +105,8 @@ REAL_SHAPE: dict[str, int] = {
     "tests/ci/test_check_migrations_reviewed.py": 36,
     "tests/ci/test_ci_checks.py": 43,
     "tests/ci/test_fi_stack_refusals.py": 236,
-    "tests/ci/test_gate_exclusions.py": 48,
-    "tests/ci/test_gate_report.py": 65,  # 27 reviewed at b3a77b9; 52 after SR-30 (§12.3 R3); 65 after SR-35/36
+    "tests/ci/test_gate_exclusions.py": 54,  # 48 until D-52
+    "tests/ci/test_gate_report.py": 73,  # 27 at b3a77b9; 52 after SR-30 (§12.3 R3); 65 after SR-35/36; 73 after SR-105
     "tests/ci/test_p18_ci_profile.py": 12,
     "tests/ci/test_records_guard.py": 53,
     "tests/contract/test_contracts_s01.py": 232,
@@ -134,7 +136,7 @@ REAL_SHAPE: dict[str, int] = {
     "tests/security/test_s02_idempotency.py": 8,
     "tests/security/test_s02_purge.py": 4,
     "tests/security/test_s02_relay_role.py": 20,
-    "tests/security/test_s02_tenant.py": 28,
+    "tests/security/test_s02_tenant.py": 29,
     "tests/security/test_s02_transitions.py": 75,
     "tests/security/test_superuser_guard.py": 13,
     "tests/security/test_tenant.py": 11,
@@ -489,37 +491,113 @@ def test_unreadable_junit_is_exit_2(tmp_path: Path) -> None:
     assert _main(["s01", "--junit", str(tmp_path / "j.xml"), "--log", str(tmp_path / "p.log")])[0] == 2
 
 
-def _fi(tmp_path: Path, cases, summary: str) -> int:
+def _fi_out(tmp_path: Path, cases, summary: str) -> tuple[int, list[str]]:
     (tmp_path / "j.xml").write_text(_junit(cases))
     (tmp_path / "p.log").write_text(f"======== {summary} in 22.77s ========\n")
-    return _main(["fi", "--junit", str(tmp_path / "j.xml"), "--log", str(tmp_path / "p.log"),
-                  "--require-module", "tests/failure_injection", "--require-module", "tests/throwaway"])[0]
+    rc, out = _main(["fi", "--junit", str(tmp_path / "j.xml"), "--log", str(tmp_path / "p.log"),
+                     "--require-module", "tests/failure_injection", "--require-module", "tests/throwaway"])
+    return rc, _fails(out)
 
 
-FI_GOOD = [(f"{m}::test_one", "passed", "") for m in FI_MODULES]
+# The REAL shape of the fi gate run (SR-105): PASSED testcases per module, from the JUnit of the reviewed run
+# (S02_SECURITY_REVIEW §21.1: `129 passed`). Written out here as well, so a change of the pinned map alone fails.
+FI_REAL_SHAPE: dict[str, int] = {
+    "tests/failure_injection/test_atomic_rollback.py": 3,
+    "tests/failure_injection/test_db_outage.py": 1,
+    "tests/failure_injection/test_restart_persistence.py": 1,
+    "tests/failure_injection/test_s02_processes.py": 29,
+    "tests/failure_injection/test_s02_relay_crash.py": 16,
+    "tests/failure_injection/test_s02_relay_delivery.py": 15,
+    "tests/failure_injection/test_s02_scratch_cluster.py": 48,
+    "tests/throwaway/test_srq3_indirect_superuser.py": 16,
+}
+_SC = "tests/failure_injection/test_s02_scratch_cluster.py"
+_PORTS = [f"{_SC}::test_scratch_script_refuses_reserved_ports[{p}]"  # 9 real node ids of one parametrized test
+          for p in ("55432", "55433", "8000", "8001", "58000", "80", "70000", "", "x")]
+FI_GOOD = [(i, "passed", "") for m, n in FI_REAL_SHAPE.items()
+           for i in (_PORTS if m == _SC else []) + [f"{m}::test_shape_{k}" for k in range(n - len(_PORTS) * (m == _SC))]]
+F = len(FI_GOOD)
 
 
-def test_fi_modules_exist() -> None:
-    assert len(FI_MODULES) >= 4, FI_MODULES  # 3 failure-injection modules + the Q-100 (SRQ-3) module
+def test_fi_real_shape_is_the_reviewed_run_and_every_module_is_pinned() -> None:
+    assert cgr.FI_MODULE_CASES == FI_REAL_SHAPE
+    assert sum(FI_REAL_SHAPE.values()) == cgr.FI_MIN_PASSED == F == 129
+    assert sorted(FI_REAL_SHAPE) == FI_MODULES  # exactly the modules on disk: none missing, none unpinned
+    assert {m.rsplit("/", 1)[0] for m in FI_REAL_SHAPE} == set(cgr.S01_IGNORED_DIRS)  # what gate-s01 leaves to gate-fi
 
 
-def test_fi_clean_run_passes(tmp_path: Path) -> None:
-    assert _fi(tmp_path, FI_GOOD, f"{len(FI_GOOD)} passed") == 0
+def test_fi_real_shape_passes(tmp_path: Path) -> None:
+    assert _fi_out(tmp_path, FI_GOOD, f"{F} passed") == (0, [])
 
 
 @pytest.mark.parametrize(
-    "cases,summary,why",
+    "drop",
+    [f"{_SC}::test_shape_0", _PORTS[3], "tests/failure_injection/test_atomic_rollback.py::test_shape_2"],
+    ids=["one-test", "one-parametrization", "one-test-of-a-small-module"],
+)
+def test_fi_one_testcase_missing_fails(tmp_path: Path, drop: str) -> None:
+    mod = drop.split("::")[0]
+    n = FI_REAL_SHAPE[mod]
+    module_fail = (f"check-gate-report: FAIL: floor: module {mod} has {n - 1} PASSED testcase(s), expected exactly {n} "
+                   "(FI_MODULE_CASES; change it only in review)")
+    rc, fails = _fi_out(tmp_path, _without(FI_GOOD, {drop}), f"{F - 1} passed")
+    assert rc == 1 and fails == [module_fail, f"check-gate-report: FAIL: floor: {F - 1} passed < FI_MIN_PASSED {F} (tests "
+                                 "disappeared since the reviewed run; lower the floor only in review)"]
+    # The total padded back in another module: the counts per module still catch it.
+    pad = "tests/throwaway/test_srq3_indirect_superuser.py"
+    rc, fails = _fi_out(tmp_path, _without(FI_GOOD, {drop}, pad_module=pad), f"{F} passed")
+    assert rc == 1 and len(fails) == 2 and module_fail in fails and f"module {pad} has 17 PASSED" in "".join(fails)
+
+
+def test_fi_added_testcase_without_raising_the_count_fails(tmp_path: Path) -> None:
+    extra = f"{_SC}::test_scratch_script_refuses_reserved_ports[443]"
+    rc, fails = _fi_out(tmp_path, [*FI_GOOD, (extra, "passed", "")], f"{F + 1} passed")
+    assert rc == 1 and len(fails) == 1 and f"module {_SC} has 49 PASSED testcase(s), expected exactly 48" in fails[0]
+
+
+@pytest.mark.parametrize("mod", ["tests/failure_injection/test_db_outage.py", "tests/failure_injection/test_s02_processes.py"])
+def test_fi_whole_module_missing_fails_even_if_deleted(tmp_path: Path, monkeypatch, mod: str) -> None:
+    """The file is gone from disk as well, so discovery does not ask for it; the pinned list still does."""
+    repo = tmp_path / "repo"
+    for m in FI_REAL_SHAPE:
+        if m != mod:
+            (repo / m).parent.mkdir(parents=True, exist_ok=True)
+            (repo / m).write_text("")
+    monkeypatch.setattr(cgr, "REPO", repo)
+    n = FI_REAL_SHAPE[mod]
+    cases = [c for c in FI_GOOD if not c[0].startswith(mod + "::")]
+    rc, fails = _fi_out(tmp_path, cases, f"{F - n} passed")
+    assert rc == 1 and len(fails) == 2
+    assert f"module {mod} has 0 PASSED testcase(s), expected exactly {n}" in fails[0] and "< FI_MIN_PASSED" in fails[1]
+
+
+def test_fi_unpinned_module_fails(tmp_path: Path) -> None:
+    new = "tests/failure_injection/test_new.py"
+    rc, fails = _fi_out(tmp_path, [*FI_GOOD, (f"{new}::test_a", "passed", "")], f"{F + 1} passed")
+    assert rc == 1 and len(fails) == 1 and f"module {new} is not in FI_MODULE_CASES" in fails[0]
+
+
+def test_fi_duplicate_testcase_does_not_replace_a_missing_one(tmp_path: Path) -> None:
+    cases = [*_without(FI_GOOD, {_PORTS[0]}), (_PORTS[1], "passed", "")]
+    rc, fails = _fi_out(tmp_path, cases, f"{F} passed")
+    assert rc == 1 and len(fails) == 1 and "appears 2 times, expected once" in fails[0]
+
+
+@pytest.mark.parametrize(
+    "cases,summary,expect",
     [
-        (FI_GOOD[1:], f"{len(FI_GOOD) - 1} passed", "a required module did not run"),
+        ([c for c in FI_GOOD if "test_db_outage" not in c[0]], f"{F - 1} passed",
+         "no passing testcase from tests/failure_injection/test_db_outage.py"),
         ([*FI_GOOD, ("tests/throwaway/test_srq3_indirect_superuser.py::test_s", "skipped", "x")],
-         f"{len(FI_GOOD)} passed, 1 skipped", "a skip"),
-        ([*FI_GOOD, (IDS[0], "skipped", _excluded_msg(EXCL.entries[0]))], f"{len(FI_GOOD)} passed, 1 excluded",
-         "something EXCLUDED in the FI run"),
+         f"{F} passed, 1 skipped", "::test_s skipped"),
+        ([*FI_GOOD, (IDS[0], "skipped", _excluded_msg(EXCL.entries[0]))], f"{F} passed, 1 excluded",
+         "skipped: 'EXCLUDED ("),
         ([*FI_GOOD, ("tests/failure_injection/test_db_outage.py::test_f", "failure", "x")],
-         f"{len(FI_GOOD)} passed, 1 failed", "a failure"),
-        (FI_GOOD, f"{len(FI_GOOD) + 1} passed", "summary disagrees with the JUnit"),
+         f"{F} passed, 1 failed", "::test_f failure"),
+        (FI_GOOD, f"{F + 1} passed", f"log: summary is '{F + 1} passed', expected exactly '{F} passed'"),
     ],
     ids=["module-missing", "skip", "excluded", "failure", "mismatch"],
 )
-def test_fi_bad_run_fails(tmp_path: Path, cases, summary: str, why: str) -> None:
-    assert _fi(tmp_path, cases, summary) == 1, why
+def test_fi_bad_run_fails(tmp_path: Path, cases, summary: str, expect: str) -> None:
+    rc, fails = _fi_out(tmp_path, cases, summary)
+    assert rc == 1 and any(expect in f for f in fails), fails

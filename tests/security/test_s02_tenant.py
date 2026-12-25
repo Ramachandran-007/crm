@@ -1,7 +1,7 @@
 """S02-SEC-36 ... S02-SEC-39: tenant isolation of the command route and the event read (A-01, D-19, D-31). GATE.
 
-End to end over HTTP. Row 38 is the part without the relay PROCESS, and the "relay stopped" case of row 39 is
-vacuous until a relay exists: both parts wait for S02-T5 and are not claimed here.
+End to end over HTTP. Row 38 is the part without the relay PROCESS here; that part, and row 39 with a stopped relay, are in
+``tests/failure_injection/test_s02_relay_delivery.py``.
 """
 
 from __future__ import annotations
@@ -35,6 +35,13 @@ def page(who: Commands, goal: str, **params) -> dict:
     data = r.json()
     assert set(data) == {"goal_id", "events", "next_cursor", "has_more"} and data["goal_id"] == goal
     return data
+
+
+def foreign_events(data: dict, inspector, goal: str) -> list[str]:
+    """The event ids of a page that the ledger does not hold for this goal, in page order. Type and version cannot show a
+    leak: the first event of every goal is ``goal.created`` at version 1."""
+    own = {str(row[0]) for row in inspector.query("SELECT id FROM domain_events WHERE aggregate_id = %s", (uuid.UUID(goal),))}
+    return [e["event_id"] for e in data["events"] if e["event_id"] not in own]
 
 
 def encode(content: dict) -> str:
@@ -109,12 +116,29 @@ def test_event_items_show_no_identity(cast: Cast, inspector) -> None:
     assert [(e["event_type"], e["aggregate_version"]) for e in data["events"]] == [
         ("goal.created", 1), ("goal.paused", 2), ("goal.cancelled", 3)]
     assert all(set(e) == ITEM_MEMBERS for e in data["events"])
+    assert foreign_events(data, inspector, goal) == []
     assert [set(e["data"]) for e in data["events"]] == [{"status"}, *[{"from_status", "to_status", "reason_code"}] * 2]
     columns = "tenant_id::text, actor_id::text, correlation_id::text, trace_id::text"
     private = {v for row in inspector.query(f"SELECT {columns} FROM domain_events WHERE aggregate_id = %s", (uuid.UUID(goal),))
                for v in row if v}
     assert len(private) >= 4
     assert [v for v in private if v in r.text] == []
+
+
+@sec(37)
+def test_the_leak_check_notices_a_foreign_event(cast: Cast, inspector) -> None:
+    """S02_SECURITY_REVIEW section 21.2: a broken event read answers 500 by itself, so no response ever showed that the
+    check would see a leak. Here the check gets real pages with a foreign event put in: of another goal, and of another
+    tenant; added, and swapped for the goal's own event of the same type and version."""
+    goal, sibling, other = cast.goal(), cast.goal(), cast.goal("b")
+    data = page(cast.own, goal)
+    assert len(data["events"]) == 1 and foreign_events(data, inspector, goal) == []  # control: the page as it was
+    for source, stranger in ((page(cast.own, sibling), sibling), (page(cast.own_b, other), other)):
+        foreign = source["events"][0]
+        assert foreign_events(source, inspector, stranger) == []
+        assert [(e["event_type"], e["aggregate_version"]) for e in (foreign, data["events"][0])] == [("goal.created", 1)] * 2
+        for events in ([*data["events"], foreign], [foreign, *data["events"]], [foreign]):
+            assert foreign_events(data | {"events": events}, inspector, goal) == [foreign["event_id"]]
 
 
 @sec(38)
@@ -133,8 +157,10 @@ def test_interleaved_commands_and_event_reads(env, cast: Cast, inspector, tenant
         applied(b.send(g_b, command_body("cancel")), status="cancelled", version=2)
         assert_one_error(a.send(g_b, command_body("pause", 2)), 404, "not_found")
         assert_one_error(a.events(g_b), 404, "not_found")
-        assert [e["event_type"] for e in page(a, g_a)["events"]] == ["goal.created", "goal.paused"]
-        assert [e["event_type"] for e in page(b, g_b)["events"]] == ["goal.created", "goal.cancelled"]
+        seen_a, seen_b = page(a, g_a), page(b, g_b)
+        assert [e["event_type"] for e in seen_a["events"]] == ["goal.created", "goal.paused"]
+        assert [e["event_type"] for e in seen_b["events"]] == ["goal.created", "goal.cancelled"]
+        assert foreign_events(seen_a, inspector, g_a) == foreign_events(seen_b, inspector, g_b) == []
         backends.append(_api_backends(inspector))
     assert set(backends) == {1}, f"API backends per round: {backends}"
 

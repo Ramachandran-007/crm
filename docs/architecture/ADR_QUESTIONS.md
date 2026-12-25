@@ -515,3 +515,13 @@ Security-reviewer answers need no ID: DB design OQ-2, OQ-3, OQ-5 (review §4.5) 
 | Q-172 | `docs/evidence/S02_SECURITY_REVIEW.md` §17; `API_DESIGN.md` §9 | Should `GET /health/ready` also return 503 when `alembic_version` is not the code's head revision, or when the app role lacks its expected grants (read-only checks)? | Open. Default if unanswered: S02 keeps the S01 behaviour (`SELECT 1`); revisit with the S03 deploy profiles. Requests already fail closed. | OWN |
 
 **Next free ID.** As of 2026-12-25 (during S02 code): next free ID is **Q-173**. (This supersedes the note above, which is left as written.)
+
+## Added before the S02 gate (2026-12-25)
+
+| ID | Source | Question | Status | Who |
+|---|---|---|---|---|
+| Q-173 | `tests/gate_exclusions.toml`; S01-ratified §8.5 (Q-98 (SRQ-1)) | The three edge-413 rows of S01-SEC-80 are excluded for S01 only, and the exclusion file becomes invalid once `docs/evidence/S02_GATE.md` exists. S02 still has no edge. Is the exclusion extended to S02, with the same compensating control (S01-SEC-79) and the same expiry (first non-local deployment or G5), or is a local edge built and tested now? | Open. No default: without a ruling the S02 gate cannot be recorded. Orchestrator's recommendation: extend it to S02. | OWN |
+
+**Next free ID.** As of 2026-12-25 (before the S02 gate): next free ID is **Q-174**. (This supersedes the note above, which is left as written.)
+
+**Status of Q-173, 2026-12-25:** decided by the owner: D-52 (`docs/decisions/S02-ratified.md` §6, commit `f2768e0`). The exclusion is extended to S02 and does not carry over to S03. The row above is left as written.

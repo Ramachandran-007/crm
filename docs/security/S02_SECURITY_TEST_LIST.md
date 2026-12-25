@@ -401,3 +401,23 @@ The S01 rows keep their IDs and their meaning (S01 §7 rule 7). Each change belo
   - the contract's NEG-01 … NEG-67 (sha256 `99c252a8…`);
   - the DB design's N-01 … N-51 (sha256 `7fab4d72…`).
 - The roadmap's proposed S02-SEC-01 … -33 were the starting point (§6.3). Their numbers are not kept: this list numbers its own rows, and no `S02-SEC` ID was in use before.
+
+### v1.1 (2026-12-25): corrections and re-issue of the DEPENDS rows (reviewer)
+
+This section changes the rows below. Their IDs stay the same, and no other row changes (§7 rule 3). The text above is left as written.
+
+1. **S02-SEC-19, expected result: corrected.**
+   - "Exit 3" holds for every case except "relay with settings that break the lease rule".
+   - That case is a configuration error, so it exits **2** with the single line `startup_refused:config:<VAR>`, before connecting. This follows the design (N-54) and the CLI.
+   - The list was wrong; the tests follow the design and are right (S02_SECURITY_REVIEW §21.3 point 7).
+   - Everything else in the row is unchanged: one stderr line, no value echoed, no work started.
+2. **Rows that depended on text that now exists.** These rows are re-issued, and each is now **TO IMPLEMENT**. QA has implemented all of them; they ran in the reviewed gates.
+
+| Row | It depended on | That text now exists in |
+|---|---|---|
+| S02-SEC-19, -20 | The owner's D-27 section (§8 item 1) | `docs/decisions/S02-ratified.md` §5, "New connection strings (D-27)" |
+| S02-SEC-30 (fixture part), -31, -32, -45 | The fixture mechanism (§3.2, §8 item 3) | S02_SECURITY_REVIEW §13: `fixture_goal`, only on `revenueos_test` |
+| S02-SEC-51 | The waiting-time limit and the bound decision (§8 item 2) | DB design §3.8: 3600 s (`HELD_EVENT_LIMIT_SECONDS`), and the schema bound `outbox_events_relay_bounded_wait` |
+| S02-SEC-54 | The relay's run command and its log key allowlist (§8 item 4) | DB design §10; `revenueos_workers.jsonlog.LOG_KEYS` |
+
+3. **§8 is closed.** All four of its open items are settled as shown above.

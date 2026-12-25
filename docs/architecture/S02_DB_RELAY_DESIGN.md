@@ -139,7 +139,7 @@ Never by a migration. One new file in the **existing** directory `infra/local` (
 
 Why step B refuses: the S01 tenant policy applies to every role. A purge role with DELETE but without its own two policies deletes **every** key, live or not, of any tenant it names in `app.tenant_id`, and a repeated request would then create a second goal (proven, §8.8).
 
-`env.py` runs `assert_privilege_target_safe` for the relay and purge roles as it does for the app role. Their names are fixed (`revenueos_relay`, `revenueos_purge`) because 0003 writes them into policy text. `REVENUEOS_RELAY_DB_ROLE` and `REVENUEOS_PURGE_DB_ROLE` may only repeat those names; env.py refuses any other value. Every stack that migrates (dev, test, gate, failure injection, CI, package tests) needs step A first. The inspector script must be run again after 0003.
+`env.py` runs `assert_privilege_target_safe` for the relay and purge roles as it does for the app role. Their names are fixed (`revenueos_relay`, `revenueos_purge`) because 0003 writes them into policy text. `REVENUEOS_RELAY_DB_ROLE` and `REVENUEOS_PURGE_DB_ROLE` may only repeat those names; env.py refuses any other value. The same holds for the app role since S02-T8 (SR-100): `REVENUEOS_APP_DB_ROLE` may only be `revenueos_app`, because the API and the relay start only as that role. Every stack that migrates (dev, test, gate, failure injection, CI, package tests) needs step A first. The inspector script must be run again after 0003.
 
 ### 1.6 Connection strings (for the owner to append under D-27)
 

@@ -1482,3 +1482,62 @@ After each case was undone, the tests were green again.
 Not blocking the gate: SR-102 and SR-103, which are due before the pilot profile. SR-101 is met: the direct-call cases pass in gate-fi.
 
 Next finding ID: SR-106.
+
+## 22. S02-T7, T8, row 37, T11 (D-52), the demo target and the performance baseline, 2026-12-25
+
+One verdict per item. My mutation runs used copies and my own project names, after the performance measurement had ended. Every container, volume and copy of mine is removed.
+
+1. **T7 (SR-105): approved, and SR-105 is closed.** Current bytes: `check_gate_report.py` `cdf16d9e49e6` and `test_gate_report.py` `954cd84b7ddd`. They replace the reviewed `77837a6e5499` and `585f2a57402d`; the only change is T11's counts.
+   - The self-tests gave 73 passed.
+   - **Evasion attempts on the real gate-fi JUnit:**
+     - noticed: a removed case, a removal hidden by a case from another module, a duplicate, a moved case, and an extra case;
+     - not noticed, as stated: a swap inside one module. Accepted, like SR-40.
+2. **T8 (SR-100): approved, and SR-100 is closed.** Bytes: `env.py` `c7a8e62d8b9f`, `test_migrations_db.py` `1ec71b65ef62`.
+   - `test_migrations_db.py` gave 64 passed on my own container.
+   - The replaced cases stay covered. The tests show that every non-pinned role name is refused before connecting, without echoing a password, and changes nothing.
+   - `target_role_missing` is still tested through relay and purge.
+3. **Row 37 (`test_s02_tenant.py` `9e64e90821cd`): approved, and the §21.2 gap is closed.**
+   - Module: 28 passed; the 1 error is the S01-SEC-08 setup refusal, caused by the fi faulty API.
+   - A blind leak check (`return []`) turns the new test red.
+   - **Product swap.** With the read's goal filter AND the page builder's own guard (`event_page.py`) both off, the read returned another goal's `goal.created` v1. The id check caught it, and 3 tests were red.
+   - With one of the two off, the API answers 500 by itself.
+4. **T11 (D-52): approved.** Bytes: `gate_exclusions.toml` `5d213513ce0d`, `revenueos_gate.py` `a7101747d546`, `test_gate_exclusions.py` `fb9d6c4d04a4`, `README.md` `937cfcaad5be`.
+   - It matches my specification and the owner's §6 (`f2768e0`). `blocked_reason` is unchanged, the history is cited, and the one `stage` is "S02".
+   - Self-tests: 54 passed.
+   - **Mutation runs.** Each mutation below gave 1–2 red cases:
+
+     | Mutation | Result |
+     |---|---|
+     | expiry at stage 2 | S02 record refused |
+     | expiry at stage 4 | S03 record allowed |
+     | S01 or S03 stage accepted | red |
+     | D-52 check off | red |
+     | top-level D-52 check off | red |
+     | G5 check off | red |
+
+   - Main floor: 1724 collected − 3 = 1721, which equals `S01_MIN_PASSED`.
+   - **SR-106 (low, not blocking).** The expiry pattern `S(\d{2})_GATE\.md` misses `S3_GATE.md`, `s03_gate.md` and `S100_GATE.md`. This was already so for S01. Fail-closed would be any `S<digits>_GATE.md`, case-insensitive. Fix it before S03.
+5. **The Q-173 status line (ADR_QUESTIONS.md `4899486cc32a`): right.** It is appended, and the row is unchanged.
+6. **The `demo-s02` target: approved.** It only calls `infra/local/demo-s02.sh`, which I review when it arrives.
+7. **The performance baseline: approved.** Bytes: `baseline.py` `9df29d90b555`, `BASELINE.md` `490c270d58b3`, `raw.json` `9ef37602850b`.
+   - **Its own stack only.** It runs on its own stack `revenueos-fi-perf`, through each tree's `fi_stack.sh`, and `down` runs in a `finally`. Its SQL goes only into that stack's own container.
+   - **Passwords.** They come from the mode-600 `compose.env` and go only into the environments of the child processes it starts. The logs stay in the state directory, which `down` removes. `raw.json` contains no DSN.
+   - **The gate.** Nothing gate-related is added: no `test_*.py`, and no gate, Makefile target or CI job calls it.
+   - **The claims.** I checked them against `raw.json`: the POST medians, the drain rate of 74.6–89.9 per second, the delay maximum of about 1.02 s, and that `disturbed_by` is empty in all 10 rows. The cause given for the delay, the 1 s poll interval, is labelled as an inference that fits the data.
+8. **The test list: corrected** (v1.1, appended).
+
+**Ready to commit:**
+- one commit: T7 together with T11 (they share `check_gate_report.py` and `test_gate_report.py`);
+- T8;
+- row 37;
+- the test list;
+- the Q-173 status line;
+- the `demo-s02` target;
+- the baseline.
+
+**Still open before S02_GATE.md:**
+- the gate runs on that commit;
+- the demo script (T9);
+- the human gate.
+
+Next finding ID: SR-107.

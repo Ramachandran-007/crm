@@ -269,11 +269,11 @@ Check 7 has two parts:
   also refuses when the role is a tenant-table owner, or a **transitive** member of any superuser
   or BYPASSRLS role.
 
-**The role name is pinned (SR-98).** `REVENUEOS_APP_DB_ROLE` renames the role that migrations grant to; the
-API does not read it. A setting that says which role is the right one could name the relay or the purge
+**The role name is pinned (SR-98).** The API does not read `REVENUEOS_APP_DB_ROLE`, and migrations refuse any
+value of it but `revenueos_app` (SR-100). A setting that says which role is the right one could name the relay or the purge
 role, and the allowlist would then prove nothing. The reviewed grant catalog and the two other processes
-also use the fixed names. So the API does not start in a deployment that renames the app role
-(`REVENUEOS_APP_USER`, `REVENUEOS_APP_DB_ROLE`).
+also use the fixed names. So a deployment cannot rename the app role: with another
+`REVENUEOS_APP_USER` the API does not start.
 
 **Not checked at start-up:** the exact grants (`role_catalog.role_differences`). On a database without
 the schema that comparison reports 44 differences, so the API could not be started before the migration,

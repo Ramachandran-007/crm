@@ -125,3 +125,296 @@ Both commands ran in parallel, after §2 was written:
 Since §2 was written, another agent's untracked file `docs/architecture/S02_COMMAND_CONTRACT.md` has appeared in the working tree. It is outside the commit scope. Stage the four files by name and do not use `git add -A` or `git add .`.
 
 **Verdict: APPROVED TO COMMIT** the four files listed in §2. After this section, the file `docs/evidence/S02_SECURITY_REVIEW.md` is in its final form for this commit.
+
+## 3. Design review: S02 command contract, ADR-011, ADR-012 (2026-12-25)
+
+**Scope.** Three untracked files, on HEAD `513975c`. I did not edit them.
+
+| File | sha256 |
+|---|---|
+| `docs/architecture/S02_COMMAND_CONTRACT.md` (701 lines) | `97b26177d0efd9b4f4e92cc3f6f9a51a9fd92e40964381e0e93b4e4c079e4aa8` |
+| `docs/architecture/adr-011-human-approval-for-risk.md` | `5ef45f4567bc8f8cad8f623f55edfaad0ec289cb58a364cc65440d817605ed6c` |
+| `docs/architecture/adr-012-industry-packs.md` | `8be515cdd59a3106318de4facc2af311c287aa8e0592902d87856302851de887` |
+
+**What I judged it against:**
+- D-26 … D-42, S01-ratified (D-01, D-04, D-19, D-23, §8.2, §8.5) and Q-71/Q-96;
+- `CAPABILITY_POLICY.md` §2, §4 and §6, and `STATE_MACHINES.md` rule 5;
+- the code: `hashing.py`, `jcs.py`, `capabilities.py`, `store.py`, `app.py`, `lifecycle.py` and migration `0001`;
+- my §1.5 points.
+
+`S02_DB_RELAY_DESIGN.md` is not reviewed here (§3.6).
+
+### 3.1 Verdict
+
+**Command contract: not accepted yet. Accepted once SR-71 to SR-73 are fixed in its text.** The design is sound on the points that matter most:
+- Authorization comes before state and existence.
+- Cross-tenant answers are identical 404s.
+- Every applied, no-change and refused command is audited in the right transaction.
+- The resume target is checked against exactly `{planning, running}`.
+- The event read cursor is per goal.
+
+**ADR-011: accepted as Proposed once SR-74 is fixed. ADR-012: accepted as Proposed, no change.** Both are marked Proposed. ADR-012 decides nothing beyond S02 except restrictive principles taken from blueprint ADR-008.
+
+### 3.2 Checks, with evidence
+
+| Topic | Result |
+|---|---|
+| Authorization, no-op success and existence disclosure | **PASS.** Step 4 (tenant status, agent, capability) and step 6a (resume permission) both come before idempotency (7), validation (8) and lookup (9). So a 403 never depends on the goal's state or existence. There is no no-op resume: rule 6 refuses resume of a goal that is not paused, so a supervisor gets the D-35 403 whatever the goal's state. That answers my §1.5 point 2. A no-op pause or cancel needs a role that may pause or cancel anyway. `version_conflict` and `invalid_transition` are reached only after the tenant-scoped 404, so they reveal nothing across tenants. |
+| Second 403 after the body parse (6a) | **Security: acceptable.** It is the earliest point where the command is known, and it runs before the idempotency replay, so a principal who has lost a right cannot get a stored answer (NEG-29). An exactly-`"resume"` match cannot be bypassed by spelling, because step 8 accepts only the three lower-case values. Duplicate `command` members are refused at parse: `jcs.py` raises `json_duplicate_key`, read in the code. It is still a change to the ratified Q-71 order, so the owner must rule (§3.5 O1). |
+| Goal id in the fingerprint | **Needed, and S01 is unchanged.** Scratch run with `apps/api/.venv/bin/python -I` and contracts 0.3.2. The E1 body without a path member gives `40745c3f141ac291407b0a1b0b67b2b24073b0d0fe4daf4439d7422d95fd328b` for every goal. With the path member the two goals give `e28fe216…d0d93527` and `60529740…0973d3372`, exactly the contract's vectors. For `/v1/goals`, a material without a path member equals today's `request_fingerprint` output (`True`), so S01 records and golden vectors keep their values. One gap remains: SR-72. Amending D-01 is the owner's call (O2). |
+| "Command key reused on `POST /v1/goals` gives 500" | **Confirmed, for a 0.3.2 API reading a record a command wrote.** `store.lookup_request` → `_stored(row)` runs before `decide_existing` compares the fingerprint. In the scratch run, `_stored` raises `RuntimeError` for `response_status` 200 and `ValidationError` for 202 with a command summary. Neither is caught before `RequestContextMiddleware`, so the answer is 500 (`app.py` line 322 comment). It cannot happen at HEAD, because the `goal_requests` CHECK allows only 202 (migration `0001` line 108). It becomes real once commands share the table, or after a rollback (merge condition M1). |
+| `reason_code` list (D-34) | **Confirmed by the security reviewer**, with these conditions: (a) the six values of §1.1, with the per-command table, are a closed enum in `packages/contracts`; (b) the field is required; (c) it is never used in any decision (stated in §1.1); (d) a new value needs a contract MINOR, reviewer confirmation, and consumers deployed before producers (§8 already says so). Do **not** tie `security_compliance` to `safety_stop`: a safety stop must never fail on a wrong reason. `review_completed` on resume is only a label, and ADR-011 item 6 keeps it from being an approval. |
+| Refusal reasons (§6.3) and what can be audited (§6.4) | **Confirmed** as the D-36 fixed list. The boundary is right: 404 route, 405, 413, 415 and 401 (including an unknown tenant) have no trusted tenant and stay log-only. 500 and 503 are not refusals. Everything from step 4 on is audited, in the caller's tenant, before the response, with 503 if the audit write fails. That answers my §1.5 point 3. |
+| Audit flooding without a limiter | **Accepted for S02 local only** (SR-75). Each refusal is one fixed-shape record with no request text (§6.2), so the size per request is bounded, but the count is not. |
+| Event read cursor (D-19, D-31) | **PASS in design.** The cursor is opaque, carries the goal id and a per-goal position, must not reveal a number shared between tenants, is checked against the path without a lookup, and is not a permission. That answers my §1.5 point 1. One test is missing: SR-73 (d). |
+| Role override rule | **Confirmed (O8 of the contract).** Two rules win over the S01 union: a token holding `agent` sends no command, and `enterprise_supervisor` blocks resume. This matches `CAPABILITY_POLICY.md` §4 (agent D, supervisor A\*, A\* = D until step-up, §6). The policy itself remains inconsistent across routes: SR-76, owner. |
+| Consumer tolerance (D-29) | **PASS for consumers.** Unknown fields are accepted and dropped inside `payload` only. The envelope is closed, producers are strict, the number rule applies inside unknown fields too, and a dropped field never becomes authority (T2). The text uses D-38 explicitly against blueprint §9.3. **The relay is wrong:** SR-71. |
+| State table | **PASS.** I re-counted: 30 cells, of which 12 applied, 2 no change, 15 refused and 1 decided by §2.2. `paused_budget` follows S01-ratified §8.5 (cancel always possible, alert on an invalid stored state). `blocked` resume is refused, which is stricter than `STATE_MACHINES.md` rule 5 and acceptable as a restrictive default. |
+| The 50 negative cases | **Good, but not sufficient:** SR-73. |
+| ADR-011 | Status Proposed. Items 4 to 7 match D-28, D-32, D-35 and D-36. Two problems: SR-74. |
+| ADR-012 | Status Proposed. Its code facts are true, read in the code: migration `0001` line 81 pins the pack with a CHECK; `GoalType` and `S01_GOAL_TYPES` are in `goals.py`; the example manifest exists; there is no `packs/` directory. It builds nothing in S02. |
+
+### 3.3 Must fix before the design is accepted
+
+| ID | Where | Finding | Exact change |
+|---|---|---|---|
+| **SR-71** (Medium) | Contract §8, consumer rule 1 | "This includes the relay, if it rebuilds the envelope from a row." The consumer function **drops** unknown payload fields. A relay that used it would deliver altered events, so consumers would no longer see what the producer committed. The relay is transport, not a consumer. | Replace the sentence with: "The relay never drops, adds or rewrites a field. It delivers the stored envelope and payload exactly as committed and does not parse the payload with the producer model. Unknown payload fields are dropped only inside each consumer, after delivery." Add the test of SR-73 (i). |
+| **SR-72** (Medium) | Contract §1.3, path member | The protection in NEG-10 depends on every call site passing the path. As described, a call that leaves out `path` for `/v1/goals/{goal_id}/commands` silently gives the old, goal-independent fingerprint. The text also does not say how the goal id is normalised before step 8 has validated it. | Add three rules. (1) `request_fingerprint` raises `ValueError` (a programming error, so 500) unless the `path` keys equal exactly the `{…}` parameters of the template; a template without parameters takes no `path` member. (2) If the path id is not a UUID, a found key is answered 409 without computing a fingerprint; an unused key goes on to 422. (3) A UUID in any letter case is lower-cased and hyphenated before hashing, so the same goal in upper case replays. Golden-vector tests: the two new vectors, and every existing S01 vector unchanged. |
+| **SR-73** (Medium) | Contract §10 | Cases are missing for controls the design relies on. | Add: (a) a body with a duplicate `command` member (`"pause"` then `"resume"`) gives 422 `body_invalid` at parse, never reaching 6a; (b) `SUP` resumes a `running` goal, an unknown goal and a tenant-B goal: three identical 403s with `step_up_unavailable`; (c) `GET …/events` for each role of §3, and for `[business_owner, agent]` as ruled under SR-76; (d) the cursor's decoded content holds only the format version, goal id and per-goal position, and two tenants' goals at the same position give cursors that differ only in the goal id (D-19); (e) the same key value used in tenant A and tenant B gives two independent 200s; (f) the same key with the path id in upper case replays (SR-72); (g) 413, 415 and 401 on the command route write no audit record, and a forced 429 writes exactly one `rate_limited` record; (h) audit records stay within a fixed size whatever the request size, so values that fail validation are stored as `null`; (i) a payload with an unknown field reaches the consumer boundary byte-equal to the committed row (SR-71). |
+| **SR-74** (Low) | ADR-011 | (1) The rollback plan says the route "can be removed without touching S01". The contract's §9 says a plain return to 0.3.2 is unsafe: the old API answers 500 on a key a command stored, and old readers reject the new events. (2) Decision item 3, "An agent never … sends a goal command", decides beyond S02. The policy cell is D today (`CAPABILITY_POLICY.md` §4), but "never" also closes off a later system or agent safety stop, which the roadmap leaves open. | (1) Rollback plan: "Removing the route keeps the 0.4.0 stored-record handling (fingerprint compared before the stored body is parsed) and event readers that accept the three new types. A plain revert to 0.3.2 is not safe (`S02_COMMAND_CONTRACT.md` §9)." (2) Item 3: "In S02 an agent sends no goal command (`CAPABILITY_POLICY.md` §4, D); any change needs a new ADR and an owner ruling." The rest of item 3 stays. |
+
+### 3.4 Must fix before code merges
+
+- **M1** (NEG-13, confirmed in §3.2). The 0.4.0 store compares route and fingerprint **before** it parses a stored body, for both routes. The `goal_requests` CHECK is widened only to the two statuses actually used.
+- **M2** `COMMAND_CHECK_ORDER` is tested to be `ERROR_CHECK_ORDER` with steps 6a, 9, 10 and 11 inserted and the ratified steps in their order, not as an independent list. The three tests §9 names are widened, not weakened.
+- **M3** In consumers, dropped payload fields are **counted** (a metric, no names or values). "May count" becomes "must count", so that a producer bug or tampering, such as T2's foreign `tenant_id`, is visible.
+- **M4** Every point in §3.6 is checked in the review of `S02_DB_RELAY_DESIGN.md`.
+- **M5** The security test list (`S02-SEC-nn`, D-41) is written by me and covers SR-71 to SR-73 before the first S02 code PR.
+- **SR-75** (Low, accepted risk). Unlimited refusal audit without a rate limiter is accepted for local S02 with synthetic data only. **It expires at the first non-local deployment**: by then a limiter must sit in front of the audited refusals, and the 429 audit form must be decided (contract question 6).
+
+### 3.5 Questions only the owner can decide
+
+| # | Question | Security reviewer's position |
+|---|---|---|
+| O1 | Contract Q3: accept the second 403 (6a), which amends the ratified Q-71 order? | No objection. Alternative that needs no amendment: put the command in the route (for example `POST /v1/goals/{goal_id}/commands/resume`), so that step 4 decides it. That changes `CAPABILITY_POLICY.md` §3's single endpoint. |
+| O2 | Contract Q4: amend D-01 so that the fingerprint has a path member? | No objection, with SR-72. Alternative that needs no amendment: a required body field `goal_id` that must equal the path (422 otherwise). The body hash then binds the goal. |
+| O3 | Contract Q1: is it accepted that no resume can succeed through the product in S02 (D-28 with D-33)? | It is consistent. The gate evidence must say that resume success was tested on fixture rows only. |
+| O4 | Contract Q2: is resume of a `planning` or `running` goal refused? | Agree with refusing it (the restrictive reading). |
+| **SR-76** (Low) | A token holding `agent` together with a human role may create and read goals in S01 (union, `capabilities.py`), but may send no command in S02. `CAPABILITY_POLICY.md` §2 says an agent is a separate service identity. Should such a token be refused at authentication on every route? That changes S01 behaviour. | Prefer refusing it at authentication on every route. Until ruled, the contract's command exception stands, and SR-73 (c) records the event-read behaviour. |
+
+### 3.6 Points to check against `S02_DB_RELAY_DESIGN.md` (not reviewed yet)
+
+1. One interrupted-status column holding `accepted`, `planning`, `running`, `awaiting_approval` and `blocked`. Its relation to the stored previous state of `paused_budget` (`STATE_MACHINES.md`): one column or two, never inferred.
+2. The `goals` UPDATE grant covers exactly the columns the transitions write (the roadmap's S02-SEC-01).
+3. The shared key space stays in `goal_requests`, which the D-37 purge covers; there is no second key table.
+4. One transaction holds the goal update, `domain_events`, `outbox_events`, the key record and the audit record. A refusal's audit record goes in its own tenant transaction, and the write succeeds for a suspended tenant.
+5. The audit table: no FK from `goal_id`; the app role may only INSERT (no UPDATE or DELETE); it is tenant-scoped under FORCE RLS; the relay cannot read it.
+6. `domain_events` has a per-goal unique `(goal_id, aggregate_version)`. Pre-S02 `goal.created` rows are backfilled. No global or cross-tenant sequence is exposed through the cursor (D-19).
+7. No path changes `row_version` without writing an event.
+8. The relay forwards payloads unchanged (SR-71). The relay role reads only `outbox_events` and cannot read business data (D-26).
+9. Each new role (relay, purge) has an owner-appended D-27 section before its migration. No `BYPASSRLS` and no `SECURITY DEFINER`.
+
+### 3.7 Not done
+
+- No product code or tests exist for this contract, so locking, races, rollback, audit writes and 404 timing are unverified.
+- My scratch script is `/tmp/claude-0/s/832309527989/scratchpad/s02review/check_fp_store.py`, run with `-I` outside the repository.
+- I did not commit, did not touch containers or `infra/local/.env`, and did not create `S02_GATE.md`.
+- This section issues SR-71 to SR-76. The next free finding ID is SR-77.
+
+## 4. Role-design review under D-26: `S02_DB_RELAY_DESIGN.md` (2026-12-25)
+
+**Scope.**
+- Reviewed: `docs/architecture/S02_DB_RELAY_DESIGN.md` (718 lines, sha256 `499e0446b39ad6d9aa727f431fe50a652d6fa4ca471b8f22da0e7ed5cea78419`), on HEAD `513975c`. I did not edit it.
+- Checked only at the interface: `S02_COMMAND_CONTRACT.md`, which is being revised for SR-71 to SR-74.
+- Checked against: D-26, D-27, D-30, D-37, D-19, Q-74, S01-ratified §8.6, `AGENTS.md`, the S01 tests, and my §3.6 points.
+
+**My own run.** I used my own throwaway container, `s02rev-549d491d`:
+- Image: the pinned `postgres:17.12-bookworm@sha256:1eff563f…dfc50d7`. Setup: the repository's `infra/local/db/init`, a random loopback port in 41000–58999, and random passwords.
+- Afterwards I removed it with `docker rm -f -v` and deleted its password file. `revenueos-local-postgres-1` and `infra/local/.env` were not touched.
+- Migrations: 0001, 0002 and `env.py` are byte-identical to the repository (`cmp`). 0003 is the designer's scratch file, which I read in full. It matches §1.2, §1.4 and §2.
+- Probes: my own scripts in `/tmp/claude-0/s/832309527989/scratchpad/s02review/db/`, `r0`–`r7`. Outputs are in `out_r2.txt` and `out_r3.txt`.
+- I did not use the designer's probe scripts or outputs as evidence. Seed: three tenants with two S01-shaped goals each, plus one goal with an expired key in each of A and B.
+
+### 4.1 Verdict
+
+**Role design: approved after the listed changes.**
+- SR-77 and SR-78 must be fixed in the design text before it is accepted.
+- SR-79 must be fixed, or the owner must accept it explicitly under OQ-6.
+- The relay role is as narrow as the design says. I reproduced every key claim.
+- **Q-74, purge part:** I approve the narrow policy pair (permissive plus restrictive, DELETE only, no SELECT). Condition: SR-77.
+- Building may start once this section's must-fix items are in the design and the owner has appended the two D-27 sections.
+
+### 4.2 What I reproduced (my output)
+
+| Claim | My result |
+|---|---|
+| Migration order and guard (§2.7, F4) | `upgrade head` without roles: `role "revenueos_relay" does not exist`, still at 0002. Without the backfill policies: `check constraint "m0003_all_copied" … is violated`, still at 0002. With step A: head. Ledger 8 = outbox 8; all 14 columns compared, 0 differ; 0 `m0003` policies and 0 `m0003_copied` columns left. **F4 is true:** as the owner, `SELECT count(*) FROM outbox_events` = 0 under FORCE. A new FK to an **empty** RLS-forced parent was added with `convalidated = True` while 8 child rows existed (rolled back). `env.py` runs one transaction (`transaction_per_migration=False`, `transactional_ddl=True`). |
+| Relay, no context | Sees the 7 then 6 unpublished rows of 3 tenants (count, `DISTINCT tenant_id`). `SELECT payload / event_type / actor_id / correlation_id / *`, a `WHERE` on payload, and `UPDATE … RETURNING payload`: all 42501. SELECT on `goals`, `goal_requests`, `tenants`, `audit_log`, `domain_events`, `consumer_inbox` and `alembic_version`: 42501, also with `app.tenant_id` set. UPDATE of `tenant_id`, `aggregate_id`, `occurred_at`, `payload`, `event_type`: 42501. INSERT, DELETE, TRUNCATE, CREATE TABLE, CREATE TEMP TABLE, CREATE FUNCTION: 42501. |
+| Relay, SET ROLE and RLS bypass | `SET ROLE` to app, owner or purge, and `SET SESSION AUTHORIZATION`: 42501. `row_security = off` then SELECT: 42501. Publishing with `now() ± 1 day`: 42501. |
+| Relay sets `app.tenant_id` (F1) | After I committed one published A row: visible with no context 0, with context A 0; un-publish with context A: rowcount 0. The restrictive policy is load-bearing (see the purge row below for the same pattern). |
+| Error and catalog side channels | `WHERE (CASE WHEN published_at IS NOT NULL THEN 1/(attempts-attempts) ELSE 1 END)=1` gives no error, so the RLS quals run before user quals and there is no oracle. A CHECK violation (lease pair) returns 23514 **without** a `Failing row` DETAIL. `pg_stats` for `outbox_events` and `goals`: 0 rows. Another role's query text in `pg_stat_activity`: 0. **Residual:** `pg_stat_user_tables.n_live_tup` and `pg_class.reltuples` show the total rows of `goals`, `goal_requests`, `audit_log` and `outbox_events` across all tenants. `EXPLAIN` shows row estimates. `pg_policies` is readable. This is PostgreSQL's default, and applies to every role (SR-82). |
+| Relay powers the policies cannot stop | **Proven (rolled back):** the relay clears a quarantine (rowcount 1). It marks every unpublished event of tenant B published **without delivery** (rowcount ≠ 0): event suppression by a faulty or compromised relay. The ledger keeps the events, so this is detectable, but nothing detects it yet (SR-78). |
+| App role | Updating B's goal in context A: rowcount 0; own goals: 3. UPDATE of `tenant_id`, `original_intent`, `goal_spec`, `max_model_spend_minor`, `deadline`, `industry_pack`, `created_at`: 42501. `audit_log`: SELECT 42501; INSERT own tenant 1; for B in context A 42501; with no context 42501; for a **suspended** tenant in its own context 1; `INSERT … RETURNING` 42501 (the API must not use RETURNING). UPDATE, DELETE and TRUNCATE on `audit_log`, `domain_events`, `outbox_events`, `goal_requests` and `consumer_inbox`: 42501. Inserting a pre-published outbox row: 42501. Without context the app sees 0 tenants and 0 outbox tenant ids. |
+| OQ-2, both strings in one process | The relay listed 3 tenant ids. The app string, setting each in turn, read the intent of all 8 goals of all 3 tenants. The app role alone cannot enumerate tenants (previous row). So a compromise of the relay process gives read and write of **every tenant**, within the app role's rights. |
+| Purge role | `DELETE FROM goal_requests` with no context: rowcount 2, the expired keys of A and B only. With context A: also 2. `DELETE … WHERE expires_at <= now()`, `WHERE tenant_id = …`, `WHERE ctid = '(0,1)'`, `RETURNING id`, `SELECT 1`: 42501, so no predicate can be used to read anything. DELETE on `goals`, `outbox_events`, `audit_log`, `tenants`, `domain_events`, and UPDATE or TRUNCATE on `goal_requests`: 42501. A second connection is refused (`too many connections for role "revenueos_purge"`). **Restrictive policy dropped (superuser, rolled back), context A:** DELETE 4, the 2 expired keys plus A's 2 live ones. So the restrictive policy is load-bearing. |
+| S01 API on the 0003 schema | An S01-shaped write (goal plus outbox row, no ledger row) fails with `23503 … outbox_events_in_ledger_fk`, and nothing is stored. |
+| Downgrade guards | With an audit row: `m0003_down_audit_empty` violated, stays at head. With a goal that left `accepted`: `m0003_down_no_goal_moved`. With a command key (status 200): `goal_requests_response_status_check`. With none of these: back to 0002, and upgrading again works. After downgrade the app's privileges equal S01 exactly: `tenants` SELECT; `goals`, `goal_requests`, `outbox_events` SELECT and INSERT; `alembic_version` SELECT; no column grants. Only the four S01 policies remain. **But `revenueos_purge` keeps DELETE on `goal_requests`** (SR-77). |
+| D-19 | 0 sequences in `public` at head. |
+| `check_migrations.py` | On the 0003 tree: `5 file(s) scanned, 0 finding(s)`, exit 0, so the claim is **true**. **But the scan is blind** to widening. A probe migration (never applied) with `CREATE POLICY … USING (true)` on `goals`, a permissive `USING (true)` policy on `audit_log` for the relay, table-wide `GRANT UPDATE ON goals TO revenueos_app`, `GRANT SELECT ON audit_log TO revenueos_relay`, `ALTER POLICY goals_tenant_isolation … USING (true)` and `DROP POLICY goal_requests_purge_limit` gave **0 findings**. `NO FORCE`, `GRANT DELETE` and `BYPASSRLS` are caught, 1 finding each (SR-80). |
+
+### 4.3 Must fix before the design is accepted
+
+| ID | Finding | Exact change |
+|---|---|---|
+| **SR-77** (Medium) | **Downgrade, or step B run before 0003, leaves the purge role with DELETE but without its two policies.** The S01 tenant policy applies `TO PUBLIC`, so the purge role then deletes **every** key, live or not, of any tenant it names in `app.tenant_id`. Proven on the downgraded schema: no context 0 rows; context A 3 rows, 2 of them live (rolled back). Deleting a live key breaks D-01: a client retry then creates a second goal. | (1) The 0003 downgrade revokes the purge grant, `REVOKE DELETE ON goal_requests FROM <purge role>`, before it drops the purge policies. A revoke widens nothing. (2) Operator step B refuses unless both `goal_requests_purge` policies exist with the §1.4 text, and step A refuses to grant anything on tables. (3) The purge command's startup check fails if either policy is missing. Add N-41: purge on a downgraded schema deletes 0 rows in any context. |
+| **SR-78** (Medium) | **D-26 now says "documented and audited" and "approved" (C1). The design defines neither.** Its status line still says "reviewed". The relay can mark any tenant's event published without delivering it (proven), and nothing would notice. | (1) Status line: "Nothing here is built until the security reviewer has approved the role design (D-26)". (2) Add a definition of "audited": (a) N-16 becomes a pinned catalog test of the four policies (name, table, role, command, kind, exact text), all table **and column** grants of the three roles, and the role attributes; (b) every relay state change (acknowledge, fail, quarantine, sweep) writes one log record with event id, tenant id and outcome, without payload; (c) a reconciliation check, run by the relay at startup and in run-once mode, alerts on any published outbox row that has no inbox row for every subscribed consumer. Add it as N-42. |
+| **SR-79** (Low) | "Nobody releases a quarantine in S02" (OQ-6) is not enforced: the relay role can clear one (proven). | Add `CREATE POLICY outbox_events_relay_no_release ON outbox_events AS RESTRICTIVE FOR UPDATE TO revenueos_relay USING (quarantined_at IS NULL) WITH CHECK (true)`. Proven in a rolled-back transaction: release 0 rows; quarantining and publishing still 1 row each; quarantined rows stay visible to the claim's hold rule (3 seen). Or the owner accepts the gap explicitly under OQ-6. Either way it goes into the policy count of OQ-1. |
+
+### 4.4 Must fix before code merges
+
+- **SR-80** (Medium). `check_migrations.py` gets a policy-and-grant rule, as in proposed row S02-SEC-31:
+  - any `CREATE`, `ALTER` or `DROP POLICY` whose name and text are not on a pinned allowlist fails. The allowlist is `<table>_tenant_isolation` in the D-05 form, the policies of §1.4 and SR-79, and `m0003_backfill` in 0003 only (created and dropped in the same file);
+  - a table-level `GRANT UPDATE` or `GRANT SELECT` to the app, relay or purge role outside §1.2 fails;
+  - the probe migration of §4.2 is kept as a self-test that must report 6 findings.
+- **SR-81** (Medium). Design §1.7 is incomplete. These S01 assertions must be **widened, not dropped**, and listed in §1.7:
+  - `packages/persistence/tests/test_migrations_db.py`: `TENANT_TABLES` has 4 tables; `test_rls_catalog_is_compliant`; `test_app_role_privileges_are_narrow` and `EXPECTED_APP_PRIVS` use `has_table_privilege`, which **ignores column grants**, so after 0003 the outbox INSERT reads false and the five `goals` UPDATE columns are invisible; `test_upgrade_downgrade_upgrade_cycle` needs step A;
+  - `tests/security/_db.py`: `S01_MINIMUM_TENANT_TABLES`.
+
+  The S02 privilege test compares the full table and column grant set from `information_schema` (as `r5_privs.sql` does) with §1.2 exactly. The `audit_log` exception for S01-SEC-02, -03 and -07 is paired with positive tests: cross-tenant INSERT refused, INSERT without context refused, and the policy in the D-05 form.
+- **M6** The product tests for the design's U rows N-16, N-17, N-24, N-25, N-39 and N-40, and for N-41 and N-42, are in my S02-SEC list (D-41) before the first S02 code PR.
+- **M7** `audit_log` writes must not use `RETURNING` (42501, proven). The S01-shaped write now fails closed (23503), so migration and API ship in one change.
+- **SR-82** (Low, residual, recorded). Row counts per table through `pg_stat_user_tables` and `reltuples`, and `EXPLAIN` estimates, are visible to every role. Add this to design §1.3. Revisit before any pilot with more than one real tenant.
+- **SR-83** (Medium, accepted risk for local S02 only). One relay process holding the relay and app strings is equivalent to all tenants (proven). **It expires at the first non-local deployment.** By then the dispatcher runs as a separate process, or the owner has ruled on a separate design.
+
+### 4.5 Owner questions, with my recommendation
+
+| # | Question | Recommendation and why |
+|---|---|---|
+| OQ-1 | Does one permissive plus one restrictive policy (plus SR-79's) satisfy D-26's "one policy"? | Accept it, because only one policy grants access and the restrictive ones are proven load-bearing narrowers, while the alternative changes signed S01 policies. |
+| OQ-2 | One process with relay and app strings? | Security reviewer: accepted for local S02 as SR-83, because S02 has synthetic data and no deployment; split it before the first non-local deployment. |
+| OQ-3 | App role without SELECT on `audit_log`? | Security reviewer: yes, INSERT only, because nothing reads the audit in S02 and a compromised API then cannot read audit history; S01 tests are compensated as in SR-81. |
+| OQ-4 | Give the purge SELECT (`id`, `expires_at`) for batches (amends D-37)? | No, because one statement is enough at S02 volumes and SELECT would let the purge role read every tenant's keys; revisit with measured volumes. |
+| OQ-5 | The two owner-only policies inside 0003? | Security reviewer: accepted, because F4 is real (reproduced), the policies exist only inside one uncommitted transaction for the owner who could do this anyway, and the CHECK guard plus the leftover check prove the copy. |
+| OQ-6 | Who may release a quarantined event? | Nobody in S02, enforced by SR-79's policy, because no ruled role can both change the row and write an audit record; a later release is an audited operator step. |
+| OQ-7 | Deliver events of a suspended tenant? | Yes in S02, because the only effect is an inbox row; decide again before S03, when delivery starts real work. |
+| OQ-9 | Two new passwords in the owner's `infra/local/.env`. | The owner adds them before the first build, because agents must not read or edit that file; the operator step refuses until they exist. |
+| — | D-27 sections for `REVENUEOS_RELAY_DATABASE_URL` and `REVENUEOS_PURGE_DATABASE_URL` (design §1.6) | The owner appends them before 0003 is written, because D-27 (C2) makes that the owner's checkpoint. |
+| — | "The S01 API cannot create goals on 0003": expand-then-contract instead? | Keep it in S02, because the FK is the only database-level guarantee that every event is in the ledger and the S01 API fails closed (23503, nothing stored); expand-then-contract becomes mandatory from the first non-local deployment. |
+
+### 4.6 §3.6 points
+
+- Points 1–6 and 9 are met. Evidence: column CHECKs with N-22 (from the design); the five `goals` columns and the app privileges (§4.2); `goal_requests` as the only key table; the suspended-tenant audit write; the audit table with no FK, INSERT only, RLS, and no relay read; 0 sequences; per-goal UNIQUE; the backfill proven; no `BYPASSRLS` and no `SECURITY DEFINER` in 0003. D-27 still needs the owner (§4.5).
+- Point 7 (no `row_version` change without an event) cannot be enforced by grants. It rests on N-25 (M6).
+- Point 8 (payload unchanged) is in the design (§3.4 step 2), but N-40 is still unproven (M6).
+
+### 4.7 Not done
+
+- No product code exists. Locking, the soak, crash points K1–K13 and plan timings are the designer's results; I did not re-run them.
+- I did not review the command contract text again.
+- I did not commit and did not create `S02_GATE.md`.
+- This section issues SR-77 to SR-83. The next free finding ID is SR-84.
+
+## 5. Final design re-check: four S02 design documents (2026-12-25)
+
+**Files re-checked** (HEAD `513975c`). All four hashes equal the ones the coordinator gave.
+
+| File | sha256 |
+|---|---|
+| `docs/architecture/S02_COMMAND_CONTRACT.md` (761 lines) | `bea273d26995d9bc4f6368cfff2557cb4de77c417ca01870a5b477a860793a3d` |
+| `docs/architecture/S02_DB_RELAY_DESIGN.md` (927 lines) | `d83cbfcdd358131a6cd1a2209ca4f9cc86dbfe204981bda05c67a8db30a57f5b` |
+| `docs/architecture/adr-011-human-approval-for-risk.md` | `148cf94ff090b3a0f842aba40cc2957644f0f8680347b6d6c4391cc581271f49` |
+| `docs/architecture/adr-012-industry-packs.md` | `8be515cdd59a3106318de4facc2af311c287aa8e0592902d87856302851de887`, unchanged since §3 |
+
+I kept no copies of the versions reviewed in §3 and §4. So I checked each fix by reading the current text, not by a diff. The 0003 scratch file is the exception: against my §4 copy it differs only by the SR-79 policy, the SR-77 `REVOKE` and the matching `DROP POLICY` (`diff`).
+
+### 5.1 Verdict
+
+**The design is accepted, and the five files are approved to commit once the four replacements of §5.4 are made.** They are text-only, and three of them only remove statements that this section makes stale.
+- SR-71 to SR-74, SR-77 and SR-79 are fixed.
+- SR-78 is met except part (c). That part stays **open** as SR-84 (§5.2). It is not closed.
+
+### 5.2 OQ-11: suppressed events (SR-78 (c)), my answer
+
+- **The designer is right.** No S02 role can find a tenant whose events were **all** marked published without delivery. The relay sees only unpublished rows, and the app role cannot list tenants.
+- **The partial check is not enough on its own.** That is the relay's check of the tenants it knows, plus the operator step and the inspector in tests.
+- **No role is widened.**
+- **A narrower mechanism exists, and it prevents the suppression instead of detecting it.** The idea: a delivery receipt checked by the database. I proved it on my own throwaway container (`s02rev-4d8f40c4`, removed), as a schema change applied only there:
+  ```sql
+  ALTER TABLE outbox_events ADD COLUMN delivered_by text NULL;
+  ALTER TABLE outbox_events ADD CONSTRAINT outbox_events_published_needs_receipt
+    CHECK ((published_at IS NULL) = (delivered_by IS NULL));
+  ALTER TABLE outbox_events ADD CONSTRAINT outbox_events_receipt_fk
+    FOREIGN KEY (tenant_id, delivered_by, id) REFERENCES consumer_inbox (tenant_id, consumer, event_id);
+  GRANT SELECT (delivered_by), UPDATE (delivered_by) ON outbox_events TO revenueos_relay;
+  ```
+  Results, all as the relay role:
+
+  | Case | Result |
+  |---|---|
+  | Publish without a receipt | `23514` |
+  | Publish naming a receipt that does not exist | `23503 … Key is not present in table "consumer_inbox"` |
+  | Publish after the app role committed the inbox row in that tenant | rowcount 1 |
+  | Read `consumer_inbox` | still `42501` |
+
+  The foreign key check runs as the table owner and is not limited by row security, so it works across tenants without giving the relay any read right.
+- **Limits.**
+  - It proves one consumer, which is all S02 has (`delivery_probe`). S03 needs a receipt per subscribed consumer.
+  - The relay can still quarantine events, but every quarantine raises an alert.
+  - The relay can learn whether an inbox row exists for an event it already knows: one bit, about metadata it already holds.
+- **SR-84** (Medium, before code merges). Add this receipt to §1.2 (W becomes 9 columns), §2.2, the acknowledgement in §3.5, and N-42. N-42 then expects (b) to be refused by the database. Keep the operator and inspector checks as the second line. Until then SR-78 (c) is partly met and stays open.
+
+### 5.3 Points 1 to 5
+
+| # | Check | Result |
+|---|---|---|
+| — | SR-71 | Fixed: contract §8 rule 1 now uses my wording (the relay never drops, adds or rewrites a field), and §8 rule 3 says "must count". The DB design §3.4 step 2 agrees (`payload::text`). |
+| — | SR-72 | Fixed: §1.3 rules 1–3. |
+| — | SR-73 | Fixed: NEG-51 to NEG-59. NEG-53 records the mixed-token behaviour until SR-76 is ruled. |
+| — | SR-74 | Fixed: ADR-011 item 3 reads "In S02 an agent sends no goal command … any change needs a new ADR and an owner ruling". The rollback plan now has my wording. |
+| 2 | Body `goal_id` alternative for O2 | **The designer is right, and my §3.5 O2 entry was incomplete.** The idempotency replay (step 7) runs before the equality check (step 8). So goal 1's key and body sent to goal 2's path would replay goal 1's stored 200, unless the equality check is moved before step 7. Moving it is itself an amendment of the Q-71 order. So the alternative is *not* "no amendment". It trades a D-01 amendment for a Q-71 amendment plus a duplicated field. I still have no objection to this design with SR-72. |
+| 2 | SR-72 rule 1 changes an S01 test | True. `test_request_fingerprint_binds_method_route_and_body` (`packages/contracts/tests/test_jcs_hashing.py` line 163) calls `/v1/goals/{goal_id}/commands` without a path, and would raise under rule 1. The contract §9 now lists it, with the right change: pass a path, and add a case that expects `ValueError`. The test's purpose (the route binds the fingerprint) is kept, so this widens it and does not weaken it. |
+| 3 | Alignment edits in the contract | §6.1 (refusal audit in its own tenant transaction, written before the response, 503 `dependency_unavailable` if it fails) and §12 point 3 (logged and counted without request content) agree with each other and with DB design §2.8 points 3 and 5. **M1 is correct and more exact than my wording:** "compares principal and fingerprint", because `goal_requests` has no route column and the route is inside the fingerprint. |
+| 4 | The documents agree; no invented rulings | They agree on the five-column `goals` grant, the shared key table, the ledger copy, the interrupted status (including pausing a `blocked` goal), the audit table and the 0.3.x consequences. Neither claims an owner ruling: the contract §11.1 and DB §7.1 both say "The owner has ruled on none of these". Accepted items are attributed to the reviewer (OQ-2, OQ-3, OQ-5, SR-75, SR-83), which is correct. **Gap in what the owner was asked:** the DB design also lists **OQ-4** (purge SELECT), **OQ-9** (two passwords) and the **two D-27 sections** as owner items. They are not among the nine questions sent. The D-27 sections must exist before 0003 is written. |
+| 5 | Spot-check of the new SQL | See below. |
+
+**Spot-check on my own throwaway container** `s02rev-4d8f40c4`:
+- **Setup:** pinned 17.12 image, random port and passwords. I removed it afterwards, and `revenueos-local-postgres-1` was not touched. I used the designer's current 0003, `roles_after.sql` (step B) and `roles_check.sql` (step A check), all read in full before running.
+- **SR-79:** I committed a quarantined row as the relay. Release, publish, reset attempts and change reason each give rowcount 0, both with no context and with context A. The row stays visible to the hold rule (1). The controls work: publish and fail with backoff on a waiting row give rowcount 1.
+- **SR-77, step B:** with `goal_requests_purge_limit` altered to `+ interval '1 day'`, step B gives `step B refused: the two purge policies are missing or differ` and no grant is made (`has_table_privilege` = f). With the policies as designed it grants (t).
+- **SR-77, downgrade:** afterwards the purge role has DELETE = f and there are 0 relay or purge policies. Purge DELETE with no context gives 42501, and with context A gives 42501.
+- **SR-77, step A:** with the grant put back by hand, step A gives `step A refused: the purge role holds DELETE without its two policies`.
+- Upgrading again plus step B works.
+
+### 5.4 Exact replacements before commit
+
+1. `S02_COMMAND_CONTRACT.md` line 3:
+   - Replace: "Security review of 2026-12-25 (`docs/evidence/S02_SECURITY_REVIEW.md` §3): accepted once SR-71 to SR-73 are fixed; the fixes are in this text and wait for the re-check."
+   - With: "Security review: `docs/evidence/S02_SECURITY_REVIEW.md` §3, re-checked in §5 (2026-12-25): design accepted; SR-71 to SR-74 are fixed."
+2. `S02_COMMAND_CONTRACT.md` §9, row "0.3.x **API** on schema 0003":
+   - Replace: "The security reviewer is judging whether an expand-then-contract migration should avoid this"
+   - With: "The security reviewer recommends keeping this in S02 (review §4.5); owner decision pending (`S02_DB_RELAY_DESIGN.md` OQ-10)"
+3. `S02_DB_RELAY_DESIGN.md` line 4:
+   - Replace: "role design approved after the listed changes. SR-77 to SR-79 are now in this text and wait for the re-check. One part of SR-78 cannot be met fully with the S02 roles (F7)."
+   - With: "role design approved after the listed changes; re-checked in §5: SR-77 and SR-79 are fixed, and SR-78 is met except part (c), which stays open as SR-84 (F7, OQ-11)."
+4. `S02_DB_RELAY_DESIGN.md` §7.3, the OQ-11 row:
+   - Replace the row with: "| OQ-11 | SR-78 (c) cannot be complete with the S02 roles (F7, §3.8). | Answered by the security reviewer (review §5.2): the partial check is not enough on its own, and no role is widened. Before code merges, add the delivery receipt of SR-84 (column `delivered_by`, a CHECK, and a foreign key to `consumer_inbox`), so that the relay cannot mark an event published without a committed inbox row. The operator and inspector checks stay as the second line. SR-78 (c) stays open until then | Security reviewer; the owner only if a role must be widened |"
+
+### 5.5 Commit scope, if the replacements are made
+
+- `docs/architecture/S02_COMMAND_CONTRACT.md`
+- `docs/architecture/S02_DB_RELAY_DESIGN.md`
+- `docs/architecture/adr-011-human-approval-for-risk.md`
+- `docs/architecture/adr-012-industry-packs.md`
+- `docs/evidence/S02_SECURITY_REVIEW.md`
+
+Stage them by name. After the replacements, the hashes of the two design documents will differ from §5's table. Only the four replacements may account for that.
+
+This section issues SR-84. The next free finding ID is SR-85. Command results follow in §5.6.
+
+### 5.6 Command results
+
+Both commands ran in parallel, after §5.1 to §5.5 were written:
+- `tests/.venv/bin/pytest tests/ci -q -p no:cacheprovider` → `404 passed in 23.18s`, exit 0.
+- `make scan-secrets` → `secret-scan: PASS (working tree clean; history: no finding outside the 12 baselined fingerprints)`, exit 0. No secret values were printed.
+
+I did not commit, did not create `S02_GATE.md`, and did not touch `infra/local/.env`.

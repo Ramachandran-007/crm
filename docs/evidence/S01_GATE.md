@@ -203,7 +203,7 @@ Step 5 (a forced error leaves no half-commit) is not part of the demo. G4 covers
 - SR-25: tag audit/secret-baseline-7ac2c2f, pushed and protected. SR-22: local-only until the first deployment.
 - Local .env: the only copy on my computer is in my demo clone, and it has new random passwords. The copy in the cloud workspace was not changed. It is throwaway and holds synthetic data only.
 - ROS-009: I ran make demo myself on my own computer. The first run failed, the second passed (§10.2).
-- ROS-010 teach-back: I answered 4 multiple-choice questions in the session, and all 4 matched the system. In my own words: WRITE-ONE-SENTENCE-HERE
+- ROS-010 teach-back: I answered 4 multiple-choice questions in the session, and all 4 matched the system. In my own words: Approved
 - S01 gate decision: Approved.
 - Conditions: before any S02 work is merged to main, agent sessions get their own GitHub account without admin rights, and main requires my approval (SR-54, SR-63).
 - Signed by: ramachandran-007, repository owner, 2026-12-25

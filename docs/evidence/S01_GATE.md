@@ -159,3 +159,39 @@ The hosted run reports exactly the three §8 values: `tests/gate_exclusions.toml
 | Local `.env` rotated | **Owner to do** |
 | ROS-009 demo on a fresh clone, ROS-010 teach-back | **Owner to do** |
 | §7 signature | **Owner to do** |
+
+## 10. Final code head and the owner's demo (appended 2026-12-25)
+
+Appended only; §1–§9 are unchanged. **S01 is still NOT passed until the owner signs §7.**
+
+### 10.1 Hosted CI on the final code head
+
+The §9 run was on `78668fe`. After it, `f84a471` changed the `Makefile` and three scripts in `infra/local/` (§10.2), so CI on `f84a471` is the run that covers the final code and scripts.
+
+| Field | Value |
+|---|---|
+| Run | https://github.com/Ramachandran-007/crm/actions/runs/51745374907 (`pull_request`, attempt 1, 2026-12-25 07:12–07:18Z): **all 7 jobs green** |
+| Head / checked-out merge / `main` | `f84a471b9548bcbdb601e76701d93bf404ad0ae1` / `e0fc0063d682135bd23a33399eaef143d64299ff` / `87036fa7ddccbbe7b460395b10d708cb42ae62b3`; the merge differs from the head only by `docs/evidence/S00_GATE.md` (+8 −0) |
+| S01 gate G1-G3 | **`1286 passed, 1 warning, 3 excluded in 305.41s`**; `check-gate-report [s01]: OK`; audit 0 violations; the three checksums equal §8 (read from the job log, as in §9.3) |
+| S01 gate G4 / A-07 gate | `9 passed in 18.62s` / `14 passed in 5.75s`, audit 0 violations |
+| Other suites | contracts `1195 passed`; persistence `150 passed`; apps/api `776 passed`; QA dev mode `695 passed, 603 skipped`; audit 0 violations; CI rows `405 passed`; pin-check 0 findings; secret scan PASS; no known vulnerabilities |
+
+### 10.2 ROS-009: `make demo` run by the owner
+
+The owner ran it on their own computer (WSL, Ubuntu 22.04, system Python 3.10), in a fresh clone, and pasted the output into the session. The files hold that pasted text, extracted by the orchestrator. Left out: the shell prompt lines and, in run 1, make's own last line (`make: *** [Makefile:223: demo] Error 1`). The security reviewer checked that both files are consistent with the demo at each commit (`S01_SECURITY_REVIEW.md` §19). Who ran them, and on which machine, is the owner's statement; the owner confirms it in §7.
+
+| Run | Commit | Result | File |
+|---|---|---|---|
+| 1 | `ced003c` | **FAIL.** 15 checks as expected; then the connection-log audit crashed on Python 3.10 (`ImportError: cannot import name 'UTC'`), so the demo failed closed. Fixed in `f84a471`: the audit now runs with the project's Python 3.13 (`S01_SECURITY_REVIEW.md` §18). | `docs/evidence/s01_owner_demo/run1-ced003c-FAIL.txt` |
+| 2 | `f84a471` | **PASS.** 15 checks as expected, 0 different; audit ok; `DEMO RESULT: PASS` | `docs/evidence/s01_owner_demo/run2-f84a471-PASS.txt` |
+
+Step 5 (a forced error leaves no half-commit) is not part of the demo. G4 covers it (§10.1).
+
+### 10.3 What is left for §7
+
+| Item | State |
+|---|---|
+| ROS-009 demo on a fresh clone | Reported by the owner (§10.2); the owner confirms in §7 |
+| Local `.env` | `infra/local/.env` in the owner's demo clone was given new random passwords before the first run, with the command the session provided. The session has not seen the values. §6 item 5 (ADR 1) covers **every** local `infra/local/.env` the owner has used, including any earlier working copy. The owner confirms this in §7. |
+| ROS-010 teach-back | **Owner to do** |
+| §7 signature | **Owner to do** |

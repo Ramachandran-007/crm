@@ -1175,3 +1175,69 @@ Cleanup (07:10Z):
 - No re-run was needed.
 - SR-54 (Medium) and SR-63 (Low) remain owner actions.
 - Branch only, never `main`; this is not an S01 pass.
+
+## 19. `S01_GATE.md` §10 and the owner's demo files: pre-commit re-check (2026-12-25, 07:18–07:22Z)
+
+Base: HEAD `f84a471`. Uncommitted: `docs/evidence/S01_GATE.md` `36 0` (one hunk at the end, `@@ -161,0 +162,36 @@`) and the untracked `docs/evidence/s01_owner_demo/` (3 files; `sha256sum -c SHA256SUMS`: 2 × OK). `git diff --stat f84a471 -- tests apps packages .github infra Makefile README.md docs/decisions docs/specs` is empty.
+
+### 19.1 §10.1 against GitHub and my own log download
+- **Run `51745374907`.** `pull_request`, attempt 1, head `f84a471b9548…`, `success`, 07:12:05–07:18:02Z, PR `[1]`. All 7 jobs `success`.
+- **Merge ref.** The G1-G3 log prints `commit: e0fc0063d682…`. `e0fc006` has parents `87036fa` and `f84a471`. Compared with `f84a471`, the only change is `docs/evidence/S00_GATE.md +8 -0`. `main` is `87036fa`.
+- **Scripts.** `f84a471`'s `Makefile`, `demo-s01.sh`, `gate-s01.sh` and `gate-a07.sh` are byte-identical to the files I ran in §18.5.
+- **Every value is in the logs I downloaded:**
+  - G1-G3: `1286 passed, 1 warning, 3 excluded in 305.41s`; `check-gate-report [s01]: OK …`; audit `14210 … 0 violation(s)`; `probe_roles_remaining=0`; `RESULT: PASS`. The three checksums in full equal §8 (`7a3c66e9…87433208`, `88f2815f…8b376fe0`, `2af5ee46…6e61e2a9`).
+  - G4: `9 passed in 18.62s`, `check-gate-report [fi]: OK`.
+  - A-07: `14 passed in 5.75s`, audit 0 violations.
+  - db-tests: `1195 passed`, `150 passed`, `776 passed, 1 warning`, `695 passed, 603 skipped`, `make test: all suites passed`, audit 0 violations.
+  - static: `All checks passed!`, mypy 46 files no issues, `pin-check: 10 file(s) scanned, 0 finding(s)`, `405 passed`.
+  - Secret scan: PASS.
+  - Dependency audit: `No known vulnerabilities found` × 2.
+  - The gate ran on CPython 3.13.14.
+- §10.1 is correct.
+
+### 19.2 The owner's demo files (§10.2)
+**The text is consistent with the demo at those commits.**
+- **Normalised diff.** I replaced UUIDs, timestamps, the fingerprint prefix and the two absolute paths with placeholders, then compared each file with my own §18.5 run of the same scripts under Python 3.10.
+  - `run2-f84a471-PASS.txt` is **identical** to my patched run.
+  - `run1-ced003c-FAIL.txt` is identical to my unpatched run except for one line: my output ends with make's own `make: *** [Makefile:223: demo] Error 1`, which the file does not contain.
+- **Traceback.** It cites `audit_pg_connections.py` line 51, which matches the file. It names `/usr/lib/python3.10/datetime.py`, Ubuntu's system Python 3.10.
+- **Timestamps.** The UUIDv7 time prefixes decode to 06:20:23.629Z (run 1) and 07:17:31.116Z (run 2), which match each run's `created_at`. Run 1 falls between the `ced003c` (05:14Z) and `f84a471` (07:11:58Z) commit times. Run 2 is after the `f84a471` push (CI started 07:12:05Z).
+- **Tenant.** Tenant A `019b1a00-5eed-7000-8000-00000000000a` is the fixed synthetic id from `packages/persistence/src/revenueos_persistence/seed.py:63`.
+- **Limit.** This shows consistency only. The repository cannot show *who* ran the demo, on which machine, or that the clone was fresh. The files are text the owner pasted, extracted by the orchestrator, and anyone running the same commit gets the same text. §10 does not say this, and §10.3 records "Done by the owner" as a fact (C1).
+
+### 19.3 `.env` wording (§10.3)
+- The row correctly leaves the confirmation to the owner. That the session did not see the values is the orchestrator's statement; I cannot check it.
+- Two gaps:
+  - The row does not name *which* `.env` was rotated.
+  - It implies that rotating the demo clone's `.env` settles §6 item 5 / ADR 1 ("the owner rotates the local `infra/local/.env`"). That item concerns every working copy used for a local stack, and those copies include the session checkout at `/home/user/crm/infra/local/.env`. That file was not touched by this change, and I have not read it.
+- This is condition C2.
+
+### 19.4 Public suitability (item 4) and "not passed" (item 5)
+- **Content.** Both files are plain ASCII with no CR characters. Credential patterns (`gh?_`, `eyJ`, `Bearer`, private key, URL password, `password`/`secret`/`token`): 0 hits.
+- **What is in them.**
+  - IPs: only `127.0.0.1`.
+  - `@`: once, in `b2b_technology_services@0.1.0`.
+  - Paths: only `/home/user/revenue-os-demo/…`, a generic path.
+  - Identifiers: synthetic tenant and principal ids, and run timestamps.
+  - Nothing that should not be public.
+- **Secret scan.** `make scan-secrets` with the new files gives `secret-scan: PASS …` (342 files, 37 commits), exit 0.
+- **Not passed.** §10 is append-only (0 removed lines) and says "S01 is still NOT passed until the owner signs §7". Nothing reads as a pass, except that "Done by the owner" pre-fills an attestation that §7 asks the owner to make (C1).
+
+### 19.5 Verdict
+**APPROVE WITH CONDITIONS** (wording in `S01_GATE.md` §10 only; I can confirm by diff with no re-run):
+- **C1:**
+  - In §10.2, add one sentence: the files are the owner's pasted terminal text, extracted by the orchestrator; their consistency with the demo at each commit was checked (`S01_SECURITY_REVIEW.md` §19.2); who ran them and on which machine is the owner's statement, confirmed in §7.
+  - Also name what was left out (the shell prompt lines and, in run 1, make's own `Error 1` line, if the paste had it).
+  - In §10.3, change "Done by the owner (§10.2)" to "Reported by the owner (§10.2); the owner confirms in §7".
+- **C2:** in the §10.3 `.env` row:
+  - Name the file: the `.env` of the owner's demo clone.
+  - Add that §6 item 5 / ADR 1 covers every local `infra/local/.env` the owner has used, including any earlier working copy, and that the owner confirms this in §7.
+
+No finding beyond C1/C2. SR-54 (Medium) and SR-63 (Low) remain owner actions. Runs this round: my log downloads and checks, the normalised diffs, `make scan-secrets` (PASS). No gate was run, because no code, test, CI or infra file changed. Nothing was committed or pushed, and nothing was changed on GitHub. The only file I changed is this one (append).
+
+**19.1 C1/C2 check (2026-12-25, 07:22Z): C1 and C2 accepted; APPROVE FOR COMMIT.**
+- **C1, §10.2.** It now says three things: the files are the owner's pasted text, extracted by the orchestrator; prompt lines were left out, and so was make's `Error 1` line in run 1, which the orchestrator states the paste contained; the reviewer checked consistency (§19). It adds that who ran the demo and where is the owner's statement, confirmed in §7. The opening sentence still describes the run in the owner's terms, but the added sentence qualifies it, which is enough.
+- **C1, §10.3.** The demo row now reads "Reported by the owner (§10.2); the owner confirms in §7".
+- **C2.** The `.env` row now names `infra/local/.env` in the owner's demo clone. It also says §6 item 5 (ADR 1) covers every local `infra/local/.env` the owner has used, including any earlier working copy.
+- **Scope.** `S01_GATE.md` is still one hunk at the end with 0 removed lines. The two demo files and `SHA256SUMS` are unchanged (`sha256sum -c`: 2 × OK; same sums as in §19). Nothing outside `docs/evidence` changed since `f84a471`.
+- **Status.** No re-run was needed. SR-54 (Medium) and SR-63 (Low) remain owner actions. Branch only, never `main`; this is not an S01 pass.

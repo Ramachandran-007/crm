@@ -98,7 +98,36 @@ def tenants() -> Tenants:
 
 
 @pytest.fixture(scope="session")
-def non_vacuity(inspector: Db, tenant_tables: list[TenantTable], tenants: Tenants) -> dict[str, tuple[int, ...]]:
+def s02_precondition_rows(env: Env, inspector: Db, tenants: Tenants) -> None:
+    """One committed ``consumer_inbox`` and one ``audit_log`` row for T_A and for T_B, if there is none yet.
+
+    Goals, keys and events come from the seed and accepted POSTs, as in S01. Inbox rows come from the
+    dispatcher (S02-T5) and audit rows from commands, and neither has to run before the A-07 rows. So they
+    are written here through the real path: as the app role, in that tenant's own context, committed. The
+    inbox row names a real event of the tenant and the consumer ``sec_probe``, which is no product consumer.
+    No event is invented: without one the non-vacuity check below fails."""
+    from ._db import insert_sql, set_tenant
+    from ._rows import build_row
+
+    for tenant in (tenants.a, tenants.b):
+        event = inspector.scalar("SELECT id FROM domain_events WHERE tenant_id = %s ORDER BY id LIMIT 1", (tenant,))
+        for table, parents in (("consumer_inbox", {"domain_events": event}), ("audit_log", {})):
+            count = "SELECT count(*) FROM consumer_inbox" if table == "consumer_inbox" else "SELECT count(*) FROM audit_log"
+            if inspector.scalar(f"{count} WHERE tenant_id = %s", (tenant,)) or (table == "consumer_inbox" and not event):
+                continue
+            conn = connect_app(env.app_database_url, autocommit=False)
+            try:
+                assert set_tenant(conn, str(tenant)).ok
+                conn.execute(*insert_sql(table, build_row(table, tenant, parents)))
+                conn.commit()
+            finally:
+                conn.close()
+
+
+@pytest.fixture(scope="session")
+def non_vacuity(
+    inspector: Db, tenant_tables: list[TenantTable], tenants: Tenants, s02_precondition_rows: None
+) -> dict[str, tuple[int, ...]]:
     """S01-SEC-02: every TENANT_TABLE has >= 1 row for T_A and >= 1 for T_B.
 
     Fails (never skips): a 0-row result on an empty table proves nothing, so the
@@ -113,3 +142,11 @@ def non_vacuity(inspector: Db, tenant_tables: list[TenantTable], tenants: Tenant
             pytrace=False,
         )
     return counts
+
+
+@pytest.fixture
+def cast(env: Env, principals):
+    """The S02 principals (S02_SECURITY_TEST_LIST section 3.2), minted at test time."""
+    from ._s02 import Cast
+
+    return Cast(env, principals)

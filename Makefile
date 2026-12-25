@@ -228,7 +228,7 @@ test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), ap
 	# persistence suite above re-creates the tables, which drops the inspector's grants; the A-07 rows
 	# run in `make gate-a07`). GATE=1: app + inspector URLs, every missing precondition is an error.
 	echo "== test: QA suite tests/ $(if $(GATE_FLAG),(GATE MODE),(dev mode: unavailable implementation is skipped))"
-	$(RUN) --db test --profile test --dsns $(if $(GATE_FLAG),app$(,)inspector,none) env $(GATE_FLAG) \
+	$(RUN) --db test --profile test --dsns $(if $(GATE_FLAG),app$(,)inspector$(,)relay$(,)purge,none) env $(GATE_FLAG) \
 	  tests/.venv/bin/pytest tests -v -rA -p no:cacheprovider --junitxml=$(ART)/s01-junit.xml 2>&1 \
 	  | tee $(ART)/s01-pytest.log || failed+=(qa)
 	if (( $${#failed[@]} )); then echo "make test: FAILED suites: $${failed[*]}" >&2; exit 1; fi
@@ -238,7 +238,7 @@ test-security: ## Security + CI rows (tests/security, tests/ci) from the S01 sec
 	$(need_envfile)
 	$(need_testvenv)
 	mkdir -p $(ART)
-	$(RUN) --db test --profile test --dsns app,inspector env $(GATE_FLAG) \
+	$(RUN) --db test --profile test --dsns app,inspector,relay,purge env $(GATE_FLAG) \
 	  tests/.venv/bin/pytest tests/security tests/ci -rA -p no:cacheprovider --junitxml=$(ART)/security-junit.xml 2>&1 \
 	  | tee $(ART)/security-pytest.log
 

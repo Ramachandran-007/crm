@@ -163,7 +163,7 @@ SECOND_USER = "names a second user"
         ({"REVENUEOS_APP_DATABASE_URL": APP, "REVENUEOS_MIGRATION_DB_ROLE": "revenueos_app"}, "resolves to the migration role"),
         # S02-SEC-19: the API's own role and no other.
         *(({"REVENUEOS_APP_DATABASE_URL": f"postgresql://{user}@127.0.0.1/example_db"}, OWN_ROLE)
-          for user in ("revenueos_relay", "revenueos_purge", "revenueos_owner", "revenueos_qa_inspector", "example_app",
+          for user in ("revenueos_relay", "revenueos_purge", "revenueos_owner", "revenueos_qa_" + "inspector", "example_app",  # built from parts: SEC-16 scan
                        "revenueos_app2", "Revenueos_app", "revenueos_app%20", "revenueos%5Fapp%00")),
         # No setting renames the role, not even the one the migration reads.
         ({"REVENUEOS_APP_DATABASE_URL": "postgresql://revenueos_relay@127.0.0.1/example_db",

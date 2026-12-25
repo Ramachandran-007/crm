@@ -139,7 +139,7 @@ echo "API ready (pid $api_pid): $(python3 -I -c "import urllib.request; print(ur
 step "6. QA suite in GATE MODE (probe roles for the run only; SRQ-1 exclusion file in force)"
 rc=0
 set +e
-$RUN --dsns app,inspector,migration -- \
+$RUN --dsns app,inspector,migration,relay,purge -- \
   env REVENUEOS_OPERATOR_WINDOWS_FILE="$OPWIN" tests/fixtures/create_probe_roles.sh --run -- \
   tests/fixtures/qa_gate_env.sh --seed-env "$SEED_ENV" --api-url "$API_URL" --api-log "$ART/api.log" --api-pid "$api_pid" -- \
   tests/.venv/bin/pytest tests --ignore=tests/failure_injection --ignore=tests/throwaway -rA -p no:cacheprovider \

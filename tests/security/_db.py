@@ -23,8 +23,17 @@ from revenueos_testlib import Db, checked_connect
 # Reviewed allowlist of non-tenant tables in ``public`` (S01_SECURITY_TEST_LIST §3.3).
 NON_TENANT_TABLES = frozenset({"alembic_version"})
 # Floor, not the definition: discovery is catalog-driven, but an S01 schema that
-# lacks any of these is not the schema under test (prevents a vacuous pass).
-S01_MINIMUM_TENANT_TABLES = frozenset({"tenants", "goals", "goal_requests", "outbox_events"})
+# lacks any of these is not the schema under test (prevents a vacuous pass). Widened for schema 0003
+# (S02_SECURITY_TEST_LIST section 5): the four S01 tables plus the three of S02.
+S01_MINIMUM_TENANT_TABLES = frozenset(
+    {"tenants", "goals", "goal_requests", "outbox_events", "domain_events", "consumer_inbox", "audit_log"}
+)
+# SR-81, OQ-3: the ONLY tenant table the app role may not read. SELECT there must be 42501, not "0 rows or
+# 42501"; every other table must answer with 0 rows. Paired with the positive tests of S02-SEC-10.
+APP_CANNOT_SELECT = frozenset({"audit_log"})
+# Q-73: a column the app role MAY update, so an UPDATE probe reaches the policy (rowcount 0) and does not
+# stop at a missing column grant. The app has no UPDATE on any other tenant table (42501).
+APP_UPDATE_COLUMN = {"goals": "status"}
 
 # How PostgreSQL deparses NULLIF(current_setting('app.tenant_id', true), '') (D-05).
 NULLIF_TEXT = "NULLIF(current_setting('app.tenant_id'::text, true), ''::text)"
@@ -107,6 +116,9 @@ def table_columns(db: Db, table: str) -> list[dict[str, Any]]:
 
 
 def first_non_key_column(db: Db, t: TenantTable) -> str:
+    """The column an UPDATE probe touches: the granted one where there is one (Q-73), else the first."""
+    if t.name in APP_UPDATE_COLUMN:
+        return APP_UPDATE_COLUMN[t.name]
     for c in table_columns(db, t.name):
         if c["name"] != t.key and not c["generated"] and c["identity"] != "a":
             return c["name"]
@@ -135,6 +147,7 @@ class Outcome:
     rowcount: int | None = None
     rows: list[tuple] | None = None
     message: str = ""
+    detail: str = ""
 
     @property
     def ok(self) -> bool:
@@ -148,7 +161,7 @@ def run(conn, query, params: tuple | dict = ()) -> Outcome:
     try:
         cur = conn.execute(query, params)
     except psycopg.Error as exc:
-        return Outcome(exc.sqlstate, message=(exc.diag.message_primary or str(exc))[:300])
+        return Outcome(exc.sqlstate, message=(exc.diag.message_primary or str(exc))[:300], detail=exc.diag.message_detail or "")
     rows = cur.fetchall() if cur.description else None
     return Outcome(None, rowcount=cur.rowcount, rows=rows)
 

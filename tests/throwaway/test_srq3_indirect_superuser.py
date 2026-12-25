@@ -21,7 +21,14 @@ rule), and the positive control that must boot is the same login with the chain 
 shows the refusal is caused by the membership chain, not by the probe login, its password or the DSN.
 A black-box test cannot tell ``member_of_superuser`` from ``role_membership``; reported to Backend.
 
-The chain is never granted to ``revenueos_app`` (asserted below from the catalog).
+The chain is never granted to ``revenueos_app`` on this stack (asserted below from the catalog).
+
+S02 (S02-SEC-19): the API now starts only as ``revenueos_app``, so the three probe logins are refused by NAME, before
+the server is asked. They no longer prove the membership rule. The proof is therefore made with the real
+``revenueos_app``, on the second, empty throwaway cluster of ``tests/fixtures/s02_scratch.sh``: the operator gives the
+role one fault (a membership, an attribute, a table), the API must refuse; the operator takes it away, and the same API
+with the same connection string must boot. The name is right in both runs, so only the rules about the connected role can
+make the difference. stderr names only ``db_role``, so ``_role_problems`` reads from the catalog which rule it was.
 
 Guard: this module runs only where ``REVENUEOS_FI_PROJECT`` names a throwaway project
 (``^revenueos-fi(-[a-z0-9]+)*$``) and the inspector DSN points at that project's loopback port
@@ -29,20 +36,26 @@ Guard: this module runs only where ``REVENUEOS_FI_PROJECT`` names a throwaway pr
 the main gate run passes ``--ignore=tests/throwaway`` and the throwaway run covers it
 (``fi_stack.sh run -- pytest tests/failure_injection tests/throwaway``).
 
-Test code never connects as a probe role and never as the superuser: only the API subprocess logs in
-as ``probe_app`` / ``probe_app_ctl`` (inspector password, set by the operator step).
+Test code never connects as the superuser. It connects as a probe login, as ``revenueos_app`` with a membership, or as the
+table owner, only to call the product's role check (SR-101, ``security/_connected_role.py``; two catalog reads, rolled back). Otherwise only the API subprocess logs in
+as ``probe_app`` / ``probe_app_ctl`` / ``probe_app_free`` (inspector password, set by the operator step) and as the
+faulty ``revenueos_app`` of the scratch cluster.
 """
 
 from __future__ import annotations
 
 import os
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 
 from revenueos_testlib import Db, report_blocked
+from security._connected_role import api_check, shared_rule
 from security._proc import RUN_ENV, ApiProcess, Outcome, public_pem, synthetic_public_key
+from security._scratch import Database, scratch_cluster
 
 pytestmark = [
     pytest.mark.security,
@@ -51,6 +64,7 @@ pytestmark = [
     pytest.mark.S01_SEC_68,
     pytest.mark.requires_env(*RUN_ENV, "REVENUEOS_INSPECTOR_DATABASE_URL"),
 ]
+needs_scratch = pytest.mark.requires_env("REVENUEOS_S02_SCRATCH_CMD", "REVENUEOS_FI_PROJECT")
 
 CHAIN = ("probe_app", "probe_a", "probe_b", "probe_su")
 CONTROL = ("probe_app_ctl", "probe_a_ctl", "probe_b_ctl")
@@ -106,9 +120,78 @@ def _dsn_as(user: str) -> str:
 
 
 def _boot(key_file: str, user: str) -> Outcome:
-    case = {"REVENUEOS_ENV": "test", _key_var(): key_file, "REVENUEOS_APP_DATABASE_URL": _dsn_as(user)}
+    return _boot_dsn(key_file, _dsn_as(user))
+
+
+def _boot_dsn(key_file: str, dsn: str) -> Outcome:
+    case = {"REVENUEOS_ENV": "test", _key_var(): key_file, "REVENUEOS_APP_DATABASE_URL": dsn}
     with ApiProcess(case) as api:
         return api.wait()
+
+
+# -- the real app role on the scratch cluster ---------------------------------------------------------
+APP = "revenueos_app"
+_ROLE = "NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION"
+CHAIN_SQL = f"""
+CREATE ROLE probe_su NOLOGIN SUPERUSER;
+CREATE ROLE probe_bypass NOLOGIN NOSUPERUSER BYPASSRLS;
+CREATE ROLE probe_a {_ROLE}; CREATE ROLE probe_b {_ROLE}; CREATE ROLE probe_a_ctl {_ROLE}; CREATE ROLE probe_b_ctl {_ROLE};
+CREATE ROLE probe_c {_ROLE};
+GRANT probe_su TO probe_b; GRANT probe_b TO probe_a; GRANT probe_b_ctl TO probe_a_ctl; GRANT probe_bypass TO probe_c;
+"""
+
+
+@pytest.fixture(scope="module")
+def app_db() -> Iterator[Database]:
+    """The S02 schema on the scratch cluster, plus the probe chains (cluster-wide, gone with the cluster)."""
+    with scratch_cluster() as scratch:
+        db = scratch.new().make_s01().make_s02()
+        db.sql(CHAIN_SQL)
+        yield db
+
+
+def _boot_app(key_file: str, db: Database) -> Outcome:
+    dsn = db.scratch.ok("dsn", "app", db.name).strip()
+    o = _boot_dsn(key_file, dsn)
+    assert (urlsplit(dsn).password or "-") not in o.stdout + o.stderr, "process output contains the app password"
+    _no_secret_output(o)
+    return o
+
+
+def _role_problems(db: Database) -> list[str]:
+    """What the shared startup rules say about ``revenueos_app``, read by the relay role: test code never logs in
+    as a role that carries a fault."""
+    try:
+        from revenueos_persistence.roles import fetch_role_facts, runtime_role_problems
+        from sqlalchemy import create_engine
+        from sqlalchemy.pool import NullPool
+    except ImportError:
+        report_blocked("revenueos_persistence is not installed in the test environment")
+    engine = create_engine("postgresql+psycopg://", creator=lambda: db.connect("relay"), poolclass=NullPool)
+    with engine.connect() as conn:
+        return runtime_role_problems(fetch_role_facts(conn, APP), migration_role="revenueos_owner")
+
+
+def _assert_app_refused(key_file: str, db: Database) -> None:
+    o = _boot_app(key_file, db)
+    assert not o.booted and o.returncode == REFUSAL_EXIT, f"rc={o.returncode} booted={o.booted} ({o.stderr[-300:]!r})"
+    assert not o.port_ever_accepted, "the port accepted a TCP connection before the refusal (H-SEC-1)"
+    assert o.refused_checks() == ["db_role"], o.refused_checks()
+
+
+def _assert_app_boots(key_file: str, db: Database) -> None:
+    assert _role_problems(db) == []
+    o = _boot_app(key_file, db)
+    assert o.booted and o.refused_checks() == [], f"rc={o.returncode} refused={o.refused_checks()} ({o.stderr[-300:]!r})"
+
+
+@contextmanager
+def _fault(db: Database, give: str, take: str) -> Iterator[None]:
+    db.sql(give)
+    try:
+        yield
+    finally:
+        db.sql(take)
 
 
 def _no_secret_output(o: Outcome) -> None:
@@ -159,9 +242,11 @@ def test_srq3_chain_is_provisioned_and_not_vacuous(fi_db: Db) -> None:
     assert app_links == [], f"the probe chain must never be granted to/from revenueos_app: {app_links}"
 
 
-def test_srq3_indirect_superuser_member_refused_db_role(fi_db: Db, key_file: str) -> None:
+@needs_scratch
+def test_srq3_indirect_superuser_member_refused_db_role(fi_db: Db, key_file: str, app_db: Database) -> None:
     """Q-100 (SRQ-3): APP URL logs in as probe_app (3-hop member of a SUPERUSER) -> startup refused with exactly
-    one ``profile_safety_refused:db_role`` line, exit 3, port never accepted, no secret in the output."""
+    one ``profile_safety_refused:db_role`` line, exit 3, port never accepted, no secret in the output. Then the same
+    3-hop chain on ``revenueos_app`` itself: refused the same way, and ``member_of_superuser`` is among the reasons."""
     test_srq3_chain_is_provisioned_and_not_vacuous(fi_db)
     o = _boot(key_file, "probe_app")
     assert not o.booted, "the API booted with an APP role that indirectly holds SUPERUSER"
@@ -169,25 +254,112 @@ def test_srq3_indirect_superuser_member_refused_db_role(fi_db: Db, key_file: str
     assert not o.port_ever_accepted, "the port accepted a TCP connection before the refusal (H-SEC-1)"
     assert o.refused_checks() == ["db_role"], f"expected exactly one db_role refusal, got {o.refused_checks()}"
     _no_secret_output(o)
+    with _fault(app_db, f"GRANT probe_a TO {APP};", f"REVOKE probe_a FROM {APP};"):
+        assert _role_problems(app_db) == ["member_of_superuser", "role_membership"]
+        dsn = app_db.scratch.ok("dsn", "app", app_db.name).strip()  # SR-101: both layers, connected as revenueos_app
+        assert shared_rule(dsn) == api_check(dsn) == ["member_of_superuser", "role_membership"]
+        assert api_check(dsn, without_shared_rule=True) == ["member_of_superuser_or_bypassrls_role"]
+        _assert_app_refused(key_file, app_db)
 
 
-def test_srq3_chain_broken_before_superuser_still_refused_any_membership(fi_db: Db, key_file: str) -> None:
+@needs_scratch
+def test_srq3_chain_broken_before_superuser_still_refused_any_membership(fi_db: Db, key_file: str, app_db: Database) -> None:
     """Observation of the stricter rule: probe_app_ctl (same 2-hop shape, no superuser at the end) is also
     refused with ``db_role``, exit 3, because the API refuses ANY membership (``role_membership``). If this
-    ever boots, the any-membership rule was relaxed and Q-100 (SRQ-3) then rests on ``member_of_superuser`` alone."""
+    ever boots, the any-membership rule was relaxed and Q-100 (SRQ-3) then rests on ``member_of_superuser`` alone.
+    On ``revenueos_app`` the harmless chain gives exactly one reason, ``role_membership``, and is refused."""
     test_srq3_chain_is_provisioned_and_not_vacuous(fi_db)
     o = _boot(key_file, "probe_app_ctl")
     assert not o.booted and o.returncode == REFUSAL_EXIT, f"rc={o.returncode} booted={o.booted}"
     assert o.refused_checks() == ["db_role"], o.refused_checks()
     _no_secret_output(o)
+    with _fault(app_db, f"GRANT probe_a_ctl TO {APP};", f"REVOKE probe_a_ctl FROM {APP};"):
+        assert _role_problems(app_db) == ["role_membership"]
+        _assert_app_refused(key_file, app_db)
 
 
-def test_srq3_control_chain_broken_at_first_link_boots(fi_db: Db, key_file: str) -> None:
-    """Positive control: the same LOGIN, password and DSN shape with the chain broken at its first link
-    (probe_app_free, no membership) is NOT refused: no ``db_role`` line, and it boots (/health/live 200).
-    So the refusal of probe_app is caused by its membership chain, not by the probe login or the DSN."""
+@needs_scratch
+def test_srq3_control_chain_broken_at_first_link_boots(fi_db: Db, key_file: str, app_db: Database) -> None:
+    """Positive control: ``revenueos_app`` with the chain broken at its first link (granted, then revoked; probe_a still
+    reaches the superuser) boots (/health/live 200). So the refusal above is caused by the membership chain, not by the
+    login, its password or the DSN. Until S02 the control was ``probe_app_free``; that login, just as clean, is now refused,
+    because it is not ``revenueos_app`` (S02-SEC-19)."""
     test_srq3_chain_is_provisioned_and_not_vacuous(fi_db)
+    with _fault(app_db, f"GRANT probe_a TO {APP};", f"REVOKE probe_a FROM {APP};"):
+        pass
+    assert app_db.sql("SELECT g.rolname FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid JOIN pg_roles m ON m.oid = a.member "
+                      "WHERE m.rolname IN ('probe_a', 'probe_b') ORDER BY 1") == [["probe_b"], ["probe_su"]], "chain itself is gone"
+    _assert_app_boots(key_file, app_db)
+    dsn = app_db.scratch.ok("dsn", "app", app_db.name).strip()  # SR-101: neither layer has anything against the clean role
+    assert api_check(dsn) == api_check(dsn, without_shared_rule=True) == []
     o = _boot(key_file, FREE)
-    assert "db_role" not in o.refused_checks(), f"control refused with db_role: {o.stderr[-300:]!r}"
-    assert o.booted, f"control did not boot (rc={o.returncode}, refused={o.refused_checks()}, stderr tail {o.stderr[-300:]!r})"
+    assert (o.booted, o.returncode, o.refused_checks()) == (False, REFUSAL_EXIT, ["db_role"]), o.stderr[-300:]
     _no_secret_output(o)
+
+
+@pytest.mark.S02_SEC_19
+@pytest.mark.parametrize(
+    "login, shared, own",
+    [("probe_app", ["member_of_superuser", "role_membership"], ["member_of_superuser_or_bypassrls_role", "not_the_app_role"]),
+     ("probe_app_ctl", ["role_membership"], ["not_the_app_role"]),
+     (FREE, [], ["not_the_app_role"])],
+)
+def test_srq3_connected_check_names_the_problem(fi_db: Db, login, shared, own) -> None:
+    """SR-101: the check called directly as each probe login. ``probe_app_free`` passes the shared rule, so the
+    membership is what the rule refuses; the API's check then refuses it for its name alone."""
+    test_srq3_chain_is_provisioned_and_not_vacuous(fi_db)
+    dsn = _dsn_as(login)
+    assert shared_rule(dsn) == shared
+    assert api_check(dsn) == (shared or ["not_the_app_role"])
+    assert api_check(dsn, without_shared_rule=True) == own
+
+
+@pytest.mark.S02_SEC_19
+@pytest.mark.requires_env("REVENUEOS_MIGRATION_DATABASE_URL")
+def test_table_owner_connected_check_names_the_problem() -> None:
+    """SR-101 (S02_SECURITY_REVIEW section 19 point 2): the check called directly as the table owner, on the throwaway
+    stack only, with the string that ``fi_stack.sh run`` exports."""
+    _throwaway_guard()
+    dsn = os.environ["REVENUEOS_MIGRATION_DATABASE_URL"]
+    u = urlsplit(dsn)
+    if u.hostname != "127.0.0.1" or str(u.port) != os.environ["REVENUEOS_FI_PG_PORT"]:
+        report_blocked("SR-101: the owner string does not point at the throwaway project's loopback port")
+    assert u.username == "revenueos_owner"
+    owner = ["is_migration_role", "owns_databases", "owns_relations", "owns_schemas", "owns_tenant_table"]
+    assert shared_rule(dsn) == api_check(dsn) == owner
+    assert api_check(dsn, without_shared_rule=True) == ["is_migration_role", "not_the_app_role"]
+
+
+@needs_scratch
+@pytest.mark.S02_SEC_19
+@pytest.mark.parametrize(
+    "give, take, reasons",
+    [pytest.param(f"ALTER ROLE {APP} BYPASSRLS;", f"ALTER ROLE {APP} NOBYPASSRLS;", {"bypassrls"}, id="bypassrls"),
+     pytest.param(f"GRANT probe_c TO {APP};", f"REVOKE probe_c FROM {APP};", {"member_of_bypassrls", "role_membership"},
+                  id="transitive-member-of-bypassrls"),
+     pytest.param(f"GRANT revenueos_owner TO {APP};", f"REVOKE revenueos_owner FROM {APP};",
+                  {"member_of_migration_role", "role_membership"}, id="member-of-migration-role"),
+     pytest.param(f"ALTER TABLE goals OWNER TO {APP};", "ALTER TABLE goals OWNER TO revenueos_owner;",
+                  {"owns_tenant_table", "owns_relations"}, id="owns-tenant-table"),
+     pytest.param(f"ALTER ROLE {APP} CREATEROLE;", f"ALTER ROLE {APP} NOCREATEROLE;", {"createrole"}, id="createrole"),
+     pytest.param(f"ALTER ROLE {APP} CREATEDB;", f"ALTER ROLE {APP} NOCREATEDB;", {"createdb"}, id="createdb"),
+     pytest.param(f"ALTER ROLE {APP} REPLICATION;", f"ALTER ROLE {APP} NOREPLICATION;", {"replication"}, id="replication")],
+)
+def test_app_role_with_a_fault_is_refused_and_boots_without_it(key_file: str, app_db: Database, give, take, reasons) -> None:
+    """S01-SEC-20 (Q-65 (ADR-Q6), §8.2) on the connected role: the right name, one fault at a time."""
+    _throwaway_guard()
+    with _fault(app_db, give, take):
+        assert set(_role_problems(app_db)) == reasons
+        _assert_app_refused(key_file, app_db)
+    _assert_app_boots(key_file, app_db)
+
+
+@needs_scratch
+@pytest.mark.S02_SEC_19
+def test_app_role_with_superuser_attribute_is_named_by_the_rule(app_db: Database) -> None:
+    """S01-SEC-20: the rule only, read from the catalog. No process of this suite logs in as a superuser (A-13), so
+    the API is not started here."""
+    _throwaway_guard()
+    with _fault(app_db, f"ALTER ROLE {APP} SUPERUSER;", f"ALTER ROLE {APP} NOSUPERUSER;"):
+        assert _role_problems(app_db) == ["superuser"]
+    assert _role_problems(app_db) == []

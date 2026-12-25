@@ -15,7 +15,8 @@ Rules (S01_SECURITY_TEST_LIST §4.1, S01-SEC-04):
   * All values are synthetic. Text values carry the ``sec-s01-`` marker.
 
 Column knowledge comes from packages/persistence migration 0001_a07
-(tenants, goals, goal_requests, outbox_events).
+(tenants, goals, goal_requests, outbox_events) and 0003_s02_events (domain_events,
+consumer_inbox, audit_log; an outbox row needs its ledger row with the same id).
 """
 
 from __future__ import annotations
@@ -85,7 +86,7 @@ def _goal_requests(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: 
     }
 
 
-def _outbox_events(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str) -> dict[str, Any]:
+def _domain_events(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str) -> dict[str, Any]:
     return {
         "id": uuid.uuid4(),
         "tenant_id": tenant_id,
@@ -101,19 +102,58 @@ def _outbox_events(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: 
     }
 
 
+def _outbox_events(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str) -> dict[str, Any]:
+    """The same 14 envelope columns as the ledger row, and its id (outbox_events_in_ledger_fk)."""
+    row = _domain_events(tenant_id, parents, marker)
+    row["id"] = parents.get("domain_events", row["id"])
+    return row
+
+
+def _consumer_inbox(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str) -> dict[str, Any]:
+    return {
+        "tenant_id": tenant_id,
+        "consumer": "sec_probe",
+        "event_id": parents.get("domain_events", uuid.uuid4()),
+        "outcome": "ignored",
+    }
+
+
+def _audit_log(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str) -> dict[str, Any]:
+    """A refused command: the only outcome that needs no event."""
+    return {
+        "id": uuid.uuid4(),
+        "tenant_id": tenant_id,
+        "request_id": f"req-{marker}",
+        "correlation_id": uuid.uuid4(),
+        "actor_type": "human",
+        "actor_id": "sec-probe-principal",
+        "actor_roles": ["business_owner"],
+        "action": "goal.command",
+        "outcome": "refused",
+        "refusal_reason": "goal_not_found",
+        "error_code": "not_found",
+    }
+
+
 FACTORIES: dict[str, Factory] = {
     "tenants": _tenants,
     "goals": _goals,
     "goal_requests": _goal_requests,
     "outbox_events": _outbox_events,
+    "domain_events": _domain_events,
+    "consumer_inbox": _consumer_inbox,
+    "audit_log": _audit_log,
 }
 
-# Parents a positive-control row needs inserted first, in the same transaction.
+# Parents a positive-control row needs inserted first, in this order, in the same transaction.
 PARENTS: dict[str, tuple[str, ...]] = {
     "tenants": (),
     "goals": (),
     "goal_requests": ("goals",),
-    "outbox_events": ("goals",),
+    "outbox_events": ("goals", "domain_events"),
+    "domain_events": ("goals",),
+    "consumer_inbox": ("goals", "domain_events"),
+    "audit_log": (),
 }
 
 

@@ -86,7 +86,8 @@ def _log(summary: str, listed: list[str] | None = None, count: int | None = None
 
 # The REAL shape of the s01 gate run: PASSED testcases per module, read from the reviewed run's JUnit
 # (S01_SECURITY_REVIEW §12.3 R3: `1273 passed, 3 excluded`, 38 modules), with this module at its current
-# 65 testcases, so the sum equals S01_MIN_PASSED (1286; ruling §12.5(1), C1). The SEC-79
+# 65 testcases, so the sum equalled S01_MIN_PASSED (1286; ruling §12.5(1), C1). S02 widened four of these
+# modules and added 14, so the sum and the floor are now 1706 in 52 modules. The SEC-79
 # compensating testcases carry their real node ids (14 = all 10 of test_input_limits.py + the 4 named
 # test_error_precedence.py cases); every other testcase gets a synthetic name in its real module.
 REAL_SHAPE: dict[str, int] = {
@@ -97,16 +98,20 @@ REAL_SHAPE: dict[str, int] = {
     "tests/acceptance/test_health_and_seed.py": 4,
     "tests/acceptance/test_idempotency.py": 7,
     "tests/acceptance/test_number_rule.py": 41,
+    "tests/acceptance/test_s02_error_precedence.py": 4,
     "tests/acceptance/test_validation.py": 42,
+    "tests/ci/test_check_migrations_reviewed.py": 36,
     "tests/ci/test_ci_checks.py": 43,
     "tests/ci/test_fi_stack_refusals.py": 236,
     "tests/ci/test_gate_exclusions.py": 48,
     "tests/ci/test_gate_report.py": 65,  # 27 reviewed at b3a77b9; 52 after SR-30 (§12.3 R3); 65 after SR-35/36
     "tests/ci/test_p18_ci_profile.py": 12,
-    "tests/contract/test_contracts_s01.py": 230,
-    "tests/security/test_authn.py": 13,
+    "tests/ci/test_records_guard.py": 53,
+    "tests/contract/test_contracts_s01.py": 232,
+    "tests/contract/test_contracts_s02.py": 37,
+    "tests/security/test_authn.py": 15,
     "tests/security/test_authz.py": 7,
-    "tests/security/test_db_roles.py": 4,
+    "tests/security/test_db_roles.py": 12,
     "tests/security/test_errors.py": 12,
     "tests/security/test_fault_hook.py": 1,
     "tests/security/test_forced_429.py": 5,
@@ -119,14 +124,24 @@ REAL_SHAPE: dict[str, int] = {
     "tests/security/test_logging.py": 4,
     "tests/security/test_outbound_disabled.py": 1,
     "tests/security/test_probe_roles.py": 25,
-    "tests/security/test_profile_safety.py": 242,
+    "tests/security/test_profile_safety.py": 245,
     "tests/security/test_rls.py": 14,
     "tests/security/test_routing.py": 20,
+    "tests/security/test_s02_app_role.py": 44,
+    "tests/security/test_s02_audit.py": 7,
+    "tests/security/test_s02_authz.py": 57,
+    "tests/security/test_s02_boot.py": 22,
+    "tests/security/test_s02_idempotency.py": 8,
+    "tests/security/test_s02_purge.py": 4,
+    "tests/security/test_s02_relay_role.py": 20,
+    "tests/security/test_s02_tenant.py": 28,
+    "tests/security/test_s02_transitions.py": 75,
     "tests/security/test_superuser_guard.py": 13,
     "tests/security/test_tenant.py": 11,
     "tests/security/test_tenant_status.py": 16,
     "tests/security/test_tokens_helper.py": 9,
     "tests/security/test_validation_rules.py": 50,
+    "tests/security/unit/test_s02_units.py": 10,
     "tests/security/unit/test_token_clock.py": 16,
 }
 _EP, _IL = "tests/acceptance/test_error_precedence.py", "tests/security/test_input_limits.py"
@@ -253,7 +268,7 @@ def _without(cases, drop: set[str], pad_module: str | None = None):
 
 def test_real_shape_is_the_reviewed_run_and_the_floor_is_defined_once() -> None:
     assert sum(REAL_SHAPE.values()) == cgr.S01_MIN_PASSED  # C1 / SR-35: the floor IS the reviewed count
-    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 38
+    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 52
     assert len(SEC79_ALL) == len(set(SEC79_ALL)) == 14 and len(SEC79_MODULE_REST) + 1 == REAL_SHAPE[_IL]
     refs = cgr.parse_node_refs(EXCL.entries[0].compensating_control)
     assert refs == [f"{_IL}::test_limit_counts_bytes_read", f"{_EP}::test_row1b_413_streaming",

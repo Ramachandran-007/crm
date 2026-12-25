@@ -1,4 +1,4 @@
-# Revenue OS: S01 acceptance and security tests
+# Revenue OS: S01 and S02 acceptance and security tests
 
 Owner: QA workstream. The full plan, traceability and pass/fail rules are in
 [`docs/evidence/S01_TEST_PLAN.md`](../docs/evidence/S01_TEST_PLAN.md).
@@ -16,7 +16,7 @@ are unset skips with `S01 implementation not available: unset ...`. In a gate ru
 | `contract/` | Unit/contract tests of `revenueos_contracts` (CT-001..CT-038; v0.3.2: `db_now`, `PausedBudgetExitDecision`, never-stuck invariant, New York DST regression, `load_spend_window_zone` from the pinned `tzdata`): JCS, number rule, ErrorV1 (13 codes incl. `method_not_allowed` and its `Allow` header), Q-71 (Q-9) `ERROR_CHECK_ORDER` (route 404 and method 405 first), `paused_budget` / `resume_target` / `auto_cancel_due`, spend caps and IST windows, `retry_after_seconds` | the contracts package installed |
 | `acceptance/` | Black-box HTTP (httpx / raw socket) plus read-only PostgreSQL inspection (ACC-xxx). `test_error_precedence.py` = Q-71 (Q-9) §2.5 adjacent pairs (rows 4a/4b/5a/5b on forced instances), N1–N5 and the routing rows R-a…R-d; `test_number_rule.py` = number rule end to end and the all-field-errors rule | running API, DB, synthetic signing key, seeded tenants |
 | `failure_injection/` | Forced rollback (FI-001..003: exactly 503 `dependency_unavailable` + `Retry-After`, nothing committed, key not reserved), restart persistence (FI-010), DB outage (SEC-61(b), outage part of SEC-71) | the above plus `REVENUEOS_FAULTY_API_URL` / `REVENUEOS_RESTART_CMD` / `REVENUEOS_PG_STOP_CMD` + `REVENUEOS_PG_START_CMD`. Run as a **separate invocation** on the throwaway stack (`fixtures/fi_stack.sh run -- ...`), never alongside SEC-08 and never on the shared local/gate stacks (S01-ratified §8.5) |
-| `throwaway/` | Q-100 (SRQ-3): an APP role that reaches a SUPERUSER through a 3-hop membership chain is refused (`db_role`, exit 3); controls: a chain broken before the superuser (still refused, ANY membership is refused) and the same login with no membership (boots) | **only** the throwaway stack (`fixtures/fi_stack.sh`); guarded on `REVENUEOS_FI_PROJECT` and its port, BLOCKED anywhere else. The main gate run passes `--ignore=tests/throwaway` |
+| `throwaway/` | Q-100 (SRQ-3): `revenueos_app` that reaches a SUPERUSER through a 3-hop membership chain is refused (`db_role`, exit 3), and boots once the first link is revoked. The same pair (refused with the fault, boots without it) for BYPASSRLS, a transitive BYPASSRLS membership, membership of the migration role, table ownership, CREATEROLE, CREATEDB and REPLICATION. Runs on the scratch cluster (`fixtures/s02_scratch.sh`), because the API starts only as `revenueos_app` (S02-SEC-19); the probe logins are refused by name | **only** the throwaway stack (`fixtures/fi_stack.sh`); guarded on `REVENUEOS_FI_PROJECT` and its port, BLOCKED anywhere else. The main gate run passes `--ignore=tests/throwaway` |
 | `security/` | S01 security rows (D-07), from `docs/security/S01_SECURITY_TEST_LIST.md`. See the table below | per file |
 | `ci/` | Static CI checks with negative self-tests: `check_migrations.py` (SEC-21), `check_tenant_context.py` (SEC-22), `check_dsn_hygiene.py` (SEC-23, docs included; SEC-86(d) DSN-name scan), `check_no_outbound.py` (SEC-59), `check_probe_roles.py` (SEC-83), gitleaks baseline lint (SEC-85), SR-06/SR-15 self-tests (BLOCKED and collection-time skips fail in gate mode; printed BLOCKED never passes, even under `-s`), `test_gate_exclusions.py` (Q-98 (SRQ-1) exclusion file: fail-closed validation), `test_fi_stack_refusals.py` (the throwaway stack refuses the shared projects/ports, and every CI run except a GitHub-hosted one with the opt-in and the default project, before calling Docker), `test_p18_ci_profile.py` (SEC-68 P18 CI part: no `ci` profile anywhere; suites run with `--profile test`; `gate-a07.sh` and `gate-s01.sh` run everything through one `--profile test` wrapper; every workflow job that calls pytest directly sets `REVENUEOS_ENV: test`), `check_gate_report.py` + `test_gate_report.py` (result check of `make gate-s01` / `make gate-fi`, below) | repository only |
 | `gate_exclusions.toml` | Q-98 (SRQ-1) named exclusion (S01-ratified §8.5): the three exact node ids of S01-SEC-80 / Q-71 (Q-9) N5, each with ruling, compensating control (S01-SEC-79) and expiry. Read only in gate mode, by `revenueos_gate.py` | |
@@ -57,6 +57,34 @@ are unset skips with `S01 implementation not available: unset ...`. In a gate ru
 | `test_forced_429.py` | SEC-88 (forced 429 labelled `forced_<code>` in the access log of the forced instance, matched by request id; none on the normal API; replay and GET during a forced 429, points not request-triggerable) |
 | `_tokens.py`, `_rows.py`, `_db.py`, `_assertions.py`, `_proc.py` | helpers: tokens (REV-13 tamper fix), per-table row factories, catalog probes, ERR/NOLEAK/SAME_BODY, API subprocess and socket inspection |
 
+### S02 rows (`docs/security/S02_SECURITY_TEST_LIST.md`, markers `S02_SEC_01`...`S02_SEC_62`)
+
+| File | Rows |
+|---|---|
+| `security/test_s02_relay_role.py` | 01-07, 16 (delivery columns), 51 (300 s bound), as `revenueos_relay` itself |
+| `security/test_s02_app_role.py` | 08-10, 16, 17, 18 (the S01 write shape is refused) |
+| `security/test_s02_purge.py` | 11, as `revenueos_purge` itself |
+| `security/test_s02_boot.py` | 19 and 20 (API part), 55 (route set) |
+| `security/test_s02_authz.py` | 21, 22, 23 (agent plus human role, D-47), 25 |
+| `security/unit/test_s02_units.py` | 24, unit half of 26 |
+| `security/test_s02_idempotency.py` | 26-29 |
+| `security/test_s02_transitions.py` | 30-34; states the API cannot reach use fixture goals |
+| `security/test_s02_tenant.py` | 36-39 (38 without the relay process) |
+| `security/test_s02_audit.py` | 41-44 (forced by test hook where a fault is needed) |
+| `acceptance/test_s02_error_precedence.py` | 40 |
+| `failure_injection/test_s02_scratch_cluster.py` | 12 (a)-(d), 14, 15, 51 (both checks), mutation half of 01, 04, 05, 06, 11; own empty cluster |
+| `failure_injection/test_s02_relay_delivery.py` | 35, 38 and 39 with the relay running, 44 (relay log), 45-48, 50, 52, 54; real relay processes |
+| `failure_injection/test_s02_relay_crash.py` | 49: K1-K12 (K8 kills PostgreSQL, K11 kills the API inside a command), four relays at once |
+| `failure_injection/test_s02_processes.py` | 12 (e), 13, 19 and 20 (relay and purge), 53, 55 (sockets), S01-SEC-10 and -19 for both processes |
+| `security/_s02.py`, `_s02_checks.py`, `_scratch.py`, `_fixture_goals.py` | helpers: the reviewed catalog (PINNED), principals, evidence; checks shared with the mutation run; fixture goals |
+| `security/_relay.py`, `failure_injection/conftest.py` | helpers: one scratch database per test with the API, relay and purge processes on it. Every run checks the log keys (design 10.6) and that no output holds a secret |
+| `security/_connected_role.py` | SR-101: calls the product's two role checks directly and returns the problem names |
+| `fixtures/s02_scratch.sh` | the empty throwaway cluster (project `<REVENUEOS_FI_PROJECT>-s02`), created and removed by each module that uses it: the four `failure_injection/test_s02_*.py` and `throwaway/`. Its name is fixed, so these modules never run at the same time. `pg-kill` and `pg-start` serve K8. No parent project may have an `-s02` segment (SR-104). If `up` dies before it has written the first line of its env file, `down` refuses that state: then remove the directory `build/fi/<project>-s02` by hand |
+
+A **fixture goal** (`_fixture_goals.py`, approved in `docs/evidence/S02_SECURITY_REVIEW.md` section 13) is written by the app
+role in a state that no S02 product path writes. A test on it is "integration on a fixture goal", never evidence that the API
+reaches that state.
+
 ## Environment variables
 
 DSN variables are **role-named only** (S01-ratified §8). The retired `TEST_`-prefixed DSN
@@ -67,7 +95,10 @@ variables have no alias: if one is set, the run stops with a usage error (exit 4
 | `REVENUEOS_API_URL` | HTTP tests | Base URL of the S01 API, e.g. `http://127.0.0.1:8000` |
 | `REVENUEOS_INSPECTOR_DATABASE_URL` | DB inspection | D-06 inspector `revenueos_qa_inspector` on `revenueos_test` (BYPASSRLS, read-only, never superuser) |
 | `REVENUEOS_APP_DATABASE_URL` | DB-level security rows, boot tests | `revenueos_app` on `revenueos_test` |
-| `REVENUEOS_MIGRATION_DATABASE_URL` | boot tests only | Passed to the API under test to check it refuses the migration role (Q-65 (ADR-Q6)). The suite never opens it itself |
+| `REVENUEOS_RELAY_DATABASE_URL`, `REVENUEOS_PURGE_DATABASE_URL` | S02 role and boot rows | `revenueos_relay` and `revenueos_purge` on `revenueos_test`. The purge role allows one connection at a time |
+| `REVENUEOS_S02_SCRATCH_CMD` | `failure_injection/test_s02_*.py`, `throwaway/` | Set by `fixtures/fi_stack.sh run`: `fixtures/s02_scratch.sh`. Creates and removes its own cluster |
+| `REVENUEOS_RELAY_RUN_CMD`, `REVENUEOS_PURGE_RUN_CMD` | the three relay and purge modules | Set by `fixtures/fi_stack.sh run`: the commands `revenueos-relay` and `revenueos-purge` of the root environment |
+| `REVENUEOS_MIGRATION_DATABASE_URL` | boot tests, SR-101 | Passed to the API under test to check it refuses the migration role (Q-65 (ADR-Q6)). The suite opens it in one case only, in `tests/throwaway`, after the project and loopback-port checks (SR-101) |
 | `REVENUEOS_TOKEN_TENANT_A` / `_B` / `_A_NO_CREATE` | older ACC tests | Pre-minted synthetic bearer tokens |
 | `REVENUEOS_SYNTHETIC_SIGNING_KEY_FILE` | Q-71 (Q-9), number rule, authn, tenant | Synthetic Ed25519 private key (dev only) for minting tokens at runtime |
 | `REVENUEOS_TOKEN_ISSUER` / `_AUDIENCE` / `_KID` | as above | Must equal the API's settings |
@@ -218,10 +249,12 @@ The "no DB write" assertions compare whole-table row counts. Do not use `pytest-
 - All data is synthetic. Markers look like `qa-s01-<uuid>` / `sec-s01-<uuid>`. Seeds may only use RFC 2606/6761 email domains (ACC-070).
 - The acceptance tests never write to the database. Every inspection query runs in a `READ ONLY` transaction as the inspector.
 - Exception (A-06/A-07 DB-level rows only): the security rows connect as `revenueos_app` and *attempt* writes that must be denied; every such attempt runs in a transaction that is rolled back whatever the outcome, and NOWRITE is checked through the inspector.
-- The tests never connect as the local superuser or the owner. A superuser DSN in any DSN variable, or a connection whose role is not what it must be, ends the run with exit code 3. Superuser-looking strings in test code are assembled at runtime.
+- S02 exceptions, all as a runtime role within its own grants, all synthetic, only on `revenueos_test`: the RLS module commits one `consumer_inbox` and one `audit_log` row per tenant if there is none; the purge rows commit expired keys; fixture goals are committed; the relay rows commit delivery receipts and publish a few events that have one. Nothing is left quarantined or unpublishable.
+- `s02_scratch.sh` runs set-up and mutation SQL as the bootstrap superuser over the container's Unix socket, only in its own cluster and only in databases named `s02_*`. Constraints and policies are dropped there and nowhere else.
+- The tests never connect as the local superuser or the owner. One exception for the owner (SR-101, `docs/evidence/S02_SECURITY_REVIEW.md` section 19): on the throwaway stack only, one case calls the product's role check as `revenueos_owner`; it reads the catalog and rolls back. A superuser DSN in any DSN variable, or a connection whose role is not what it must be, ends the run with exit code 3. Superuser-looking strings in test code are assembled at runtime.
 - The boot tests pass DSNs to the API under test; the superuser case points at a local counting listener and asserts zero connections.
 - The tests make no outbound network calls except to the configured local API and local sinks they open themselves.
 - `REVENUEOS_RESTART_CMD`, `REVENUEOS_PG_STOP_CMD`, `REVENUEOS_PG_START_CMD`, `REVENUEOS_API_RUN_CMD` and `REVENUEOS_SEED_CMD` execute local commands. Only the operator running the gate should set them.
 - Probe roles (Q-84 (PROBE-01)) use the `probe_` prefix, exist only on `revenueos_test` and only for the duration of a `--run`; `probe_member` reuses the inspector's local placeholder password (never a real secret).
-- The Q-100 (SRQ-3) chain (`probe_app` -> `probe_a` -> `probe_b` -> `probe_su`, a NOLOGIN SUPERUSER) exists ONLY on the throwaway `revenueos-fi*` project, is created and dropped (verified 0) by `fi_stack.sh` over the container socket, and is never granted to `revenueos_app`. The tests never log in as a probe role; only the API under test does.
+- The Q-100 (SRQ-3) chain (`probe_app` -> `probe_a` -> `probe_b` -> `probe_su`, a NOLOGIN SUPERUSER) exists ONLY on the throwaway `revenueos-fi*` project, is created and dropped (verified 0) by `fi_stack.sh` over the container socket, and is never granted to `revenueos_app` there. On the scratch cluster (`revenueos-fi*-s02`) a chain and single faults ARE given to its own `revenueos_app`; that cluster is removed at the end of the module. Test code logs in as a probe role only to call the product's role check (SR-101); otherwise only the API under test does.
 - `fi_stack.sh` never stops or modifies `revenueos-local` / `revenueos-gate`, never runs `compose down -v` (the base file declares the developer volumes), and removes only its own `<project>_pgdata` volume.

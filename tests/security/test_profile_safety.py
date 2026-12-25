@@ -35,6 +35,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 
+from ._connected_role import api_check, shared_rule
 from ._proc import RUN_ENV, UNSET, ApiProcess, Outcome, key_file_var, public_pem, synthetic_public_key
 
 pytestmark = [pytest.mark.security, pytest.mark.boot, pytest.mark.requires_env(*RUN_ENV)]
@@ -105,7 +106,8 @@ def _dsn_password(dsn: str) -> str | None:
 
 def _no_secret_output(o: Outcome) -> None:
     blob = o.stdout + "\n" + o.stderr
-    for dsn_var in ("REVENUEOS_APP_DATABASE_URL", "REVENUEOS_INSPECTOR_DATABASE_URL", "REVENUEOS_MIGRATION_DATABASE_URL"):
+    for dsn_var in ("REVENUEOS_APP_DATABASE_URL", "REVENUEOS_INSPECTOR_DATABASE_URL", "REVENUEOS_MIGRATION_DATABASE_URL",
+                    "REVENUEOS_RELAY_DATABASE_URL", "REVENUEOS_PURGE_DATABASE_URL"):
         pw = _dsn_password(os.environ.get(dsn_var) or "")
         if pw and len(pw) >= 4:
             assert pw not in blob, f"process output contains the password of {dsn_var}"
@@ -285,6 +287,13 @@ def test_p17_auth_mode_claim_does_not_unlock_synthetic_key(keys) -> None:
 
 # ---------------------------------------------------------------------------
 # Q-65 (ADR-Q6) boot matrix (S01-SEC-20 / P15 and the §8 / §8.2 extensions)
+#
+# Since S02-SEC-19 the API starts only as ``revenueos_app``. The inspector, table-owner and probe_member cases below
+# still have to be refused, but the NAME now refuses them before the server is asked. The rules about the connected role
+# (BYPASSRLS, transitive membership, table ownership) are proven with ``revenueos_app`` itself in
+# ``tests/throwaway/test_srq3_indirect_superuser.py::test_app_role_with_a_fault_is_refused_and_boots_without_it``,
+# and by calling the check directly as each of these roles (``test_q6_connected_check_names_the_problem``, SR-101; the
+# table owner in the same throwaway module).
 # ---------------------------------------------------------------------------
 def _with_user(dsn: str, user: str, password: str | None = None, port: int | None = None) -> str:
     u = urlsplit(dsn)
@@ -381,6 +390,31 @@ def test_q6_transitive_member_of_bypassrls_refused(keys, inspector) -> None:
     assert reach, "probe role is not a transitive (2-hop) member of a BYPASSRLS role; the case would be vacuous"
     dsn = _with_user(os.environ["REVENUEOS_INSPECTOR_DATABASE_URL"], PROBE_MEMBER_ROLE)
     assert_refused(run_case(_base(keys, "test", "synthetic", REVENUEOS_APP_DATABASE_URL=dsn)), "db_role")
+
+
+@sec(20)
+@pytest.mark.S02_SEC_19
+@pytest.mark.requires_env("REVENUEOS_INSPECTOR_DATABASE_URL")
+@pytest.mark.parametrize(
+    "who, shared, own",
+    [("app", [], []),
+     ("inspector", ["bypassrls"], ["not_the_app_role"]),
+     ("probe_member", ["member_of_bypassrls", "role_membership"],
+      ["member_of_superuser_or_bypassrls_role", "not_the_app_role"])],
+)
+def test_q6_connected_check_names_the_problem(who, shared, own) -> None:
+    """SR-101 (binding for S01-SEC-20): both functions, connected as that role, name exactly these problems.
+    ``shared`` is what ``assert_db_role_safe`` finds, which ``assert_db_role_check`` runs first; ``own`` is what the
+    API's second line finds alone. The table owner's case runs on the throwaway stack only:
+    ``tests/throwaway/test_srq3_indirect_superuser.py::test_table_owner_connected_check_names_the_problem``."""
+    dsn = {
+        "app": os.environ["REVENUEOS_APP_DATABASE_URL"],
+        "inspector": os.environ["REVENUEOS_INSPECTOR_DATABASE_URL"],
+        "probe_member": _with_user(os.environ["REVENUEOS_INSPECTOR_DATABASE_URL"], PROBE_MEMBER_ROLE),
+    }[who]
+    assert shared_rule(dsn) == shared
+    assert api_check(dsn) == shared
+    assert api_check(dsn, without_shared_rule=True) == own
 
 
 # ---------------------------------------------------------------------------

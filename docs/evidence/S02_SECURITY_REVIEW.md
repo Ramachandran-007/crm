@@ -1349,3 +1349,136 @@ Next finding ID: SR-102.
 - **K8 in the product suite.** K8 has not been added to the product suite. QA should add it.
 
 Next finding ID: SR-104.
+
+## 19. Three QA decisions: SR-101 problem names, the owner connection, and s02_scratch.sh, 2026-12-25
+
+1. **SR-101: the second membership rule.**
+   - **Decision.** QA's plan is sufficient proof. The rule is a deliberate second line of defence, not dead code, so it needs no finding of its own.
+   - **Why it never fires today.** In `assert_db_role_check`, the shared `assert_db_role_safe` runs first and refuses any membership. So the full function reports `member_of_superuser,role_membership` and never reaches `member_of_superuser_or_bypassrls_role`.
+   - **The full function.** QA asserts that real output.
+   - **The second rule.** QA switches off the shared rule by monkeypatching `revenueos_persistence.assert_db_role_safe`, which the function imports at call time. Then:
+     - the real `revenueos_app`, made a transitive member of a superuser role on the throwaway cluster, must report exactly `member_of_superuser_or_bypassrls_role`;
+     - plain `revenueos_app` with the same switch-off must pass. This is the control against false positives.
+2. **SR-101: connecting as the table owner.**
+   - **A-13 forbids only the superuser.** S01-ratified §5.1(4) says the local superuser is never used by the app or the tests. `revenueos_owner` is NOSUPERUSER NOBYPASSRLS (`10-roles-and-databases.sh`, line 40). It is the migration role that the tests already use.
+   - **Decision.** The owner connection is allowed in QA's direct case, under these limits:
+     - Only on the throwaway or fi cluster, never the local stack.
+     - The connection string comes from the fixture's generated settings, never from a file. `check_dsn_hygiene` must stay at 0 findings.
+     - The case only calls the two checks, expects the refusal `owns_schemas`, and rolls back. It writes nothing.
+     - `s02_scratch.sh dsn` keeps refusing the owner.
+3. **s02_scratch.sh** (`a8d683771c88`) **with fi_stack.sh** (`e2a881ddab78`): **approved, except SR-104.**
+   - **Refusals I ran.** `pg-kill` was refused before any Docker call for the project names empty, unset, `revenueos-local`, `revenueos-gate`, `revenueos-fi;x`, `revenueos-fi/../x`, upper case, a leading space and a trailing `-`. Without its state file, it was refused as "no scratch cluster".
+   - **Compose resolution.** `compose config` (nothing started) resolved project `revenueos-fi-zzrev-s02`, volume `revenueos-fi-zzrev-s02_pgdata` and no `container_name`. A hostile `COMPOSE_PROJECT_NAME=revenueos-local`, in the environment and in the env file, did not change that: `-p` wins.
+   - **The local and gate stacks are out of reach.** The fixed volume `revenueos_local_pgdata` cannot be used, because the fi file requires `${REVENUEOS_FI_VOLUME:?}`. Unsetting the inherited port and volume variables is correct. The new `RUN_CMD` exports are plain binary paths.
+   - **SR-104 (medium, fix before QA's S02 run; derived from the code, not run).**
+     - **The collision.** `fi_stack.sh` accepts the project `revenueos-fi-s02` and keeps it in `build/fi/revenueos-fi-s02` with volume `revenueos-fi-s02_pgdata`. Those are exactly the names `s02_scratch.sh` derives for the parent `revenueos-fi`.
+     - **The effect.** `need_state` passes on the other stack's env file. Then `pg-kill`, `sql` (superuser), `drop-s02-roles` and `down` (volume removed: the label matches) act on that parallel QA stack.
+     - **The fix, in both scripts.** Refuse a project with any `-s02` segment. In `need_state`, also require that the env file's first line is the `s02_scratch.sh` header.
+   - **Freezing.** No freeze is needed now. After the SR-104 fix I re-check only the fix lines against these two hashes.
+
+Next finding ID: SR-105.
+
+## 20. Re-check of SR-104, and the owner URL in `fi_stack.sh run`, 2026-12-25
+
+1. **SR-104 is closed.** Checked against `s02_scratch.sh` `390cc4dd4d0b` and `fi_stack.sh` `8f22ed375620`.
+   - **The -s02 refusal.** Both scripts refuse `revenueos-fi-s02`, `revenueos-fi-x-s02` and `revenueos-fi-s02-x` before any Docker call. `revenueos-fi-s02x` is still allowed, and cannot collide, because every scratch name ends in `-s02`.
+   - **The header check.** A foreign env file is refused by `down` and `pg-kill` ("not written by s02_scratch.sh").
+   - **`down` after a half-finished `up`.** I ran this with my own unused name. When the state directory existed without an env file, or the env file had the header but no container existed, `down` reported containers=0 and volumes=0 and left nothing behind.
+   - **One remaining case, accepted (no finding).** If `up` dies after creating the env file but before writing its first line, `down` refuses. At that point no container or volume exists yet, so the result is a refusal, not damage. QA removes `build/fi/<project>-s02` by hand.
+2. **The owner URL in `fi_stack.sh run`: approved as QA proposes, `export REVENUEOS_MIGRATION_DATABASE_URL="$(mig_url)"`.** No stripping fixture is needed, and nothing proves less. Every process that tests start builds its environment from a list, so none inherits the URL:
+   - the API is started with `env -i` and an explicit list;
+   - the relay and purge bench (`tests/security/_relay.py`) passes only PATH, HOME and LANG plus its own strings;
+   - `_proc.boot_env` passes only the token settings and `REVENUEOS_MIGRATION_DB_ROLE`;
+   - the superuser-guard children strip every `*DATABASE_URL`;
+   - `s02_scratch.sh migrate` uses `env -i`.
+
+   **No test relies on its absence.** The only "absent" case, Q6 `app-role-owns-tables`, sets UNSET itself, and the relay's other-URL cases set their values explicitly. The relay and purge URLs are already exported the same way.
+
+   **Conditions.**
+   - Test code opens the URL only in `tests/throwaway`, after `_throwaway_guard` and the loopback-port check. `guard_dsn` keeps refusing the owner everywhere else.
+   - Q6 `app-url-is-migration-url` now runs in gate mode, and must pass there.
+
+Next finding ID: SR-105.
+
+## 21. Pre-commit review of S02-T6 (QA's final tests) and the gate changes, 2026-12-25
+
+**Verdict: approved to commit.** This covers QA's 38 files, which are unchanged from the list the coordinator sent (`files_before.sha`, sha256 `03d088fb6e42`; all 38 still match). It also covers the coordinator's changes:
+
+| File | sha256 (first 12) |
+|---|---|
+| `check_gate_report.py` | `1d17f329faf8` |
+| `test_gate_report.py` | `9c8ea4c8f56d` |
+| `gate-s01.sh` | `7bb7eefb560d` |
+| `Makefile` | `d2ab568f4c88` |
+| `gate-a07.sh` | `44f02c4e0330` |
+| `apps/api/tests/test_keys_and_guard.py` | `ae8badf66222` |
+
+### 21.1 How I checked
+
+- **A copy of the product.** I copied the tree to my scratch directory and gave it its own environment and test environment (`uv`, offline). The stack was my own `fi_stack.sh` project `revenueos-fi-rv1`, on my own ports.
+- **Baseline.** The nine S02 modules under `tests/security` gave 263 passed. The two that did not pass fail only because of the fi environment: there is no seed command, and the faulty API is running. Both pass in gate-s01.
+- **Logs read.** gate-s01: 1706 passed, 3 excluded, 0 violations. gate-fi: 129 passed.
+- **Clean-up.** The stack, its scratch cluster and the copy are removed, with 0 containers and 0 volumes left.
+
+### 21.2 Each risky row turns red when its control is broken
+
+Every mutation was made in the copy or on my own stack, one at a time, and undone afterwards.
+
+| Row | Control broken | How the test failed |
+|---|---|---|
+| 10 | Inbox tenant policy `WITH CHECK (true)` | An inbox row of T_B was accepted |
+| 01, 02 | Relay granted SELECT on `payload` | The catalog differs; `SELECT payload` was allowed |
+| 04 | Both relay policies `true` | A published row was visible |
+| 05 | `no_release` set to `true` | Release rowcount 1 |
+| 06 | Receipt foreign key removed | A receipt with no inbox row was accepted |
+| 11 | Both purge policies `true` | 97 rows deleted, not 4. Step B already refuses this mutation in a migration. |
+| 23 (D-47) | Mixed-token check off | 202, not 401 (13 cases) |
+| 26, 29 | Fingerprint compare removed | 200, not 409 |
+| 30 | Terminal check off | 8 cells failed |
+| 42 | Refusal-audit failure swallowed | 409, not 503 |
+| 48 | Repeated claim conditions removed | 18 double wins in 200 rounds |
+| 49 (K9) | Retry split removed | Good events were quarantined |
+| A-07 widened to `domain_events` | Tenant policy `USING (true)` | `test_rls` failed: "124 rows visible without tenant context" |
+
+After each case was undone, the tests were green again.
+
+**One gap.** When I made the event read ignore the goal, the API answered 500 itself. So row 37's assertion that a leak is seen was not exercised. The control does fail closed.
+
+**MUT rows.** My mutation parts of rows 01, 04, 05, 06, 11 and 48 are done by the table above. QA's own mutation halves pass in gate-fi.
+
+### 21.3 Points 3 to 7, and the scan
+
+3. **Nothing weakened in the S01 rows.**
+   - Comparing HEAD with the new tree, no test node ID was lost: 1414 nodes before, 1826 now.
+   - Collected per module, HEAD to now: `test_rls` 14→14, `test_db_roles` 4→12, `test_profile_safety` 242→245, `test_srq3` 4→16, `test_authn` 13→15.
+   - **`test_rls`.** The only exception is `audit_log`, which is checked to be exactly 42501. The role-bound policies are exempted only when they match exactly.
+   - **Row growth.** It now also counts `domain_events`, `consumer_inbox` and `audit_log`.
+   - **SRQ-3.** The positive control is now the real `revenueos_app`, and `probe_app_free` is shown to be refused.
+4. **The §20 conditions hold.**
+   - Only `tests/throwaway` opens the owner URL, after `_throwaway_guard` and the port check.
+   - Elsewhere the variable is a name, or a value handed to the API boot case.
+5. **The relay and purge URLs in the main run cost no proof.**
+   - The API is started with the app URL only. Every process that tests start builds its environment from an allowlist.
+   - Rows 02 to 07 now run in gate-s01, rather than reporting BLOCKED.
+   - `_no_secret_output` now also checks the relay and purge passwords.
+6. **SR-105 (medium, before S02_GATE.md): gate-fi needs a floor.** It has no passed-count minimum and no per-module counts, so a dropped parametrization there would pass unnoticed. Pin a floor of 129 and per-module counts in `check_gate_report.py`, as gate-s01 has with 1706.
+7. **Row 19: exit 2 is right.** The design (N-54) and the CLI treat bad lease settings as a configuration error: exit 2, `startup_refused:config:<VAR>`. My list's exit 3 is wrong for that one case.
+   - The dependencies of rows 19 and 20 (S02-ratified §5, D-27), row 51 (the 3600 s limit, design §3.8) and row 54 (`LOG_KEYS`) now exist.
+   - I correct the list in its own dated section.
+8. **The inspector scan (gate-a07).** The final version is right: all of `apps/api`, plus `apps/workers/src` only.
+   - The rule protects what can ship. The workers wheel packages only `src`, and that holds no inspector name.
+   - The workers test kit uses the inspector on its own throwaway stack, as `tests/` does, so it stays unchanged.
+   - In `test_keys_and_guard.py` the name is built from parts. That is acceptable: it is a refusal case, it follows the file's own superuser example, and it carries a comment. An exact allowance would only be needed if more such cases appear.
+
+### 21.4 Still missing before S02_GATE.md
+
+- **SR-105:** the gate-fi floor.
+- **SR-100:** the app role pin in `env.py`. It is still open: `env.py` still reads `REVENUEOS_APP_DB_ROLE`.
+- **My test list:** the dated correction section (row 19's exit code and the stale dependency notes of rows 19, 20, 51 and 54).
+- **gate-a07 rerun.** I have not seen its result.
+- **A gate-s01 and gate-fi run on the commit itself.**
+- **The owner's human gate.**
+
+Not blocking the gate: SR-102 and SR-103, which are due before the pilot profile. SR-101 is met: the direct-call cases pass in gate-fi.
+
+Next finding ID: SR-106.

@@ -130,6 +130,7 @@ MARKERS = {
     "number_rule": "contract-wide number rule over HTTP (S01-ratified §8.2)",
     "boot": "starts the API with REVENUEOS_API_RUN_CMD in a subprocess (integration)",
     **{f"S01_SEC_{n:02d}": f"S01_SECURITY_TEST_LIST row S01-SEC-{n:02d}" for n in range(1, 89)},
+    **{f"S02_SEC_{n:02d}": f"S02_SECURITY_TEST_LIST row S02-SEC-{n:02d}" for n in range(1, 63)},
 }
 
 

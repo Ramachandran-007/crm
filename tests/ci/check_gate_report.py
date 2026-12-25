@@ -74,7 +74,7 @@ EXCLUDED_ID_RE = re.compile(r"^EXCLUDED (tests/\S+)$")
 #    is changed in review) UNION every test module (``test_*.py`` or ``*_test.py``, pytest's default
 #    ``python_files``; SR-38) found under ``tests/`` outside the directories the s01 run ignores (so a NEW
 #    module that is ``--ignore``d or ``collect_ignore``d also fails). The pinned list is the 38 modules of
-#    the reviewed gate run (S01_SECURITY_REVIEW §11.3 R2/R3, §12.3 R3).
+#    the reviewed S01 gate run (S01_SECURITY_REVIEW §11.3 R2/R3, §12.3 R3) plus the 14 that S02 added.
 # 2. Minimum passed: S01_MIN_PASSED = the REVIEWED passed count of ``make gate-s01`` on the commit under
 #    test, with NO margin (ruling S01_SECURITY_REVIEW §12.5(1), condition C1 / SR-35). Derivation: the
 #    reviewer reproduced ``1273 passed, 3 excluded`` on ``b3a77b9`` + the SR-30 diff (§12.3 R3; QA R43);
@@ -88,6 +88,8 @@ EXCLUDED_ID_RE = re.compile(r"^EXCLUDED (tests/\S+)$")
 #    copy ``.env.example``, which has the same two port keys), and because the floor equals the reviewed
 #    count, a run missing those 12 cases fails, naming the count. (An earlier floor of 1248 sat below the
 #    tree under review and did NOT catch that, nor 25 removed testcases: §12.1 SR-35, probes P10/P14/P15/P17.)
+#    S02 raises the floor from 1286 to 1706: 38 S01 modules with 1301 passed (none lost a testcase; 15 were
+#    added) and 14 new modules with 405. Per module: ``REAL_SHAPE`` in ``test_gate_report.py``.
 # 3. Compensating testcases: S01_COMPENSATING_CASES pins, per test reference, the exact number of PASSED
 #    testcases the Q-98 (SRQ-1) compensating control (S01-SEC-79) must have in the run (SR-36). The
 #    references parsed from every exclusion's ``compensating_control`` must EQUAL the map's keys (an
@@ -103,13 +105,17 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/acceptance/test_health_and_seed.py",
     "tests/acceptance/test_idempotency.py",
     "tests/acceptance/test_number_rule.py",
+    "tests/acceptance/test_s02_error_precedence.py",
     "tests/acceptance/test_validation.py",
+    "tests/ci/test_check_migrations_reviewed.py",
     "tests/ci/test_ci_checks.py",
     "tests/ci/test_fi_stack_refusals.py",
     "tests/ci/test_gate_exclusions.py",
     "tests/ci/test_gate_report.py",
     "tests/ci/test_p18_ci_profile.py",
+    "tests/ci/test_records_guard.py",
     "tests/contract/test_contracts_s01.py",
+    "tests/contract/test_contracts_s02.py",
     "tests/security/test_authn.py",
     "tests/security/test_authz.py",
     "tests/security/test_db_roles.py",
@@ -128,14 +134,24 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/security/test_profile_safety.py",
     "tests/security/test_rls.py",
     "tests/security/test_routing.py",
+    "tests/security/test_s02_app_role.py",
+    "tests/security/test_s02_audit.py",
+    "tests/security/test_s02_authz.py",
+    "tests/security/test_s02_boot.py",
+    "tests/security/test_s02_idempotency.py",
+    "tests/security/test_s02_purge.py",
+    "tests/security/test_s02_relay_role.py",
+    "tests/security/test_s02_tenant.py",
+    "tests/security/test_s02_transitions.py",
     "tests/security/test_superuser_guard.py",
     "tests/security/test_tenant.py",
     "tests/security/test_tenant_status.py",
     "tests/security/test_tokens_helper.py",
     "tests/security/test_validation_rules.py",
+    "tests/security/unit/test_s02_units.py",
     "tests/security/unit/test_token_clock.py",
 )
-S01_MIN_PASSED = 1286
+S01_MIN_PASSED = 1706
 _EP = "tests/acceptance/test_error_precedence.py"
 S01_COMPENSATING_CASES: dict[str, int] = {
     "tests/security/test_input_limits.py::test_limit_counts_bytes_read": 1,

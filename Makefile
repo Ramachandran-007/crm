@@ -97,7 +97,10 @@ bootstrap: ## Install pinned deps from uv.lock (root .venv) and the QA venv (tes
 	uv export --frozen --all-packages --all-extras --no-emit-workspace --no-hashes --format requirements.txt \
 	  -o $(BUILD)/lock-constraints.txt >/dev/null
 	uv pip install --python tests/.venv/bin/python -c $(BUILD)/lock-constraints.txt -r tests/requirements-test.txt
-	uv pip install --python tests/.venv/bin/python -c $(BUILD)/lock-constraints.txt -e packages/contracts
+	# All three workspace packages: contracts for the schema tests, and api (with persistence, which it needs)
+	# for tests/security/unit, which imports revenueos_api and is a hard error in gate mode without it.
+	uv pip install --python tests/.venv/bin/python -c $(BUILD)/lock-constraints.txt \
+	  -e packages/contracts -e packages/persistence -e apps/api
 	echo "bootstrap: Python done. JS (pnpm) dependencies: not applicable until S06."
 
 tools: ## Download pinned, SHA-256-verified gitleaks and actionlint into .tools/bin

@@ -42,7 +42,9 @@ concurrency:
 env:
   UV_VERSION: "0.11.32"
   PYTHONDONTWRITEBYTECODE: "1"
-  FORCE_COLOR: "0"
+  # Plain test output: the gate checks read pytest's text. pytest treats FORCE_COLOR as "on" for ANY
+  # non-empty value, "0" included (first hosted run, PR 1), so colour is switched off with PY_COLORS.
+  PY_COLORS: "0"
 
 defaults:
   run:

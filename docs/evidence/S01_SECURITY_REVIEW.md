@@ -926,3 +926,79 @@ Base: HEAD `b225beb` (the §14-approved tree). Uncommitted: `README.md` `5 2`, `
 **Verdict: APPROVE WITH CONDITIONS.** The two records are approved as they are. `README.md` is approved once C1 and C2 are applied (README text only). Confirmation can be by diff and needs no re-run. SR-51 is an owner action before the hosted CI run counts as gate evidence. Branch only, never `main`. This is not an S01 pass (`S01_GATE.md` §7). Nothing was committed; the only file I changed is this one (append).
 
 **15.1 C1/C2 check (2026-12-24, 18:21Z): C1 and C2 accepted; APPROVE FOR COMMIT.** `README.md` line 9 now says "no data leaves the machine" and that bootstrap and the first run download packages and the PostgreSQL image (C1). It marks the `.env` copy "First time only" with an overwrite warning, separate from `make bootstrap && make demo` (C2; this wording is preferred to `cp -n`, which can break the `&&` chain on a second run). Numstat is unchanged apart from these edits (`README.md 5 2`, `ADR_QUESTIONS.md 11 0`, `S01-ratified.md 12 0`), and `tests/`, `apps/`, `packages/`, `.github/` and `infra/` are untouched since `b225beb`. Info: `docs/roadmap/` is now listed in `.git/info/exclude`, so the working-tree secret scan (`git ls-files --others --exclude-standard`) no longer covers those 13 files. They are not in this commit, and the §14 scan covered them clean. SR-51 remains an owner action. Branch only, never `main`.
+
+## 16. Hosted-CI fix after PR 1's first run: pre-commit re-check (2026-12-25, 04:49–05:05Z)
+
+Base: HEAD `c078d90` (= PR 1 head). Uncommitted: `.github/workflows/ci.yml` `3 1`, `Makefile` `4 1`, `docs/decisions/S01-ratified.md` `12 0`. Before this section, `git diff --stat c078d90 -- tests apps packages infra docs/evidence docs/contracts` was empty, and the three §8 files still hash to `7a3c66e9…`, `88f2815f…`, `2af5ee46…`. Failing run: `51726010700` (merge ref `61de1e4` = `87036fa` + `c078d90`). I downloaded the four failing job logs myself with `gh api …/actions/jobs/<id>/logs`. The db-tests log was missing from the orchestrator's copy.
+
+### 16.1 Causes, checked independently
+- **A: colour.**
+  - pytest 9.2.0 `should_do_markup` (`_pytest/_io/terminalwriter.py:36-47`) checks `PY_COLORS` first, then `NO_COLOR`. After those, any non-empty `FORCE_COLOR`, `"0"` included, turns colour on. The CI env had `FORCE_COLOR: 0`, and the gate-fi log carries 152 ANSI sequences.
+  - Effect on gate-fi: `check-gate-report: FAIL: log: no pytest summary line found` after `9 passed`.
+  - Effect on static and db-tests: `19 failed`, with the same 19 ids in both jobs. My raw-log extraction gives 21 lines; the extra 2 are captured output of inner pytest runs (`E   FAILED …`), not test ids.
+  - Local reproduction in `/home/user/crm` with `FORCE_COLOR=0` and no `PY_COLORS`: `19 failed, 398 passed`, the same 19 ids. With `PY_COLORS=0` and no `FORCE_COLOR`: `417 passed`. With both set: `417 passed`.
+  - The checks failed closed: an unreadable summary or 0 passed is a FAIL. Cause A never produced a false PASS.
+- **B: QA venv.**
+  - Gate job log lines 585–670: `ModuleNotFoundError: No module named 'revenueos_api'` while collecting `tests/security/unit/test_token_clock.py`. That file hard-imports in gate mode (SR-06), and `check-gate-report` then reports FAIL: collection error, `0 passed`, compensating tests MISSING, floor `0 < 1286`. The control worked as designed.
+  - None of the 5 committed versions of the `bootstrap` target installs `apps/api` or `packages/persistence` into `tests/.venv`. Checked: `b4fcd36`, `3304707`, `98d0a8a`, `b3a77b9`, `b225beb`.
+  - The local `tests/.venv` holds editable installs of `revenueos_api` and `revenueos_persistence` dated 2026-12-12 10:27:34Z. That is after `b4fcd36` (10:11Z) and before `test_token_clock.py` was added (`3304707`, 11:12Z). They were installed by hand.
+- **The fix.**
+  - `PY_COLORS: "0"` replaces `FORCE_COLOR`. No other file sets either variable.
+  - `bootstrap` installs `-e packages/contracts -e packages/persistence -e apps/api` with the same `-c lock-constraints.txt`.
+  - No gate, check, audit, exclusion, floor or test changed.
+
+### 16.2 What B means for the earlier local evidence
+The earlier local G1–G3 results are still valid; only their reproducibility claim was wrong.
+- The editable installs point at the working tree, so the tests exercised the code under review.
+- The QA venv's 33 third-party packages are **identical** (`uv pip freeze` diff empty) to those of a venv built by the patched `make bootstrap` in a fresh clone.
+- What was false is the implied statement that `make bootstrap` produces the environment the gate passed in.
+- My own reviewer runs in §12–§14 used the same hand-extended venv, so the same applies to them.
+- Dev-mode counts agree with this account. First hosted run: `19 failed, 660 passed, 604 skipped`. Orchestrator's fresh run after the patch: `695 passed, 603 skipped`. The difference is the 19 colour failures plus the 16 `test_token_clock` cases that now run instead of skipping as one module (660+19+16 = 695; 604−1 = 603).
+
+### 16.3 Black-box and least privilege (D-20, SR-06)
+- **Imports.** Only `tests/security/unit/test_token_clock.py` imports an implementation package. It is declared H-SEC-7 (function boundary, QA's own key and signer).
+- **API under test.** Every script and fixture starts the API under test, migrations, seed and token tool by absolute root `.venv/bin/…` path. These are `qa_gate_env.sh:51,62,65`, `fi_stack.sh:151,237,267-269`, `gate-s01.sh:59,96`, `gate-a07.sh:61-160` and `demo-s01.sh:70-163`. The new `tests/.venv/bin/revenueos-*` scripts are never on the path used.
+- **Database access.** DB privileges come only from the DSNs that `run-with-env.sh` / `qa_gate_env.sh` hand out. Importing `revenueos_persistence` gives code, not credentials.
+- **Conclusion.** Neither assumption is broken. The black-box rule now rests on review alone (SR-56).
+
+### 16.4 §8.10 against GitHub (REST, `gh api`)
+- **Visibility.** `visibility=public`. The ruling itself ("Keep crm public", owner chat 2026-12-25 01:50Z) **cannot be verified by me**.
+  - The 12 baselined history findings are therefore world-readable: placeholder values in `infra/local/.env.example` (9), `S01_TEST_PLAN.md`, `create_inspector_role.sh` and `test_migrations_db.py` (1 each).
+  - ADR 1's condition "the owner rotates the local `infra/local/.env`" now matters. I did not read `.env` to check it.
+- **Tag.** `refs/tags/audit/secret-baseline-7ac2c2f` is tag object `0fa4d04` → commit `7ac2c2f`, tagger date 01:51:02Z, unsigned. §8.10 does not claim it is signed. Who pushed it: see SR-54.
+- **`main`.** It is at `87036fa`, the default branch, with parent `3cf2665`, `verification.verified=true` (committer `web-flow`). Compared with `3cf2665`, the only change is `docs/evidence/S00_GATE.md +8 -0` (§6 owner signature). Accurate.
+- **Rulesets.** Both are active with 0 bypass actors.
+  - `protect-main` (`refs/heads/main`): deletion, non_fast_forward, pull_request with 0 approvals and Code Owner review off, and the required check `S01 gate G1-G3 (…)`. The context string equals `ci.yml:190`. `strict=false`.
+  - `protect-audit-tags` (`refs/tags/audit/*`): deletion, non_fast_forward, update.
+  - Accurate.
+- **PR 1.** Opened 04:39:50Z by the owner's account. `convert_to_draft` at 04:49:45Z. Now draft=true, head `c078d90`, base `main`/`87036fa`, mergeable. This matches the row, and the row now records the deviation from the §8.6 "draft PR" wording.
+- **Append-only.** One hunk at the end of the file, 0 removed lines, "Nothing above this section is changed".
+
+### 16.5 SR-51 for `main` = `87036fa`
+- `main` is not an ancestor of HEAD. The merge ref `61de1e4` (parents `87036fa`, `c078d90`) differs from the head tree **only** by `docs/evidence/S00_GATE.md +8 -0`.
+- No file under `tests/`, `infra/`, `.github/`, `apps/`, `packages/src` or the `Makefile` reads `S00_GATE.md` (grep empty). The secret-scan job on the merge ref covers the 8 lines and was green.
+- So a green gate on the merge ref is valid evidence for the head SHA. **SR-51 is closed on this basis**, as a condition on the record only: the `S01_GATE.md` append must list the head SHA, the merge SHA and this one-file delta.
+
+### 16.6 Reviewer runs (real summary lines)
+| Run | Where | Result |
+|---|---|---|
+| `make bootstrap` (patched) | my own fresh clone of `c078d90` plus the two patched files (byte-identical to the working tree, `cmp`), `.env` from `.env.example` | exit 0. `tests/.venv` has `revenueos-api`, `-contracts`, `-persistence` as editables |
+| `make gate-s01` (`PY_COLORS=0`, no `FORCE_COLOR`, as in CI) | same clone, 04:53–04:58Z | exit 0. `1286 passed, 1 warning, 3 excluded in 282.94s`. `check-gate-report [s01]: OK: 1286 passed, 3 EXCLUDED …, 0 failed, 0 errors, 0 skipped; compensating control verified: 4 named test(s), 5 testcase(s) PASSED; floor: 1286 >= 1286 passed, 38 required modules each passed`. `superuser-use-audit: 14202 log line(s) parsed, 3536 connection(s) received, 54 revenueos_app TCP session(s), 0 violation(s)`. `probe_roles_remaining=0`. The three sha256 values equal §8. 16 `test_token_clock` PASSED. 0 ANSI sequences in the log |
+| `make gate-down`, then `make gate-fi` | same clone | exit 0 / exit 0. `9 passed in 23.21s`. `check-gate-report [fi]: OK: 9 passed, 0 failed, 0 errors, 0 skipped, 0 excluded`. `probe_roles_remaining=0` |
+| `pytest tests/ci tests/security/test_superuser_guard.py` | `/home/user/crm` | `FORCE_COLOR=0`: `19 failed, 398 passed`. `PY_COLORS=0`: `417 passed`. Both set: `417 passed` |
+| `make scan-secrets` | `/home/user/crm` | exit 0. `secret-scan: PASS (working tree clean; history: no finding outside the 12 baselined fingerprints)`. 328 files, 34 commits |
+| `make lint` / `actionlint` / `uv lock --check` | `/home/user/crm` | `All checks passed!` / exit 0 / `Resolved 66 packages` |
+Not run by me: `make test STACK=gate`, `audit-superuser`, `gate-a07` (the orchestrator reports exit 0; I did not re-run them), `typecheck`, `scan-pins`.
+
+### 16.7 Findings
+| ID | Severity | Location | Finding | Action |
+|---|---|---|---|---|
+| SR-54 | **Medium** (owner action; not caused by this diff; does not block it) | GitHub: `gh api user` → the owner's handle; `gh api repos/…/crm` → `admin=true, maintain=true, push=true` | **The sessions' GitHub credential is the owner's account, with admin rights.** Two consequences. (1) Attribution: every agent action is recorded as the owner's. The `convert_to_draft` event, done by the orchestrator on instruction, shows the owner as actor, and commits made through the API are also `web-flow`-Verified. So "done by the owner" in §8.10 (the tag push, `main`) cannot be confirmed from GitHub data. I can confirm only that the owner's credential did it. (2) Controls: `protect-main` needs 0 approvals, so once G1-G3 is green, the session's credential could mark PR 1 ready and merge it. As admin it could also edit or delete either ruleset, and the git proxy's 403 does not apply to the REST API. "No merge to `main`" is enforced by `AGENTS.md` only. | Owner: give agent sessions their own machine account or GitHub App with the Write role (not Admin). Then require 1 approving review on `protect-main`; the owner's approval counts because the agent account is the author. Until then, record in `S01_GATE.md` that GitHub-side actions are attributable only to the credential. |
+| SR-55 | Low (evidence record) | `S01_GATE.md` (append) | Local G1–G3 evidence ran in a QA venv extended by hand (§16.2). The results stand; the reproducibility statement did not. | Orchestrator: one appended sentence in the gate record, citing §16.2 and this round's bootstrap-built reproduction. |
+| SR-56 | Low (forward control, S02) | `tests/` | `revenueos_api` / `revenueos_persistence` are now importable in every QA run, and no check limits which QA modules import them. Today only `test_token_clock.py` does. | S02: a `tests/ci` static check allowlisting the importers (one file today). |
+| SR-57 | Info | `tests/ci/test_fi_stack_refusals.py:112` | `_local_env_ports()` reads `infra/local/.env`, so CI runs 12 fewer refusal cases than a local run (386+19 vs 417). The difference is environment-dependent; nothing is hidden. | None. |
+
+### 16.8 Verdict and cleanup
+**APPROVE FOR COMMIT** of the three files as they stand (this section included). The fix restores the CI-equals-local property without weakening any gate. I reproduced both causes. With the patch, a venv built only by `make bootstrap` passes `gate-s01` (exactly 1286 / 3, 0 violations, checksums equal §8) and `gate-fi`. SR-51 is closed as a record condition (§16.5). SR-54 is an owner action to take before relying on GitHub-side controls. SR-55 is a record sentence; SR-56 and SR-57 are later or informational. Branch only, never `main`. This is not an S01 pass: the hosted run must be green on the new head, and `S01_GATE.md` §7 must be signed.
+
+Cleanup (05:00Z): `docker ps -a` shows only `revenueos-local-postgres-1`. It is Up and healthy, with StartedAt 04:42:38Z, before this round, and 0 restarts; I did not touch it. The gate and fi stacks I started are removed, the `revenueos-fi` volume is gone, ports 55433 and 58000 are free (bind test), and no `revenueos-api` process runs. I did not read or change `infra/local/.env`. My clone and logs are in my session scratchpad. Nothing was committed or pushed; the only file I changed in `/home/user/crm` is this one (append).

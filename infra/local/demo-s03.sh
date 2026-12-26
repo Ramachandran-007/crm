@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Revenue OS - S03 one-command demo for the owner: a goal is worked on by itself, and a crash, a pause and a deadline do
-# what they should. Same frame as demo-s03.sh, on a THROWAWAY stack of its own, because step 2 is a crash test: those
+# what they should. Same frame as demo-s02.sh, on a THROWAWAY stack of its own, because step 2 is a crash test: those
 # never run on the shared local, gate or fi stacks.
 #
 #   make demo-s03                     # == infra/local/demo-s03.sh

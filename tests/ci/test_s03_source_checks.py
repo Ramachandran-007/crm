@@ -1,5 +1,6 @@
 """Self-tests of the S03 source checks and of ``make worker``: each rule must be able to fail (S03-SEC-19, -21, -24, -48,
--50, -56; N3-20, N3-21, N3-29, N3-30). Written with the checks (S03-T7b); for QA to take over.
+-50, -56; N3-20, N3-21, N3-29, N3-30). Written with the checks (S03-T7b); taken over and reviewed by QA
+(T8); the states (S03-SEC-18) are QA's own.
 
 Everything runs on small trees in temporary folders. The checks of the repository itself are ``make scan-source`` and
 ``make scan-one-writer``. No container is started.
@@ -7,14 +8,17 @@ Everything runs on small trees in temporary folders. The checks of the repositor
 
 from __future__ import annotations
 
+import ast
 import base64
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -60,12 +64,15 @@ GOOD_IMPORTS = {
 }
 
 
+@pytest.mark.S03_SEC_21
+@pytest.mark.S03_SEC_56
 def test_imports_the_good_tree_passes(tmp_path: Path) -> None:
     _tree(tmp_path, GOOD_IMPORTS)
     code, out = _check("imports", tmp_path)
     assert code == 0 and "7 file(s), 1 workflow module(s), 1 workflow class(es), 0 finding(s)" in out, out
 
 
+@pytest.mark.S03_SEC_56
 @pytest.mark.parametrize("path", ["apps/api/src/revenueos_api/app.py", "packages/contracts/src/revenueos_contracts/x.py",
                                   "packages/persistence/tests/test_x.py"])
 @pytest.mark.parametrize("line", ["import temporalio", "from temporalio.client import Client",
@@ -76,6 +83,7 @@ def test_imports_temporal_outside_its_two_members_fails(tmp_path: Path, path: st
     assert code == 1 and f"FINDING {path}:" in out and "may be imported only in" in out, out
 
 
+@pytest.mark.S03_SEC_21
 @pytest.mark.parametrize(
     "line",
     ["import sqlalchemy", "import revenueos_persistence", "from revenueos_persistence import tenant_transaction",
@@ -105,6 +113,7 @@ def test_imports_a_side_door_in_workflow_code_fails(tmp_path: Path, where: str, 
     assert code == 1 and "workflow code may not" in out and "goal_workflow.py)" in out, out
 
 
+@pytest.mark.S03_SEC_21
 @pytest.mark.parametrize(
     "line",
     ["with workflow.unsafe.sandbox_unrestricted():\n    pass", "from temporalio.worker import UnsandboxedWorkflowRunner",
@@ -118,6 +127,7 @@ def test_imports_the_sandbox_cannot_be_opened(tmp_path: Path, line: str) -> None
     assert code == 1 and f"FINDING {path}:" in out and "sandbox:" in out, out
 
 
+@pytest.mark.S03_SEC_21
 @pytest.mark.parametrize("member", [ORCH, "apps/workers/src/revenueos_workers", "packages/orchestrator/tests"])
 @pytest.mark.parametrize("line", ["import temporalio", "import temporalio as t", "from temporalio import *", "import os, temporalio"])
 def test_imports_temporalio_must_name_its_submodule(tmp_path: Path, member: str, line: str) -> None:
@@ -126,6 +136,7 @@ def test_imports_temporalio_must_name_its_submodule(tmp_path: Path, member: str,
     assert code == 1 and f"FINDING {member}/x.py:1: name the submodule" in out, out
 
 
+@pytest.mark.S03_SEC_21
 @pytest.mark.parametrize(
     "text",
     ["import temporalio\n@temporalio.workflow.defn\nclass W: ...", "import temporalio.client\n@temporalio.workflow.defn\nclass W: ...",
@@ -142,6 +153,8 @@ def test_imports_a_workflow_outside_a_workflow_module_fails(tmp_path: Path, text
     assert code == 1 and f"FINDING {ORCH}/hidden.py:" in out and "outside a workflow module" in out, out
 
 
+@pytest.mark.S03_SEC_21
+@pytest.mark.S03_SEC_56
 def test_imports_nothing_to_look_at_is_no_pass(tmp_path: Path) -> None:
     assert _check("imports", tmp_path)[0] == 2
     _tree(tmp_path, {f"{ORCH}/goal_workflow.py": "x = 1\n"})
@@ -171,12 +184,14 @@ GOOD_WRITER = {
 }
 
 
+@pytest.mark.S03_SEC_19
 def test_one_writer_the_good_tree_passes(tmp_path: Path) -> None:
     _tree(tmp_path, GOOD_WRITER)
     code, out = _check("one_writer", tmp_path)
     assert code == 0 and "4 file(s) scanned, 0 finding(s)" in out, out
 
 
+@pytest.mark.S03_SEC_19
 @pytest.mark.parametrize("path", ["apps/api/src/revenueos_api/x.py", f"{ORCH}/x.py", f"{PERSISTENCE}/sql/x.sql"])
 @pytest.mark.parametrize(
     "sql", ["UPDATE goals SET status = 'failed'", "update\n  only public.goals set x = 1", 'UPDATE "goals" SET x = 1',
@@ -190,6 +205,7 @@ def test_one_writer_a_second_writer_fails(tmp_path: Path, path: str, sql: str) -
     assert code == 1 and f"FINDING {path}:" in out and "1 finding(s)" in out, out
 
 
+@pytest.mark.S03_SEC_19
 @pytest.mark.parametrize(
     "line",
     ['f"INSERT INTO {t} (id) VALUES (1)"', '"UPDATE " + t + " SET x = 1"', '"UPDATE {} SET x = 1".format(t)',
@@ -201,6 +217,7 @@ def test_one_writer_a_hidden_table_name_fails(tmp_path: Path, line: str) -> None
     assert code == 1 and "FINDING apps/api/src/revenueos_api/x.py:1:" in out, out
 
 
+@pytest.mark.S03_SEC_19
 def test_one_writer_builders_other_orchestrator_writes_and_a_lost_module_fail(tmp_path: Path) -> None:
     lost = {k: v for k, v in GOOD_WRITER.items() if not k.endswith("goal_writes.py")}
     _tree(tmp_path, lost | {"apps/api/src/a/x.py": "from sqlalchemy.dialects.postgresql import insert\n",
@@ -211,6 +228,7 @@ def test_one_writer_builders_other_orchestrator_writes_and_a_lost_module_fail(tm
     assert _check("one_writer", tmp_path / "empty")[0] == 2
 
 
+@pytest.mark.S03_SEC_19
 @pytest.mark.parametrize(
     "text",
     ["import sqlalchemy as sa\nsa.{}(t)", "import sqlalchemy\nsqlalchemy.{}(t)", "import sqlalchemy as sa\nf = sa.{}",
@@ -226,6 +244,7 @@ def test_one_writer_sqlalchemy_builders_in_any_static_form_fail(tmp_path: Path, 
     assert code == 1 and "FINDING apps/api/src/a/x.py:" in out and "hides the table" in out, out
 
 
+@pytest.mark.S03_SEC_19
 def test_one_writer_python_methods_of_the_same_name_pass(tmp_path: Path) -> None:
     text = "import hashlib\nh = hashlib.sha256()\nh.update(b'x')\n{}.update(a=1)\n[].insert(0, 1)\n"
     _tree(tmp_path, GOOD_WRITER | {"apps/api/src/a/x.py": "from sqlalchemy import text\nimport sqlalchemy.exc as e\n" + text})
@@ -234,6 +253,7 @@ def test_one_writer_python_methods_of_the_same_name_pass(tmp_path: Path) -> None
 
 
 # SR-128: three static forms that the check did not see
+@pytest.mark.S03_SEC_19
 @pytest.mark.parametrize("path", ["apps/api/src/revenueos_api/x.py", f"{ORCH}/x.py"])
 @pytest.mark.parametrize("line", ["b'UPDATE goals SET x = 1'", "b'INSERT INTO domain_events (id) VALUES (1)'", "b'UPDATE %s SET x = 1' % t",
                                   "b'UPDATE ' + b'goals SET x = 1'", "b'INSERT INTO ' + t", "b'\\xff UPDATE goals SET x = 1'"])
@@ -243,6 +263,7 @@ def test_one_writer_sr128_a_bytes_literal_is_sql_too(tmp_path: Path, path: str, 
     assert code == 1 and f"FINDING {path}:1:" in out and "1 finding(s)" in out, out
 
 
+@pytest.mark.S03_SEC_19
 @pytest.mark.parametrize("text", ["from sqlalchemy.sql.dml import {}\n{}(t)", "from sqlalchemy import {} as x\nx(t)",
                                   "from sqlalchemy.dialects.postgresql.dml import {}", "from sqlalchemy.sql import dml\ndml.{}(t)",
                                   "import sqlalchemy.sql.dml\nsqlalchemy.sql.dml.{}(t)"])
@@ -253,6 +274,7 @@ def test_one_writer_sr128_the_statement_classes_are_builders(tmp_path: Path, tex
     assert code == 1 and "FINDING apps/api/src/a/x.py:" in out and f"SQLAlchemy {name}" in out, out
 
 
+@pytest.mark.S03_SEC_19
 @pytest.mark.parametrize("folder", ["apps/api/src/revenueos_api/tests", "apps/api/src/tests", f"{ORCH}/tests/a", "apps/tests",
                                     f"{PERSISTENCE}/sql/tests", "packages/tests", "apps/api/src/a/node_modules", "apps/api/src/.venv"])
 def test_one_writer_sr128_only_a_members_own_tests_folder_is_skipped(tmp_path: Path, folder: str) -> None:
@@ -261,6 +283,7 @@ def test_one_writer_sr128_only_a_members_own_tests_folder_is_skipped(tmp_path: P
     assert code == 1 and f"FINDING {folder}/w.py:1: UPDATE goals" in out, out
 
 
+@pytest.mark.S03_SEC_19
 @pytest.mark.parametrize("folder", ["apps/api/tests", "packages/persistence/tests/deep", "apps/api/.venv/lib/x"])
 def test_one_writer_sr128_a_members_own_tests_stay_outside(tmp_path: Path, folder: str) -> None:
     _tree(tmp_path, GOOD_WRITER | {f"{folder}/w.py": 'A = "UPDATE goals SET x = 1"\n'})
@@ -268,6 +291,7 @@ def test_one_writer_sr128_a_members_own_tests_stay_outside(tmp_path: Path, folde
     assert code == 0 and "4 file(s) scanned, 0 finding(s)" in out, out
 
 
+@pytest.mark.S03_SEC_19
 @pytest.mark.parametrize("text", ["import sqlalchemy.orm", "from sqlalchemy.orm import Session", "from sqlalchemy import orm",
                                   "import sqlalchemy.orm.session as s", "import sqlalchemy as sa\nsa.orm.Session()",
                                   "import importlib\nimportlib.import_module('sqlalchemy.orm')", "from sqlalchemy import *"])
@@ -278,6 +302,7 @@ def test_one_writer_the_orm_is_refused(tmp_path: Path, where: str, text: str) ->
     assert code == 1 and f"FINDING {where}/x.py:" in out, out
 
 
+@pytest.mark.S03_SEC_19
 @pytest.mark.parametrize("sql", ["SELECT set_goal(1)", "select * from public.set_goal (1)", 'SELECT "set_goal"(1)', "CALL set_goal(1)",
                                  "CALL public.move_goal(1)", "SELECT 1, SET_GOAL(1)"])
 def test_one_writer_a_function_of_a_migration_is_not_called_elsewhere(tmp_path: Path, sql: str) -> None:
@@ -291,6 +316,7 @@ def test_one_writer_a_function_of_a_migration_is_not_called_elsewhere(tmp_path: 
     assert code == 1 and "FINDING apps/api/src/a/x.py:1: calls" in out, out
 
 
+@pytest.mark.S03_SEC_19
 def test_one_writer_func_call_and_a_hidden_function_name_fail(tmp_path: Path) -> None:
     _tree(tmp_path, GOOD_WRITER | {f"{PERSISTENCE}/migrations/versions/0004.py": "A = 'CREATE FUNCTION set_goal()'\n",
                                    "apps/api/src/a/x.py": "from sqlalchemy import func\nfunc.set_goal(1)\n"})
@@ -302,6 +328,7 @@ def test_one_writer_func_call_and_a_hidden_function_name_fail(tmp_path: Path) ->
     assert code == 1 and "0004.py:1: creates a function whose name is filled in later" in out, out
 
 
+@pytest.mark.S03_SEC_19
 def test_one_writer_before_t3_tolerates_only_the_known_findings(tmp_path: Path) -> None:
     store = "apps/api/src/revenueos_api/store.py"
     old = {k: v for k, v in GOOD_WRITER.items() if not k.endswith("goal_writes.py")} | {store: 'A = "UPDATE goals SET x = 1"\n'}
@@ -320,6 +347,7 @@ def test_one_writer_before_t3_tolerates_only_the_known_findings(tmp_path: Path) 
     assert code == 2 and "remove BEFORE_T3" in out, out
 
 
+@pytest.mark.S03_SEC_19
 def test_one_writer_always_runs_in_ci_and_strictly_once_the_module_exists() -> None:
     ci = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     step = ci.partition("- name: One writer of goal state and events (S03-SEC-19)\n")[2].partition("\n\n")[0]
@@ -327,6 +355,57 @@ def test_one_writer_always_runs_in_ci_and_strictly_once_the_module_exists() -> N
     assert "if:" not in step and "continue-on-error" not in step, "the step always runs, and its result counts"
     if (REPO / PERSISTENCE / "goal_writes.py").exists():
         assert "BEFORE_T3" not in ci, "goal_writes.py exists: delete BEFORE_T3=1 in ci.yml"
+
+
+# ---- the states that the code writes (S03-SEC-18) --------------------------------------------------------------------
+WRITTEN = {"accepted", "planning", "paused", "cancelled", "failed"}  # design section 5 and D-57
+
+
+def _calls(name: str) -> list[tuple[str, ast.Call]]:
+    """(file, call) of every call of this name in the sources of the members."""
+    found = []
+    for path in sorted([*REPO.glob("apps/*/src/**/*.py"), *REPO.glob("packages/*/src/**/*.py")]):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and name in (getattr(node.func, "id", ""), getattr(node.func, "attr", "")):
+                found.append((path.relative_to(REPO).as_posix(), node))
+    return found
+
+
+@pytest.mark.S03_SEC_18
+def test_states_every_path_that_writes_a_status_is_one_of_three() -> None:
+    """``check_one_writer.py`` shows that only the shared writer and the API's insert touch ``goals``. Here: who calls the writer,
+    and with which status. A new caller, or a status from somewhere else, needs a new look at section 5 of the design."""
+    target = {path: ast.unparse(next(k.value for k in call.keywords if k.arg == "to_status")) for path, call in _calls("change_status")}
+    assert len(_calls("change_status")) == 2 and target == {
+        "apps/api/src/revenueos_api/store.py": "decision.to_status.value", f"{ORCH}/activities.py": "change.to_status.value"}
+    assert sorted(ast.unparse(call.args[2]) for _, call in _calls("_Transition")) == ["GoalStatus.FAILED", "GoalStatus.PLANNING"]
+    [decide] = _calls("decide_goal_command")
+    assert decide[0] == "apps/api/src/revenueos_api/store.py"
+    inserts = [m for p in sorted([*REPO.glob("apps/*/src/**/*.py"), *REPO.glob("packages/*/src/**/*.py")])
+               for m in re.findall(r"INSERT INTO goals \([^)]*\)\s*VALUES \(([^)]*)\)", p.read_text(encoding="utf-8"))]
+    assert [i.split(",")[2].strip() for i in inserts] == ["'accepted'"], inserts
+
+
+@pytest.mark.S03_SEC_18
+def test_states_that_a_goal_can_reach() -> None:
+    """From ``accepted``, with every command and both system transitions, again and again: exactly the five states."""
+    from revenueos_contracts import GoalCommand, GoalStatus, decide_goal_command, system_event_allowed_from
+
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    seen, new = set(), {(GoalStatus.ACCEPTED, None)}
+    while new:
+        status, interrupted = new.pop()
+        seen.add((status, interrupted))
+        after = {(to, None) for event, to in (("goal.planning_started", GoalStatus.PLANNING), ("goal.failed", GoalStatus.FAILED))
+                 if system_event_allowed_from(event, status)}
+        for command in GoalCommand:
+            d = decide_goal_command(command, expected_row_version=1, status=status, row_version=1, interrupted_status=interrupted,
+                                    status_entered_at=now, db_now=now)
+            if d.to_status is not None:
+                after.add((d.to_status, d.interrupted_status if d.to_status != status else interrupted))
+        new |= after - seen
+    assert {s.value for s, _ in seen} == WRITTEN
+    assert {(s.value, i.value) for s, i in seen if i} == {("paused", "accepted"), ("paused", "planning")}
 
 
 # ---- histories -----------------------------------------------------------------------------------------------------
@@ -354,12 +433,14 @@ def _histories(root: Path) -> tuple[int, str]:
     return _check("history_files", root, "--base-ref", "main", "--require-base")
 
 
+@pytest.mark.S03_SEC_24
 def test_history_a_new_file_beside_an_unchanged_one_passes(repo: Path) -> None:
     _tree(repo, {f"{HISTORIES}/0.5.0/cancel.json": _history()})
     code, out = _histories(repo)
     assert code == 0 and "compared with the base" in out and "2 file(s), 0 finding(s)" in out, out
 
 
+@pytest.mark.S03_SEC_24
 @pytest.mark.parametrize("how", ["changed", "removed", "renamed", "all-removed", "linked"])
 def test_history_a_recorded_file_is_never_changed_or_removed(repo: Path, how: str) -> None:
     case = repo / CASE
@@ -379,6 +460,8 @@ def test_history_a_recorded_file_is_never_changed_or_removed(repo: Path, how: st
     assert f"FINDING {CASE}: a recorded history was {'changed' if how == 'changed' else 'removed'}" in out, out
 
 
+@pytest.mark.S03_SEC_24
+@pytest.mark.S03_SEC_48
 @pytest.mark.parametrize(
     "bad",
     [
@@ -409,6 +492,7 @@ def test_history_that_names_a_computer_fails_without_repeating_the_name(repo: Pa
     assert "owner" not in out and "4711" not in out, out
 
 
+@pytest.mark.S03_SEC_24
 def test_history_with_plain_urls_and_empty_context_passes(repo: Path) -> None:
     fine = {"header": {}, "memo": {"fields": {}}, "searchAttributes": {"indexedFields": {}},
             "lastFailure": {"message": "cannot connect to postgresql://db:5432/x, see https://example.invalid/a?b=c"}}
@@ -438,6 +522,7 @@ other.patch("only_mentioned")
 }
 
 
+@pytest.mark.S03_SEC_24
 @pytest.mark.parametrize("names", ['["sleep_first"]', '["order_2","sleep_first"]'])
 def test_history_the_patch_names_of_the_code_pass(repo: Path, names: str) -> None:
     attributes = {"searchAttributes": {"indexedFields": {"TemporalChangeVersion": _patches(names)}}}
@@ -470,6 +555,7 @@ BAD_PATCHES: dict[str, dict] = {
 }  # fmt: skip
 
 
+@pytest.mark.S03_SEC_24
 @pytest.mark.parametrize("bad", BAD_PATCHES.values(), ids=BAD_PATCHES)
 def test_history_every_other_search_attribute_or_value_fails(repo: Path, bad: dict) -> None:
     _tree(repo, PATCHED_CODE | {f"{HISTORIES}/0.5.0/new.json": _history(**bad)})
@@ -477,6 +563,7 @@ def test_history_every_other_search_attribute_or_value_fails(repo: Path, bad: di
     assert code == 1 and "(SR-120)" in out and "owner" not in out.lower() and "4711" not in out, out
 
 
+@pytest.mark.S03_SEC_24
 @pytest.mark.parametrize("name", ["sleep-first", "Upper", "owner@4711", "2nd", "a" * 65, "_a"])
 def test_history_a_patch_name_of_another_form_fails_even_if_the_code_has_it(repo: Path, name: str) -> None:
     attributes = {"searchAttributes": {"indexedFields": {"TemporalChangeVersion": _patches(json.dumps([name]))}}}
@@ -486,6 +573,7 @@ def test_history_a_patch_name_of_another_form_fails_even_if_the_code_has_it(repo
     assert code == 1 and "(SR-120)" in out and "4711" not in out, out
 
 
+@pytest.mark.S03_SEC_24
 @pytest.mark.parametrize("path,text", [("0.5.0/x.json", "{"), ("0.5.0/x.json", '{"events": []}'), ("x.json", _history()),
                                        ("0.5.0/x.txt", _history())])
 def test_history_with_a_wrong_shape_fails(repo: Path, path: str, text: str) -> None:
@@ -494,6 +582,7 @@ def test_history_with_a_wrong_shape_fails(repo: Path, path: str, text: str) -> N
     assert code == 1 and f"FINDING {HISTORIES}/{path}:" in out, out
 
 
+@pytest.mark.S03_SEC_24
 def test_history_missing_base_or_no_history_at_all_is_no_pass(tmp_path: Path, repo: Path) -> None:
     assert _check("history_files", repo, "--base-ref", "nowhere", "--require-base")[0] == 2
     code, out = _check("history_files", repo, "--base-ref", "nowhere")
@@ -506,6 +595,7 @@ def test_history_missing_base_or_no_history_at_all_is_no_pass(tmp_path: Path, re
 
 
 # ---- published ports -----------------------------------------------------------------------------------------------
+@pytest.mark.S03_SEC_50
 @pytest.mark.parametrize(
     "name,old,new,why",
     [

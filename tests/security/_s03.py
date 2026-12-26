@@ -74,6 +74,9 @@ _PROBLEMS = {
     "an audit row for a system transition": "SELECT id FROM audit_log WHERE actor_type = 'system' OR actor_id = 'goal-workflow'",
     "a state that S03 does not write":
         "SELECT id, status FROM goals WHERE status NOT IN ('accepted', 'planning', 'paused', 'cancelled', 'failed')",
+    "an event into a state that S03 does not write": """
+        SELECT id, payload ->> 'to_status' FROM domain_events
+         WHERE payload ->> 'to_status' NOT IN ('accepted', 'planning', 'paused', 'cancelled', 'failed')""",
     "a step out of order": """
         SELECT goal_id, string_agg(operation_key, ',' ORDER BY operation_key) FROM goal_operations WHERE operation_key ~ '^step:'
          GROUP BY goal_id HAVING max(right(operation_key, 1)::int) <> count(*)""",
@@ -93,6 +96,7 @@ class Stage(Bench):
         self.runs: list[tuple[str, Run]] = []  # every finished process with its checked output
         self.since = temporal.now()
         self.own_forgery: set[str] = set()  # workflows whose content the test wrote and checks itself
+        self._received_before_a_loss: set[str] = set()
 
     # -- processes ----------------------------------------------------------------------------------
     def start(self, name: str, *args: str, change: str | None = None, **extra: Any) -> Process:
@@ -102,7 +106,8 @@ class Stage(Bench):
             strings["REVENUEOS_RELAY_POLL_INTERVAL_MS"] = "50"
         command = shlex.split(os.environ[COMMANDS[name]])
         if change is not None:
-            command = [sys.executable, "-c", f"import sys, revenueos_workers.{name.replace('-', '_')} as m\n{change}\nsys.exit(m.main(sys.argv[1:]))"]
+            module, main = ("cli", "relay_main") if name == RELAY else (name.replace("-", "_"), "main")
+            command = [sys.executable, "-c", f"import sys, revenueos_workers.{module} as m\n{change}\nsys.exit(m.{main}(sys.argv[1:]))"]
         process = Process([*command, *args], self.environment(strings, extra), self.secrets)
         self.running.append((name, process))
         return process
@@ -146,8 +151,25 @@ class Stage(Bench):
         problems = self.histories_problems()
         assert problems == [], problems[:10]
 
+    def _received(self) -> dict[str, str]:
+        """Event -> workflow ID, for each receipt: the relay has told Temporal about these."""
+        return {e: workflow_id(t, g) for e, t, g in self.db.sql(
+            "SELECT DISTINCT i.event_id, d.tenant_id, d.aggregate_id FROM consumer_inbox i JOIN domain_events d ON d.id = i.event_id "
+            f"WHERE i.consumer = '{CONSUMER}'")}
+
+    def lose_everything(self) -> None:
+        """W4b. The histories are scanned first: afterwards nobody can."""
+        assert (problems := self.histories_problems()) == [], problems[:10]
+        self.since = self.temporal.now()
+        self.temporal.lose_everything()
+        self._received_before_a_loss = set(self._received())  # these goals may have no history now
+
     def histories_problems(self) -> list[str]:
-        """HISTSCAN over every run that this test made. The host name must be nowhere (SR-119)."""
+        """HISTSCAN over every run that this test made. The host name must be nowhere (SR-119). A goal that the relay delivered to
+        the server must have a history, so a scan that sees nothing is not taken for a clean one."""
+        if self.temporal_address == self.temporal.address:
+            told = {w for e, w in self._received().items() if e not in self._received_before_a_loss}
+            until(lambda: told <= {i for i, _ in self.temporal.all_runs(self.since)}, 20, "a history of every goal that was delivered")
         out = []
         for identifier, run in self.temporal.all_runs(self.since):
             if identifier in self.own_forgery:

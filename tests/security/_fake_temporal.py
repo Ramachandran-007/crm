@@ -15,6 +15,7 @@ import struct
 import threading
 import time
 from collections import defaultdict
+from contextlib import suppress
 
 from google.protobuf.any_pb2 import Any as AnyMessage
 from temporalio.api.errordetails.v1 import WorkflowExecutionAlreadyStartedFailure
@@ -72,6 +73,8 @@ class FakeTemporal:
         return sum(g == goal for _, g in self.calls)
 
     def close(self) -> None:
+        with suppress(OSError):
+            self._server.shutdown(socket.SHUT_RDWR)  # otherwise the waiting ``accept`` would still take one connection
         self._server.close()
         for conn in self._open:
             conn.close()

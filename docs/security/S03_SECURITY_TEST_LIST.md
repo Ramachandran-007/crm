@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document | `docs/security/S03_SECURITY_TEST_LIST.md` |
-| Version | **v1.9**, 2026-12-26 (first issue v1, 2026-12-25, before any S03 product code (D-07, D-41)). Changelog at the end |
+| Version | **v1.11**, 2026-12-26 (first issue v1, 2026-12-25, before any S03 product code (D-07, D-41)). Changelog at the end |
 | Author | Security Reviewer (D-07). The author writes and later verifies this list. The author writes **no** implementation or test code |
 | Implementer of these tests | The QA agent, under `tests/security/`, `tests/ci/` and `tests/failure_injection/`. The S03 feature implementers must not write or change these tests. A row implemented only by an implementer's own test (`apps/*/tests/**`, `packages/*/tests/**`) is **not** evidence for it (A-14) |
 | Status of this document | **Specification.** No row has a test yet. The Status column says whether a test exists, not whether it passes. No row may be reported PASS without the command, the commit SHA and the raw output in `docs/evidence/S03_GATE.md` |
@@ -39,7 +39,7 @@ Rows, levels, markers and status values are those of `S02_SECURITY_TEST_LIST.md`
 |---|---|---|---|---|---|---|
 | **S03-SEC-01** EXIT MUT | The catalog after 0004 is exactly the reviewed one | integration; e2e in the harness | Migrated from blank, operator steps run. Mutations on a throwaway database: the default UPDATE on `goal_operations` left to the app role; one extra column granted to the monitor; a permissive policy for the monitor on `audit_log`; the restrictive SELECT-only policy dropped | PINNED holds. Each mutation fails the test, and the failure names the role, table, column or policy | Design §11 steps 3, 4; S02-SEC-01 widened | TO IMPLEMENT |
 | **S03-SEC-02** EXIT | The app role on `goal_operations` | integration | App role in context `T_A` | UPDATE, DELETE and TRUNCATE: 42501. An INSERT with `tenant_id` = `T_B`: refused by RLS. A key outside the CHECK (`step:4`, `step:0`, `planning:`, `x:1`, a key with spaces): 23514. A goal of `T_B`: 23503 | N3-12; design change (i) | TO IMPLEMENT |
-| **S03-SEC-03** | 0004 starts and ends cleanly | integration | No monitor role; then the role present. Downgrade with rows in `goal_operations`, with a `goal.failed` event in the ledger, and with neither | Without the role, 0004 fails and the database stays at 0003. The two downgrades with data are refused; the empty one is clean. 0001 … 0003 are byte-identical (`check_migrations.py`) | Design §10, §11 | TO IMPLEMENT |
+| **S03-SEC-03** | 0004 starts and ends cleanly | integration | No monitor role; then the role present. Downgrade with rows in `goal_operations`, with a `goal.failed` event in the ledger, and with neither | Without the role, 0004 fails and the database stays at 0003. The two downgrades with data are refused; the empty one is clean. The versions folder holds exactly 0001 … 0004, each byte-identical to its reviewed sha256; a changed, an additional (any name, also a folder or a link) and a missing file are each a finding of `check_migrations.py`; `__pycache__` is not | Design §10, §11 | TO IMPLEMENT |
 | **S03-SEC-04** MUT | The monitor role is safe | integration | The monitor role with, in turn: any attribute (`SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION`, `BYPASSRLS`); membership in any role; a role that is a member of it; ADMIN on it held by a third role; a connection limit other than 2 | The migration and the operator step each refuse, and change nothing. Mutation: drop the membership check, and the test turns red | **D-53**, S03-ratified §2; **SR-123**; SR-109 … SR-113 applied to the new role; N3-32 | TO IMPLEMENT (v1.2) |
 
 ### 4.2 Monitor role (owner point 1; SR-85 item 2). **GATE** (same scope as §4.1). Target `tests/failure_injection/test_s03_schema.py`, run by gate-fi (from v1.6: the monitor string goes to no process that holds another string, so the gate-s01 process never has it)
@@ -117,7 +117,7 @@ Rows, levels, markers and status values are those of `S02_SECURITY_TEST_LIST.md`
 | **S03-SEC-46** | Every process holds only its own strings | e2e | The process table of design §9. Each process started with each string outside its row | Refuses to start; the output shows no string. The workflow worker refuses every database string | N3-14 | TO IMPLEMENT |
 | **S03-SEC-47** EXIT | Histories hold only the allowed data | e2e | A full run with all W cases. A marker `M` in `original_intent`, in a database error's SQL parameters, and in a workflow-task failure | `HISTSCAN` passes: only allowed field names; each payload ≤ 1 KB; no memo; no search attribute; `M` nowhere, also not in failure causes | N3-10, N3-11, N3-31; **SR-120** | TO IMPLEMENT |
 | **S03-SEC-48** GATE | No host name in Temporal | e2e + CI | Every client and worker of a run; every committed history file | Every identity in every history is one of the fixed `revenueos-<process>` names. The CI check refuses a history file with any other identity, a host name or a PID | **SR-119**; N3-29 | TO IMPLEMENT |
-| **S03-SEC-49** | Logs of the new processes | e2e | Marker `M` as in 47; runs with success, outage, kill and every monitor finding | No `M`, DSN, password or token in any log of the relay, workers or monitor. The SDK's native logger is off. The log keys equal the allowlist | A-09; S02-SEC-54 widened | TO IMPLEMENT |
+| **S03-SEC-49** | Logs of the new processes | e2e | Marker `M` as in 47; runs with success, outage, kill and every monitor finding | No `M`, DSN, password or token in any log of the relay, workers or monitor. The SDK's native logger is off. Every log key is in the allowlist (from v1.11; before: "equal", which no test can sensibly require of every run) | A-09; S02-SEC-54 widened | TO IMPLEMENT |
 | **S03-SEC-50** | The Temporal UI is not reachable by default | CI + e2e | `docker compose config` for the default and `workflow` profiles; a request to the UI port | Port 8233 is not published unless its own opt-in profile is used. The gRPC port is bound to `127.0.0.1` only | **SR-118**; N3-30 | TO IMPLEMENT |
 | **S03-SEC-51** EXIT | No outbound connection and no listener of our own | e2e + CI | Relay, workers and monitor under the egress check; a socket check during the run | Connections go only to PostgreSQL and the loopback Temporal port. None of our processes listens. `check_no_outbound.py` covers the new targets | A-03; S02-SEC-55 widened | TO IMPLEMENT |
 | **S03-SEC-52** | The new dependencies are pinned and audited | CI | `uv.lock`; `pip-audit`; the licence list; the compose image | `temporalio==1.38.0` and its three dependencies are hash-pinned; `pip-audit` reports no known vulnerability; their licences are recorded; the image is pinned by digest. No other new package | Design §14 "not probed" | TO IMPLEMENT |
@@ -338,4 +338,14 @@ QA changes these S02 tests in the same commit as contract 0.5.0 (T1). Everything
 ### v1.9 (2026-12-26): T4 (review §20)
 
 - **67** gets case (d) (SR-130): a `GoalWorkflow` started from outside under a real goal's ID, with an input that cannot be decoded, is reported as `workflow_task_failing` and has no effect.
+- Rows S03-SEC-01 … -68: 59 S03 rows and 9 deferred (unchanged).
+
+### v1.10 (2026-12-26): row 03 (review §26)
+
+- **03** now says what the migration check must find: the versions folder holds exactly the four reviewed files, each pinned by sha256. A changed, an additional and a missing file are each a finding. Before, it named only 0001 … 0003, and a changed 0002, an extra file and a missing file gave no finding.
+- Rows S03-SEC-01 … -68: 59 S03 rows and 9 deferred (unchanged).
+
+### v1.11 (2026-12-26): row 49 (review §26.2)
+
+- **49**: "The log keys equal the allowlist" becomes "Every log key is in the allowlist". The security property is that no key outside the list appears. A run need not use every allowed key. QA's test checks exactly this.
 - Rows S03-SEC-01 … -68: 59 S03 rows and 9 deferred (unchanged).

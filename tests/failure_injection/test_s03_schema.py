@@ -183,6 +183,25 @@ def test_an_unsafe_monitor_role_is_refused(scratch, s02, fault) -> None:
     db.make_head()
 
 
+@sec(4)
+@pytest.mark.parametrize("fault", ("member-of-a-role", "has-a-member", "admin-held-by-a-third-role"))
+def test_without_the_membership_check_an_unsafe_monitor_role_is_accepted(scratch, s02, fault) -> None:
+    """MUT of S03-SEC-04: the same faults as above. Copies of the migration and of the operator step that do not look at
+    memberships both succeed, so the refusal above comes from that check and from nothing else. ``member-of-the-owner`` is
+    not here: a second rule, ``member_of_migration_role``, refuses it too."""
+    give, take = _UNSAFE[fault]
+    db = scratch.new(s02.name)
+    db.sql(give)
+    try:
+        assert db.migrate("upgrade", HEAD).returncode != 0 and db.version() == S02  # the real one still refuses
+        for what in ("operator", "migrate"):
+            p = scratch.call("unchecked-membership", db.name, what)
+            assert p.returncode == 0, (what, p.returncode, p.stderr[-400:])
+        assert db.version() == HEAD, "row 04 would not see the mutation"
+    finally:
+        db.sql(take)
+
+
 # ---------------------------------------------------------------------------
 # S03-SEC-05, S03-SEC-06
 # ---------------------------------------------------------------------------

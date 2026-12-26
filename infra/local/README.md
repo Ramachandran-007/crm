@@ -219,9 +219,6 @@ does not have them.
 S03 adds programs that work on goals: the relay, two Temporal workers and the monitor. They need Temporal and one more
 database role, `revenueos_monitor`, which can read IDs, states and times of all tenants but no content.
 
-**UNVERIFIED** marks a command that has not been run in this form yet: it needs the owner's approval on this stack, or
-S03 code that is not finished.
-
 ### Once: the operator step and the migration
 
 **Your own stack stops here on purpose until you approve.** The new role is allowed only after the owner has approved the
@@ -229,30 +226,20 @@ S03 pull request (`docs/decisions/S03-ratified.md`, section 2). Before that, `ma
 changed`, and the operator step prints `refused`. Both are right: your database keeps working as in S02. No program sets
 the approval for you.
 
-After you have approved the pull request, with the stack running (`make up`):
-
-| Step | Command | What |
-|---|---|---|
-| 1 | `make rotate-local-passwords` (UNVERIFIED) | Adds a password for the new role to your `infra/local/.env`. It also replaces placeholder passwords |
-| 2 | `REVENUEOS_S03_MONITOR_APPROVED=yes infra/local/run-with-env.sh --stack local --dsns s03-operator infra/local/s03-operator.sh before-migration` (UNVERIFIED) | You say that you have approved. Creates the role, for both databases, and closes the right to write large objects. Do not put the approval into `.env`: it is not read from there |
-| 3 | `make migrate` (UNVERIFIED) | Migration 0004. For the test database also `make migrate DB=test` |
-| 4 | `infra/local/run-with-env.sh --stack local --db dev --dsns s03-operator infra/local/s03-operator.sh after-migration` (UNVERIFIED) | Compares all roles and rights with the reviewed list. Changes nothing. For the test database use `--db test` |
-
-If a step refuses, it says why and has changed nothing, unless its message says otherwise. Correct the reason and repeat the step.
-If a database is ever deleted and made again, repeat all steps.
+After you have approved it, follow [`docs/runbooks/S03_LOCAL_UPGRADE.md`](../../docs/runbooks/S03_LOCAL_UPGRADE.md), one step at a time.
 
 ### Every day: Temporal and the workers
 
 ```bash
-make up PROFILE=workflow    # PostgreSQL and Temporal (UNVERIFIED)
-make worker                 # relay, both workers and monitor, until Ctrl-C (UNVERIFIED)
+make up PROFILE=workflow    # PostgreSQL and Temporal
+make worker                 # relay, both workers and monitor, until Ctrl-C
 ```
 
 - `make worker` keeps the terminal busy and shows the lines of all four programs. Use a second terminal for the rest.
 - If one of the four ends by itself, `make worker` stops the others and says `FAILED`. The last line of that program says why.
 - `make: Temporal (local stack) is not running` means that the first command is missing.
 - After `make down`, goals, events and workflows are still there. Start both commands again.
-- To see Temporal's web page, use `make up PROFILE=workflow-ui` instead of `PROFILE=workflow` (UNVERIFIED), then open
+- To see Temporal's web page, use `make up PROFILE=workflow-ui` instead of `PROFILE=workflow`, then open
   `http://127.0.0.1:58233`. If Temporal is already running, stop the stack first with `make down`: both use the same port.
 - `make worker` uses the program `setpriv`, which Linux has. On macOS it may be missing.
 - Use one database at a time with this Temporal: `docs/runbooks/MONITOR_FINDINGS.md`, section 6.

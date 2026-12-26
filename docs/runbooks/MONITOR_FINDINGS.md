@@ -21,7 +21,7 @@ monitor_once() {
 - If you started Temporal with its web page (`PROFILE=workflow-ui`), write `temporal-ui` instead of the first `temporal` in `tctl`.
 - If you changed `TEMPORAL_HOST_PORT`, use your port instead of 57233.
 
-## 2. Ask the monitor (UNVERIFIED)
+## 2. Ask the monitor
 
 ```bash
 monitor_once; echo "exit $?"
@@ -69,7 +69,7 @@ Each finding has a `tenant_id` and a `goal_id`; only `unknown_workflow` has neit
      ```bash
      tctl workflow terminate -w <ID> --reason foreign_workflow
      ```
-  4. Run `monitor_once` twice (UNVERIFIED). The first run starts the right workflow, so it reports `missing_workflow` with `started` and exit 4. The second run must no longer name this goal.
+  4. Run `monitor_once` twice. The first run starts the right workflow, so it reports `missing_workflow` with `started` and exit 4. The second run must no longer name this goal. If `make worker` is running, its own monitor may be faster (it looks once a minute). Then the first run already finds nothing for this goal, and the line with `started` is in that terminal.
 
 ### `orphan_workflow`
 
@@ -85,9 +85,15 @@ Each finding has a `tenant_id` and a `goal_id`; only `unknown_workflow` has neit
 
 ### `workflow_task_failing`
 
-- **Means:** the worker takes the workflow of an open goal, but its code has failed three times in a row at the same place. The goal stands still. Temporal goes on trying by itself, and nothing is lost.
-- **Look at:** was the worker code changed a short time ago? The last lines of `tctl workflow show -w <ID> --detailed` say why the task failed.
-- **Do:** follow `WORKFLOW_VERSIONING.md`, section 5. As soon as the right code runs, the workflow goes on by itself. Do not terminate it: the monitor would start a new one, and the reason would be lost.
+- **Means:** the worker takes the workflow of an open goal, but has failed three times in a row at the same place. Either our code fails, or the workflow was started with an input that our code cannot read. The goal stands still. Temporal goes on trying by itself, and nothing is lost.
+- **Look at:** was the worker code changed a short time ago? The last lines of `tctl workflow show -w <ID> --detailed` name the type of error, not the reason. `invalid_input` means that the start input could not be read.
+- **Do:**
+  - Worker code was changed: follow `WORKFLOW_VERSIONING.md`, section 5. As soon as the right code runs, the workflow goes on by itself. Do not terminate it.
+  - No worker code was changed: another program probably started this workflow, with an input that ours cannot read. Nothing in the database was changed by it. End it:
+    ```bash
+    tctl workflow terminate -w <ID> --reason workflow_task_failing
+    ```
+    Then run `monitor_once` twice. The first run starts the right workflow, so it reports `missing_workflow` with `started` and exit 4. The second run must no longer name this goal. If `make worker` is running, its own monitor may be faster (it looks once a minute). Then the first run already finds nothing for this goal, and the line with `started` is in that terminal. If the finding comes back, a foreign program starts it again: find it and stop it, as in `foreign_workflow`.
 
 ### `workflow_not_running`
 

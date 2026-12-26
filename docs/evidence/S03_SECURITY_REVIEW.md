@@ -1577,3 +1577,349 @@ Nothing else may be added. These stay open for the S03 gate:
 - the demo-s03 header nit.
 
 The S03 human gate is still needed. `j2-dbtests.log` was still running when I read it; I did not use it.
+
+## 23. SR-130, the stop of a round, the runbook, the demos and the design rows (2026-12-26)
+
+Reviewed against HEAD 2c8f747 (`git diff`):
+- `monitor.py` d74e18053005, `test_monitor_db.py` 920d7a401843;
+- `MONITOR_FINDINGS.md` c1507c8a7a90;
+- `demo-s01.sh` 706948094cd2, `demo-s03.sh` 0681781bb933;
+- the design diff (§8: two rows; §9: one row and one paragraph).
+
+**1. Monitor: SR-130 (a) is met, and the stop fix is right.**
+- **The new test.** It starts four forged starts under real goal IDs with the real worker: a wrong shape, an unknown
+  encoding, no argument and two arguments. It shows:
+  - `workflow_task_failing` for each, with the tenant;
+  - after the operator ends them, `missing_workflow` with `started`;
+  - the right workflows get as far as `read_goal`;
+  - `goals` is unchanged, and `goal_operations` and `domain_events` are empty.
+- **The stop.** `StopAsked` is raised only at the start of `_each`, before the next piece of work. A failure earlier in
+  the round has by then already gone through `_failed`, which logs ERROR `check_failed` and clears `_complete`. A
+  Temporal or database failure that means "away" leaves the round as a `CannotCheck` before any stop is seen. Nothing
+  is hidden. `check_stopped` is INFO and returns 1, so it is never a clean round.
+- **My probe** (my own scratch copy of the tests, `s03rv` stack) puts a PERMISSION_DENIED on the first workflow and the
+  stop before the second. The log was `[('ERROR', 'check_failed'), ('INFO', 'check_stopped')]` and the result 1. I
+  recommend adding this case to the suite. It is not a condition.
+- Run by me: the SR-129, SR-130 and stop cases, 9 passed in 36.32 s. I did not run the whole workers suite again; 321
+  passed is the author's report. No `s03rv` container is left.
+
+**2. Runbook: SR-130 (b) is met.**
+- The branch is right: if the code was changed, do not terminate; if it was not, terminate, then `monitor_once` twice,
+  and `foreign_workflow` if the workflow comes back.
+- The wording fix of §19 is in: the history names the type of error, not the reason.
+- The step "run monitor_once twice" stays UNVERIFIED until the author's run. The SR-130 test shows the same sequence
+  with `--once`.
+- Nit: "Means" still says "its code has failed". With a forged input it is the input that cannot be read.
+
+**3. The demos: accepted.**
+- demo-s01 has the same scrub line as the other two, and `bash -n` passes.
+- demo-s03's header now says demo-s02.sh.
+
+**4. Design: accepted.**
+- The §8 rows say what the code does: attempt ≥ 3, and more than 5 min not taken; both alert only.
+- The §9 row and paragraph say what §20 found.
+
+No new finding. I recommend the stop-after-failure case. SR-129 and SR-130 are closed for the S03 gate. Next finding
+ID: SR-131.
+
+## 24. Addendum to §23: the runbook 6457ec66ea46 and test_monitor_db.py 4e12ffff27d8 (2026-12-26)
+
+`monitor.py` is unchanged (d74e18053005).
+
+**Test: accepted.**
+- `test_a_failure_before_the_stop_is_still_an_alert` is my probe of §23, made permanent and stricter:
+  - only the first workflow is looked at;
+  - the log is exactly ERROR `check_failed` with `temporal_permission_denied`, then INFO `check_stopped`;
+  - the result is 1.
+- Run by me on an `s03rv` stack, with the stop case of §23: 2 passed. No container is left.
+
+**Runbook: accepted.**
+- "Means" now names both causes: our code fails, or the input cannot be read. That closes the §23 nit.
+- `invalid_input` fits `failures.py`: the SDK's "Failed decoding arguments" becomes `invalid_input`. The runbook does
+  not claim the converse. A forged start may show another type of error, and the "no worker code was changed" branch
+  still covers it.
+- The note that the monitor of `make worker` may be faster is right. Either way, the line with `started` is reported
+  once.
+- The UNVERIFIED marks in §2 and §3 (`foreign_workflow` step 4) are removed on the strength of the author's run on a
+  throwaway copy of the local stack. That is the author's report. I did not repeat it.
+- The other UNVERIFIED marks (`make worker`, `make up PROFILE=workflow`) stay, which is correct.
+
+No new finding. Next finding ID: SR-131.
+
+## 25. The local upgrade runbook and the README (2026-12-26)
+
+Reviewed: `docs/runbooks/S03_LOCAL_UPGRADE.md` d5a4c30cea1f (new) and `infra/local/README.md` a799dcacf50b (diff
+against 2c8f747).
+
+**It keeps S03-ratified §2 and §5.2.**
+- **Owner's approval first.** The page begins with "Only for after the owner's approval of the S03 pull request …
+  do nothing on this page". Step 1 stops if `s03-operator.sh` is not on `main`.
+- **The owner gives the word, in one place only.** `REVENUEOS_S03_MONITOR_APPROVED=yes` is typed by the owner in front
+  of that one command (step 5).
+  - `s03-operator.sh` reads it only from the environment.
+  - `run-with-env.sh` parses `.env` against `ALLOWED_KEYS`, and that list does not hold the word. So a line in `.env`
+    has no effect, as the page says.
+  - Apart from the page, the word appears only in `s03-operator.sh` itself (comment, refusal text, check). No target,
+    test or other script sets it. The README now only links the page, so the test's allow list could stay unchanged.
+  - The page marks the step UNVERIFIED with the word: no agent has run it on the owner's stack.
+- **The password stays in the owner's `.env`.**
+  - Step 4 (`make rotate-local-passwords`) writes it there and never prints it.
+  - Step 5 passes it to the container only as a SCRAM verifier, through the environment.
+  - The page ends with "never send it to anyone".
+- **The role is what §2 says.** Step 5 creates the role, and steps 7 and 8 compare both databases with the reviewed
+  catalog.
+
+**Every step is safe to repeat or to stop at.**
+- **Step 5.** It first checks both databases read-only. It then makes the role change in one transaction, and the
+  schema grant once per database, each in its own transaction.
+  - A second run finds the role, checks it attribute by attribute, and sets the same password again.
+  - After step 6, the read-only check allows the monitor's SELECT column grants (`goal_operations` exists by then). So
+    step 5 may also be repeated after the migration.
+  - A stop between the transactions is healed by repeating the step, as its own error message says.
+- **Step 4.** Without `ALL=1` it changes only missing or stale passwords. It is the S02 tool that has been reviewed.
+- **Steps 6 and 8.** The migration and step B are idempotent. Before step 5 the Makefile stops with "nothing was
+  changed" (§13).
+- **Steps 7 and 8 (the check).** They only read.
+- **Step 9.** It only starts programs. The ERROR lines with `missing_workflow` / `started` it shows are the expected
+  repair after S02 (§16).
+- **Between steps.** A stop leaves S02 working. Between 5 and 6, the role has no table right. Between 6 and 8, the test
+  database is still at 0003.
+- **The "If a step refuses" table.** It stops the owner, with no workaround, on a changed role, a refused migration or
+  a catalog difference.
+
+**README: accepted.** The S03 steps move to the page.
+- The UNVERIFIED marks on `make up PROFILE=workflow`, `make worker` and `workflow-ui` are removed because the author
+  ran them on a throwaway copy. That is the author's report; I did not run them.
+
+No new finding. Next finding ID: SR-131.
+
+## 26. Row S03-SEC-03 and QA's gate-fi changes (2026-12-26)
+
+### 26.1 Part 1: the migration pins (`pins.patch`)
+
+**What I reviewed.** The patch at `scratchpad/ad24_pins/pins.patch`. I applied it in my own export of 2c8f747, with
+the working-tree versions of the two files. The results are `check_migrations.py` c75abeada123 and
+`test_check_migrations_reviewed.py` 66a8252c14a1, the stated hashes. The four migrations in the export equal
+`REVIEWED_FILES`.
+
+**The fault is real.** The old check pinned only 0001 (as a loop exception), 0003 and 0004, and each only when that
+very path was scanned. A changed 0002, any other file in `versions/`, or a missing reviewed file gave no finding.
+- I ran the 15 new cases against the old check: 12 failed. Only the changed 0003, the changed 0004 and `__pycache__`
+  passed, which is as stated.
+- So row 03 was not met. Earlier green results of row 03 prove nothing about 0002 or about the contents of the folder.
+
+**The fix: accepted.**
+- `REVIEWED_FILES` pins all four by sha256. A file in `versions/` whose name is pinned but whose bytes differ is a
+  finding (`NNNN IS NOT THE REVIEWED FILE`).
+- `versions_folder()` compares the folder with the list. Any other entry is a finding: a hidden file, a `.pyc`, a
+  folder, a link, a copy of 0002 under another name, or a harmless new migration. A missing pinned file is a finding.
+  Only `__pycache__` is skipped.
+- Alembic loads only `script_location/versions` (`cli.py`, with no `version_locations`). So the folder check covers
+  everything that can run as a migration.
+- The folder check runs whenever the scan includes the repository's migrations, and the default run does. A run on a
+  test folder skips it.
+- Run by me:
+  - `check_migrations.py` on the export: 6 files, 0 findings, rc 0;
+  - the whole test file: 55 passed in 3.27 s;
+  - probes: a hidden `.x` is a finding, and a new `0005_x.py` is a finding.
+
+**Not findings (residuals).**
+- A pinned name replaced by a link to an identical copy elsewhere passes. Its bytes are the reviewed ones, and any
+  later change of the target is a sha256 finding.
+- A forged `.pyc` in `versions/__pycache__` with a matching source header could run other code. `__pycache__/` is
+  git-ignored, so this needs local write access to the tree, which is outside the threat model of a text check.
+
+**Test list v1.10.** Row 03 now says exactly this: the folder holds exactly 0001 … 0004 by sha256, and a changed, an
+additional or a missing file is a finding.
+
+The patch may be applied after QA's run. Part 2 follows when QA reports.
+
+### 26.2 Part 2: the split of gate-fi, the row 47 scan, the floors, and the row table (2026-12-26)
+
+Reviewed at the stated hashes (all 17 checked):
+- `ci.yml` 78e811e1028d, `Makefile` a7d98f842067, `gate-fi.sh` 952f432858b1, `tests/README.md` 0d80c8c1e3ff;
+- `check_gate_report.py` e0a4591e6c90, `test_gate_report.py` 6edc5636fad3, `test_s03_replay.py` 07ec18580fc8,
+  `test_s03_source_checks.py` b594380eb676;
+- the five `test_s03_*.py` of `failure_injection`;
+- `_fake_temporal.py` ae06160cceb3, `_s03.py` 7f460166982d, `_temporal.py` ddfcf2dae23a;
+- `unit/test_s03_histscan.py` db017d425797.
+
+Run by me:
+- `test_s03_histscan.py`, `test_gate_report.py`, `test_s03_replay.py` and `test_check_migrations_reviewed.py`:
+  159 passed;
+- the checker on QA's two JUnit files gave `[fi base] OK: 190 passed … 9 modules` and `[fi s03] OK: 93 passed … 5
+  modules`.
+
+**1. The split: accepted, with one condition.**
+- **A module in neither part** fails both parts. `fi_modules_on_disk()` covers `tests/failure_injection` and
+  `tests/throwaway`, and there is a test for it.
+- **A module run in the wrong part** fails ("not in part …").
+- **A missing part:**
+  - `--part` is required for `fi` and `fi-modules`, and must be one of the parts;
+  - `test_fi_each_part_has_one_hosted_job_and_one_target` pins one job and one target per part;
+  - `all` passes only if both pass (stub test, three cases);
+  - `all` is refused in CI.
+- **Condition (low, before the S03 gate): a module in both parts is not refused.**
+  - I put `test_s03_schema.py` into both: `fi_modules_on_disk` and `_check_fi_floor` say nothing.
+  - Only the pinned shape in `test_gate_report.py` would show it, and a review would have to notice that.
+  - Fix: in `_check_fi_floor`, `sum(m in p for p in FI_PARTS.values()) != 1` instead of `not any(...)`, plus one test.
+- **The hosted job.** The old job keeps its name, "S01 gate G4 (failure injection 5/5 + Q-100 SRQ-3 on the throwaway
+  stack)". Only its `run` changes to `make gate-fi-base`.
+  - The new job `gate-fi-s03` has the same pins: checkout 3d3c42e5…, setup-uv 36300bab…, upload-artifact
+    cf430e03….
+  - It has the same `persist-credentials: false`, the same `REVENUEOS_FI_ALLOW_CI` opt-in and the same runner.
+  - It has no job-level `permissions`, so it gets the workflow's `contents: read`.
+  - Its artifact name `s03-fi-artifacts` is distinct.
+  - For the owner: the ruleset `protect-main` does not list the new job. Making it a required check is a GitHub
+    setting, and not mine to change.
+- **The script.** Locally, `all` runs `revenueos-fi` and `revenueos-fi-s03` on different ports, and each tears down
+  only its own stack. Nit: `rm -f "$ART"/*.log "$ART"/*.xml` appears twice.
+
+**2. The row 47 scan (`_temporal.py` HISTSCAN): it now does what row 47 says.**
+- **It opens every field.** `_items` no longer depends on `__iter__`, so repeated fields and maps are walked at any
+  depth. That includes failure causes, headers and the payloads of a result.
+- **Field names.** Every JSON key at any depth must be in `ALLOWED_FIELDS`.
+- **Sizes.** A payload over 1024 bytes is a finding.
+- **Texts in payloads.** A top-level string must be a code, and a payload that is not JSON is a finding.
+- **Memo and search attributes.** Each is a finding when it is set.
+- **Failure messages.** At every depth, a message must be a code.
+- **Identities.** Only the fixed list, plus the server's own two, named by event type.
+- **The marker.** It is searched in the text of each event and in every decoded payload.
+- The 12 unit cases each put one forbidden thing into a recorded history, and each is found.
+- **Not findings, recommended:**
+  - (a) A string value inside an allowed field (`{"goal_id": "<a sentence>"}`) passes unless it holds the marker.
+    `_is_code` could be applied to every string value.
+  - (b) `Failure.stack_trace` is not checked by itself. `failures.py` clears it, and the marker check would find a
+    marked one.
+  - (c) The scan refuses every search attribute. When a `workflow.patched` exists (S10), it must allow exactly the
+    rule of §16, as `check_history_files.py` does.
+- **Earlier runs.** As stated, earlier green runs of rows 47 and 48 prove nothing about payloads. Only runs after the
+  fix count.
+
+**3. Fixed waits: no race is hidden by them.**
+- `settle()` is documented as "only to give something that must NOT happen the time to happen".
+- I read six of its 24 uses: kill 86, 286 to 302 and 130; processes 54 and 218; activities 168. Each is one of two
+  kinds:
+  - a negative window longer than the timer it covers (14 s for start-to-close 10 s plus a retry; in W9, 20 s and
+    45 s, against the 8 s and 40 s that eight counted attempts would take with the test's 1 s waits);
+  - a guard that fails loudly when the setup was too fast, such as "this computer was too slow" or "the steps were
+    over before the kill".
+- Positive outcomes are waited for with `until(…)` and a limit.
+- `_fake_temporal.py`:
+  - `shutdown(SHUT_RDWR)` before `close` keeps a pending `accept` from taking one more connection;
+  - the late answer ignores a closed socket.
+  Both are correct.
+
+**4. Floors: the arithmetic is right. I approve them only from your coming run.**
+- gate-s01 2360 in 59 modules: 2314 + 3 (replay) + 10 (`test_gate_report.py` 79 → 89) + 12 (histscan) + 4 (row 55)
+  + 2 (row 18, source checks 439 → 441) + 15 (row 03) = 2360. `test_check_migrations_reviewed.py` 36 → 55 is the 4
+  plus the 15.
+- gate-fi base 190 (9 modules) and s03 93 (12 + 27 + 8 + 16 + 30, 5 modules). They match QA's JUnit as checked above.
+
+**5. `ROWS.md`, read critically.**
+- **Rows marked FULL that need a note (both notes are already in `ROWS.md`):**
+  - **14**: "within the test profile's read period" is not timed. The test waits up to 60 s and 30 s. I call it FULL
+    except for the time bound, a small gap. It is liveness, not a safety property.
+  - **49**: the row said "the log keys equal the allowlist", and the test checks a subset. The subset is the security
+    property (`_relay.py` `Run`: `set(r) <= LOG_KEYS` for every record of every process), so I corrected the row
+    (v1.11) instead of asking for a test of equality.
+- **Acceptable as written:**
+  - **13**: the late attempt's `repeated` answer is discarded by Temporal. A trigger that counts committed tries
+    proves the same thing.
+  - **43**: table images plus the read-only role (row 06) stand in for the connection log.
+  - **50**: reading the published ports from Docker is at least as strong as a request.
+- **The PARTLY rows:**
+  - **03** becomes FULL with the pins patch (§26.1) once it runs in gate-s01.
+  - **04**: the test asserts for each membership fault that both the migration and the operator step refuse. So
+    dropping either membership check turns it red, and no new test is needed. My mutation run in §27 shows it.
+  - **38** stays open until the probe is recorded in the evidence log.
+
+The first S03 gate is still due: the full gate-s01 run, the runs on the commit, and my MUT runs (§27). Next finding
+ID: SR-131.
+
+## 27. The reviewer's mutation runs (2026-12-26)
+
+**Setup**
+- I ran these in my own copy of the working tree (the files of QA's last hashes, among them `test_s03_schema.py`
+  a310cb52169c, `s02_scratch.sh` f532938423c5 and `check_gate_report.py` 924699f45b65).
+- The copy had its own two venvs, whose editable paths point at the copy. Without them the processes would have run
+  the tree's unmutated code.
+- The runs were on my throwaway stack `s03rv-fi-mut` (project prefix changed in the copy only). The stack is torn
+  down: 0 containers, 0 volumes.
+- No file of the tree was changed.
+
+**Method**
+- Each mutation is applied with an exact match count.
+- The tests run through `fi_stack.sh run -- pytest`.
+- The files are restored and checked by hash. All were restored, and the copy matches again.
+- Each row's tests first passed unmutated: 01 (1), 04 (12 with 05), 05 (1), 09 (9), 10 (1), 17 (1), 23 (7), 30 (4),
+  31 (1), 41 (2) and 65 (1).
+- Logs are in `scratchpad/s03review/mutlogs/`.
+
+| Row | Mutation | Red, with the reason |
+|---|---|---|
+| 01 | on the stack's database: `GRANT UPDATE ON goal_operations TO revenueos_app` | `test_catalog_after_0004_is_exactly_the_reviewed_one`: "unexpected grant: ('revenueos_app', 'goal_operations', '*', 'UPDATE')" |
+| 01 | `GRANT SELECT (original_intent) ON goals TO revenueos_monitor` | the same test: "unexpected grant: ('revenueos_monitor', 'goals', 'original_intent', 'SELECT')" |
+| 01 | a permissive SELECT policy for the monitor on `audit_log` | the same test: "unexpected policy: ('audit_log', 'qa_mut', 'PERMISSIVE', …)". Each was undone, and the test is green again |
+| 04 | membership checks dropped in `roles.py` (2), `role_catalog.py` (1) and `s03-operator.sh` (1) | `test_an_unsafe_monitor_role_is_refused`: 4 of 12 cases (member-of-a-role, member-of-the-owner, has-a-member, admin-held-by-a-third-role) |
+| 04 | only the migration's two layers | 3 cases (member-of-the-owner is still refused by `member_of_migration_role`) |
+| 04 | only the operator step | the same 4 cases |
+| 05 | `original_intent` added to `MONITOR_GOALS` (0004) and to the catalog | `test_monitor_reads_only_its_columns_of_every_tenant`: "goals.original_intent: … rowcount=3, expected 42501" |
+| 09 | no `ON CONFLICT DO NOTHING` and no `REPEATED` | `test_w1_w3…[start_planning-after_commit]`: the goal never reaches planning (the retry fails on the key) |
+| 09 | only the `REPEATED` answer dropped | `test_w1_w3…` after_commit for start_planning, synthetic_step and fail_goal: `stale`/`applied` instead of `repeated` |
+| 10 | a refusal caught inside the transaction, so its key commits | `test_a_refused_operation_leaves_no_key`: the table image changed |
+| 17 | `GoalFailedPayloadV1.from_status` without PAUSED | `test_only_an_open_goal_fails_and_only_by_its_deadline`: the paused goal stays `paused` |
+| 23, 33 | INVALID_ARGUMENT added to `UNAVAILABLE_STATUSES` | `test_a_refusal_delays_one_event[INVALID_ARGUMENT]` and `test_a_flooded_workflow_harms_only_itself`: the relay reports `temporal_unavailable` and stops |
+| 30 | `WORKFLOW_STARTER_CONSUMER not in list(names)` | `test_exactly_the_live_consumer[two]` and `[live-and-retired]`: the relay starts instead of refusing |
+| 31 | `AND (i.consumer = ANY(:accepted) OR true)` | `test_only_the_live_and_the_retired_consumer_count_for_the_version_before`: the relay starts |
+| 41 | `_is_foreign` returns False | `test_a_foreign_workflow_under_a_goals_id[type]` and `[queue]`: the monitor ends with 0 |
+| 65 | `refuse()` returns `self.fail(claim, code)` | `test_twenty_refusals_do_not_quarantine_and_four_crashes_do`: 20 refusals never happen (quarantined at the limit) |
+
+**Verdict**
+- All 12 rows: each mutation turns its named test red, for the stated reason.
+- **Row 04 has no missing test.** Dropping either side alone already turns the existing test red. QA's new
+  `test_without_the_membership_check_an_unsafe_monitor_role_is_accepted` agrees with this run, which was made on the
+  product itself and not through the fixture's copies. Row 04 is FULL.
+- **Row 09, observed:** with only `REPEATED` dropped, the transitions are still not applied twice, because the
+  version guard of `_transition` holds. The test is red on the answer, and that is enough.
+
+**Floors**
+- Approved from the run outputs: gate-fi base 193 in 9 modules (JUnit 08:51) and s03 93 in 5 modules (JUnit 08:33).
+  I re-ran the checker on both: OK.
+- The s03 run is older than the change to `s02_scratch.sh` at 08:40. That change only adds a subcommand and an
+  optional argument with the old default, so I accept it. The joint run confirms it.
+- **gate-s01 2360 in 59 modules: not approved yet.** QA has only counted it, not run it. I approve it from the
+  coordinator's gate run.
+
+**Still open, not blocking:**
+- the §26.2 condition (a module in both parts is not refused);
+- recommendations (a) to (c) of §26.2;
+- §26.1 residuals.
+
+Next finding ID: SR-131.
+
+## 28. Joint run 3 and the second commit (2026-12-26)
+
+**What I checked myself**
+- The frozen copy is at commit 7bbad83, tree b4005f5839e1.
+- I compared it file by file with the working tree. The only difference is this review file (§26.2 to §28, appended
+  after the freeze). The test list v1.11 is in the tree.
+- `j3-s01.log`: "2360 passed, 3 excluded"; `check-gate-report [s01]: OK … floor: 2360 >= 2360 passed, 59 required
+  modules`.
+- `j3-fi.log`: `[fi base] OK: 193`, `[fi s03] OK: 93`, "RESULT: PASS (both parts)".
+- `j3-scan-secrets.log`: "secret-scan: PASS (working tree clean; history: no finding outside the 12 baselined
+  fingerprints)".
+- I did not re-run the other logs. They are the coordinator's, as reported: a07, the demos, `make test`, the audit,
+  lint, typecheck and the scans.
+
+**Floors and the commit**
+- **The gate-s01 floor of 2360 in 59 modules is approved**, from this run. gate-fi base 193 and s03 93 are confirmed on
+  the same tree.
+- **The second commit is approved as exactly tree b4005f5839e1 plus this review file**, with this section as its
+  last.
+
+**Still open**
+- The both-parts condition of §26.2 stays open. It is due before the S03 gate, after the pause.
+- The recommendations of §26.2 (a) to (c) and the residuals of §26.1 also stay open.
+
+Next finding ID: SR-131.

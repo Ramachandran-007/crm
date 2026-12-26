@@ -22,6 +22,8 @@
 #                             operator steps do). Set-up, mutation and evidence only. Tests never get this DSN.
 #   monitor-before DB | monitor-after DB
 #                             the real infra/local/s03-operator.sh, unchanged (S03). Every migration needs the first one.
+#   unchecked-membership DB migrate|operator
+#                             the same two from copies that do not look at role memberships (mutation of S03-SEC-04).
 #   drop-monitor-role         remove the monitor role from the whole cluster ("monitor-before was never run").
 #   temporal-up               the pinned Temporal dev server in the same project (S03): no UI, 127.0.0.1 only, own named
 #                             volume, and the same random port for the life of the cluster. Prints host:port.
@@ -96,7 +98,7 @@ super() { # $1 database; script on stdin
     exec psql -X -q -A -t -v ON_ERROR_STOP=1 --username "${POSTGRES_USER:?}" --dbname "$1"' _ "$1"
 }
 url() { printf 'postgresql://%s:%s@127.0.0.1:%s/%s' "$1" "$2" "$(cfg POSTGRES_HOST_PORT)" "$3"; }
-operator() { # $1 script, $2 step, $3 database; each step gets only the passwords it sets
+operator() { # $1 script, $2 step, $3 database; $4 folder of the script (default infra/local); each step gets only the passwords it sets
   local -a passwords=()
   local name
   case "$1/$2" in
@@ -104,7 +106,7 @@ operator() { # $1 script, $2 step, $3 database; each step gets only the password
     s03-operator.sh/before-migration) passwords=("REVENUEOS_MONITOR_PASSWORD=$(cfg REVENUEOS_MONITOR_PASSWORD)") ;;
   esac
   REVENUEOS_ENV=test COMPOSE_PROJECT_NAME="$PROJECT" REVENUEOS_COMPOSE_FILE="$BASE" REVENUEOS_COMPOSE_ENV_FILE="$ENVF" \
-    REVENUEOS_DB=revenueos REVENUEOS_TEST_DB="$3" REVENUEOS_OPERATOR_DB="$3" env "${passwords[@]}" "infra/local/$1" "$2"
+    REVENUEOS_DB=revenueos REVENUEOS_TEST_DB="$3" REVENUEOS_OPERATOR_DB="$3" env "${passwords[@]}" "${4:-infra/local}/$1" "$2"
 }
 remove_volume() { # $1 name: only a volume of this project
   local label
@@ -206,6 +208,25 @@ EOF
     removed="$(diff packages/persistence/src/revenueos_persistence/migrations/versions/0003_s02_events.py "$file" | grep -c '^<' || true)"
     [[ "$removed" == 4 ]] || die "expected to remove 4 statements from the copy, removed $removed: migration 0003 changed, review this fixture"
     migrate "$1" "$copy" upgrade head
+    ;;
+  unchecked-membership) # MUT of S03-SEC-04: both refusals from copies that do not look at pg_auth_members any more
+    need_db "${1:-}"; need_state
+    [[ "${2:-}" == migrate || "${2:-}" == operator ]] || die "usage: unchecked-membership DB migrate|operator"
+    copy="$(mktemp -d "$STATE/copy.XXXXXX")"; trap 'rm -rf "$copy"' EXIT
+    mkdir -p "$copy/infra/local"
+    cp -r packages/persistence/src/revenueos_persistence "$copy/"
+    cp infra/local/s03-operator.sh infra/local/rotate_local_passwords.py "$copy/infra/local/"
+    # The migration has two layers that see a membership (roles.py and role_catalog.py): both must go, one alone still refuses.
+    sed -i 's/facts\.get("member\(ship\)\?s") != 0/False/' "$copy/revenueos_persistence/roles.py"
+    sed -i 's/(SELECT count(\*) FROM pg_auth_members m WHERE m\.member = r\.oid OR m\.roleid = r\.oid) AS memberships/0 AS memberships/' \
+      "$copy/revenueos_persistence/role_catalog.py"
+    sed -i 's/FROM pg_auth_members m WHERE r\.oid IN (m\.member, m\.roleid)$/& AND false/' "$copy/infra/local/s03-operator.sh"
+    for pair in "packages/persistence/src/revenueos_persistence/roles.py 2" "packages/persistence/src/revenueos_persistence/role_catalog.py 1" \
+                "infra/local/s03-operator.sh 1"; do
+      file="${pair% *}"; changed="$(diff "$file" "$copy/${file#packages/persistence/src/}" | grep -c '^<' || true)"
+      [[ "$changed" == "${pair##* }" ]] || die "$file: changed $changed lines of the copy, expected ${pair##* }: review this fixture"
+    done
+    if [[ "$2" == migrate ]]; then migrate "$1" "$copy" upgrade head; else operator s03-operator.sh before-migration "$1" "$copy/infra/local"; fi
     ;;
   drop-s02-roles|drop-monitor-role)
     need_state

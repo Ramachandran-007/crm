@@ -272,10 +272,18 @@ class Temporal:
 
     def running(self, identifier: str) -> list[tuple[str, int]]:
         """(activity, attempt) of each activity that a worker works on now."""
+        return self.pending(identifier, PendingActivityState.PENDING_ACTIVITY_STATE_STARTED)
+
+    def pending(self, identifier: str, state: int | None = None) -> list[tuple[str, int]]:
+        """(activity, attempt) of each activity that has not ended, also while it waits. Empty before the workflow exists."""
         async def read(c: Client) -> list[tuple[str, int]]:
-            d = await c.get_workflow_handle(identifier).describe()
-            return [(p.activity_type.name, p.attempt) for p in d.raw_description.pending_activities
-                    if p.state == PendingActivityState.PENDING_ACTIVITY_STATE_STARTED]
+            try:
+                d = await c.get_workflow_handle(identifier).describe()
+            except RPCError as exc:
+                if exc.status == RPCStatusCode.NOT_FOUND:
+                    return []
+                raise
+            return [(p.activity_type.name, p.attempt) for p in d.raw_description.pending_activities if state in (None, p.state)]
 
         return self.call(read)
 
@@ -359,7 +367,8 @@ def _walk(message: Message) -> Iterator[tuple[str, Any]]:
 
 
 def _items(value: Any) -> Iterator[Any]:
-    if isinstance(value, (str, bytes, Message)) or not hasattr(value, "__iter__"):
+    # not ``__iter__``: the repeated fields of protobuf do not have it, so the scan would never look into them
+    if isinstance(value, (str, bytes, Message)) or not hasattr(value, "__len__"):
         yield value
     elif hasattr(value, "items"):  # a map
         yield from (x for pair in value.items() for x in pair)

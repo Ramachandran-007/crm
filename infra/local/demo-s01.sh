@@ -57,7 +57,7 @@ setup() {
   local label="$1"; shift
   if "$@" >>"$ART/setup.log" 2>&1; then echo "  [ok] $label"; return 0; fi
   echo "  [FAILED] $label (last lines of $ART/setup.log follow)" >&2
-  tail -n 20 "$ART/setup.log" >&2
+  tail -n 20 "$ART/setup.log" | sed -E 's#://[^/@[:space:]]+@#://(login)@#g' >&2
   exit 1
 }
 

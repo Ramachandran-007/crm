@@ -33,12 +33,13 @@ BLOCKED reason, and the set of such ids equals the file's ids exactly.
     All of this is defined in ONE block below, with the derivation of the minimum.
   * Writes ``--report`` (human-readable list: id, row, ruling, compensating control, expiry, JUnit
     message) and prints it, so the EXCLUDED list is in the CI log and in the artifacts.
-``fi`` mode (``make gate-fi``): 0 failures, errors and skipped, nothing EXCLUDED; the summary line is
-  exactly ``<passed> passed in ...``; every test module under each ``--require-module`` directory has at
-  least one passing testcase (non-vacuity: FI 5/5 and Q-100 (SRQ-3) really ran).
-  Completeness floor (SR-105): passed >= FI_MIN_PASSED (the reviewed count), every module of FI_MODULE_CASES
-  has exactly its pinned number of PASSED testcases, no other module is in the run, and no testcase id
-  appears twice. Defined in ONE block below, with the derivation.
+``fi`` mode (``make gate-fi``, in two parts: ``--part base`` and ``--part s03``): 0 failures, errors and skipped,
+  nothing EXCLUDED; the summary line is exactly ``<passed> passed in ...``.
+  Completeness floor (SR-105): passed >= the reviewed count of the part, every module of the part (FI_PARTS) has
+  exactly its pinned number of PASSED testcases, no other module is in the run, and no testcase id appears
+  twice. Every test module on disk under tests/failure_injection and tests/throwaway belongs to a part, so a
+  new module cannot be left out of both. Defined in ONE block below, with the derivation.
+``fi-modules`` prints the modules of a part. ``infra/local/gate-fi.sh`` gives exactly these to pytest.
 Both modes: tests written before their product code are files ``tests/**/pending_sNN_*.py``, which pytest does not
   collect. They are printed as NOT RUN, and none may be left once docs/evidence has the gate record of that stage.
 
@@ -46,7 +47,8 @@ Exit codes: 0 clean; 1 the run is not a clean gate result (every reason is print
 
 Usage:
   check_gate_report.py s01 --junit X.xml --log X.log [--exclusions tests/gate_exclusions.toml] [--report OUT]
-  check_gate_report.py fi --junit X.xml --log X.log --require-module tests/failure_injection ...
+  check_gate_report.py fi --part s03 --junit X.xml --log X.log
+  check_gate_report.py fi-modules --part s03
 """
 
 from __future__ import annotations
@@ -105,10 +107,12 @@ EXCLUDED_ID_RE = re.compile(r"^EXCLUDED (tests/\S+)$")
 #    Then from 1758 to 1794: 27 self-testcases of the gate record names (SR-108; ``test_gate_exclusions.py`` 88 -> 115)
 #    and the 9 of the new module ``test_demo_s02.py`` (SR-114). Counted by collection (1797 - 3 exclusions).
 #    Then from 1794 to 1797: 3 testcases of SR-125 (``test_demo_s02.py`` 9 -> 12).
-#    S03: from 1797 to 2314. New modules: ``test_s03_source_checks.py`` 439, ``test_contracts_s03.py`` 12,
-#    ``test_demo_s03.py`` 24 and ``test_s03_schema.py`` 2. More testcases: ``test_gate_exclusions.py`` 115 -> 134 (D-58), ``test_demo_s02.py``
-#    12 -> 24 (the demo's own Temporal), ``test_gate_report.py`` 73 -> 79 (pending tests), ``test_db_roles.py``
-#    12 -> 14, ``test_s02_app_role.py`` 44 -> 45. Counted by collection (2317 - 3 exclusions).
+#    S03: from 1797 to 2360. New modules: ``test_s03_source_checks.py`` 441, ``test_demo_s03.py`` 24,
+#    ``test_contracts_s03.py`` 12, ``test_s03_histscan.py`` 12, ``test_s03_replay.py`` 3 and ``test_s03_schema.py`` 2.
+#    More testcases: ``test_gate_exclusions.py`` 115 -> 134 (D-58), ``test_demo_s02.py`` 12 -> 24 (the demo's own
+#    Temporal), ``test_gate_report.py`` 73 -> 89 (pending tests, the two parts of gate-fi), ``test_db_roles.py``
+#    12 -> 14, ``test_s02_app_role.py`` 44 -> 45, ``test_check_migrations_reviewed.py`` 36 -> 55.
+#    Counted by collection (2363 - 3 exclusions).
 # 3. Compensating testcases: S01_COMPENSATING_CASES pins, per test reference, the exact number of PASSED
 #    testcases the Q-98 (SRQ-1) compensating control (S01-SEC-79) must have in the run (SR-36). The
 #    references parsed from every exclusion's ``compensating_control`` must EQUAL the map's keys (an
@@ -135,6 +139,7 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/ci/test_gate_report.py",
     "tests/ci/test_p18_ci_profile.py",
     "tests/ci/test_records_guard.py",
+    "tests/ci/test_s03_replay.py",
     "tests/ci/test_s03_source_checks.py",
     "tests/contract/test_contracts_s01.py",
     "tests/contract/test_contracts_s02.py",
@@ -173,9 +178,10 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/security/test_tokens_helper.py",
     "tests/security/test_validation_rules.py",
     "tests/security/unit/test_s02_units.py",
+    "tests/security/unit/test_s03_histscan.py",
     "tests/security/unit/test_token_clock.py",
 )
-S01_MIN_PASSED = 2314
+S01_MIN_PASSED = 2360
 _EP = "tests/acceptance/test_error_precedence.py"
 S01_COMPENSATING_CASES: dict[str, int] = {
     "tests/security/test_input_limits.py::test_limit_counts_bytes_read": 1,
@@ -188,9 +194,9 @@ S01_COMPENSATING_CASES: dict[str, int] = {
 # The same for ``make gate-fi``: a dropped module, test or parametrization fails the gate. Changing a value is
 # a reviewed change (security reviewer, D-07).
 #
-# FI_MODULE_CASES is the pinned list of required modules AND the exact number of PASSED testcases of each.
+# FI_PARTS is the pinned list of required modules AND the exact number of PASSED testcases of each.
 # The number is exact, not a minimum: an added testcase fails too, until it is reviewed and both values are
-# raised. FI_MIN_PASSED is their sum, with no margin. It is written out so that a change of the total shows in
+# raised. FI_MIN_PASSED is their sum per part, with no margin. It is written out so that a change of the total shows in
 # review; ``test_gate_report.py`` checks that the two agree.
 #
 # Derivation (2026-12-25), three sources with the same 129 node ids:
@@ -203,21 +209,33 @@ S01_COMPENSATING_CASES: dict[str, int] = {
 # now. S02 adds four modules with 108: 5 + 16 + 108 = 129.
 # S02-T14 closes the gaps of the row map with 24 more: processes 29 -> 33, relay_delivery 15 -> 18,
 # scratch_cluster 48 -> 65, so 5 + 16 + 132 = 153 (collected; the run on the commit is in the S02 gate record).
-# S03: the new module test_s03_schema.py with 36 and one kill point more in relay_crash (16 -> 17): 153 + 37 = 190.
+# S03: the new module test_s03_schema.py with 39 and one kill point more in relay_crash (16 -> 17): 153 + 40 = 193.
+# Then the five modules of the real S03 processes: 12 + 27 + 8 + 16 + 30 = 93, so 193 + 93 = 286.
 #
 # Not detected: one testcase replaced by another in the same module. That stays with the review (as SR-40).
-FI_MODULE_CASES: dict[str, int] = {
-    "tests/failure_injection/test_atomic_rollback.py": 3,
-    "tests/failure_injection/test_db_outage.py": 1,
-    "tests/failure_injection/test_restart_persistence.py": 1,
-    "tests/failure_injection/test_s02_processes.py": 33,
-    "tests/failure_injection/test_s02_relay_crash.py": 17,
-    "tests/failure_injection/test_s02_relay_delivery.py": 18,
-    "tests/failure_injection/test_s02_scratch_cluster.py": 65,
-    "tests/failure_injection/test_s03_schema.py": 36,
-    "tests/throwaway/test_srq3_indirect_superuser.py": 16,
+# The gate runs in two parts, each on a throwaway stack of its own and as a hosted job of its own: ``base`` and ``s03``
+# (the real S03 processes, killed and stopped). A module belongs to exactly one part.
+FI_PARTS: dict[str, dict[str, int]] = {
+    "base": {
+        "tests/failure_injection/test_atomic_rollback.py": 3,
+        "tests/failure_injection/test_db_outage.py": 1,
+        "tests/failure_injection/test_restart_persistence.py": 1,
+        "tests/failure_injection/test_s02_processes.py": 33,
+        "tests/failure_injection/test_s02_relay_crash.py": 17,
+        "tests/failure_injection/test_s02_relay_delivery.py": 18,
+        "tests/failure_injection/test_s02_scratch_cluster.py": 65,
+        "tests/failure_injection/test_s03_schema.py": 39,
+        "tests/throwaway/test_srq3_indirect_superuser.py": 16,
+    },
+    "s03": {
+        "tests/failure_injection/test_s03_activities.py": 12,
+        "tests/failure_injection/test_s03_kill.py": 27,
+        "tests/failure_injection/test_s03_monitor.py": 8,
+        "tests/failure_injection/test_s03_processes.py": 16,
+        "tests/failure_injection/test_s03_relay.py": 30,
+    },
 }
-FI_MIN_PASSED = 190
+FI_MIN_PASSED: dict[str, int] = {"base": 193, "s03": 93}  # together 286
 
 # A test node named in an exclusion's ``compensating_control`` (SR-30): ``tests/<path>.py::name`` (a class
 # path ``::Class::name`` and a ``[param]`` suffix are allowed), a bare module ``tests/<path>.py`` (all of
@@ -461,26 +479,35 @@ def _check_floor(res: Result, cases: list[Case]) -> None:
                  "reviewed run; lower the floor only in review)")
 
 
-def _check_fi_floor(res: Result, cases: list[Case]) -> None:
-    """SR-105 completeness floor (FI_MODULE_CASES / FI_MIN_PASSED, defined once at the top)."""
+def _check_fi_floor(res: Result, cases: list[Case], part: str) -> None:
+    """SR-105 completeness floor (FI_PARTS / FI_MIN_PASSED, defined once at the top)."""
+    pinned, floor = FI_PARTS[part], FI_MIN_PASSED[part]
     ids = Counter(c.nodeid for c in cases)
     for nid, n in ids.items():
         if n > 1:
             res.fail(f"JUnit: testcase {nid} appears {n} times, expected once (duplicates never count)")
     passed = Counter(c.nodeid.split("::", 1)[0] for c in cases if c.outcome == "passed")
-    res.required_modules = len(FI_MODULE_CASES)
-    for m, want in FI_MODULE_CASES.items():
+    res.required_modules = len(pinned)
+    for m, want in pinned.items():
         if passed[m] != want:
             res.fail(f"floor: module {m} has {passed[m]} PASSED testcase(s), expected exactly {want} "
-                     "(FI_MODULE_CASES; change it only in review)")
-    for m in sorted({nid.split("::", 1)[0] for nid in ids} - set(FI_MODULE_CASES)):
-        res.fail(f"floor: module {m} is not in FI_MODULE_CASES (a new module is added there in review)")
-    if res.passed < FI_MIN_PASSED:
-        res.fail(f"floor: {res.passed} passed < FI_MIN_PASSED {FI_MIN_PASSED} (tests disappeared since the "
+                     "(FI_PARTS; change it only in review)")
+    for m in sorted({nid.split("::", 1)[0] for nid in ids} - set(pinned)):
+        res.fail(f"floor: module {m} is not in part {part} of FI_PARTS (a new module is added there in review)")
+    for m in fi_modules_on_disk():
+        if not any(m in p for p in FI_PARTS.values()):
+            res.fail(f"module {m} is in no part of FI_PARTS, so no gate runs it")
+    if res.passed < floor:
+        res.fail(f"floor: {res.passed} passed < FI_MIN_PASSED {floor} (tests disappeared since the "
                  "reviewed run; lower the floor only in review)")
 
 
-def check_fi(junit: Path, log: Path, required: list[str]) -> Result:
+def fi_modules_on_disk() -> list[str]:
+    return sorted(p.relative_to(REPO).as_posix() for d in S01_IGNORED_DIRS for pat in ("test_*.py", "*_test.py")
+                  for p in (REPO / d).rglob(pat))
+
+
+def check_fi(junit: Path, log: Path, part: str) -> Result:
     res = Result()
     totals, cases = read_junit(junit)
     if totals["failures"] or totals["errors"] or totals["skipped"]:
@@ -490,15 +517,7 @@ def check_fi(junit: Path, log: Path, required: list[str]) -> Result:
             res.passed += 1
         else:
             res.fail(f"JUnit: {c.nodeid} {c.outcome}: {c.message[:200]!r}")
-    passed_modules = {c.nodeid.split("::", 1)[0] for c in cases if c.outcome == "passed"}
-    for d in required:
-        mods = sorted({p.relative_to(REPO).as_posix() for pat in ("test_*.py", "*_test.py") for p in (REPO / d).rglob(pat)})
-        if not mods:
-            res.fail(f"--require-module {d}: no test modules found (the check would be vacuous)")
-        for m in mods:
-            if m not in passed_modules:
-                res.fail(f"JUnit: no passing testcase from {m} (required module did not run)")
-    _check_fi_floor(res, cases)
+    _check_fi_floor(res, cases, part)
     body = final_summary(log.read_text(errors="replace"))
     expect = f"{res.passed} passed"
     if body is None:
@@ -564,22 +583,27 @@ def report_text(res: Result, excl: ExclusionSet) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("mode", choices=("s01", "fi"))
-    ap.add_argument("--junit", required=True, type=Path)
-    ap.add_argument("--log", required=True, type=Path)
+    ap.add_argument("mode", choices=("s01", "fi", "fi-modules"))
+    ap.add_argument("--junit", type=Path)
+    ap.add_argument("--log", type=Path)
     ap.add_argument("--exclusions", type=Path, default=REPO / "tests" / "gate_exclusions.toml")
     ap.add_argument("--report", type=Path)
-    ap.add_argument("--require-module", action="append", default=[])
+    ap.add_argument("--part", choices=sorted(FI_PARTS))
     args = ap.parse_args(argv)
+    if (args.mode == "s01") != (args.part is None):
+        ap.error("--part belongs to fi and fi-modules, and they need it")
+    if args.mode == "fi-modules":
+        print("\n".join(FI_PARTS[args.part]))
+        return 0
+    if args.junit is None or args.log is None:
+        ap.error(f"{args.mode} needs --junit and --log")
     try:
         if args.mode == "s01":
             excl = parse_exclusions(args.exclusions)
             res = check_s01(args.junit, args.log, excl)
         else:
-            if not args.require_module:
-                ap.error("fi mode needs at least one --require-module")
             excl = None
-            res = check_fi(args.junit, args.log, args.require_module)
+            res = check_fi(args.junit, args.log, args.part)
     except (OSError, ET.ParseError, ExclusionError, ValueError) as exc:
         print(f"check-gate-report: unreadable input: {exc}", file=sys.stderr)
         return 2
@@ -603,9 +627,8 @@ def main(argv: list[str] | None = None) -> int:
               f"control verified: {len(res.compensating)} named test(s), {ncases} testcase(s) PASSED; floor: "
               f"{res.passed} >= {S01_MIN_PASSED} passed, {res.required_modules} required modules each passed")
     else:
-        print(f"check-gate-report [fi]: OK: {res.passed} passed, 0 failed, 0 errors, 0 skipped, 0 excluded; "
-              f"every module under {', '.join(args.require_module)} passed; floor: {res.passed} >= {FI_MIN_PASSED} "
-              f"passed, {res.required_modules} modules each with its pinned count")
+        print(f"check-gate-report [fi {args.part}]: OK: {res.passed} passed, 0 failed, 0 errors, 0 skipped, 0 excluded; "
+              f"floor: {res.passed} >= {FI_MIN_PASSED[args.part]} passed, {res.required_modules} modules each with its pinned count")
     return 0
 
 

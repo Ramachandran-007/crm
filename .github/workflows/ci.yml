@@ -18,9 +18,9 @@
 #     blank gate DB, migrate, seed, inspector, API, the FULL QA suite in gate mode, superuser-use audit)
 #     with the SAME Q-98 (SRQ-1) exclusion file as the local gate: S01-SEC-80 is reported EXCLUDED (never
 #     passed, never failed), and the job fails unless exactly the ids in tests/gate_exclusions.toml are
-#     EXCLUDED. `gate-fi` runs `make gate-fi` (local G4: failure injection 5/5 + Q-100 (SRQ-3)) on the
-#     throwaway stack; tests/fixtures/fi_stack.sh accepts CI only on a GitHub-hosted runner
-#     (RUNNER_ENVIRONMENT=github-hosted) with REVENUEOS_FI_ALLOW_CI=1 and its default project.
+#     EXCLUDED. `gate-fi` and `gate-fi-s03` run the two parts of `make gate-fi` (local G4: failure injection
+#     5/5 + Q-100 (SRQ-3), S02; the S03 kill tests), each on a throwaway stack; tests/fixtures/fi_stack.sh
+#     accepts CI only on a GitHub-hosted runner (RUNNER_ENVIRONMENT=github-hosted) with REVENUEOS_FI_ALLOW_CI=1 and its default project.
 #   * Q-88 (BE-Q3): no `ci` profile. Every job that starts the QA suite runs it with REVENUEOS_ENV=test
 #     (the make targets pass `--profile test`; the `static` job, which calls pytest directly, sets it).
 
@@ -255,15 +255,50 @@ jobs:
       # fi_stack.sh refuses every CI run except this one: GITHUB_ACTIONS=true, RUNNER_ENVIRONMENT=github-hosted
       # (ephemeral VM), this explicit opt-in, and the default project revenueos-fi. The stack is always
       # torn down by the target (never `down -v`; only revenueos-fi_pgdata is removed).
-      - name: Failure injection on the throwaway stack (make gate-fi; up, run, down)
+      - name: Failure injection on the throwaway stack (make gate-fi-base; up, run, down)
         env:
           REVENUEOS_FI_ALLOW_CI: "1"
-        run: make gate-fi
+        run: make gate-fi-base
       - name: Upload FI artifacts (up/run/down logs, JUnit, API logs)
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: s01-fi-artifacts
+          path: build/gate-fi/
+          if-no-files-found: warn
+          retention-days: 30
+
+  # The second part of `make gate-fi`: a job of its own, because the kill tests wait for real retry times.
+  gate-fi-s03:
+    name: S03 gate (kill tests W1-W12, outage and monitor rows on the throwaway stack)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      REVENUEOS_ENV: test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - name: Local placeholder env (example-* values only)
+        run: cp infra/local/.env.example infra/local/.env
+      - name: Bootstrap (pinned, from uv.lock)
+        run: make bootstrap
+      # fi_stack.sh refuses every CI run except this one: GITHUB_ACTIONS=true, RUNNER_ENVIRONMENT=github-hosted
+      # (ephemeral VM), this explicit opt-in, and the default project revenueos-fi. The stack is always
+      # torn down by the target (never `down -v`; only revenueos-fi_pgdata is removed).
+      - name: The real S03 processes on the throwaway stack (make gate-fi-s03; up, run, down)
+        env:
+          REVENUEOS_FI_ALLOW_CI: "1"
+        run: make gate-fi-s03
+      - name: Upload FI artifacts (up/run/down logs, JUnit, API logs)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: s03-fi-artifacts
           path: build/gate-fi/
           if-no-files-found: warn
           retention-days: 30

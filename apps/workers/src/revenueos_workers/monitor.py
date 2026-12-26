@@ -126,6 +126,10 @@ class CannotCheck(Exception):
         super().__init__(code)
 
 
+class StopAsked(Exception):
+    """Somebody asked the monitor to stop, in the middle of a round."""
+
+
 def _of_goal(goal: Goal | GoalRef) -> dict[str, UUID]:
     return {"tenant_id": goal.tenant_id, "goal_id": goal.goal_id}
 
@@ -156,6 +160,9 @@ class Monitor:
         self._found, self._complete, total = 0, True, None
         try:
             total = self._round()
+        except StopAsked:  # no fault, so no alert; but the round is not complete, so it is not clean either
+            log.info("round not finished", extra={"event": "check_stopped"})
+            return COULD_NOT_CHECK
         except CannotCheck as exc:
             self._failed(exc)
         except sa_exc.SQLAlchemyError as exc:
@@ -282,7 +289,7 @@ class Monitor:
     def _each(self, work: Callable[[], None], **ids: object) -> None:
         """What goes wrong with one workflow must not hide the others."""
         if self._stop():
-            raise CannotCheck("stopped")
+            raise StopAsked
         try:
             work()
         except CannotCheck as exc:

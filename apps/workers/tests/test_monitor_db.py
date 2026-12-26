@@ -22,15 +22,17 @@ import pytest
 from sqlalchemy import create_engine, pool, text
 from temporalio import workflow
 from temporalio.api.enums.v1 import EventType, PendingWorkflowTaskState
+from temporalio.api.common.v1 import Payload
 from temporalio.api.workflow.v1 import PendingWorkflowTaskInfo
 from temporalio.api.workflowservice.v1 import DescribeWorkflowExecutionResponse
 from temporalio.client import Client, WorkflowExecutionStatus, WorkflowHandle
+from temporalio.common import RawValue
 from temporalio.exceptions import WorkflowAlreadyStartedError
 from temporalio.service import RPCError, RPCStatusCode
 from temporalio.worker import UnsandboxedWorkflowRunner, Worker
 from workers_testkit import KILLED, SRC, Run, Stack, clean_env, wait_until
 
-from revenueos_contracts.workflow import GOAL_TASK_QUEUE, GOAL_WORKFLOW_TYPE, goal_workflow_id
+from revenueos_contracts.workflow import GOAL_TASK_QUEUE, GOAL_WORKFLOW_TYPE, GoalRef, goal_workflow_id
 from revenueos_persistence import new_id, tenant_transaction
 from revenueos_persistence.dsn import to_sqlalchemy_url
 from revenueos_workers.monitor import CLEAN, COULD_NOT_CHECK, FINDINGS, Monitor
@@ -185,7 +187,7 @@ class Server:
         self.started.append(id)
 
 
-def check(stack: Stack, server: Server) -> int:
+def check(stack: Stack, server: Server, stop: Callable[[], bool] = lambda: False) -> int:
     """One round of the monitor with this stand-in and the real database."""
 
     async def connect() -> Any:
@@ -193,7 +195,7 @@ def check(stack: Stack, server: Server) -> int:
 
     options = {"application_name": "t6"}
     engine = create_engine(to_sqlalchemy_url(stack.dsn("monitor")), poolclass=pool.NullPool, connect_args=options)
-    monitor = Monitor(engine, connect)
+    monitor = Monitor(engine, connect, stop=stop)
     try:
         return monitor.check()
     finally:
@@ -521,6 +523,52 @@ def test_a_workflow_whose_code_fails_again_and_again_is_reported(quiet: Stack) -
     assert newest(quiet, wid) == before == (RUNNING, before[1])  # an alert only
 
 
+def test_a_forged_start_that_cannot_be_decoded_is_reported_and_can_be_repaired(quiet: Stack) -> None:
+    """SR-130, row 67 (d): right ID, type and queue, but an input that the real worker cannot read."""
+    tenant = quiet.tenant()
+    unknown = RawValue(Payload(metadata={"encoding": b"binary/unknown"}, data=b"MARKER"))
+    right = GoalRef(tenant_id=tenant, goal_id=new_id())
+    forms: list[list[Any]] = [[{"wrong": "MARKER"}], [unknown], [], [right, right]]
+    goals = {str(goal(quiet, tenant)): form for form in forms}
+    wids = {g: goal_workflow_id(tenant, uuid.UUID(g)) for g in goals}
+    before = quiet.rows("SELECT * FROM goals ORDER BY id")
+
+    def attempts() -> list[int]:
+        async def work(c: Client) -> list[int]:
+            seen = [await c.get_workflow_handle(w).describe() for w in wids.values()]
+            return [d.raw_description.pending_workflow_task.attempt for d in seen]
+
+        return quiet.temporal(work)
+
+    code = "from revenueos_workers.commands import workflow_worker; raise SystemExit(workflow_worker())"
+    worker_env = env(quiet, REVENUEOS_MONITOR_DATABASE_URL=None)
+    worker = subprocess.Popen([sys.executable, "-c", code], env=worker_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for g, form in goals.items():
+            begin(quiet, wids[g], args=form)
+        wait_until(lambda: min(attempts()) >= 3, 60)
+        run = once(quiet)
+        assert run.code == 4 and found(run) == sorted(("workflow_task_failing", g) for g in goals)
+        assert {r["tenant_id"] for r in run.of("finding")} == {str(tenant)}
+
+        for wid in wids.values():  # the operator's step
+            end(quiet, wid)
+        run = once(quiet)
+        assert run.code == 4 and found(run) == sorted(("missing_workflow", g) for g in goals)
+        assert {r["outcome"] for r in run.of("finding")} == {"started"}
+
+        def asked(g: str) -> list[str]:
+            attributes = [e.activity_task_scheduled_event_attributes for e in quiet.history(tenant, uuid.UUID(g))]
+            return [a.activity_type.name for a in attributes if a.activity_type.name]
+
+        wait_until(lambda: all(asked(g) == ["read_goal"] for g in goals))  # the right one gets past its input
+    finally:
+        worker.kill()
+        worker.wait()
+    assert quiet.rows("SELECT * FROM goals ORDER BY id") == before
+    assert quiet.rows("SELECT * FROM goal_operations") == [] == quiet.rows("SELECT * FROM domain_events")
+
+
 def test_a_workflow_that_no_worker_takes_is_reported(quiet: Stack) -> None:
     tenant, g, wid = a_goal_with_a_workflow(quiet)
     assert once(quiet).code == 0  # not yet
@@ -674,6 +722,36 @@ def test_a_goal_that_could_not_be_looked_at_is_not_a_clean_round(quiet: Stack, s
     goal(quiet, quiet.tenant())
     server = Server(lambda _wid: RPCError("MARKER", status, b""))
     assert check(quiet, server) == COULD_NOT_CHECK and server.started == []
+
+
+def test_a_stop_during_the_round_is_no_alert_and_no_clean_round(quiet: Stack, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    goal(quiet, quiet.tenant())
+    server = Server(lambda _wid: NOT_FOUND)
+    assert check(quiet, server, stop=lambda: True) == COULD_NOT_CHECK and server.started == []
+    assert [(r.levelname, vars(r)["event"]) for r in caplog.records if r.name == "revenueos_workers.monitor"] == [
+        ("INFO", "check_stopped")
+    ]
+
+
+def test_a_failure_before_the_stop_is_still_an_alert(quiet: Stack, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    tenant = quiet.tenant()
+    wids = [goal_workflow_id(tenant, goal(quiet, tenant)) for _ in range(2)]
+    looked_at: list[str] = []
+
+    def refuse(wid: str) -> RPCError:
+        looked_at.append(wid)
+        return RPCError("MARKER", RPCStatusCode.PERMISSION_DENIED, b"")
+
+    server = Server(refuse, shown=tuple(execution(RUNNING, id=wid) for wid in wids))
+    assert check(quiet, server, stop=lambda: bool(looked_at)) == COULD_NOT_CHECK
+    assert looked_at == wids[:1]
+    said = [vars(r) for r in caplog.records if r.name == "revenueos_workers.monitor"]
+    assert [(r["levelname"], r["event"], r.get("error_code")) for r in said] == [
+        ("ERROR", "check_failed", "temporal_permission_denied"),
+        ("INFO", "check_stopped", None),
+    ]
 
 
 def test_no_transaction_is_open_during_a_call_to_temporal(quiet: Stack) -> None:

@@ -294,6 +294,8 @@ It needs one SELECT policy per table that shows all tenants, `TO revenueos_monit
 | `orphan_workflow` | Open workflow, goal absent or terminal for more than 2 h | Alert only |
 | `unknown_workflow` | ID is not a goal ID | Alert only |
 | `foreign_workflow` | Open workflow with a goal ID whose type is not `GoalWorkflow` or whose task queue is not `goal_control` (SR-117) | Alert only |
+| `workflow_task_failing` | Open workflow of an open goal; its current workflow task is at attempt 3 or more (SR-129) | Alert only |
+| `workflow_not_running` | The same, but no worker has taken the task for more than 5 min (SR-129) | Alert only |
 | `deadline_overdue` | Active tenant, goal not terminal, deadline more than 15 min ago | Alert |
 | `accepted_too_long` | Active tenant, more than 1 h in `accepted` | Alert |
 
@@ -351,6 +353,9 @@ Each process refuses to start if it holds a string that is not in its row (`chec
 | Workflow under another ID for a real goal | Every activity refuses; goal untouched (P). The workflow ends; the monitor reports an ID that is not a goal ID |
 | Tenant A's goal under tenant B's ID | `goal_not_found` (P) |
 | Workflow terminated | The monitor starts it again; no effect is repeated (P) |
+| `GoalWorkflow` started under a real goal's ID with an input that cannot be decoded (SR-130) | The run stays open and the goal stands still. No activity runs, PostgreSQL is untouched. Finding `workflow_task_failing` (§8) |
+
+**Outside inputs to a goal's workflow (review section 20):** signals, queries, updates, floods, reset, cancel and terminate leave no goal workflow stuck. Only a start input that cannot be decoded does, and `workflow_task_failing` reports it (SR-130).
 
 **UI port (SR-118).** The UI port is not published by default; a separate profile publishes it for a person who asks. In the compose file: the service of the profile `workflow` runs with `--headless` and publishes only the gRPC port on 127.0.0.1. A second service, profile `workflow-ui`, has the same image, volume and gRPC port, runs with the UI and publishes container port 8233 (host port 58233) on 127.0.0.1. `docker compose config` on a scratch copy showed the UI port only for `workflow-ui` (P). The two services must not run together. They use the same host port, so the second one fails to start: `port is already allocated` (seen by T7b with the real compose file, 2026-12-26).
 

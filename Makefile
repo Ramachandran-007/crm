@@ -130,7 +130,7 @@ define after_migration
 	$(if $(filter gate,$(STACK)),$(call operator,s03-after,s03-operator,after-migration,$(1)))
 endef
 
-.PHONY: help bootstrap tools up down migrate check-events relay-once purge-keys seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-down demo demo-s02 demo-s03 \
+.PHONY: help bootstrap tools up down migrate check-events relay-once purge-keys seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-fi-base gate-fi-s03 gate-down demo demo-s02 demo-s03 \
         worker temporal-check lint typecheck sbom scan scan-source scan-one-writer scan-pins scan-secrets scan-deps audit-superuser rotate-local-passwords \
         test-rotation
 
@@ -291,12 +291,13 @@ test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), ap
 	$(opwin_bind)
 	$(call before_migration,test)
 	# Every suite runs even if an earlier one fails; the target fails if ANY suite failed.
+	rm -f $(ART)/{contracts,persistence,api,workers,orchestrator,s01}-junit.xml  # so that a suite that did not run leaves no file of an earlier run
 	failed=()
 	echo "== test: packages/contracts"
-	$(VENV)/pytest -c packages/contracts/pyproject.toml packages/contracts/tests -q -p no:cacheprovider || failed+=(contracts)
+	$(VENV)/pytest -c packages/contracts/pyproject.toml packages/contracts/tests -q -p no:cacheprovider --junitxml=$(ART)/contracts-junit.xml || failed+=(contracts)
 	echo "== test: packages/persistence (revenueos_test on the $(STACK) stack; downgrades/upgrades it)"
 	$(RUN) --db test --profile test --dsns app,migration \
-	  $(VENV)/pytest -c packages/persistence/pyproject.toml packages/persistence/tests -q -p no:cacheprovider \
+	  $(VENV)/pytest -c packages/persistence/pyproject.toml packages/persistence/tests -q -p no:cacheprovider --junitxml=$(ART)/persistence-junit.xml \
 	  || failed+=(persistence)
 	# The suite downgrades and upgrades, which takes the purge grant away (SR-77): give it again (step B).
 	$(call after_migration,test)
@@ -304,18 +305,18 @@ test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), ap
 	  # The API's database tests leave audit rows, which make a later 0003 downgrade refuse. So they get
 	  # the owner URL only on the disposable gate stack (CI); on the local stack they skip and say why.
 	  echo "== test: apps/api $(if $(filter gate,$(STACK)),(with database tests),(database tests skipped: STACK=gate runs them))"
-	  $(RUN) --db test --profile test --dsns $(if $(filter gate,$(STACK)),app$(,)migration,app) $(VENV)/pytest -c apps/api/pyproject.toml apps/api/tests -q -p no:cacheprovider \
+	  $(RUN) --db test --profile test --dsns $(if $(filter gate,$(STACK)),app$(,)migration,app) $(VENV)/pytest -c apps/api/pyproject.toml apps/api/tests -q -p no:cacheprovider --junitxml=$(ART)/api-junit.xml \
 	    || failed+=(api)
 	else
 	  echo "== test: apps/api: no tests present (apps/api/tests/test_*.py) - nothing run"
 	fi
 	# The workers' tests start their own throwaway PostgreSQL, so they get no URL of this stack.
 	echo "== test: apps/workers"
-	$(RUN) --profile test --dsns none $(VENV)/pytest -c apps/workers/pyproject.toml apps/workers/tests -q -p no:cacheprovider \
+	$(RUN) --profile test --dsns none $(VENV)/pytest -c apps/workers/pyproject.toml apps/workers/tests -q -p no:cacheprovider --junitxml=$(ART)/workers-junit.xml \
 	  || failed+=(workers)
 	if compgen -G 'packages/orchestrator/tests/test_*.py' >/dev/null; then
 	  echo "== test: packages/orchestrator"
-	  $(RUN) --profile test --dsns none $(VENV)/pytest -c packages/orchestrator/pyproject.toml packages/orchestrator/tests -q -p no:cacheprovider \
+	  $(RUN) --profile test --dsns none $(VENV)/pytest -c packages/orchestrator/pyproject.toml packages/orchestrator/tests -q -p no:cacheprovider --junitxml=$(ART)/orchestrator-junit.xml \
 	    || failed+=(orchestrator)
 	else
 	  echo "== test: packages/orchestrator: no tests present (packages/orchestrator/tests/test_*.py) - nothing run"
@@ -353,12 +354,23 @@ gate-s01: ## S01 gate G1-G3 on the GATE stack (blank tmpfs DB): migrate, seed, i
 	test -x infra/local/gate-s01.sh || { echo "make: infra/local/gate-s01.sh missing or not executable" >&2; exit 2; }
 	infra/local/gate-s01.sh
 
-gate-fi: ## S01 gate G4: failure injection 5/5 + Q-100 (SRQ-3) on the THROWAWAY stack (fi_stack.sh up/run/down; always torn down)
+gate-fi: ## S01 gate G4 and the S03 kill tests: both parts below, beside each other
 	$(need_docker)
 	$(need_venv)
 	$(need_testvenv)
-	test -x infra/local/gate-fi.sh || { echo "make: infra/local/gate-fi.sh missing or not executable" >&2; exit 2; }
-	infra/local/gate-fi.sh
+	infra/local/gate-fi.sh all
+
+gate-fi-base: ## Failure injection 5/5 + Q-100 (SRQ-3) + S02 on a THROWAWAY stack (fi_stack.sh up/run/down; always torn down)
+	$(need_docker)
+	$(need_venv)
+	$(need_testvenv)
+	infra/local/gate-fi.sh base
+
+gate-fi-s03: ## S03 gate: kill tests W1-W12, outages and monitor on a THROWAWAY stack of its own (always torn down)
+	$(need_docker)
+	$(need_venv)
+	$(need_testvenv)
+	infra/local/gate-fi.sh s03
 
 demo: ## S01 demo (ROS-009) on the GATE stack (blank tmpfs DB, synthetic tenants): 202, replay, 409, tenant isolation, API restart, PostgreSQL rows; expected vs actual; always torn down (KEEP=1: DB left up)
 	@# quiet recipe (.ONESHELL: the prefix covers every line), so the demo output starts at its own first line

@@ -1,0 +1,14 @@
+# DRAFT — not evidence of a gate.
+# First probe, by the author of ROWS.md, 08:02 UTC. ROW38.md is a second, later run by QA (08:35 UTC) with a control.
+# Local paths were replaced by <scratch> and <repo> after the run; nothing else was changed.
+PROBE38 rc 3 | stdout: <scratch>/old/apps/workers/src/revenueos_workers/cli.py <scratch>/old/packages/persistence/src/revenueos_persistence/role_catalog.py
+{"ts":"2026-12-26T08:02:22.593+00:00","level":"ERROR","logger":"revenueos_workers.startup","msg":"role differs from the catalog","event":"startup_check","check":"db_role","count":3} | stderr: profile_safety_refused:db_role
+PROBE38 alembic [['0004']]
+.                                                                        [100%]
+== gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+file: <scratch>/tree/tests/gate_exclusions.toml sha256=0bf135fdf308a14d4f9e08cb39e7cd21c064c55ad5d661cb1230d0554971d358
+EXCLUDED: 0
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+1 passed in 16.81s

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "revenueos-orchestrator"
+version = "0.1.0"
+description = "Revenue OS orchestrator: the durable goal workflow and its activities (Temporal)."
+requires-python = ">=3.12"
+license = { text = "Proprietary" }
+# Exact pins only (A-11). Transitive pins live in uv.lock.
+dependencies = [
+    "revenueos-contracts==0.4.0",
+    "revenueos-persistence==0.1.0",
+    # Only this package and apps/workers may import temporalio (S03-SEC-56). It brings three more packages. Licences as
+    # stated in the installed packages, 2026-12-26 (S03-SEC-52): temporalio 1.38.0 MIT, nexus-rpc 1.6.0 MIT,
+    # protobuf 7.37.1 BSD-3-Clause, types-protobuf 7.37.0.20261223 Apache-2.0.
+    "temporalio==1.38.0",
+    "SQLAlchemy==2.1.10",
+    "psycopg[binary]==3.3.10",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0"]
+
+[tool.uv.sources]
+revenueos-contracts = { workspace = true }
+revenueos-persistence = { workspace = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/revenueos_orchestrator"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+addopts = "-ra --strict-markers"

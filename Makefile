@@ -42,7 +42,7 @@ BUILD := build
 ART := $(BUILD)/test
 GATE_FLAG := $(if $(filter 1,$(GATE)),REVENUEOS_REQUIRE_IMPLEMENTATION=1,)
 , := ,
-TYPECHECK_SRC := packages/contracts/src packages/persistence/src $(wildcard apps/api/src apps/workers/src)
+TYPECHECK_SRC := packages/contracts/src packages/persistence/src packages/orchestrator/src $(wildcard apps/api/src apps/workers/src)
 # SR-12 operator windows for `make audit-superuser`, written by `make inspector`. SR-22(b): the file is
 # bound to ONE postgres container (the one whose log the audit reads): line 1 is `# container <id>`,
 # and it starts fresh whenever `make up` / `make inspector` find a different container, so it never
@@ -107,10 +107,10 @@ bootstrap: ## Install pinned deps from uv.lock (root .venv) and the QA venv (tes
 	uv export --frozen --all-packages --all-extras --no-emit-workspace --no-hashes --format requirements.txt \
 	  -o $(BUILD)/lock-constraints.txt >/dev/null
 	uv pip install --python tests/.venv/bin/python -c $(BUILD)/lock-constraints.txt -r tests/requirements-test.txt
-	# All three workspace packages: contracts for the schema tests, and api (with persistence, which it needs)
+	# All workspace packages: contracts for the schema tests, and api (with persistence, which it needs)
 	# for tests/security/unit, which imports revenueos_api and is a hard error in gate mode without it.
 	uv pip install --python tests/.venv/bin/python -c $(BUILD)/lock-constraints.txt \
-	  -e packages/contracts -e packages/persistence -e apps/api -e apps/workers
+	  -e packages/contracts -e packages/persistence -e packages/orchestrator -e apps/api -e apps/workers
 	echo "bootstrap: Python done. JS (pnpm) dependencies: not applicable until S06."
 
 tools: ## Download pinned, SHA-256-verified gitleaks and actionlint into .tools/bin
@@ -191,7 +191,7 @@ purge-keys: ## Delete expired idempotency keys (DB=dev|test); purge URL only
 	$(need_postgres)
 	$(RUN) --db $(DB) --profile $(if $(filter test,$(DB)),test,local) --dsns purge $(VENV)/revenueos-purge
 
-test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), apps/api, QA suite (GATE=1: gate mode)
+test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), apps/*, orchestrator, QA suite (GATE=1: gate mode)
 	$(need_envfile)
 	$(need_venv)
 	$(need_testvenv)
@@ -224,6 +224,13 @@ test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), ap
 	echo "== test: apps/workers"
 	$(RUN) --profile test --dsns none $(VENV)/pytest -c apps/workers/pyproject.toml apps/workers/tests -q -p no:cacheprovider \
 	  || failed+=(workers)
+	if compgen -G 'packages/orchestrator/tests/test_*.py' >/dev/null; then
+	  echo "== test: packages/orchestrator"
+	  $(RUN) --profile test --dsns none $(VENV)/pytest -c packages/orchestrator/pyproject.toml packages/orchestrator/tests -q -p no:cacheprovider \
+	    || failed+=(orchestrator)
+	else
+	  echo "== test: packages/orchestrator: no tests present (packages/orchestrator/tests/test_*.py) - nothing run"
+	fi
 	# QA suite. Dev mode: no DB URLs, so the DB-level rows skip with their documented reason (the
 	# persistence suite above re-creates the tables, which drops the inspector's grants; the A-07 rows
 	# run in `make gate-a07`). GATE=1: app + inspector URLs, every missing precondition is an error.
@@ -302,7 +309,7 @@ lint: ## Ruff (rules in pyproject.toml) over the whole repository
 	$(VENV)/ruff --version
 	$(VENV)/ruff check .
 
-typecheck: ## mypy --strict over shipped source (contracts, persistence, apps/api when present)
+typecheck: ## mypy --strict over shipped source (packages/*, apps/*)
 	$(need_venv)
 	$(VENV)/mypy --version
 	$(VENV)/mypy $(TYPECHECK_SRC)

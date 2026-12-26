@@ -147,6 +147,7 @@ Rows, levels, markers and status values are those of `S02_SECURITY_TEST_LIST.md`
 | **S03-SEC-62** | The monitor's Temporal credential may only start `GoalWorkflow` on `goal_control` | **DEFERRED** (with S03-SEC-59) |
 | **S03-SEC-63** | Per-tenant fairness of retries (SR-102) | **DEFERRED** (before the pilot profile) |
 | **S03-SEC-64** | A heartbeat for every activity longer than 10 s; cancellation of external operations in flight (WF-10) | **DEFERRED** (S04; S07) |
+| **S03-SEC-66** | The Rust crates compiled into `temporalio`'s bridge (`temporalio/bridge/Cargo.lock` of the hash-pinned sdist, 370 registry crates in 1.38.0) are audited against RustSec or OSV, with the result recorded; again at every `temporalio` upgrade (review §6) | **DEFERRED** (first non-local deployment) |
 
 The S02 deferred rows S02-SEC-58 … -61 keep their IDs and dues. S02-SEC-62 is answered:
 - delivery for a suspended tenant: S03-SEC-14;
@@ -289,3 +290,7 @@ The S02 deferred rows S02-SEC-58 … -61 keep their IDs and dues. S02-SEC-62 is 
 - **17** lists the three states that fail at the deadline, and adds the mutation that leaves `paused` out.
 - **18** checks the resume of D-55 only for a pause in `accepted`, with the origin read from the database.
 - **Rule 2** is in force (D-58).
+
+### v1.3 (2026-12-26): T7a dependencies (review §6)
+
+- **New deferred row 66**: the audit of the Rust crates inside the `temporalio` wheel. Rows S03-SEC-01 … -66: 58 S03 rows and 8 deferred.

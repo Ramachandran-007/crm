@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """S01-SEC-59 (CI job ``no-outbound-adapters``, A-03, D-16): no channel or outbound adapter in S01.
 
-Scans the API package's NON-TEST Python source for imports of outbound client libraries, and the
-API's lock/requirements files for those distributions. The allowlist is EMPTY in S01; adding to it
+Scans the NON-TEST Python source of the API, the workers and the orchestrator for imports of outbound
+client libraries, and the lock/requirements files of apps/* and packages/* for those distributions. The allowlist is EMPTY in S01; adding to it
 needs Security Reviewer approval (S01_SECURITY_TEST_LIST §4.12).
 
   imports (non-test .py):  smtplib, aiosmtplib, twilio, sendgrid, boto3, botocore, slack_sdk,
@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-DEFAULT_TARGETS = ("apps/api/src", "apps/workers/src")
+DEFAULT_TARGETS = ("apps/api/src", "apps/workers/src", "packages/orchestrator/src")
 LOCK_NAMES = ("uv.lock", "requirements.txt", "requirements.lock", "pyproject.toml")
 IMPORT_MODULES = (
     "smtplib", "aiosmtplib", "twilio", "sendgrid", "boto3", "botocore", "slack_sdk",
@@ -74,7 +74,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("paths", nargs="*", type=Path)
     args = ap.parse_args(argv)
     targets = args.paths or [args.root / t for t in DEFAULT_TARGETS]
-    targets += [] if args.paths else [p for p in (args.root / "apps").glob("*/*") if p.name in LOCK_NAMES]
+    targets += [] if args.paths else [
+        p for d in ("apps", "packages") for p in (args.root / d).glob("*/*") if p.name in LOCK_NAMES
+    ]
     targets = [t for t in targets if t.exists()]
     scanned, findings = scan(targets)
     for line in findings:

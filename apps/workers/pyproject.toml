@@ -5,13 +5,16 @@ build-backend = "hatchling.build"
 [project]
 name = "revenueos-workers"
 version = "0.1.0"
-description = "Revenue OS workers: event relay with its dispatcher and consumer inbox, and the purge of expired idempotency keys."
+description = "Revenue OS workers: event relay with its dispatcher and consumer inbox, purge of expired idempotency keys, Temporal workers and monitor (S03)."
 requires-python = ">=3.12"
 license = { text = "Proprietary" }
-# Exact pins only (A-11). Transitive pins live in uv.lock. No HTTP, message or model library.
+# Exact pins only (A-11). Transitive pins live in uv.lock. No HTTP, message or model
+# library; temporalio talks to the local Temporal server only.
 dependencies = [
     "revenueos-contracts==0.4.0",
     "revenueos-persistence==0.1.0",
+    "revenueos-orchestrator==0.1.0",
+    "temporalio==1.38.0",  # the same pin as packages/orchestrator
     "SQLAlchemy==2.1.10",
     "psycopg[binary]==3.3.10",
 ]
@@ -22,10 +25,15 @@ dev = ["pytest==9.2.0"]
 [project.scripts]
 revenueos-relay = "revenueos_workers.cli:relay_main"
 revenueos-purge = "revenueos_workers.cli:purge_main"
+# S03: commands.py calls main() of workflow_worker.py, activity_worker.py and monitor.py, or says that it is not built yet.
+revenueos-workflow-worker = "revenueos_workers.commands:workflow_worker"
+revenueos-activity-worker = "revenueos_workers.commands:activity_worker"
+revenueos-monitor = "revenueos_workers.commands:monitor"
 
 [tool.uv.sources]
 revenueos-contracts = { workspace = true }
 revenueos-persistence = { workspace = true }
+revenueos-orchestrator = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/revenueos_workers"]

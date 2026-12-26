@@ -557,3 +557,61 @@ change must be done as one change:
 - A grep of the untracked `S03-ratified.md` and of my two files finds no question ID above Q-179.
 
 Next finding ID: SR-126.
+
+## 6. T7a, the new dependencies and the command entry points (2026-12-26)
+
+Reviewed: the uncommitted diffs of `uv.lock`, `pyproject.toml`, `apps/workers/pyproject.toml`, `Makefile` and
+`tests/ci/check_no_outbound.py`, and the new `packages/orchestrator/` (3 files),
+`apps/workers/src/revenueos_workers/commands.py` and `apps/workers/tests/test_commands.py`. Implementer: the CI guards
+agent. I changed no code.
+
+**What I ran:**
+
+| Check | Result |
+|---|---|
+| `make scan-deps` | `uv lock --check` passed; `pip-audit --strict --require-hashes` over the hash-pinned export: `No known vulnerabilities found`; the same over the QA requirements; self-test `ok (12 jinja2 advisory line(s) reported)` |
+| The export | `temporalio==1.38.0`, `nexus-rpc==1.6.0`, `protobuf==7.37.1`, `types-protobuf==7.37.0.20261223`, each with sha256 hashes. The lock adds no other package (`typing-extensions` was already there) |
+| Licences, from the installed METADATA | MIT, MIT, BSD-3-Clause, Apache-2.0: as recorded in `packages/orchestrator/pyproject.toml` |
+| Files installed by the four | No `.pth` in any of them. Compiled files: `temporalio/bridge/temporal_sdk_bridge.abi3.so` and one in `protobuf`. `types-protobuf`: only `.pyi` files and `py.typed` |
+| Tests and checks | `test_commands.py` 9 passed; ruff `All checks passed!`; mypy over the Makefile's sources: `Success: no issues found in 70 source files`; `check_no_outbound.py` 40 files, 0 findings |
+| Import, then `sys.modules` | Importing `revenueos_orchestrator` and `revenueos_workers.commands` loads no `temporalio` or `grpc` module |
+| `.venv/bin/revenueos-monitor` | `startup_refused:not_built:revenueos-monitor (this command does not exist yet)`, rc 2 |
+
+**1. S03-SEC-52, the Rust code inside `temporalio`: accepted for local S03, with one concrete obligation later**
+
+- `pip-audit` judges `temporalio` by its version only, so the crates compiled into the bridge are not covered.
+- I verified the pinned sdist against its hash in `uv.lock`. Its `temporalio/bridge/Cargo.lock` lists 370 crates from the
+  crates.io registry, so an audit is possible.
+- My query to OSV was refused by this session's network (`api.osv.dev`, 403), and `cargo-audit` is not installed. So the
+  crate audit is **BLOCKED** here, not passed.
+- In S03 the bridge talks only to the loopback Temporal (OD-9), so I accept the gap for now.
+- It becomes the deferred row **S03-SEC-66** (test list v1.3): audit that `Cargo.lock` against RustSec or OSV and record
+  the result before the first non-local deployment, and again at every `temporalio` upgrade.
+
+**2. `types-protobuf` 7.37.0.20261223, uploaded three days ago: accepted.**
+- It installs only type stubs: no `.py`, `.pth` or compiled file, so nothing of it runs.
+- It is hash-pinned, and `temporalio` requires it.
+- The rule from now on: a package that is new or changed in `uv.lock` must have been on PyPI for at least 7 days when it
+  is locked, unless it installs no code that runs (no `.py`, `.pth` or compiled file) and the reviewer accepts it by name.
+- The other three meet the 7 days: `protobuf` 2026-12-18, `temporalio` 2026-12-09, `nexus-rpc` 2026-11-23.
+
+**3. `check_no_outbound.py`: correct as widened. It never was a check of "every network path".**
+- It refuses a fixed list of client libraries:
+  - as imports in the non-test source of `apps/api`, `apps/workers` and now `packages/orchestrator`;
+  - as distributions in the lock files of `apps/*` and `packages/*`.
+- A probe confirms it: `urllib.request` in `apps/workers` is refused, rc 1. In `packages/orchestrator`, `socket`, `ssl`,
+  `grpc` and `temporalio.client` are not refused, as before.
+- It does not scan the source of `packages/contracts` and `packages/persistence`. I ran it on both: 35 files, 0 findings.
+  Adding both to `DEFAULT_TARGETS` is recommended, not blocking.
+- Keeping `temporalio`, and gRPC with it, out of the API and the domain is **S03-SEC-56**. It must be in place before the
+  first module that imports `temporalio` is committed. No module does today.
+
+**4. `commands.py`: accepted.**
+- It imports only `sys` at load time, and each worker module only when its command runs.
+- A missing module prints one line with the command name and exits 2.
+- A library missing inside a built module is raised again, with a stack trace that shows paths and a module name but no
+  values. That is an installation fault and should be loud.
+
+**Commit:** yes, these files may be committed as they are.
+
+Next finding ID: SR-126.

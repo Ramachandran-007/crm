@@ -7,11 +7,12 @@
 #   make bootstrap        # == uv sync --locked --all-packages --all-extras  (never upgrades)
 #   uv lock --check       # CI: fails if any pyproject.toml and uv.lock disagree (S01-SEC-74 step 1)
 #
-# Members: packages/contracts, packages/persistence, apps/api. A member directory without a
+# Members: packages/contracts, packages/persistence, packages/orchestrator, apps/api, apps/workers. A member directory without a
 # pyproject.toml (apps/api before the backend lands it) is ignored by uv, so the workspace stays
 # valid while apps/api is incomplete. Members reference each other ONLY as workspace sources:
 #     revenueos-contracts   = { workspace = true }
 #     revenueos-persistence = { workspace = true }
+#     revenueos-orchestrator = { workspace = true }
 # A `path = ...` source to another member is rejected by uv ("Workspace members must be declared
 # as workspace sources"), so `uv lock` fails until every member uses the form above.
 
@@ -21,11 +22,12 @@ required-version = "==0.11.32"
 default-groups = ["dev"]
 
 [tool.uv.workspace]
-members = ["packages/contracts", "packages/persistence", "apps/api", "apps/workers"]
+members = ["packages/contracts", "packages/persistence", "packages/orchestrator", "apps/api", "apps/workers"]
 
 [tool.uv.sources]
 revenueos-contracts = { workspace = true }
 revenueos-persistence = { workspace = true }
+revenueos-orchestrator = { workspace = true }
 
 [dependency-groups]
 # Developer and CI tooling. Exact pins only; resolved into uv.lock with hashes.

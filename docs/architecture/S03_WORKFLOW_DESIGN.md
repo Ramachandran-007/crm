@@ -1,6 +1,6 @@
 # S03 Durable workflows: design
 
-- **Status:** approved by the security reviewer (review §2), 2026-12-25; owner points unanswered. Design only: no product code, no migration file.
+- **Status:** approved by the security reviewer (review §2), 2026-12-25. The owner accepted all eight points of §16 on 2026-12-26: D-53 to D-60 (`docs/decisions/S03-ratified.md`). Design only: no product code, no migration file.
 - **Security review:** `docs/evidence/S03_SECURITY_REVIEW.md` §1: approved with the exact changes (a) to (i) of its §1.12. They are made here; §15.1 lists the four places where this text differs, and why. The reviewer accepted all four in §2. Test list: `docs/security/S03_SECURITY_TEST_LIST.md`.
 - **Base:** `main` 219caca (S02 signed).
 - **Sources:** blueprint line 1222 (S03 row), WF-02, WF-10, §8.1, §9.5, §9.6, §15.2, §17; adr-003, adr-004, adr-007, adr-008; `S02-ratified.md`; `S02_GATE.md` §7; `S02_COMMAND_CONTRACT.md`; `S02_DB_RELAY_DESIGN.md`; `STATE_MACHINES.md`. The roadmap files on `origin/claude/roadmap-s02-plus` were read as proposals only.
@@ -83,9 +83,13 @@ With the S02 rules, eight failed attempts take about two to four minutes, then t
 
 CANCELLED is in the first group because a frozen server gave exactly this status in our probe (`RPCError 1`, P).
 
+A connection cut during the call reaches us as UNKNOWN with the text `transport error`, which the SDK writes itself (P, T5). Only this exact text puts UNKNOWN into the first group; every other UNKNOWN is a refusal, because a wrong refusal delays one event and a wrong outage would stop all tenants.
+
 The pause also applies when the database is away. This closes **SR-103**. The API keeps accepting goals; events wait in PostgreSQL.
 
 **Quarantine stays** for part A (event invalid, aggregate not found, predecessor missing) and for the S02 sweep, which stops an event whose delivery kills the relay again and again.
+
+**Lost leases (review section 18).** A lost lease counts as an attempt, as a crash does. 8 stalls longer than the lease, each while one event is claimed, quarantine it for good. Accepted for local S03. Look again with SR-102 and SR-103 before the pilot profile, for example with a quarantine reason that tells lost leases apart from failures.
 
 **Which S02 mechanism carries a refusal.** The columns `attempts`, `next_attempt_at` and `last_error_code` of `outbox_events`, with one new fixed statement in `queue.py`, beside `fail` and `give_back`:
 
@@ -198,7 +202,7 @@ The activities use the existing `revenueos_app` role and string (default OD-1, a
 
 **The input of an activity is not trusted.** Temporal has no login, so tenant and goal come from whoever started the workflow. Step 1 is a sanity check, not an authorization. The authority is step 5: an activity can only do what the real workflow would do in that state.
 
-**Event fields of a system transition:** `actor_type = system`, `actor_id = goal-workflow`, database time, `causation_id` = the goal event with the version the decision was based on, `correlation_id` copied from it.
+**Event fields of a system transition:** `actor_type = system`, `actor_id = goal-workflow`, database time, `causation_id` = the goal event with the version the decision was based on, `correlation_id` copied from it. `trace_id` is empty, because no request caused the event; `correlation_id` and `causation_id` keep the audit chain (review section 20).
 
 **Audit.** `audit_log` records commands of people and agents. A system transition is recorded by its permanent ledger event with a system actor; it gets no audit row (default OD-4).
 
@@ -207,17 +211,17 @@ The activities use the existing `revenueos_app` role and string (default OD-1, a
 | Transition | Who | S03 |
 |---|---|---|
 | `accepted → planning` | Workflow | **New** |
-| `accepted`, `planning`, `paused` → `failed` | Workflow, reason `deadline_passed` only | **New** (owner point 4) |
+| `accepted`, `planning`, `paused` → `failed` | Workflow, reason `deadline_passed` only | **New** (D-56) |
 | → `paused`, → `cancelled` | A person, through the API | As in S02 |
 | `paused → planning` | A person, through the API | **Works now for real goals.** Replaces the limit of D-45 |
-| `paused → accepted` | – | Refused (D-28), unless the owner rules otherwise (owner point 3) |
+| `paused → accepted` | A person, through the API | **New** (D-55): only for a goal that was paused in `accepted`. Who may resume does not change (D-35). A goal paused in `awaiting_approval` is still refused (D-28) |
 | → `running` | – | Not written: it needs an accepted plan (S04) |
-| → `completed` | – | **Not written.** There is no real work yet, so there is no success to prove (owner point 5) |
+| → `completed` | – | **Not written.** There is no real work yet, so there is no success to prove (D-57) |
 | → `blocked`, `paused_budget`, `awaiting_approval` | – | Not written (S04, S07) |
 
 After its three synthetic steps a goal stays in `planning` with an open workflow, until it is cancelled or its deadline passes. Every state S03 can produce has a way out and a time limit.
 
-**Contract 0.5.0** (MINOR): events `goal.planning_started` (`accepted → planning`, reason `workflow_started`) and `goal.failed` (reason `deadline_passed`). `GOAL_TRANSITIONS` does not change. Readers are deployed before writers: relay and API first, then the workers.
+**Contract 0.5.0** (MINOR): events `goal.planning_started` (`accepted → planning`, reason `workflow_started`) and `goal.failed` (reason `deadline_passed`). `GOAL_TRANSITIONS` gets one entry, `paused → accepted` (D-55); `goal.resumed` may then name `accepted` as its new status. Readers are deployed before writers: relay and API first, then the workers.
 
 ### 5.1 Pause, resume, cancel against a running workflow
 
@@ -262,10 +266,10 @@ No activity is cancelled from outside in S03: each lasts at most seconds, and no
 | Point | S03 | Decided by |
 |---|---|---|
 | Tenant suspension during an effect (SR-122) | The tenant status is read without a lock: a suspension that commits while an effect's transaction runs can be followed by that one effect. A lock would need an UPDATE right on `tenants`, which the app role must not get | Residual, accepted for S03 (reviewer) |
-| Suspended tenant (D-50) | Its events are still delivered, so that nothing is held or quarantined. But its workflow **does nothing**: no transition, no step, no `failed`. It goes on within one hour after the tenant is active again. An overdue goal then becomes `failed` | Owner point 2; this is the restrictive default |
-| Event cursor (D-31) | No separate counter. The versions of a goal's events are 1, 2, 3 … without gaps, and synthetic steps write no event, so the goal version *is* the counter. The cursor stays an opaque string, so this can change later | Owner point 8 |
+| Suspended tenant (D-50) | Its events are still delivered, so that nothing is held or quarantined. But its workflow **does nothing**: no transition, no step, no `failed`. It goes on within one hour after the tenant is active again. An overdue goal then becomes `failed` | D-54 |
+| Event cursor (D-31) | No separate counter. The versions of a goal's events are 1, 2, 3 … without gaps, and synthetic steps write no event, so the goal version *is* the counter. The cursor stays an opaque string, so this can change later | D-60 |
 | Readiness (Q-172) | `GET /health/ready` also answers 503 if `alembic_version` is not in the list of revisions the code supports (`0004` in S03). Grants are checked at process start, not here. Temporal is **not** part of it: the API accepts goals without Temporal | Default OD-6 |
-| Quarantine release (D-49) | Still nobody. §2.4 removes the case that would have needed it | Owner point 7 |
+| Quarantine release (D-49) | Still nobody. §2.4 removes the case that would have needed it | D-59 |
 
 ## 8. Monitor and reconciliation
 
@@ -293,15 +297,15 @@ It needs one SELECT policy per table that shows all tenants, `TO revenueos_monit
 | `deadline_overdue` | Active tenant, goal not terminal, deadline more than 15 min ago | Alert |
 | `accepted_too_long` | Active tenant, more than 1 h in `accepted` | Alert |
 
-- An alert is one JSON line with level ERROR, IDs and a fixed name. `--once` ends with 0 (no finding), 3 (findings), 1 (could not check). "Could not check" is never reported as clean.
+- An alert is one JSON line with level ERROR, IDs and a fixed name. `--once` ends with 0 (no finding), 4 (findings), 1 (could not check). A refusal to start is 3, as in every process. "Could not check" is never reported as clean.
 - The list of open workflows from Temporal can be late. Before it acts, the monitor asks for that one workflow directly.
 - A goal with a quarantined event is **not** started: the monitor must not walk around the quarantine.
 - It makes only list, describe and start calls. It never signals, cancels, resets or terminates a workflow, and it never writes to the database.
 - **`foreign_workflow`: what the operator does.** The goal stands still: the relay's call succeeds, but no code of ours runs, and Temporal allows only one open workflow per ID. In a local setup it means that another program on this computer used the ID.
-  1. Look at type, queue, start time and identity: `temporal workflow describe -w <ID>`.
+  1. Look at type, queue and start time: `temporal workflow describe -w <ID>`. Only `temporal workflow show -w <ID> --detailed` shows the identity of the program that started it (P, T10).
   2. Find out which program started it, and stop that program. Otherwise it comes back.
   3. End it: `temporal workflow terminate -w <ID> --reason foreign_workflow`.
-  4. Run the monitor with `--once`. A terminated workflow does not block the ID, so the monitor starts the real one, which reads the goal from PostgreSQL. The finding must be gone.
+  4. Run the monitor with `--once`. A terminated workflow does not block the ID, so the monitor starts the real one, which reads the goal from PostgreSQL. This first run reports `missing_workflow` with `started` and exits 4. Run it again: exit 0 (P, T10).
 
   The steps go into the runbook (T10). If the foreign workflow ended as *completed*, the ID is blocked (P) until the server forgets it (24 hours), and the finding is `workflow_closed_early`.
 - A Temporal with login (OPEN-04) must limit the monitor to starting `GoalWorkflow` on `goal_control` (S03-SEC-62).
@@ -348,7 +352,7 @@ Each process refuses to start if it holds a string that is not in its row (`chec
 | Tenant A's goal under tenant B's ID | `goal_not_found` (P) |
 | Workflow terminated | The monitor starts it again; no effect is repeated (P) |
 
-**UI port (SR-118).** The UI port is not published by default; a separate profile publishes it for a person who asks. In the compose file: the service of the profile `workflow` runs with `--headless` and publishes only the gRPC port on 127.0.0.1. A second service, profile `workflow-ui`, has the same image, volume and gRPC port, runs with the UI and publishes container port 8233 (host port 58233) on 127.0.0.1. `docker compose config` on a scratch copy showed the UI port only for `workflow-ui` (P). The two services must not run together; they use the same host port, so the second one should fail to start (**U**).
+**UI port (SR-118).** The UI port is not published by default; a separate profile publishes it for a person who asks. In the compose file: the service of the profile `workflow` runs with `--headless` and publishes only the gRPC port on 127.0.0.1. A second service, profile `workflow-ui`, has the same image, volume and gRPC port, runs with the UI and publishes container port 8233 (host port 58233) on 127.0.0.1. `docker compose config` on a scratch copy showed the UI port only for `workflow-ui` (P). The two services must not run together. They use the same host port, so the second one fails to start: `port is already allocated` (seen by T7b with the real compose file, 2026-12-26).
 
 All S03 processes refuse a Temporal address that is not loopback, and every profile except `local` and `test`. A server with login, TLS and its own namespace is part of OPEN-04 (S10).
 
@@ -360,7 +364,7 @@ The dev server keeps closed workflows for 24 hours (P: `WorkflowExecutionRetenti
 
 1. **History files.** `packages/orchestrator/tests/histories/<contract version>/<case>.json`, recorded from real synthetic runs by a script: normal run, pause and resume, cancel, deadline, retry, parked, continue as new. Files are only added. A CI check refuses a change, a removal, and any identity that is not on the fixed list.
 2. **Replay test (W7).** Every file is replayed against the present code on every change. It needs no server. An incompatible change failed with `NondeterminismError`, and the same change behind `workflow.patched` passed (P).
-3. **Rule.** A change to the order or kind of workflow commands goes behind `workflow.patched("<name>")`. The branch is removed only when the monitor shows no open run from before the patch.
+3. **Rule.** A change to the order or kind of workflow commands goes behind `workflow.patched("<name>")`. In S03 no patch branch and no history file is ever removed (OD-12): every file must replay, and without the old branch the files from before the patch would not.
 4. **Not used:** Temporal's worker deployment versions. They would need old workers to stay alive for up to a year. Look at this again in S10.
 5. **If a bad version is deployed anyway:** the workflow stays open and stops, it does not fail (P: status `RUNNING`). With corrected code it went on to its end (P).
 
@@ -443,7 +447,7 @@ Real processes, real PostgreSQL and a real Temporal dev server, each test sessio
 | N3-20 | Workflow code that imports SQLAlchemy, the persistence package or a network client | CI import check fails | U | 21 |
 | N3-21 | A history file changed or removed | CI fails | U | 24 |
 | N3-22 | Any path to `running`, `completed`, `blocked`, `awaiting_approval` or `paused_budget` in S03 code | None: a test compares all written states with §5 | U | 18 |
-| N3-23 | Resume of a goal paused in `accepted` | Refused as in S02, until the owner rules | U | 18 |
+| N3-23 | Resume of a goal paused in `accepted`; resume of a goal paused in `awaiting_approval` | D-55: the first goes to `accepted`; that state is read from the database, never from the request. The second is refused (D-28) | U | 18 |
 | N3-24 | One run at its signal limit without a worker, then events of another tenant | Those are delivered; the refused event is counted and not quarantined; after a worker start it is delivered within 300 s | P in parts | 23 |
 | N3-25 | Each gRPC status in turn, CANCELLED included; an error before the call; a hang | As the table of §2.4 | U | 33 |
 | N3-26 | 20 refusals of one event; then four claims that never end | Not quarantined; then quarantined by the sweep | P | 23, 33 |
@@ -662,6 +666,7 @@ Chosen as the restrictive reading. They hold unless somebody objects.
 | OD-9 | Only loopback Temporal, only `local` and `test` |
 | OD-10 | Patches and replay instead of worker deployment versions |
 | OD-11 | SR-102 (one tenant slows other tenants' retries) stays open until before the pilot profile |
+| OD-12 | In S03 no patch branch and no history file is ever removed (§10). How old ones are retired is decided in S10 |
 
 ### 15.1 Where this text differs from the review
 
@@ -687,7 +692,7 @@ For the reviewer's test list: S03-SEC-33 needs CANCELLED in its first group. S03
 | 7 | Should it stay forbidden to release a quarantined event? (D-49) A quarantined event also holds back all later events of the same goal. The goal can still be paused or cancelled, but if its first event is held, no work ever starts on it. With the fix of SR-116, Temporal trouble can no longer cause this | Yes, for S03 | Allow it: then a release command with its own rights and audit must be built now |
 | 8 | Is the goal's own version number enough as the position in its event list? (D-31) | Yes, no extra counter | Extra counter: more to build now, useful only when other things than goals write into the same list |
 
-Until the owner answers: 1 = migration 0004 is not written; 2, 4, 5, 7, 8 = built as recommended; 3 = refused as today; 6 = the exception is not valid for S03.
+**Answered on 2026-12-26.** The owner accepted all eight recommendations (`docs/decisions/S03-ratified.md`): 1 = D-53, 2 = D-54, 3 = D-55, 4 = D-56, 5 = D-57, 6 = D-58, 7 = D-59, 8 = D-60.
 
 **Proposed question IDs** (the register is not edited here; they must be registered before this file is committed, or the question-ID check fails). Existing questions that open again: Q-140 (point 3), Q-142 (8), Q-160 (7), Q-161 (2), Q-172 (OD-6), Q-173 (6).
 
@@ -707,3 +712,4 @@ Until the owner answers: 1 = migration 0004 is not written; 2, 4, 5, 7, 8 = buil
 4. The monitor is a new view across tenants, and nobody watches the monitor.
 5. A goal that is resumed or a tenant that is active again can wait up to one hour if the signal is lost or does not exist.
 6. `temporalio` is a 48 MB native package. Its supply-chain check has not been run.
+7. **UNVERIFIED after T5 (2026-12-26):** (a) an event refused at the signal limit is delivered within 300 s once a workflow worker runs (S03-SEC-23 b). The T5 test ended the workflow instead of starting a worker. (b) The relay while the database is away (S03-SEC-32). A database lost during a delivery can cost the claimed events one attempt, because they cannot be given back then.

@@ -20,10 +20,11 @@ else. The relay uses neither: it delivers the stored event unchanged (SR-71).
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Annotated, Any, Final, Literal
+from typing import Annotated, Any, Final, Literal, get_args
 from uuid import UUID
 
 from pydantic import (
@@ -44,17 +45,24 @@ __all__ = [
     "EVENT_AGGREGATE_TYPES",
     "EVENT_PAYLOADS",
     "EVENT_SCHEMA_ID",
+    "GOAL_WORKFLOW_ACTOR_ID",
     "OUTBOX_BLUEPRINT_DDL_COLUMNS",
     "OUTBOX_COLUMNS",
     "OUTBOX_COLUMN_MAP",
     "OUTBOX_RELAY_COLUMNS",
+    "SYSTEM_EVENT_TYPES",
     "ActorType",
     "EventEnvelopeV1",
     "GoalCancelledPayloadV1",
     "GoalCreatedPayloadV1",
+    "GoalFailedPayloadV1",
     "GoalPausedPayloadV1",
+    "GoalPlanningStartedPayloadV1",
     "GoalResumedPayloadV1",
+    "SystemReasonCode",
+    "envelope_row",
     "parse_event_for_consumer",
+    "system_event_allowed_from",
 ]
 
 EVENT_SCHEMA_ID: Final = "revenueos.event.v1"
@@ -114,7 +122,7 @@ class GoalResumedPayloadV1(ContractModel):
 
     goal_id: UUID
     from_status: Literal[_S.PAUSED]
-    to_status: Literal[_S.PLANNING, _S.RUNNING]
+    to_status: Literal[_S.ACCEPTED, _S.PLANNING, _S.RUNNING]  # accepted: D-55 (0.5.0)
     reason_code: Literal[_RC.OPERATOR_REQUEST, _RC.REVIEW_COMPLETED]
 
 
@@ -137,8 +145,42 @@ class GoalCancelledPayloadV1(ContractModel):
     ]
 
 
+# Payloads of the two transitions the goal workflow makes by itself (0.5.0;
+# S03_WORKFLOW_DESIGN.md §5). No person asked for them, so they have reasons of their own.
+
+
+class SystemReasonCode(StrEnum):
+    """Why the system changed a goal. Closed list; never accepted in a command."""
+
+    WORKFLOW_STARTED = "workflow_started"
+    DEADLINE_PASSED = "deadline_passed"
+
+
+class GoalPlanningStartedPayloadV1(ContractModel):
+    """Payload of ``goal.planning_started``."""
+
+    goal_id: UUID
+    from_status: Literal[_S.ACCEPTED]
+    to_status: Literal[_S.PLANNING]
+    reason_code: Literal[SystemReasonCode.WORKFLOW_STARTED]
+
+
+class GoalFailedPayloadV1(ContractModel):
+    """Payload of ``goal.failed``. Only a deadline fails a goal, never technical trouble (D-56)."""
+
+    goal_id: UUID
+    from_status: Literal[_S.ACCEPTED, _S.PLANNING, _S.PAUSED]
+    to_status: Literal[_S.FAILED]
+    reason_code: Literal[SystemReasonCode.DEADLINE_PASSED]
+
+
 GoalEventPayload = (
-    GoalCreatedPayloadV1 | GoalPausedPayloadV1 | GoalResumedPayloadV1 | GoalCancelledPayloadV1
+    GoalCreatedPayloadV1
+    | GoalPausedPayloadV1
+    | GoalResumedPayloadV1
+    | GoalCancelledPayloadV1
+    | GoalPlanningStartedPayloadV1
+    | GoalFailedPayloadV1
 )
 
 EVENT_PAYLOADS: Mapping[str, type[GoalEventPayload]] = MappingProxyType(
@@ -147,8 +189,28 @@ EVENT_PAYLOADS: Mapping[str, type[GoalEventPayload]] = MappingProxyType(
         "goal.paused": GoalPausedPayloadV1,
         "goal.resumed": GoalResumedPayloadV1,
         "goal.cancelled": GoalCancelledPayloadV1,
+        "goal.planning_started": GoalPlanningStartedPayloadV1,
+        "goal.failed": GoalFailedPayloadV1,
     }
 )
+# Written by the goal workflow only, and nothing else is written by the system (OD-5): ``actor_type``
+# is ``system``, ``actor_id`` is the one below, and ``causation_id`` names the goal event the
+# decision was based on.
+SYSTEM_EVENT_TYPES: frozenset[str] = frozenset({"goal.planning_started", "goal.failed"})
+GOAL_WORKFLOW_ACTOR_ID: Final = "goal-workflow"
+
+
+def system_event_allowed_from(event_type: str, status: GoalStatus) -> bool:
+    """May the goal workflow make the transition of ``event_type`` on a goal in ``status``?
+
+    The answer is the ``from_status`` list of the event's payload, so there is no second list. A
+    package test keeps that list inside ``GOAL_TRANSITIONS``.
+    """
+    if event_type not in SYSTEM_EVENT_TYPES:
+        raise ValueError("not a system event type")
+    return status in get_args(EVENT_PAYLOADS[event_type].model_fields["from_status"].annotation)
+
+
 EVENT_AGGREGATE_TYPES: Mapping[str, str] = MappingProxyType(
     {event_type: "goal" for event_type in EVENT_PAYLOADS}
 )
@@ -192,6 +254,13 @@ class EventEnvelopeV1(ContractModel):
                 raise ValueError("goal.created must have aggregate_version 1")
         elif self.aggregate_version < 2:
             raise ValueError(f"{self.event_type} must have aggregate_version 2 or more")
+        if self.event_type in SYSTEM_EVENT_TYPES:
+            if self.actor_type is not ActorType.SYSTEM or self.actor_id != GOAL_WORKFLOW_ACTOR_ID:
+                raise ValueError(f"{self.event_type} needs actor_type 'system' and actor_id '{GOAL_WORKFLOW_ACTOR_ID}'")
+            if self.causation_id is None:
+                raise ValueError(f"{self.event_type} needs a causation_id")
+        elif self.actor_type is ActorType.SYSTEM:
+            raise ValueError(f"the system never writes {self.event_type}")
         if self.causation_id is not None and self.causation_id == self.event_id:
             raise ValueError("causation_id must not equal event_id")
         return self
@@ -263,6 +332,15 @@ OUTBOX_COLUMN_MAP: Mapping[str, str] = MappingProxyType(
         "payload": "payload",
     }
 )
+
+
+def envelope_row(envelope: EventEnvelopeV1) -> dict[str, Any]:
+    """The envelope as one row of ``domain_events`` or ``outbox_events``; ``payload`` as JSON text."""
+    row = {column: getattr(envelope, field) for field, column in OUTBOX_COLUMN_MAP.items()}
+    row["actor_type"] = envelope.actor_type.value
+    row["payload"] = json.dumps(envelope.payload, separators=(",", ":"), ensure_ascii=False)
+    return row
+
 
 # Delivery columns: not part of the envelope, never published. These nine are
 # exactly the columns the relay role may UPDATE (S02_DB_RELAY_DESIGN.md §1.2, W).

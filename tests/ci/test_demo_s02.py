@@ -1,7 +1,8 @@
 """The S02 demo script when things go wrong around it (SR-114): kill -9, a stack left behind, Docker not usable.
 
 The real ``infra/local/demo-s02.sh`` runs from a temporary folder with a stand-in ``docker`` that only keeps notes. No
-container is started here, and the repository's own ``build/demo-s02`` is not touched.
+container is started here, and the repository's own ``build/demo-s02`` is not touched. ``test_demo_s03.py`` runs the same cases
+on the S03 demo.
 """
 
 from __future__ import annotations
@@ -19,13 +20,15 @@ import pytest
 pytestmark = [pytest.mark.ci_check, pytest.mark.security]
 
 REPO = Path(__file__).resolve().parents[2]
-SCRIPT = "infra/local/demo-s02.sh"
 NEEDED = (
     *(f".venv/bin/{n}" for n in (
-        "python", "revenueos-migrate", "revenueos-seed", "revenueos-api", "revenueos-dev-token", "revenueos-relay")),
+        "python", "revenueos-migrate", "revenueos-seed", "revenueos-api", "revenueos-dev-token", "revenueos-relay",
+        "revenueos-workflow-worker", "revenueos-activity-worker", "revenueos-monitor")),
     "tests/fixtures/create_inspector_role.sh", "tests/fixtures/qa_gate_env.sh", "infra/local/s02-operator.sh",
+    "infra/local/s03-operator.sh",
 )
-# state/: containers and networks (the ids that exist), inspect (folder|address:port|), info-error, up-hangs, log
+# state/: containers and networks (the ids that exist), inspect.ID (folder|address:port|), info-error, log, and
+# hangs-at (the service whose start never ends; a service before it starts, all others fail)
 FAKE_DOCKER = """#!/usr/bin/env bash
 cd "$(dirname "$0")/../state"
 echo "$*" >>log
@@ -33,30 +36,44 @@ case "$*" in
   info*) [[ ! -f info-error ]] || { cat info-error >&2; exit 1; } ;;
   ps*) cat containers ;;
   "network ls"*) cat networks ;;
-  inspect*) cat inspect ;;
-  compose*" up "*) echo c1 >containers; echo n1 >networks; [[ ! -f up-hangs ]] || { echo $$ >up-pid; sleep 300; }; exit 1 ;;
+  inspect*) cat "inspect.${!#}" ;;
+  compose*" up "*)
+    echo "c-${!#}" >>containers; echo n1 >networks
+    [[ -f hangs-at ]] || exit 1
+    [[ "$(cat hangs-at)" == "${!#}" ]] || exit 0
+    echo $$ >up-pid; sleep 300; exit 1 ;;
   compose*" down "*) : >containers; : >networks ;;
 esac
 """
 
 
 @pytest.fixture
-def folder(tmp_path: Path) -> Path:
+def demo() -> str:
+    return "demo-s02"
+
+
+@pytest.fixture
+def folder(tmp_path: Path, demo: str) -> Path:
     for name, body in {**dict.fromkeys(NEEDED, "#!/bin/sh\nexit 1\n"), "bin/docker": FAKE_DOCKER}.items():
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(body, encoding="utf-8")
         (tmp_path / name).chmod(0o755)
-    shutil.copy(REPO / SCRIPT, tmp_path / SCRIPT)
+    shutil.copy(REPO / "infra/local" / f"{demo}.sh", tmp_path / "infra/local")
     (tmp_path / "state").mkdir()
     for name in ("containers", "networks", "log"):
         (tmp_path / "state" / name).touch()
-    (tmp_path / "build" / "demo-s02").mkdir(parents=True)
+    (tmp_path / "build" / demo).mkdir(parents=True)
     return tmp_path
+
+
+def _build(folder: Path) -> Path:
+    path, = (folder / "build").iterdir()  # its name is the name of the demo
+    return path
 
 
 def _start(folder: Path, **env: str) -> subprocess.Popen[str]:
     full = {"PATH": f"{folder / 'bin'}:{os.environ['PATH']}", "HOME": str(folder), **env}
-    return subprocess.Popen(["bash", str(folder / SCRIPT)], env=full, stdin=subprocess.DEVNULL,
+    return subprocess.Popen(["bash", str(folder / "infra/local" / f"{_build(folder).name}.sh")], env=full, stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
 
@@ -66,31 +83,44 @@ def _run(folder: Path, **env: str) -> tuple[int, str]:
     return process.returncode, out
 
 
-def _leave_behind(folder: Path, *, inspect: str, note: bool = True, container: bool = True) -> None:
-    """What an earlier run left: a network, a container that docker describes as ``inspect``, and its own note."""
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = str(s.getsockname()[1])
+def _free_ports() -> tuple[str, str]:
+    with socket.socket() as a, socket.socket() as b:
+        a.bind(("127.0.0.1", 0))
+        b.bind(("127.0.0.1", 0))
+        return str(a.getsockname()[1]), str(b.getsockname()[1])
+
+
+def _leave_behind(folder: Path, *, inspect: str = "", note: str = "1-1.0 {port} 1", container: bool = True, temporal: str = "") -> None:
+    """What an earlier run left: a network, its containers as docker describes them (``temporal``: a second one), and its note."""
+    port, second = _free_ports()
     (folder / "state" / "networks").write_text("n1\n", encoding="utf-8")
-    if container:
-        (folder / "state" / "containers").write_text("c1\n", encoding="utf-8")
-    (folder / "state" / "inspect").write_text(inspect.format(folder=folder, port=port) + "\n", encoding="utf-8")
+    containers = {"c-postgres": inspect or OURS} | ({"c-temporal": temporal} if temporal else {})
+    for name, text in containers.items() if container else ():
+        with (folder / "state" / "containers").open("a", encoding="utf-8") as f:
+            f.write(name + "\n")
+        (folder / "state" / f"inspect.{name}").write_text(text.format(folder=folder, port=port, second=second) + "\n", encoding="utf-8")
     if note:
-        (folder / "build" / "demo-s02" / "started").write_text(f"1-1.0 {port} 1\n", encoding="utf-8")
+        (_build(folder) / "started").write_text(note.format(port=port, second=second) + "\n", encoding="utf-8")
 
 
 OURS = "{folder}/infra/local|127.0.0.1:{port}|"
+OURS_TEMPORAL = "{folder}/infra/local|127.0.0.1:{second}|"
+BOTH_PORTS = "1-1.0 {port} 1 {second}"  # the note since the demo has a Temporal of its own (S03)
 
 
-def test_kill_9_of_the_outer_process_stops_the_demo_and_removes_its_stack(folder: Path) -> None:
-    state, art = folder / "state", folder / "build" / "demo-s02"
-    (state / "up-hangs").touch()
+@pytest.mark.parametrize("service,containers", [("postgres", ["c-postgres"]), ("temporal", ["c-postgres", "c-temporal"])])
+def test_kill_9_of_the_outer_process_stops_the_demo_and_removes_its_stack(folder: Path, service: str, containers: list[str]) -> None:
+    state, art = folder / "state", _build(folder)
+    (state / "hangs-at").write_text(service, encoding="utf-8")
     process = _start(folder)
     deadline = time.monotonic() + 30
     while not (state / "up-pid").is_file() or not (state / "up-pid").read_text():
         assert time.monotonic() < deadline and process.poll() is None, "the demo did not reach the start of its stack"
         time.sleep(0.05)
-    assert (art / "stack.env").is_file() and (art / "started").is_file()
+    assert (art / "stack.env").is_file() and (state / "containers").read_text().split() == containers
+    ports = dict(line.split("=", 1) for line in (art / "stack.env").read_text().splitlines() if "_PORT=" in line)
+    _, pg_port, _, temporal_port = (art / "started").read_text().split()
+    assert pg_port != temporal_port and {pg_port, temporal_port} <= set(ports.values()), "the note names the ports of the stack"
     process.send_signal(signal.SIGKILL)
     out, _ = process.communicate(timeout=60)  # the output ends only when the guard has ended too
     assert process.returncode == -signal.SIGKILL
@@ -101,11 +131,16 @@ def test_kill_9_of_the_outer_process_stops_the_demo_and_removes_its_stack(folder
     assert not Path(f"/proc/{(state / 'up-pid').read_text().strip()}").exists()
 
 
-def test_the_next_start_removes_what_is_provably_its_own_and_says_so(folder: Path) -> None:
-    _leave_behind(folder, inspect=OURS)
+@pytest.mark.parametrize(
+    "left",
+    [{}, {"temporal": OURS_TEMPORAL, "note": BOTH_PORTS}, {"inspect": OURS_TEMPORAL, "note": BOTH_PORTS}],
+    ids=["postgres", "both-containers", "temporal-only"],
+)
+def test_the_next_start_removes_what_is_provably_its_own_and_says_so(folder: Path, left: dict) -> None:
+    _leave_behind(folder, **left)
     code, out = _run(folder)
     log = (folder / "state" / "log").read_text(encoding="utf-8")
-    assert "An earlier demo from this folder was cut off. Removing what it left: project revenueos-demo-s02" in out, out
+    assert f"An earlier demo from this folder was cut off. Removing what it left: project revenueos-{_build(folder).name}" in out, out
     assert 0 < log.index(" down ") < log.index(" up "), log
     assert code == 1 and "[FAILED] blank PostgreSQL started" in out, out  # the stand-in cannot start one
 
@@ -113,12 +148,23 @@ def test_the_next_start_removes_what_is_provably_its_own_and_says_so(folder: Pat
 @pytest.mark.parametrize(
     "left",
     [
-        {"inspect": OURS, "note": False},
+        {"note": ""},
         {"inspect": "/another/copy/infra/local|127.0.0.1:{port}|"},
         {"inspect": "{folder}/infra/local|127.0.0.1:1|"},
-        {"inspect": OURS, "container": False},
+        {"container": False},
+        {"note": BOTH_PORTS, "temporal": "{folder}/infra/local|127.0.0.1:1|"},
+        {"note": BOTH_PORTS, "temporal": "/another/copy/infra/local|127.0.0.1:{second}|"},
+        {"note": BOTH_PORTS, "temporal": "{folder}/infra/local|0.0.0.0:{second}|"},
+        {"note": BOTH_PORTS, "temporal": "{folder}/infra/local|127.0.0.1:{second}|127.0.0.1:{port}|"},
+        {"note": BOTH_PORTS, "temporal": "{folder}/infra/local|"},
+        {"note": "1-1.0 {port} 1 1", "temporal": OURS_TEMPORAL},
+        {"note": "1-1.0 {port} 1", "temporal": OURS_TEMPORAL},
+        {"note": "1-1.0 {port} 1 x{second}", "temporal": OURS_TEMPORAL},
+        {"note": "1-1.0 1 1 {second}", "temporal": OURS_TEMPORAL},
     ],
-    ids=["no-note", "another-folder", "another-port", "network-only"],
+    ids=["no-note", "another-folder", "another-port", "network-only", "temporal-on-another-port", "temporal-of-another-folder",
+         "temporal-on-every-address", "temporal-with-two-ports", "temporal-without-a-port", "note-with-another-temporal-port", "note-without-a-temporal-port", "note-with-a-broken-temporal-port",
+         "note-with-another-postgres-port"],
 )
 def test_the_next_start_leaves_a_stack_alone_that_may_be_someone_elses(folder: Path, left: dict) -> None:
     _leave_behind(folder, **left)

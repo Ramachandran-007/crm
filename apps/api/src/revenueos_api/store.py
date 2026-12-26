@@ -34,7 +34,8 @@ Methods, by step of ``ERROR_CHECK_ORDER`` (docs/contracts/HTTP_ERRORS.md §2.2):
   3. ``decide_goal_command`` (pure, contracts);
   4. ``INSERT INTO goal_requests`` with the 200 answer. A concurrent identical request blocks here;
   5. applied only: ``UPDATE goals … WHERE status = … AND row_version = …``. Zero rows means another
-     command won: ``version_conflict``, never a retry. Then ``write_event``;
+     command won: ``version_conflict``, never a retry. Then ``write_event``. Both statements live in
+     ``revenueos_persistence.goal_writes``, the one writer that the workflow activities use too;
   6. the audit record (never with ``RETURNING``: the app role cannot read ``audit_log``, M7).
 
   Any refusal raises inside the transaction, so nothing of it is kept, not even the key.
@@ -58,7 +59,7 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Final, Protocol, TypeVar
@@ -83,9 +84,10 @@ from revenueos_contracts import (
     decide_goal_command,
     parse_event_for_consumer,
 )
-from revenueos_contracts.events import ActorType, GoalCreatedPayloadV1
+from revenueos_contracts.events import ActorType, GoalCreatedPayloadV1, envelope_row
 from revenueos_contracts.goals import GoalType
 from revenueos_persistence import new_id, tenant_transaction
+from revenueos_persistence.goal_writes import change_status, write_event
 
 from . import metrics
 from .audit import CommandAttempt, Refusal, audit_record, audit_row
@@ -98,6 +100,7 @@ __all__ = [
     "FAULT_POINT_AFTER_GOAL_UPDATE",
     "FAULT_POINT_REFUSAL_AUDIT",
     "POLICY_VERSION",
+    "SUPPORTED_SCHEMA_REVISIONS",
     "CommandDone",
     "CommandReplayed",
     "Conflict",
@@ -118,6 +121,8 @@ __all__ = [
 
 # No policy engine exists in S01. A static marker recorded on the goal, never a granted policy.
 POLICY_VERSION: Final = "policy@0.0.0-s01"
+# The schema revisions this code runs on (S03_WORKFLOW_DESIGN.md §7, OD-6). A new migration adds its own here.
+SUPPORTED_SCHEMA_REVISIONS: Final = frozenset({"0004"})
 FAULT_POINT_AFTER_GOAL_INSERT: Final = "after_goal_insert"
 FAULT_POINT_AFTER_GOAL_UPDATE: Final = "after_goal_update"
 FAULT_POINT_AFTER_EVENT_INSERT: Final = "after_event_insert"
@@ -322,31 +327,24 @@ _COMMAND_GOAL_SQL = text(
     """
 )
 
-# Exactly the five columns the app role may update (GOAL_TRANSITION_COLUMNS), guarded by the state read.
-_UPDATE_GOAL_SQL = text(
-    """
-    UPDATE goals
-       SET status = :to_status, row_version = :new_row_version, interrupted_status = :interrupted_status,
-           status_entered_at = now(), updated_at = now()
-     WHERE tenant_id = :tenant_id AND id = :goal_id AND status = :from_status AND row_version = :row_version
-    """
-)
-
 _DB_NOW_SQL = text("SELECT now()")
+_SCHEMA_REVISION_SQL = text("SELECT version_num FROM alembic_version")
 
 
-def _insert_sql(table: str, columns: list[str], casts: dict[str, str]) -> Any:
-    """Column list derived from a contract constant, never from input; values are bound parameters."""
-    if len(set(columns)) != len(columns) or not all(_IDENT_RE.fullmatch(c) for c in (table, *columns)):
+def _identifiers(columns: Iterable[str]) -> tuple[str, ...]:
+    """Column names from a contract constant, never from input."""
+    names = tuple(columns)
+    if len(set(names)) != len(names) or not all(_IDENT_RE.fullmatch(c) for c in names):
         raise RuntimeError("a contract column map must map 1:1 to plain identifiers")
-    values = [f"CAST(:{c} AS {casts[c]})" if c in casts else f":{c}" for c in columns]
-    return text(f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({', '.join(values)})")  # noqa: S608
+    return names
 
 
-_EVENT_COLUMNS: Final = [OUTBOX_COLUMN_MAP[field] for field in EventEnvelopeV1.model_fields]
-_INSERT_LEDGER_SQL = _insert_sql("domain_events", _EVENT_COLUMNS, {"payload": "jsonb"})
-_INSERT_OUTBOX_SQL = _insert_sql("outbox_events", _EVENT_COLUMNS, {"payload": "jsonb"})
-_INSERT_AUDIT_SQL = _insert_sql("audit_log", list(AUDIT_LOG_COLUMN_MAP.values()), {"actor_roles": "text[]"})
+_EVENT_COLUMNS: Final = _identifiers(OUTBOX_COLUMN_MAP[field] for field in EventEnvelopeV1.model_fields)
+_AUDIT_COLUMNS: Final = _identifiers(AUDIT_LOG_COLUMN_MAP.values())
+_INSERT_AUDIT_SQL = text(
+    f"INSERT INTO audit_log ({', '.join(_AUDIT_COLUMNS)}) VALUES "  # noqa: S608 - checked by _identifiers
+    f"({', '.join('CAST(:actor_roles AS text[])' if c == 'actor_roles' else ':' + c for c in _AUDIT_COLUMNS)})"
+)
 
 _READ_EVENTS_SQL = text(
     f"""
@@ -356,7 +354,7 @@ _READ_EVENTS_SQL = text(
        AND aggregate_version > :after
      ORDER BY aggregate_version
      LIMIT :row_limit
-    """  # noqa: S608 - identifiers checked by _insert_sql above
+    """  # noqa: S608 - checked by _identifiers
 )
 _LAST_EVENT_SQL = text(
     """
@@ -365,27 +363,6 @@ _LAST_EVENT_SQL = text(
      WHERE tenant_id = :tenant_id AND aggregate_type = 'goal' AND aggregate_id = :goal_id
     """
 )
-
-
-def envelope_row(envelope: EventEnvelopeV1) -> dict[str, Any]:
-    """Map the validated envelope 1:1 onto the envelope columns of both event tables (D-02)."""
-    row: dict[str, Any] = {}
-    for field, column in OUTBOX_COLUMN_MAP.items():
-        value = getattr(envelope, field)
-        if field == "payload":
-            value = json.dumps(value, separators=(",", ":"), ensure_ascii=False)
-        elif isinstance(value, ActorType):
-            value = value.value
-        row[column] = value
-    return row
-
-
-def write_event(conn: Connection, envelope: EventEnvelopeV1) -> None:
-    """The only writer of events: the ledger row, then the delivery row, from the same values
-    (S02_DB_RELAY_DESIGN.md §2.4). The caller's transaction holds the change the event reports."""
-    row = envelope_row(envelope)
-    conn.execute(_INSERT_LEDGER_SQL, row)
-    conn.execute(_INSERT_OUTBOX_SQL, row)
 
 
 def _write_audit(conn: Connection, record: AuditRecordV1) -> None:
@@ -469,14 +446,20 @@ class GoalStore:
 
     # -- public API ------------------------------------------------------------------------
     def ping(self) -> None:
-        """Readiness: a round trip to PostgreSQL with the app role. Raises DependencyUnavailable."""
+        """Readiness: PostgreSQL answers the app role, and its schema is one this code supports.
+        Raises DependencyUnavailable. The revision itself goes neither to the client nor to the log."""
 
         def _ping() -> None:
             with self._engine.connect() as conn:
-                conn.execute(text("SELECT 1")).scalar_one()
+                revisions = list(conn.execute(_SCHEMA_REVISION_SQL).scalars())
                 conn.rollback()
+            if len(revisions) != 1 or revisions[0] not in SUPPORTED_SCHEMA_REVISIONS:
+                raise DependencyUnavailable("schema_revision")
 
-        self._db_call(_ping)
+        try:
+            self._db_call(_ping)
+        except sa_exc.ProgrammingError:  # no such table, or no right to read it
+            raise DependencyUnavailable("schema_unreadable") from None
 
     def tenant_status(self, tenant_id: uuid.UUID) -> str | None:
         """Current status of the tenant (``None`` = unknown). Never cached (Q-69 (ADR-Q10))."""
@@ -618,7 +601,7 @@ class GoalStore:
                 trace_id=request_id,
                 payload=payload,
             )
-            write_event(conn, envelope)
+            write_event(conn, envelope_row(envelope))
         return Created(accepted)
 
     # -- commands (S02) --------------------------------------------------------------------
@@ -727,23 +710,19 @@ class GoalStore:
         event_id: uuid.UUID,
         db_now: datetime,
     ) -> None:
-        """The goal change and its event. The only code that changes ``row_version`` (N-25)."""
+        """The goal change and its event, both through the shared writer (N-25)."""
         if decision.to_status is None or decision.event_type is None:
             raise RuntimeError("only an applied command changes the goal")
-        updated = conn.execute(
-            _UPDATE_GOAL_SQL,
-            {
-                **goal_ref,
-                "from_status": decision.from_status.value,
-                "row_version": decision.row_version - 1,
-                "to_status": decision.to_status.value,
-                "new_row_version": decision.row_version,
-                "interrupted_status": (
-                    None if decision.interrupted_status is None else decision.interrupted_status.value
-                ),
-            },
-        ).rowcount
-        if updated != 1:  # another command committed first: refuse, never loop (§2.3 rule 8)
+        changed = change_status(
+            conn,
+            goal_ref["tenant_id"],
+            goal_ref["goal_id"],
+            from_status=decision.from_status.value,
+            to_status=decision.to_status.value,
+            row_version=decision.row_version - 1,
+            interrupted_status=None if decision.interrupted_status is None else decision.interrupted_status.value,
+        )
+        if not changed:  # another command committed first: refuse, never loop (§2.3 rule 8)
             # Decided again on the goal as it is now, so the record and the alert describe that goal.
             again = _decide(request, conn.execute(_COMMAND_GOAL_SQL, goal_ref).one())
             if again.refusal_reason is not CommandRefusalReason.VERSION_CONFLICT:
@@ -751,30 +730,28 @@ class GoalStore:
             raise _RefusedInTransaction(_refusal_of(again))
         self._fault(FAULT_POINT_AFTER_GOAL_UPDATE)
         goal_id = goal_ref["goal_id"]
-        write_event(
-            conn,
-            EventEnvelopeV1(
-                event_id=event_id,
-                event_type=decision.event_type,
-                event_version=1,
-                tenant_id=attempt.principal.tenant_id,
-                aggregate_type="goal",
-                aggregate_id=goal_id,
-                aggregate_version=decision.row_version,
-                occurred_at_utc=db_now,  # the database's now(), not this host's clock (§5.3)
-                correlation_id=attempt.correlation_id,
-                causation_id=None,  # a person's request caused it, not an event
-                actor_type=ActorType.HUMAN,
-                actor_id=attempt.principal.sub,
-                trace_id=attempt.request_id,
-                payload={
-                    "goal_id": str(goal_id),
-                    "from_status": decision.from_status.value,
-                    "to_status": decision.to_status.value,
-                    "reason_code": request.reason_code.value,
-                },
-            ),
+        envelope = EventEnvelopeV1(
+            event_id=event_id,
+            event_type=decision.event_type,
+            event_version=1,
+            tenant_id=attempt.principal.tenant_id,
+            aggregate_type="goal",
+            aggregate_id=goal_id,
+            aggregate_version=decision.row_version,
+            occurred_at_utc=db_now,  # the database's now(), not this host's clock (§5.3)
+            correlation_id=attempt.correlation_id,
+            causation_id=None,  # a person's request caused it, not an event
+            actor_type=ActorType.HUMAN,
+            actor_id=attempt.principal.sub,
+            trace_id=attempt.request_id,
+            payload={
+                "goal_id": str(goal_id),
+                "from_status": decision.from_status.value,
+                "to_status": decision.to_status.value,
+                "reason_code": request.reason_code.value,
+            },
         )
+        write_event(conn, envelope_row(envelope))
         self._fault(FAULT_POINT_AFTER_EVENT_INSERT)
 
     def record_refusal(self, attempt: CommandAttempt, refusal: Refusal) -> None:

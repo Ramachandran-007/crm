@@ -615,3 +615,965 @@ agent. I changed no code.
 **Commit:** yes, these files may be committed as they are.
 
 Next finding ID: SR-126.
+
+## 7. T7b, the S03 source checks, compose, `make worker` and CI (2026-12-26)
+
+Reviewed: the uncommitted diffs of `infra/local/docker-compose.yml`, `docker-compose.gate.yml`, `gate-a07.sh`,
+`Makefile` and `.github/workflows/ci.yml`, and the new `tests/ci/check_compose_ports.py`, `check_history_files.py`,
+`check_imports.py`, `check_one_writer.py` and `test_s03_source_checks.py`. Implementer: the CI guards agent. I changed
+no code.
+
+**What I ran:**
+
+| Check | Result |
+|---|---|
+| The three source checks on the tree | `import-check: 115 file(s), 0 workflow module(s), 0 finding(s)`; `history-files: compared with the base 219cacafb1f3 … 0 file(s), 0 finding(s)`; `compose-ports: 6 configurations, 3 with a Temporal server, 0 finding(s)` |
+| `test_s03_source_checks.py` | `137 passed` (137 collected) |
+| `docker compose config`, `.env.example`, each profile | Every published port is on 127.0.0.1. `workflow`: 7233 only, with `--headless`. `workflow-ui`: 7233 and 8233. The gate stack: Temporal on its own port with `tmpfs`, no named volume, and no `temporal-ui` service. `temporal-ui` keeps the hardening (`no-new-privileges`) |
+| `check_one_writer.py` on the tree | Today it finds only `apps/api/src/revenueos_api/store.py` lines 328 and 343, and the missing `goal_writes.py` |
+
+**Probes, in scratch trees:**
+
+- `check_one_writer.py` misses `sa.update(...)` or `sqlalchemy.insert(...)` through a module name, `Table.update()`,
+  `table("goals").delete()`, ORM writes, `" ".join(["UPDATE", "goals", …])`, and a database function called by name.
+- It finds `%`, `.format`, quoted names, a schema prefix, a CTE, lower case with a tab, and `exec_driver_sql`.
+- `check_imports.py` sees no workflow in a module that does `import temporalio` and uses `@temporalio.workflow.defn`,
+  so that module's `sqlalchemy` and `socket` pass. A second module that only does `from temporalio import workflow` then
+  satisfies the exit-2 rule.
+- It also lets `asyncio.open_connection`, `asyncio.create_subprocess_exec`, `asyncio.to_thread`, `run_in_executor` and
+  `datetime.datetime.now()` through in workflow code.
+
+**Answers:**
+
+1. **The `if` switch is not sound.** If T3 names the module differently, the `if` stays false, and the step is skipped
+   for good without anyone being told. Until then every new writer in the orchestrator, from T1, T2 or T4, is unchecked.
+   Exact change:
+   - Run the step always now, as `make scan-one-writer BEFORE_T3=1`.
+   - `--before-t3` tolerates findings in `apps/api/src/revenueos_api/store.py` only, and only a missing `goal_writes.py`.
+     Every other finding fails.
+   - With `--before-t3`, the check exits 2 if `goal_writes.py` exists.
+   - The self-test fails if `BEFORE_T3` is still in `ci.yml` while `goal_writes.py` exists.
+   - A module that T3 names differently is then itself a finding, so the rename is noticed.
+2. **Exit 2 alone is not enough,** because of the bare import shown above. Exact change:
+   - Refuse a bare `import temporalio` (and `from temporalio import *`) in both members, so that every use names its
+     submodule.
+   - Count classes decorated with `defn` from `temporalio.workflow`. Each must be in a workflow module.
+   - In workflow code, refuse the asyncio attributes `open_connection`, `open_unix_connection`, `start_server`,
+     `start_unix_server`, `create_subprocess_exec`, `create_subprocess_shell` and `to_thread`, any `.run_in_executor`,
+     `.create_connection` and `.create_server`, and `datetime.now`, `utcnow`, `today`, `date.today` and `time.time`.
+   - The sandbox (rule 3) is a second line, not the only one.
+3. **More in a real history must not become public.** Exact change, both in `check_history_files.py`, each with a
+   self-test:
+   - (a) Refuse a URL with `user:password@` in any value, raw or decoded: failure messages repeat connection errors.
+   - (b) Refuse a non-empty `memo`, `searchAttributes` or `header` (SR-120: we set none; a header can carry context from
+     outside).
+
+   Recommended, not blocking: decoded payloads must be JSON that holds none of the free-text fields (`original_intent`,
+   `goal_spec`, `payload`). Accepted residuals: event times, a home path under a name the pattern does not know (for
+   example `/srv/<name>`), and synthetic IDs.
+4. **Compose: nothing is published beyond loopback.** Sharing a volume and a port between `temporal` and `temporal-ui`
+   does no harm: the second container cannot bind the port, so it does not start, and SQLite is never opened twice. The
+   UI variant shows all local workflow data to a page that uses DNS rebinding (SR-118). That is opt-in, local only, and
+   refused for the gate stack: accepted.
+5. **`ci.yml`: accepted.** No change to `permissions`, no new `uses:`, no secret, job names unchanged (the required
+   check "lint, typecheck, pin-check, CI rows" is untouched). `make temporal-check` runs on a throwaway project with a
+   random port and removes it. The new step needs the full history, and this job already uses `fetch-depth: 0`.
+6. **SQL whose verb is put together at run time: accepted as a limit,** if the static forms the check misses are added:
+   - `<sqlalchemy module or alias>.insert`, `.update`, `.delete` and `.merge`;
+   - `.insert()`, `.update()` and `.delete()` called without arguments;
+   - any import of `sqlalchemy.orm` in non-test source of `apps/` and `packages/`;
+   - `CALL` and `SELECT <function>(` of a function created by a migration.
+
+   None of these forms is used today. What stays: SQL built at run time, and the database grants of the app role, which
+   still allow such writes. Code review and catalog row S03-SEC-01 cover the rest.
+7. **`REVENUEOS_TEMPORAL_ADDRESS`: confirmed**, on three conditions:
+   - It is `host:port`, never a URL.
+   - Every process that reads it refuses anything but `127.0.0.1:<port>` in `local` and `test` (OD-9; not `localhost`,
+     which `/etc/hosts` can point elsewhere). `find_temporal` already checks this for `make worker`.
+   - It is in each process's `check_environment` list.
+
+**Commit:** not yet. Changes 1, 2, 3 (a) and (b), and 6 are needed first; each comes with self-tests. QA proposes the
+floor after them. 1797 + 137 = 1934 holds only for the present file, and I approve the floor separately.
+
+Next finding ID: SR-126.
+
+## 8. T1, contract 0.5.0 (2026-12-26)
+
+Reviewed: the uncommitted changes in `packages/contracts` (source, tests, schema export), `docs/contracts`,
+`tests/contract`, the one line in `uv.lock` (0.4.0 -> 0.5.0), and the contract pins of api, workers, persistence and
+orchestrator, which are all `==0.5.0`. Implementer: the contracts agent. I changed no code.
+
+**What I ran:**
+
+| Check | Result |
+|---|---|
+| `packages/contracts/tests` | `2072 passed` |
+| `tests/contract` | `276 passed` (2072 + 276 = 2348, as reported) |
+| `decide_goal_command("resume")` on a paused goal, for each stored interrupted status | `accepted` -> applied, to `accepted`; `planning` and `running` -> applied, to the same status; `awaiting_approval` and `blocked` -> refused, `interrupted_status_not_resumable`; none stored -> refused, `invalid_previous_state` with an alert. The target is the stored status: the request has no field for it |
+| Workflow ID | Built `goal/<tenant>/<goal>` in lower case. Refused: upper case, a trailing newline, an extra part, a prefix, `Goal/`, one UUID only, braces, hex without dashes, a leading space, one dash missing. The error never repeats the value. Build, then parse, gives the same `GoalRef` |
+| `GoalRef`, `GoalTransitionInput`, `SyntheticStepInput`, `Snapshot`, `GoalWorkflowState` | Closed (`extra=forbid`), frozen, and only UUIDs, states, bounded integers and a boolean. An extra field, a float and a boolean as a number are refused. No free text |
+| `NOT_THIS_GOAL` | A constant error type, not a value of `SnapshotOutcome` |
+| `goal.failed` and `goal.planning_started` | Refused with `actor_type` `human`, and refused without `causation_id`. **Accepted with any `actor_id`** |
+| `goal.paused` and `goal.resumed` with `actor_type` `system` | **Accepted** |
+
+**Findings, each a small change before the commit:**
+
+1. **Every point asked is met:**
+   - resume goes only to the stored interrupted status (D-55), and `awaiting_approval` stays refused;
+   - both system events need `system` and a causation;
+   - the workflow ID is built and parsed in one place and strictly;
+   - there is no free text;
+   - `NOT_THIS_GOAL` is an error type, not an outcome.
+2. **Required: the system actor only for system events.** A person's event (`goal.created`, `.paused`, `.resumed`,
+   `.cancelled`) with `actor_type` `system` must be refused. OD-5 says the system never pauses, resumes or cancels, and
+   no code writes such an event today. In `EventEnvelopeV1`: `actor_type is SYSTEM` if and only if
+   `event_type in SYSTEM_EVENT_TYPES`. Add a contract test per event type.
+3. **Required: the actor of a system event is fixed.** For `SYSTEM_EVENT_TYPES`, `actor_id` must equal
+   `GOAL_WORKFLOW_ACTOR_ID` (`goal-workflow`), as S03-SEC-20 expects. Add a contract test.
+4. **Recommended, not blocking:** a resume to `accepted` carries only `reason_code` `operator_request`, not
+   `review_completed`.
+5. **`seconds_left` rounded up:** the contract states it but cannot enforce it, because the activity computes it.
+   Row S03-SEC-17 now checks it at the boundary (test list v1.4).
+
+**The S02 rows that D-55 changes:** re-issued in `S03_SECURITY_TEST_LIST.md` v1.4 §5.1, with the same IDs, so that QA can
+change the tests in the T1 commit:
+
+| Row | Tests |
+|---|---|
+| S02-SEC-30 | The table cell, and the counts 13 / 2 / 15 of 30 |
+| S02-SEC-31 | `test_resume_after_pausing_an_accepted_goal` |
+| S02-SEC-44 | `test_no_free_text_and_bounded_records` |
+| S02-SEC-40 | NEG-36 and line 64 of `test_s02_error_precedence.py`: both move to a goal on which resume is still refused, so that they still test two checks at once |
+
+The S02 list is not changed.
+
+**Commit:** after changes 2 and 3, with their tests, and QA's changes to the four S02 rows, all in one commit. The floor
+changes with it and needs my approval with a gate-s01 result.
+
+Next finding ID: SR-126.
+
+## 9. D-58 in the gate rule, and the monitor string in the DSN allow list (2026-12-26)
+
+Reviewed by QA's request. I changed no code.
+
+**Item 1, D-58: closed.** It is done as §5.5 asks.
+
+- The four files match the coordinator's hashes: `tests/revenueos_gate.py` `293f0adb9c21`, `tests/gate_exclusions.toml`
+  `0bf135fdf308`, `tests/ci/test_gate_exclusions.py` `45f3fb61de62`, `tests/README.md` `877d7c7c6ef6`.
+- The diff moves everything together:
+  - `EXPIRES_AT_STAGE = 4` and `LAST_STAGE = "S03"`;
+  - the ruling check demands both D-52 in `S02-ratified.md` and D-58 in `S03-ratified.md`;
+  - the toml `stage` is `S03`, and the four rulings cite D-58;
+  - the messages and comments name S04.
+
+  `EXPIRES_AT_G` (G5) is unchanged, and no frozen record is touched.
+- What I ran:
+  - `test_gate_exclusions.py` with `test_gate_report.py`: `207 passed`;
+  - `context_problems` on the tree: no problem.
+- Name probes: accepted `S03_GATE.md`, `s03_gate_abc/gate-s01.log`, `gate-s03.log`, `S003_GATE.md` and `gate-g4.log`;
+  refused `S04_GATE.md`, `s4_gate.md`, `gate-s04.log`, `s04_gate_x`, `S10_GATE.md` and `G5_GATE.md`.
+- A stray `S03_GATE.md` no longer turns the gate red. I want nothing more for that: no stage advances without the owner's
+  signed gate record (AGENTS.md), and that record is checked and frozen only after the owner's signature, as for S02.
+
+**The floor in between: not 1797.**
+- The floor is the reviewed passed count, with no margin (S01 review §12.5(1), condition C1). With 1797, 19 testcases
+  could disappear unnoticed.
+- So item 1 goes in on its own only with `S01_MIN_PASSED` = 1797 + 19 = 1816, and `REAL_SHAPE` in `test_gate_report.py`
+  with `test_gate_exclusions.py` at 134 (sum 1816).
+- That is after a gate-s01 run on that tree shows `1816 passed, 3 excluded` and `check-gate-report [s01]: OK`. I approve
+  1816 on that result.
+
+**Item 2, the allow list: confirmed.** `tests/ci/test_ci_checks.py` adds exactly one line to `ROLE_DSN_NAMES`,
+`"REVENUEOS_MONITOR_DATABASE_URL"`, ruled in `S03-ratified.md` §2 (D-53). `DSN_CONTEXT_OK` and the rest of the test are
+unchanged, and `-k sec86d`: `2 passed`. It adds no testcase, so the floor does not change for it.
+
+Next finding ID: SR-126.
+
+## 10. T2: migration 0004, the monitor role, `goal_operations` and the operator step (2026-12-26)
+
+Reviewed: the uncommitted `0004_s03_operations.py`, `env.py`, `role_catalog.py` and their tests,
+`infra/local/s03-operator.sh`, `run-with-env.sh`, `.env.example` and the rotation files, `tests/ci/check_migrations.py`,
+the new `adr-013-workflow-details-s03.md`, and the design changes. `goal_writes.py` is T3's and was not reviewed here.
+Implementer: the persistence agent. I changed no code.
+
+**My own probes.** I ran them on a throwaway stack of my own: the repository's compose file and gate override, the pinned
+PostgreSQL image, project `s03rv-t2-…`, a random loopback port and random passwords. The steps were the two operator
+steps, then a migration to `0004`, then step B, then the inspector. The stack was removed afterwards (`down` rc 0).
+
+| What | Result |
+|---|---|
+| Role `revenueos_monitor` | LOGIN only; no superuser, `INHERIT`, `CREATEROLE`, `CREATEDB`, `REPLICATION` or `BYPASSRLS`; connection limit 2; no expiry; 0 memberships either way |
+| Its grants | No table privilege. Exactly 18 column SELECTs, the same words as S03-ratified §2: `outbox_events` 7, `consumer_inbox` 3, `goals` 6, `tenants` 2 |
+| Its policies | Per table one permissive `FOR SELECT TO revenueos_monitor USING (true)`, plus two restrictive policies (`FOR ALL USING (true) WITH CHECK (false)`, `FOR DELETE USING (false)`) |
+| As the monitor | It sees the rows of both tenants. 42501 for: `original_intent`, `SELECT *`, `payload`, `event_type`, `row_version`, `legal_name`, `audit_log`, `goal_operations`, `domain_events`, `goal_requests`, `alembic_version`. UPDATE and DELETE give 25006 while read-only, and 42501 after `SET transaction_read_only = off`, as does TRUNCATE. CREATE TEMP, TABLE and FUNCTION, `SET ROLE revenueos_app` and `pg_read_file`: 42501. A third connection: refused. Database `postgres`: refused |
+| **As the monitor: `lo_create(0)`** | **Allowed** after `SET transaction_read_only = off` (SR-126 below) |
+| `goal_operations` | RLS enabled and forced. App role: SELECT and INSERT only. In its own tenant the insert is accepted. A row of another tenant: 42501. Its own tenant with another tenant's goal: 23503, the same as a goal that does not exist, so it reveals nothing. A bad key and a key with a trailing newline: 23514. No tenant set: 42501. UPDATE, DELETE and TRUNCATE: 42501. Tenant B sees 0 of A's rows |
+| Database and schema rights | The monitor has CONNECT on `revenueos` and `revenueos_test` only, and USAGE on `public`. `PUBLIC` has no CONNECT or TEMP on those databases |
+
+**Also run:**
+- `tests/test_s03_monitor_db.py`: `50 passed in 92.44s`.
+- `check_migrations.py`: `6 file(s) scanned, 0 finding(s)`.
+- shellcheck 0.12.0 (`shellcheck-py` from PyPI, in my scratch venv): `s03-operator.sh` has 0 notes at any level;
+  `run-with-env.sh` and `rotate-local-passwords.sh` have no warnings (`-S warning`).
+
+**Answers:**
+
+1. **The catalog matches S03-ratified §2 word for word.** That is the 18 columns, the attributes, the memberships and
+   one SELECT policy per table. `NOINHERIT` is the absence of an attribute, not an extra one.
+2. **The three deviations are accepted:**
+   - The second restrictive policy for DELETE closes a real gap, because DELETE is checked against USING only.
+   - The downgrade guard for `goal.resumed` to `accepted` stops an S02 program from meeting an event it does not know.
+   - The fixed role settings are conveniences, as the design says. A session can change them, and the boundary stays the
+     missing grants and the policies.
+3. **`goal_operations`: accepted,** as in the table above.
+4. **The operator step: the T7b instruction is not enough.** Anyone who runs the script by hand, or through
+   `run-with-env.sh --stack local --dsns s03-operator`, creates the role on the owner's stack. That is before the owner's
+   review, which S03 review §5.2 and the record's §2 require.
+   - Exact change in `s03-operator.sh`: `before-migration` refuses (exit 2) if `COMPOSE_PROJECT_NAME` is
+     `revenueos-local`, unless `REVENUEOS_S03_MONITOR_APPROVED=yes` is set. The owner sets that after the review.
+   - No make target, script or test sets that variable. A test proves the refusal and that nothing changed.
+   - Migration 0004 already fails closed on that stack without the role, so the owner's database stays at 0003.
+5. **shellcheck: clean,** as above.
+
+**SR-126 (low, new): every login role can write large objects.**
+- The functions `lo_create`, `lo_creat` and `lo_from_bytea` are executable by `PUBLIC` by default. So the monitor, with
+  read-only switched off, wrote a large object: about the "writes nothing" of S03-SEC-06 and D-53. The app, relay and
+  purge roles can do the same; this goes back to S01.
+- Large objects sit outside RLS and outside every grant of ours, and nothing of ours uses them.
+- Exact change in `s03-operator.sh before-migration`: as the superuser, in both databases,
+  `REVOKE EXECUTE ON FUNCTION lo_create(oid), lo_creat(integer), lo_from_bytea(oid, bytea) FROM PUBLIC`.
+- `after-migration` and the role catalog check that `PUBLIC` holds none of the three.
+- Row S03-SEC-06 is widened in the test list (v1.5).
+
+**What must change in T2 itself:** item 4 and SR-126, each with its test. Nothing else. The commit goes together with the
+stack scripts, as planned. Its floor is approved with the gate-s01 result.
+
+**T1, changes 2 and 3 of §8: confirmed.**
+- With `actor_type` `system`, `goal.created`, `.paused`, `.resumed` and `.cancelled` are refused; the examples as they
+  are pass.
+- `goal.failed` and `goal.planning_started` are refused with another `actor_id` or with `human`.
+- Tests: `packages/contracts/tests` `2072 passed`, `tests/contract` `281 passed`.
+- I accept that change 4 stays out, for the reason given: a payload rule alone would turn a valid request into a 500.
+
+Next finding ID: SR-127.
+
+## 11. T2, the two changes of §10: closed (2026-12-26)
+
+**Item 4, the owner's stack: closed.**
+- With a stub `docker` that only logs, `COMPOSE_PROJECT_NAME=revenueos-local` is refused with rc 2 before any docker call
+  (0 calls). The message tells the owner the one command to run after the review.
+- `REVENUEOS_S03_MONITOR_APPROVED=YES` (not `yes`) is refused too.
+- The variable is named, outside `docs/`, only in `s03-operator.sh` and its test, and in a comment of `.env.example`. That
+  comment says it is never set in that file; `run-with-env.sh` does not read it from an env file.
+- The check of the container's label and of the `revenueos_local_pgdata` mount covers the same database under another
+  project name. I tested that path only through the implementer's tests: I do not touch `revenueos-local-postgres-1` or
+  its volume.
+
+**SR-126: closed.**
+- On a new throwaway stack of mine (`s03rv-t2-…`, removed, rc 0), after the operator step and a migration to `0004`,
+  `lo_create`, `lo_creat` and `lo_from_bytea` give 42501 for the monitor (read-only switched off), app, relay, purge and
+  owner roles.
+- Their ACL holds only the bootstrap superuser.
+- Accepted residual, as the implementer says: a recreated database needs the step again; after-migration and the
+  workers' role check report it.
+
+**Also run:**
+- `tests/test_s03_monitor_db.py`: `80 passed in 97.11s`.
+- shellcheck 0.12.0 on `s03-operator.sh`: rc 0.
+
+T2 may be committed with the stack scripts, as planned. Its floor is approved with the gate-s01 result.
+
+Next finding ID: SR-127.
+
+## 12. QA's two questions on rows 05 … 07 (2026-12-26)
+
+**1. Rows 05 … 07 in `tests/failure_injection` (gate-fi): agreed.**
+- The reason holds: D-53 (S03-ratified §2) gives the monitor string to no process that holds another string, and the
+  gate-s01 process holds the app string.
+- The rows stay GATE only if `test_s03_schema.py` is in `FI_MODULE_CASES` with a pinned count, with zero skipped (§7
+  rule of the list).
+- **SR-127 (low; owner action).** `gate-fi` runs on every pull request (`on: pull_request`, no path filter). But
+  `protect-main` does not require it. Read-only `gh api` shows two required checks only: the S01 gate G1-G3 and `lint,
+  typecheck, pin-check, CI rows`. So a red G4 does not block a merge, and the list's GATE rule ("blocks merging") is not
+  met for any gate-fi row. This was already true for S01 G4.
+  - **Fix:** the owner adds `S01 gate G4 (failure injection 5/5 + Q-100 SRQ-3 on the throwaway stack)` as a required
+    check in `protect-main`.
+  - **Until then:** the S03 gate record must cite a green gate-fi run of the gated commit.
+- List v1.6: the §4.2 target is now `tests/failure_injection/test_s03_schema.py`.
+
+**2. Row 06, 25006 before 42501: agreed.**
+- This matches my probe of §10: 25006 while the session is read-only, and 42501 after the default is switched off.
+- The boundary is the grants; the read-only default is only an extra layer. So the row requires 42501 with the default
+  off. With the default on, it accepts 25006 or 42501, and any other answer, or a success, fails.
+- List v1.6: row 06 says so.
+
+Next finding ID: SR-128.
+
+## 13. T7b round 2 and the stack scripts (2026-12-26)
+
+Reviewed: the uncommitted `tests/ci/check_one_writer.py`, `check_imports.py`, `check_history_files.py`,
+`check_no_outbound.py`, `test_s03_source_checks.py` (sha256 `d527b9099265…`), `Makefile`, `ci.yml`,
+`infra/local/s03-operator.sh`, `gate-a07.sh`, `gate-s01.sh`, `demo-s01.sh` and `demo-s02.sh` (sha256 `66ff97b4d2f7…`).
+I changed no code.
+
+**What I ran:**
+
+| Check | Result |
+|---|---|
+| `test_s03_source_checks.py` | `360 passed in 33.43s` |
+| The checks on the tree | `import-check: 121 file(s), 0 workflow module(s), 0 workflow class(es), 0 finding(s)`; `history-files: 0 file(s), 0 finding(s)`; `compose-ports: 6 configurations, 3 with a Temporal server, 0 finding(s)`; `no-outbound-adapters: 80 file(s) scanned, 0 finding(s)`; `one-writer: 71 file(s) scanned, 0 finding(s)` (scratch copy of `apps/` and `packages/`) |
+| `check_one_writer.py --before-t3` with `goal_writes.py` present | rc 2, names `BEFORE_T3=1` |
+| shellcheck 0.12.0 on the five scripts | `s03-operator.sh`, `gate-a07.sh`, `gate-s01.sh`: clean. `demo-s02.sh`: the same 11 notes as at HEAD. `demo-s01.sh`: 2 more SC2086 of the existing intended `$RUN` kind |
+
+**The changes of §7:**
+- **1 (`BEFORE_T3`): closed.** `ci.yml` runs `make scan-one-writer` in the strict form, because `goal_writes.py` exists.
+- **2 (imports): closed.** Probes in a scratch orchestrator:
+  - refused: bare `import temporalio`, `import temporalio.workflow as wf` with `socket`, `from temporalio.workflow import
+    defn` with `socket`, `D.now()` through an alias, `datetime.datetime.now` without a call, `builtins`,
+    `asyncio.subprocess`;
+  - a module that uses `temporalio.workflow` but has no workflow class: rc 2.
+  - Accepted, as before: `getattr` with a name built at run time, and loop methods that need a socket the module cannot
+    import. The sandbox is the second line.
+- **3 (a), (b) (histories): closed.** Probes:
+  - refused: a `user:password@` URL, raw and inside a base64 JSON payload; a non-empty `memo`, `Header` (other case) and
+    `searchAttributes`.
+  - Recommended, not blocking: also refuse `password=` in the key-value form of a connection string. It passes today.
+- **6 (one writer): closed, with SR-128 below.** Refused in my probes: a plain string `UPDATE goals`, and
+  `expression.update(…)` through `sqlalchemy.sql`.
+- **7 (`REVENUEOS_TEMPORAL_ADDRESS`): closed.**
+  - `config.temporal_address` takes only `127.0.0.1:<1..65535>`, as a full match.
+  - `check_environment` calls it for the process that needs it.
+- **`check_no_outbound.py`: accepted.** Its targets are now every member's `src` (`apps/api`, `apps/workers`,
+  `packages/contracts`, `packages/orchestrator`, `packages/persistence`); that is all five that exist.
+
+**SR-128 (low; T7b, before the joint commit): three static forms that `check_one_writer.py` still lets through.**
+- A bytes literal, `b"UPDATE goals …"` or `b"INSERT INTO domain_events …"`: 0 findings. psycopg runs bytes as SQL.
+- The statement classes: `from sqlalchemy.sql.dml import Update` and then `Update(t)`: 0 findings. Only the lower-case
+  builders are known.
+- `SKIP` matches a directory called `tests` at any depth: `apps/api/src/revenueos_api/tests/w.py` with `UPDATE goals` is
+  not scanned, though it is shipped code.
+
+Exact change, each with a self-test:
+- read bytes constants as text;
+- treat `Insert`, `Update` and `Delete` imported from any `sqlalchemy` module like the builders;
+- skip `tests` only as the member's own top folder (`apps/<m>/tests`, `packages/<m>/tests`).
+
+**Where a target could create the monitor role on the owner's stack: I found no such path.**
+- `CREATE ROLE revenueos_monitor` is written only in `s03-operator.sh`. The rotation self-test creates it in its own
+  disposable `revenueos-rotatetest-st…` project with the gate override (tmpfs). The rotation tool only updates the role
+  if it exists.
+- `make migrate` and `make test` with `STACK=local` first run `monitor_role_there`. That is a read through the app
+  string. Without the role it stops with rc 2, before any operator step, and names the command. `s03-operator` runs
+  from make only with `STACK=gate`.
+- `gate-a07.sh`, `gate-s01.sh` and `demo-s01.sh` use `run-with-env.sh --stack gate`, which always sets project
+  `revenueos-gate` and the gate override. `demo-s02.sh`, `stack_testkit.py`, `s02_scratch.sh` and `fi_stack.sh` use
+  their own projects with the gate or FI override.
+- Even then, `s03-operator.sh before-migration` refuses without the owner's `=yes` in two cases (§11): the project
+  `revenueos-local`, or a container that carries that label or mounts `revenueos_local_pgdata`. That covers the base
+  compose file under any other project name.
+- Recommended, not blocking: `after-migration` changes nothing. Running it on the local stack too, once the role
+  exists, would give the owner the catalog comparison.
+
+**`demo-s02.sh`, the Temporal port: accepted.** I put `stack_is_ours` against a stub `docker` (it only answers `ps`
+and `inspect`):
+- ours: two containers on the note's two ports; only the Temporal container left over.
+- not ours: a note without the Temporal port while a second container exists; a Temporal port that differs; another
+  working folder; two port bindings on one container; a container with no binding; `0.0.0.0`; a malformed fourth field;
+  an empty project.
+- `remove_stack` asks for both ports to be free afterwards.
+- The gate override gives `temporal` tmpfs and no volume, and drops `temporal-ui`. A `down` by project name removes no
+  volume.
+- QA's cases for the second container are to cover the same list.
+
+**Floor:**
+- `tests/failure_injection/test_s03_schema.py` (36 cases) is not yet in `FI_MODULE_CASES`. Today gate-fi would refuse
+  the module ("no other module is in the run").
+- It must be added with 36, and `FI_MIN_PASSED` raised to 153 + 36 = 189 if nothing else changes. I approve both numbers
+  with the gate-fi result of the joint tree, as I do the gate-s01 floor.
+
+**Commit:** with SR-128, in the joint series.
+
+Next finding ID: SR-129.
+
+## 14. T3, the one writer and readiness (2026-12-26)
+
+Reviewed: `packages/persistence/src/revenueos_persistence/goal_writes.py`, the diff of `apps/api/src/revenueos_api/store.py`,
+`config.py` and `profile_safety.py`, `envelope_row` and `system_event_allowed_from` in
+`packages/contracts/src/revenueos_contracts/events.py`, `apps/api/tests/test_readiness_db.py` and
+`packages/persistence/tests/test_goal_writes_db.py`. Implementer: T3. I changed no code.
+
+**What I ran,** on a throwaway stack of mine (`s03rv-t3-ff45ce0c`; both operator steps, migrated to `0004`, removed
+with rc 0):
+
+| Check | Result |
+|---|---|
+| `packages/persistence/tests/test_goal_writes_db.py` | `16 passed in 5.62s` |
+| `apps/api/tests/test_readiness_db.py` + `test_commands_db.py` | `114 passed in 67.99s` |
+| `system_event_allowed_from` | `goal.planning_started`: `accepted` only. `goal.failed`: `accepted`, `planning`, `paused` (D-56). `goal.paused`, `goal.cancelled` and an unknown type: `ValueError` |
+
+**Findings: none. Accepted:**
+- **`change_status`** sets exactly the five columns of the app's column grant. It changes nothing on a wrong status or
+  version, or a goal of another tenant (RLS), and returns `False`, never a retry.
+- **`write_event`** refuses a row with other columns before any write, and writes the ledger and the outbox from the
+  same values.
+- **The decision stays with the caller,** from `GOAL_TRANSITIONS`. `system_event_allowed_from` reads the `from_status`
+  Literal of the payload model, so a changed annotation gives `False`: it fails closed.
+- **Readiness** reads `alembic_version` (the app's existing SELECT) and accepts only `0004`.
+  - Older, newer, similar, blank, none, two rows, or no right to read: 503 `dependency_unavailable` with `retry-after`.
+  - Neither a revision nor the word schema is in the body; the reason goes to the log only.
+- **The API refuses the monitor string** by presence, in every profile, next to the relay and purge strings (D-53 §2).
+- **`envelope_row`** has moved to contracts, and the API's copy is gone.
+
+**QA's question, 13 → 26 policies in `test_catalog_visibility_is_what_was_recorded`: accepted.**
+- PostgreSQL lets every role read `pg_policies`, `pg_class`, `pg_attribute` and the ACL lists. What is new is a
+  description of the schema, and it is the same for app, relay and purge. It holds no row of data, and `pg_stats` is
+  still 0 rows.
+- The 13 new names are the ones my §10 catalog probe saw, and S03-SEC-01 pins them. This stays the residual recorded
+  for S02-SEC-07 (SR-82).
+
+**Not shown by me:**
+- The S02 command and transition rows (`tests/security/test_s02_transitions.py`, `test_s02_app_role.py`) need the gate
+  harness (API, tokens, tenants). I did not run them, and I do not touch the shared gate stack. My condition stays: they
+  are green in the joint gate-s01 run.
+- QA's one failure in its own stack (probe role names) must pass there too.
+
+**The commit plan** (T1, T2, T3, T5, T7b, D-58 and QA's rows, as one series after gate-s01, gate-a07 and gate-fi on the
+joint tree): **no objection.** On three conditions:
+- every commit of the series is in the one PR that those runs gate;
+- SR-128 and the `FI_MODULE_CASES` entry are in it;
+- the floors are the counts of that run, which I approve then.
+
+Next finding ID: SR-129.
+
+## 15. SR-128 and T5, the relay with Temporal (2026-12-26)
+
+Reviewed:
+- `tests/ci/check_one_writer.py` (sha256 `84e6c6e1630f…`) and `test_s03_source_checks.py` (`2a442ebf898e…`);
+- in `apps/workers/src/revenueos_workers`: `consumer.py`, `dispatcher.py`, `relay.py`, `queue.py`, `config.py`,
+  `safety.py`, `cli.py`, `jsonlog.py` and `temporal_client.py`, with their tests;
+- `packages/orchestrator/src/revenueos_orchestrator/failures.py` (T4), which `temporal_client.py` uses.
+
+I changed no code.
+
+**What I ran:**
+
+| Check | Result |
+|---|---|
+| `test_s03_source_checks.py` | `398 passed in 22.17s` |
+| `check_one_writer.py` on a scratch copy of `apps/` and `packages/` | `78 file(s) scanned, 0 finding(s)` |
+| The whole `apps/workers` suite, on my own stack (the kit's stack renamed `s03rv-t5-…` by a scratch pytest plugin; removed by the fixture, no `s03rv` container left) | `306 passed in 430.95s`. This is more than T5's 221: the T6 tests are in the same folder |
+| `check_environment(…, RELAY)` | `REVENUEOS_FAULT_INJECT` with `local` refused (`fault_inject`). Refused with `test`: a purge point, and an event ID without a point. Each `TEST_*` variable refused outside `test`. Refused: an unset profile, `staging`, `Test`, a monitor string. `localhost:7233` and `http://127.0.0.1:7233` refused |
+
+**SR-128: closed.** Refused in my probes:
+- bytes, also joined as `b"UPDATE " b"goals"` or inside `bytearray(…)`, and `b"… %s" % t`;
+- `Update(…)`, `Merge` and `I = Insert` from `sqlalchemy.sql.dml` or `sqlalchemy`; `d.Delete(…)` through a module alias;
+- `src/…/tests/w.py` and `packages/orchestrator/src/…/tests/w.py`.
+
+`apps/api/tests/` and `packages/orchestrator/tests/` are still skipped, as they should be.
+
+**The eight points:**
+
+1. **SR-116 and SR-124: met.**
+   - A refusal (`Refused`) is never quarantined. `_REFUSE_SQL` sets `attempts = LEAST(attempts, 4)`, and the wait is 1, 2,
+     4 s and then 300 s (`refusal_wait`; 300 s is the S02 policy bound).
+   - Other events of the batch go on. A retry is claimed alone. Only the later events of the same goal wait, for the
+     order.
+   - `MIN_MAX_ATTEMPTS = 8` is enforced at the start. Four claims that never end after a refusal still reach 8, and the
+     sweep quarantines them.
+   - The suite covers all of this: the real signal limit (N3-24), 20 refusals and then four kills (N3-26), and refusals
+     and kills in turn (S03-SEC-65 (c)).
+   - Residual, accepted for local S03: a 4 s timeout counts as "away" for every tenant (UNAVAILABLE group, §1.12 (a)).
+     A local Temporal that is slow for one workflow only would pause all of them for 1 … 60 s. Nothing is lost or
+     counted.
+2. **UNKNOWN with "transport error": acceptable, and it fails safe.**
+   - If the SDK changes its text, a dropped connection becomes a per-event refusal. That costs at most one attempt per
+     claim, with no quarantine and a 300 s cap, and the next claim pauses the batch normally once UNAVAILABLE comes.
+   - The wrong way round, an "away" that is really a refusal, would hold every tenant. So matching the exact text, and
+     nothing wider, is the right choice.
+   - The text is pinned against the real SDK: the `drop` case of `test_sec33_an_outage_gives_the_whole_batch_back` makes
+     the real relay and SDK see a cut connection, and expects `released`. An SDK upgrade that changes the text turns it
+     red (and it goes through the 7-day rule and review).
+   - A server could send UNKNOWN "transport error" itself. It is the trusted local server. Accepted.
+3. **SR-121 and SR-84: met.**
+   - `_PREDECESSOR_SQL` joins `domain_events` with `consumer_inbox` and `consumer = ANY([workflow_starter,
+     delivery_probe])`, with no reference to the outbox.
+   - `check_consumers` accepts exactly `["workflow_starter"]`. N3-16 shows rc 3 for a second, the retired and an unknown
+     consumer.
+4. **SR-103: closed for Temporal; for the database it needs a test, not a change.**
+   - `run_forever` pauses 1, 2, 4 … 60 s after each try without a delivery, for both services. `test_w9` shows it for
+     Temporal.
+   - A database lost during delivery still costs each event of the claimed batch (at most 5) one attempt, because the
+     give-back itself needs the database. That is the S02 behaviour, bounded at one attempt per outage per claimed
+     event. Eight such outages, each hitting the same event while it is claimed, are needed for a quarantine.
+   - Accepted as a residual. Row 32 said "`attempts` unchanged" for the database too, which is not what the code does.
+     **List v1.7** splits the database case: before a claim, no attempt is lost; during a delivery, at most one per
+     claimed event per outage; no quarantine either way.
+   - **QA's test for the database case is needed before the S03 gate** (row 32 is EXIT). It need not hold up the joint
+     run.
+5. **SR-83: nothing new beyond the accepted widening (S03-SEC-58).**
+   - The relay holds the relay string, the app string and a Temporal client without a credential. With that client it
+     could start any workflow in `default`; that is deferred row S03-SEC-59.
+   - Logs carry fixed codes (`temporal_<status>`, `temporal_timeout`, `temporal_not_connected`) and type names, never
+     the RPC message.
+   - `jsonlog` withholds the text of every library logger, and the Temporal core logger is off.
+   - The start check adds the address format, and the role and catalog checks are unchanged. The relay connects to
+     Temporal at the first event, so a Temporal that is away does not stop the start.
+6. **The `test_n63` allow list: accepted.**
+   - `temporalio` and `asyncio` appear only in `consumer.py`, `temporal_client.py` (plus `revenueos_orchestrator` for
+     `DATA_CONVERTER`) and the T6 modules. `contextlib` is standard library without I/O.
+   - No `socket`, `http`, `urllib` or `ssl` anywhere. The CI rule is still `check_no_outbound.py` over all five members.
+7. **`--once` and the fault points: met.** `--once` exits 8 when Temporal is away (`test_once_says_that_temporal_is_away`,
+   in the run above). Fault points are refused outside `test`, see the table.
+8. **Row 38: no permanent test needed.**
+   - The lasting rule is the current relay's start check (`role_differences` against `role_catalog.py`), which its own
+     tests keep.
+   - An old relay against a new schema is a one-time fact. The probe, with its command and output, goes into the S03
+     evidence log. List v1.7 says so.
+
+**`failures.py`: accepted.**
+- `FixedFailureConverter` clears `cause`, `stack_trace`, `encoded_attributes` and application `details`. Every message
+  outside the three fixed codes becomes `error_text_removed`, so it fails closed.
+- The interceptor raises a fresh `ApplicationError` outside the handler (`from None`), with a fixed code and a type name.
+- Recommended, not blocking: also clear `canceled_failure_info.details` and `timeout_failure_info.last_heartbeat_details`.
+  Our code sets neither today, and the history-file check would catch text in them.
+
+**Verdict:**
+- The joint gate run may start.
+- Before the commit: nothing more in T5, T4 or T7b. QA's database case of row 32 is due before the S03 gate.
+
+Next finding ID: SR-129.
+
+## 16. T6, the monitor and the two workers; runbook questions (2026-12-26)
+
+Reviewed, in `apps/workers/src/revenueos_workers`: `monitor.py` (sha256 `c70e1d738ea1…`), `workflow_worker.py`
+(`f270a5f16a6f…`), `activity_worker.py` (`753a4e242abb…`) and `temporal_client.py` (`e8f0fee03124…`), with their tests.
+I changed no code.
+
+**What I ran:**
+- The whole `apps/workers` suite on my own stack, as in §15: `306 passed in 430.95s`. It holds the T6 tests.
+- The describe response of the pinned SDK carries `pending_workflow_task` with `state`, `scheduled_time`,
+  `original_scheduled_time`, `started_time` and `attempt`. This is used by SR-129 below.
+
+**The five T6 points:**
+
+1. **The window between `_still_startable` and the start: harmless for S03; residual, accepted.**
+   - At that read, every event of the goal is published and none is quarantined. A quarantine in the window needs a new
+     event, written and rejected at its first claim, within milliseconds. Rejection means an invalid event, a missing
+     goal or a missing predecessor, which is itself a fault.
+   - If it happens anyway: the workflow moves the goal to `planning` and its synthetic steps run, with no external
+     effect in S03. Its new events wait behind the quarantined one, and the next round reports that event.
+   - Before S04, an activity that starts real work must check this itself. New deferred row S03-SEC-68.
+2. **Exit codes 0, 4 and 1, with 1 winning over findings: accepted.** `check()` returns 1 whenever a part could not
+   be checked, after reporting what it did find. List v1.8 corrects row 39 (4, not 3; 3 is a refusal to start).
+3. **A workflow that stands still: one more finding is needed (SR-129).** Together with runbook point 1:
+   - `accepted_too_long` (1 h) catches a goal whose workflow never ran its first activity. Examples: no worker, a start
+     with a delay, a bad version before `start_planning`.
+   - Nothing catches a goal already in `planning` whose workflow task keeps failing (a wrong code version, design §10
+     item 5: status `RUNNING`), or whose worker is gone. In S03 such a goal looks the same as a healthy one until its
+     deadline (+15 min), which can be far away. The monitor then answers 0, which is a "clean" that is not true.
+4. **Foreign IDs: accepted.**
+   - An ID that does not parse is logged only as `_NOT_PLAIN.sub("?", id)[:120]`. A parsed ID is logged as tenant and
+     goal UUIDs.
+   - No path logs the raw ID or any Temporal text: only codes and type names, through the `jsonlog` allow list.
+5. **The activity worker: accepted.**
+   - It holds the app string only, with an engine of `pool_size = 5` and `max_overflow = 0`.
+   - At most 5 activities run at once, on a thread pool of 5. There are four activity functions (`read_goal`,
+     `start_planning`, `synthetic_step`, `fail_goal`).
+   - It has `FixedErrorInterceptor` and the client's `DATA_CONVERTER`. It checks its role at the start.
+   - On a stop it waits 8 s, which is longer than the 5 s transaction limit, so work is cut off only after its
+     transaction has ended.
+   - The workflow worker holds no string, and has the default sandbox and the same converter.
+
+**SR-129 (low; T6, before the S03 gate, not before the joint run): `workflow_task_failing` and `workflow_not_running`.**
+The smallest rule. It needs no database right and reads `describe` only:
+- For each open `GoalWorkflow` on `goal_control` whose goal is not terminal, describe it once per round.
+- `workflow_task_failing`: `pending_workflow_task.attempt >= 3`.
+- `workflow_not_running`: `pending_workflow_task.state` is SCHEDULED, and `scheduled_time` (or `original_scheduled_time`)
+  is older than the missing-workflow limit (300 s).
+- Each is a finding (exit 4) with tenant and goal ID only. A describe that fails is "could not check" (1), as today.
+- A count of synthetic steps is not needed: it would need `goal_operations`, and the two rules cover both causes.
+- Row S03-SEC-67 (v1.8) is its test.
+
+**The runbook points:**
+
+1. Answered by SR-129.
+2. **OD-12, no patch branch and no history file is removed in S03: no objection.** It is the restrictive reading. All
+   histories keep replaying, and the only cost is old branches in the code. The question goes to S10.
+3. **`TemporalChangeVersion`: agreed, if the rule stays exact.**
+   - Only that one key may be non-empty in `searchAttributes` and in the upsert events.
+   - Its values must be a list of names, each matching `^[a-z][a-z0-9_]{0,63}$`. If the SDK adds a version suffix,
+     pin that form exactly.
+   - Each name must appear as a literal in a `workflow.patched("…")` of the workflow code.
+   - `memo` and `header` stay empty. A self-test for each refusal.
+4. **The `.env` copy: the note is enough for that copy,** because it was unread, never left the sandbox and was
+   deleted. Two more things:
+   - Copy the tree with an explicit include list (`tar … apps packages`), never with excludes. My copies in §13 to §15
+     took only `apps/` and `packages/`.
+   - I listed the files named `.env` under `/tmp/claude-0` by name and compared them with `.env.example` only (none of
+     them was printed or read). Four equal their example. Two differ, mode 644, from 2026-12-25 and not written in this
+     review: `scratchpad/ownertest/revenue-os-demo/infra/local/.env` and `scratchpad/pulltest/infra/local/.env`. The
+     coordinator, who alone may touch `infra/local/.env`, should check whether either holds the sandbox's real values,
+     and delete them if they are not needed.
+
+**Verdict for T6:**
+- T6 may go into the joint run as it is.
+- Before the S03 gate: SR-129 with row 67.
+
+Next finding ID: SR-130.
+
+## 17. QA's S02 rows under S03, and the floors (2026-12-26)
+
+Reviewed: the uncommitted diffs of `tests/security`, `tests/failure_injection`, `tests/acceptance` and `tests/fixtures`
+(24 files, +419 / −237). I read every removed `assert` and `expect` line. I changed no code and ran no gate.
+
+**1. Is every S02 guarantee still proven? Yes, each in its S03 form.**
+- **S02-SEC-49, dedupe under concurrency.** The S02 effect was a database row. Now it is the Temporal call, outside the
+  transaction, so all 8 copies make it.
+  - What must stay single does stay single, and the test asserts all of it: exactly 1 inbox row, 1 workflow run whose
+    set of told versions is `{1}`, and 7 "already processed".
+  - All copies meet at a barrier after the call, so each has seen "not processed".
+  - If the first copy fails after its call, exactly one other gets the receipt.
+  - Without the inbox key: 8 receipts but still 1 run. The run's uniqueness is now Temporal's workflow-ID rule, which is
+    shown here.
+  - That a repeated signal repeats no effect on the goal is S03-SEC-53 ("every key one row, every transition one
+    event"). Accepted.
+- **The limit rows at 8 instead of 3: accepted.** The start check refuses fewer than 8 (`MIN_MAX_ATTEMPTS`, SR-116).
+  The S02 property is unchanged: quarantine by the sweep at the limit, the later version held, other tenants delivered,
+  and nobody releases it (D-49). The poison case now counts to 8.
+- **The egress row (S02-SEC-55): accepted.** The relay may connect only to the PostgreSQL port and its own Temporal
+  port, the purge only to PostgreSQL, both over loopback. Each allowed connection must be seen, so the sampler is not
+  blind. No listener, no UDP, and the proxy sink counts 0.
+- **The other removed asserts are replaced, not dropped.**
+  - Grants are checked at `0003` against `S02_GRANTS`, and at head with `pinned_problems`.
+  - The downgrade guard is still asserted by its message, now from `HEAD`, with nothing left behind.
+  - The runtime roles now include `MONITOR`.
+  - The policy count is now 26 (§14).
+  - The S02 transition and audit counts follow D-55, as re-issued in list §5.1.
+  - The new crash point `relay_kill_after_signal` expects "Temporal knows, nothing in the database".
+  - `delivered_exactly_once` now also requires one run per goal, told every version. `told=False` is used only where a
+    test acknowledges by hand.
+- No row was removed.
+
+**2. Floors: I approve them from the joint run, not before.**
+- gate-s01: 1797 + 398 + 12 + 2 + 19 + 12 + 6 + 2 + 1 = **2249**, in 56 modules, before the `TemporalChangeVersion`
+  cases.
+- gate-fi: 153 + 36 + 1 = **190**, in 9 modules. Here `test_s03_schema.py` has 36, and `test_s02_relay_crash.py` goes
+  from 16 to 17.
+- Condition: the joint run's own output shows these counts, with 0 skipped and only the 3 reviewed exclusions.
+  `S01_MIN_PASSED`, `FI_MIN_PASSED` and `FI_MODULE_CASES` then hold exactly those counts, with no margin, and the final
+  gate-s01 count includes the `TemporalChangeVersion` cases.
+
+**3. The two `.env` files of §16: closed.** QA says they were its own S01 demo rehearsals, held random test values not
+shared with the workspace's file, and are deleted.
+
+Next finding ID: SR-130.
+
+## 18. The failing `lease-20ms` case, and lost leases in the product (2026-12-26)
+
+Read:
+- `tests/failure_injection/test_s02_relay_crash.py::test_four_relays_during_writes` as it is in the tree;
+- QA's draft, `/tmp/claude-0/s/832309527989/scratchpad/qa/relay_crash_draft.py`, lines 219 … 264;
+- `queue.py` (claim, `_on_my_claim`, sweep) as in §15.
+
+I ran neither version.
+
+**1. QA's `lost-leases` case: accepted. It proves at least what N-32 proved, and more.**
+- **What N-32 proved:** four relays at once, while writes go on, give one effect per event, in version order, with no
+  more deliveries than attempts and nothing quarantined. The 20 ms variant added takeovers in the middle of a delivery.
+  It got them from timing, so on a busy machine it also produced quarantines that are correct product behaviour (below),
+  and that is why it failed.
+- **The draft keeps all of that:**
+  - `normal-lease` is unchanged in what it does.
+  - `lost-leases` ends every live lease in its own database, up to 40 times, while the four relays work. These are the
+    takeovers mid-delivery, at random points, but no longer dependent on the machine's speed: each end costs an event at
+    most one attempt, and the limit is 50.
+  - One effect per event and the order are still asserted (`delivered_exactly_once`, now also one run per goal told
+    every version), and so is "nothing quarantined".
+- **It adds exact accounting where N-32 had "at most":**
+  - `acknowledged` = the number of events, and `lease_lost` = the number of leases ended;
+  - one recorded end per attempt (`sum(outcomes) == sum(attempts)`);
+  - `max(attempts) <= 1 + ended`;
+  - at least 20 lost leases, so the case is not empty;
+  - and it stops at the first quarantine, so it cannot hide behind waiting.
+- What it no longer covers: a lease that runs out by the clock alone. The condition is the same (`claimed_until <=
+  now()` for the next claim, `claimed_until > now()` for the holder's last update), so nothing is lost.
+- The ID changes from `lease-20ms` to `lost-leases`, and the module count stays 17 (gate-fi 190). QA may put it in the
+  tree.
+
+**2. The product with real settings: I agree there is no fault, and no change in S03. Note it in the design.**
+- **The limits.** The lease is 60 s. The start check requires lease ≥ batch × timeout + 10 s (5 × 10 + 10). Leases
+  shorter than that exist only under `REVENUEOS_RELAY_TEST_LEASE_MS`, which is refused outside `test` (§15).
+- **One stall costs one attempt.** A relay that stops or sleeps for minutes loses its lease. Another relay takes the
+  event over, and finishes it within its own lease. The sleeper's last update then finds `lease_lost` and changes
+  nothing.
+- **When a quarantine happens.** It needs 8 stalls of more than 60 s, each one while that one event is claimed. A
+  machine that sleeps stalls every relay at once, so after it wakes, one new claim delivers the event.
+- **Counting is right.** From the database, a lost lease cannot be told apart from a relay killed by a poison event:
+  both are a claim without a recorded end. Not counting it would remove the crash protection of SR-116 and S02-SEC-49.
+- **A backoff would not help.** Attempts are spent at the claim, and the ended lease already is a 60 s wait.
+- **The consequence is the real cost.** Under D-49 and D-59 such a quarantine is never released: the goal can only be
+  paused or cancelled, and the alert says `event_quarantined` with `attempts_exhausted`.
+- **The design note should say:**
+  - "A lost lease counts as an attempt, as a crash does; 8 stalls longer than the lease, each while one event is
+    claimed, quarantine it for good (D-49, D-59). Accepted for local S03."
+  - "To be looked at again with SR-102 and SR-103 before the pilot profile, for example a quarantine reason that tells
+    lost leases apart from failures."
+- **No new finding.** This is the residual of §15 point 4 (one attempt per outage per claimed event), with a stall in
+  place of a lost database.
+
+Next finding ID: SR-130.
+
+## 19. SR-129 in the monitor, the patch rule, demo-s03, the monitor runbook, and the lost-leases change (2026-12-26)
+
+Reviewed: `monitor.py` d59f174e6465, `test_monitor_db.py` 135a18bad2c6, `check_history_files.py` 61d9d3ad8c67,
+`test_s03_source_checks.py` c6cd07149f20, `infra/local/demo-s03.sh` 634559268228 with its Makefile target,
+`docs/runbooks/MONITOR_FINDINGS.md` 8f8c3e3c1b13, and the `lost-leases` case in `tests/failure_injection/test_s02_relay_crash.py`.
+
+**1. Monitor: SR-129 is met.**
+- `_look` reports `workflow_task_failing` at `pending_workflow_task.attempt >= 3`. It reports `workflow_not_running`
+  when the task is SCHEDULED and older than `missing_workflow` (300 s). This is the §16 rule. `elif` gives one finding.
+- It is called only for listed workflows of open goals, with `_problem` None, and inside `_each`. A failed describe
+  is `check_failed`, not a clean round (the PERMISSION_DENIED and UNAVAILABLE cases).
+- The goal ID in event findings comes from `outbox_events.aggregate_id`. It is read in the same REPEATABLE READ, READ
+  ONLY snapshot as `held_events`. That column is in ratified `MONITOR_OUTBOX` (D-53), so **no new right**. Temporal is
+  read with describe only.
+- **The surviving mutant.** I did not see the author's list of four. There are two candidates that no test can kill,
+  and both claims hold:
+  - Dropping the `HasField("pending_workflow_task")` guard is equivalent. Probe: an absent field reads as attempt 0,
+    state UNSPECIFIED, time 1970-01-01, and neither condition is true.
+  - Changing `>` to `>=` at 300 s differs only at exactly 300.000 s. It does no harm.
+  - Every other single change in `_look` is killed by the six limit cases plus the two e2e cases:
+    - `>= 3` → `> 3`;
+    - dropping the state test;
+    - `elif` → `if`;
+    - reporting for an ended goal.
+- No finding.
+
+**2. Patch rule: it is my §16 rule, exactly.**
+- `searchAttributes` may hold only `{"indexedFields": {"TemporalChangeVersion": …}}` at any depth, which includes
+  upsert events. Nothing else may be beside it.
+- The metadata must be exactly KeywordList with json/plain.
+- The value must be a non-empty JSON list of names. Each name must match `^[a-z][a-z0-9_]{0,63}$` and appear as a
+  literal `workflow.patched("…")` in the source (AST; comments and other objects do not count).
+- Memo and header stay empty.
+- Run by me: 439 passed in 42.92 s. `check_history_files.py` on the tree: 8 files, 0 findings.
+- **S10 note accepted.** After `deprecate_patch` the name is gone from the code, so old histories fail this check. At
+  S10 they must be re-recorded, or the names moved to a reviewed list. Loosening the rule is not an option.
+
+**3. demo-s03: accepted. I reviewed it and did not run it.**
+- I did not run it because its project name `revenueos-demo-s03` is fixed, and I may start only `s03rv` containers.
+  The 24 `demo_s03` cases run in the joint gate-s01.
+- **The guard is the demo-s02 frame (§13), unchanged.** The diff against demo-s02 shows only these changes:
+  - names;
+  - the monitor string;
+  - the three program names;
+  - `setpriv --pdeathsig KILL`;
+  - the `migration` string for step 5.
+  `stack_is_ours`, the reserved ports, the flock and the outer, body and guard processes are the same.
+  `s03-operator.sh` refuses `revenueos-local` and the `revenueos_local_pgdata` mount.
+- **Output.**
+  - A failed setup step prints its last 20 setup.log lines with `://user:pw@` replaced by `(login)`.
+  - Program logs go only to `build/demo-s03/*.log`. The Python part prints counts, statuses and exception type names
+    only.
+  - The audit tail prints role names, as in S02.
+  - I found no path that prints a password or a connection string.
+- **Clean-up.**
+  - It always runs.
+  - `stack.env` (mode 600) is deleted.
+  - Old logs and env files are removed at the start.
+  - The four programs end with their parent (pdeathsig) and are stopped in a `finally`.
+- **The deadline change touches only its own database.**
+  - The owner string is built from this run's `$pg_port` and this run's generated owner password. It cannot log in
+    anywhere else.
+  - It is given only to the Python part, never to the four programs: `environment()` passes `MIGRATION_DB_ROLE`, a
+    role name, not the URL.
+  - It changes one row, `WHERE id = goal 5`, inside `tenant_transaction(TENANT)`, with `rowcount == 1` checked.
+- Nit: the header's line 3 says "Same frame as demo-s03.sh". It should say demo-s02.sh.
+
+**4. Runbook: accepted, with one change (SR-130, §20).**
+- The exit codes, the finding IDs and D-59 ("nobody may release") are consistent with the code.
+- The monitor string is the only one `monitor_once` gets.
+- **Change.** `workflow_task_failing` says "Do not terminate it". That is right for a code change, and wrong for a
+  workflow started from outside with an input that cannot be decoded (§20 point 6). Add: "If no worker code was
+  changed: terminate it (`--reason workflow_task_failing`). The monitor starts the right one. If it comes back, a
+  foreign program starts it: as `foreign_workflow`."
+- Wording: the history shows only the error type, not the reason text (`failures.py`). "say why the task failed"
+  should say "name the type of error".
+
+**5. `lost-leases`, the in-tree version: accepted.**
+- All thefts now run in one session: a DO loop with COMMIT per round, at most 40 rounds or 60 s.
+- A lease now ends one minute in the past, not at `now()`. This makes the accounting exact. An acknowledgement that
+  started before the theft re-checks `claimed_until > now()` against its own earlier start. With `now()`, it could
+  still succeed after the theft. With a minute in the past, it cannot.
+- The assertions and limits are unchanged from §18: ≤ 40 rounds against limit 50, ≥ 20 leases, and exact counts.
+- "6 of 6, 54–60 lost, at most 3 attempts" is the author's report. I approve gate-fi 190 only from the joint run.
+
+No new finding in §19.
+
+## 20. T4, the goal workflow and its activities (2026-12-26)
+
+Reviewed: `packages/orchestrator`:
+- `goal_workflow.py`, `activities.py`, `failures.py`, `timers.py`;
+- the tests, `record_histories.py`, `history_rules.py`;
+- `histories/0.5.0` (8 files).
+
+**Run by me** on my own throwaway stack (project `s03rv-t4-…`, own volume; nothing left after it):
+- the whole package suite: **125 passed in 300.23 s**;
+- a probe of outside inputs (scratch `s03review/t4/probe.py`).
+
+**1. Other outside inputs that could stop a workflow for good.** The only dangerous kind is one that keeps the
+workflow **open** and stuck. A closed or terminated workflow is restarted by the monitor.
+
+| Input | Result (probe or test) |
+|---|---|
+| Unknown signal name, also with an undecodable payload | Buffered or dropped by the SDK; the workflow went on (probe, test) |
+| `goal_changed` with any arguments, or with an undecodable payload | Accepted, or dropped by the SDK (test) |
+| Query with extra arguments | Answered, read-only (probe) |
+| Unknown query | `WorkflowQueryFailedError`; only the query fails (probe) |
+| Update | Refused, because there is no handler; nothing in history (probe; `test_one_signal_one_query_and_no_update`) |
+| Many signals | One read per second, then continue-as-new (test) |
+| Reset, cancel, terminate | Repeat nothing; the monitor restarts (tests) |
+| **Start input that cannot be decoded** (wrong shape, unknown encoding, no argument, two arguments) | **Open and stuck.** RUNNING, the workflow task fails, attempt 3 after 12 s, no row in `goal_operations` (probe) |
+
+- The last row is point 6.
+- The bound on continue-as-new: a new run reads at once (`_read_at = now − gap`). That is at most one extra read per
+  continue-as-new, which comes after more than 50 events.
+
+**2. Yes. The interceptor keeps `non_retryable` of our own `ApplicationError`.**
+- `_fixed` copies it.
+- The unit case `ApplicationError(…, non_retryable=True)` gives `activity_failed` and final. `not_this_goal` stays
+  final, and a plain error stays retryable.
+- The converter forces `non_retryable` only for the SDK's decoding error.
+- Clearing `canceled_failure_info.details` and `timeout_failure_info.last_heartbeat_details` is what §15 recommended.
+  Accepted.
+
+**3. Accepted.** The allowed states are read from the event payloads:
+- planning_started from `accepted` only;
+- failed from `accepted`, `planning`, `paused` (D-56; my probe in §14).
+
+The workflow only watches a later-stage state, and `fail_goal` checks again under the lock on database time. This is
+the restrictive default.
+
+**4. Accepted.**
+- The 1 s gap comes before every read, also after parking.
+- Continue-as-new may add one read (point 1).
+
+**5. Accepted.**
+- An empty `trace_id` for system events is allowed by the contract (`trace_id: OpaqueId | None`).
+- The audit chain is kept: `correlation_id` and `causation_id` come from the event of the row version that was read,
+  under the lock.
+- Note it in the design, as proposed.
+
+**6. Point 6 is covered by `workflow_task_failing`, as an alert, but it needs a test and a runbook line: SR-130.**
+
+**SR-130 (low; T6, the runbook and QA; before the S03 gate, not before the first commit): a `GoalWorkflow` started
+from outside with an input that cannot be decoded.**
+- **Cause.** Temporal has no login. Anybody who reaches it can start `GoalWorkflow` on `goal_control` under a real
+  goal's ID with a bad input. The type and the queue are right, so it is not `foreign_workflow`. The SDK fails the
+  workflow task ("Failed decoding arguments" is a RuntimeError, not a workflow failure), so the run stays open and
+  the monitor does not start the right one. The goal stands still.
+- **Why it is low.** There is no effect: no activity runs, and PostgreSQL is untouched (probe). On a local stack the
+  same caller could also terminate or cancel the workflow. The SR-129 rule already reports it once attempt ≥ 3 (probe:
+  attempt 3 after 12 s).
+- **Required:**
+  - (a) A monitor test: a real worker and this forged start give `workflow_task_failing` with tenant and goal ID, and
+    no operation. This is test list row 67 case (d), v1.9.
+  - (b) The runbook line of §19 point 4: terminate when no code was changed.
+- **Not required:** a failing start handler that ends the run. A workflow that fails on a bad input would be
+  restarted by the monitor, but the same text would also end real runs after a bad deploy. That is the case
+  `workflow_task_failing` exists for.
+
+**7. The histories hold nothing that must not be public.**
+- I checked all 8 files.
+- Identities are only `revenueos-workflow-worker`, `revenueos-activity-worker` and `revenueos-relay`.
+- Sticky queues are `revenueos-workflow-worker-<32 hex>`, which is random.
+- `buildId` is the SDK's code hash.
+- I found:
+  - no host name (the recording machine's name included);
+  - no `@`;
+  - no path;
+  - no IP address;
+  - no stack trace.
+- Failure texts are only `activity_failed`.
+- The decoded payloads are numbers, `GoalRef`/`Snapshot` fields and synthetic UUIDs.
+- The checker agrees: 0 findings. `record_histories.py` opens with `"x"`, so it never overwrites.
+
+**Verdict on the first S03 commit: yes, after a green joint run. Nothing in T4 must change first.**
+- **The joint run must show:**
+  - gate-s01 at least 2314 passed in 57 modules (1797 + 477 + 40: the sums check);
+  - gate-fi at least 190 in 9 modules;
+  - green S02 command and transition rows;
+  - the frozen-records and question-ids guards with 0 findings.
+- **I approve the floors from that output only.**
+- **Due before the S03 gate, not before the commit:**
+  - SR-129 is met (§19);
+  - SR-130 (a) and (b);
+  - the runbook wording and the demo-s03 header nit (§19).
+
+Next finding ID: SR-131.
+
+## 21. Addendum to §19 point 3: the new hashes of demo-s03 and demo-s02 (2026-12-26)
+
+- **New hashes.** `infra/local/demo-s03.sh` is now f36aaf4fe932 (§19 names 634559268228), and `demo-s02.sh` is
+  89a7323436a5 (§13 reviewed 66ff97b4d2f7). The implementer says the only change is the one line in `setup()` that
+  passes the last setup.log lines through `sed -E 's#://[^/@[:space:]]+@#://(login)@#g'`.
+- **The text I reviewed in §19 already had this line** (demo-s03 line 166, quoted in §19). So my hash check came
+  before the change, and my reading came after it. §19 stands for f36aaf4fe932.
+- **demo-s02.** I have no copy of 66ff97b4d2f7, so I cannot diff the "only change" claim myself. What I checked:
+  line 163 is the same as in demo-s03, and the S03 frame differences are those listed in §19.
+- **The line works.** I ran it on three inputs:
+  - `ssh://somebody@h:22/p` gives `ssh://(login)@h:22/p`;
+  - `http://somebody:pw@h/` gives `http://(login)@h/`;
+  - `https://h/a@b` is left unchanged, which is correct.
+  It does not cover a key-value connection string (`password=…`). That is acceptable, because the demo's passwords
+  are generated for the run and deleted.
+- **demo-s01.sh line 60** still prints its setup.log tail without the sed. I recommend the same line there. It is
+  low, and not a condition of any commit.
+
+No new finding. Next finding ID: SR-131.
+
+## 22. The joint run, the floors and the first S03 commit series (2026-12-26)
+
+The frozen copy is commit 42f1165, tree 290ad483d812. I read the logs in `scratchpad/mk/j2-*.log` myself.
+
+**The logs I read:**
+- gate-s01: "OK: 2314 passed, 3 EXCLUDED (exactly the 3 ids of tests/gate_exclusions.toml), 0 failed, 0 errors,
+  0 skipped …; floor: 2314 >= 2314 passed, 57 required modules each passed". No FAILED or ERROR line.
+  - S02 transition rows: `test_s02_transitions.py` 75 passed.
+  - S02 tenant rows: `test_s02_tenant.py` 2 passed.
+  - Probe roles: `test_probe_roles.py` all passed.
+  - DB roles: `test_db_roles.py` all passed.
+- gate-fi: "190 passed in 813.01s"; "OK: 190 passed, 0 failed, 0 errors, 0 skipped, 0 excluded …; 9 modules each
+  with its pinned count".
+- gate-a07: "RESULT: PASS".
+- demo-s02 and demo-s03: "DEMO RESULT: PASS".
+- Static checks: lint "All checks passed!"; mypy "no issues found in 82 source files"; scan-source and scan-pins
+  clean.
+- scan-secrets: `j2-scan-secrets.log` stopped with "gitleaks not found". **I ran it again myself** on the frozen copy
+  with the pinned `.tools/bin/gitleaks`: rc 0, "secret-scan: PASS (working tree clean; history: no finding outside
+  the 12 baselined fingerprints)". The output is in `scratchpad/s03review/joint-secrets.log`.
+
+**The reviewed files are what the copy holds.** The copy has these at the hashes I reviewed:
+- `monitor.py` d59f174e6465 and `test_monitor_db.py` 135a18bad2c6;
+- `check_history_files.py` and `test_s03_source_checks.py`;
+- `demo-s02.sh` 89a7323436a5 and `demo-s03.sh` f36aaf4fe932;
+- the runbook 8f8c3e3c1b13;
+- `test_s02_relay_crash.py`;
+- `goal_workflow.py`, `activities.py` and `failures.py`.
+
+The working tree now holds newer `monitor.py`, `test_monitor_db.py`, `demo-s03.sh` and runbook versions. They are
+not part of this commit and not reviewed.
+
+**Floors: gate-s01 2314 (57 modules) and gate-fi 190 (9 modules) are approved.** I approve them from this output.
+
+**The first S03 commit series is approved.** It must be exactly:
+- tree 290ad483d812 of 42f1165;
+- plus this review file, `docs/security/S03_SECURITY_TEST_LIST.md` v1.9, and the two design notes (§18 lost leases,
+  §20 point 5 trace_id).
+
+Nothing else may be added. These stay open for the S03 gate:
+- SR-130 (a) and (b);
+- the wording points of §19 point 4;
+- the demo-s03 header nit.
+
+The S03 human gate is still needed. `j2-dbtests.log` was still running when I read it; I did not use it.

@@ -8,6 +8,9 @@ only as the app, relay and purge role. The steps under test are the real ``reven
 Constraints and policies are dropped here and nowhere else (S02_SECURITY_REVIEW section 15.1). Every mutation test shows
 that its row passes on the reviewed schema and that the same row fails once the control is gone.
 
+The product runs at the newest schema (0004 since S03). So the downgrade and every mutation start there, and a downgrade to
+0002 goes through each later migration. The upgrade rows stop at 0003 on purpose: that step is what they test.
+
 S02-SEC-12 (e), the purge command's own startup refusal, is in ``test_s02_processes.py``.
 """
 
@@ -25,9 +28,9 @@ import pytest
 
 from security._db import run
 from security._rows import build_row
-from security._scratch import S01, S02, TA, TB, Database, scratch_cluster
+from security._scratch import HEAD, S01, S02, TA, TB, Database, scratch_cluster
 from security._s02 import (
-    ENVELOPE, PINNED_GRANTS, PINNED_ROLE_POLICIES, constraint_problems, live_grants, live_policies, rolled_back,
+    ENVELOPE, S02_GRANTS, S02_ROLE_POLICIES, live_grants, live_policies, pinned_problems, rolled_back,
 )
 from security._s02_checks import (
     CONSUMER, DENIED, FOREIGN_KEY, PUBLISH, QUARANTINE, cannot_publish_without_receipt, expect, published_row_is_out_of_reach,
@@ -63,6 +66,12 @@ def s02(scratch, s01) -> Database:
     return scratch.new(s01.name).make_s02()
 
 
+@pytest.fixture(scope="module")
+def head(scratch, s01) -> Database:
+    """The newest schema and every operator step on top of ``s01``. Used as a template only."""
+    return scratch.new(s01.name).make_head()
+
+
 # ---------------------------------------------------------------------------
 # S02-SEC-14
 # ---------------------------------------------------------------------------
@@ -74,18 +83,19 @@ def test_upgrade_copies_every_event_and_leaves_nothing_temporary(scratch, s01, s
     assert s02.one("SELECT count(*) || '/' || count(DISTINCT tenant_id) FROM domain_events") == "2/2"
     assert (s02.one(same % ("outbox_events", "domain_events")), s02.one(same % ("domain_events", "outbox_events"))) == ("0", "0")
     assert s02.leftovers() == []
-    assert live_grants(s02) == PINNED_GRANTS
-    assert live_policies(s02) >= PINNED_ROLE_POLICIES
+    assert live_grants(s02) == S02_GRANTS
+    assert live_policies(s02) >= S02_ROLE_POLICIES
 
 
 @sec(14)
 def test_upgrade_of_a_blank_database(scratch) -> None:
-    """S02-SEC-14: blank database, from nothing to 0003."""
+    """S02-SEC-14: blank database, from nothing to 0003, and on to the newest schema."""
     db = scratch.new()
-    assert db.step("step-a").returncode == 0
-    p = db.migrate("upgrade", "head")
-    assert p.returncode == 0, p.stderr[-600:]
-    assert (db.version(), db.leftovers()) == (S02, [])
+    db.before_migration()
+    for target, version in ((S02, S02), ("head", HEAD)):
+        p = db.migrate("upgrade", target)
+        assert p.returncode == 0, p.stderr[-600:]
+        assert (db.version(), db.leftovers()) == (version, [])
 
 
 @sec(14)
@@ -136,22 +146,23 @@ def _obstacle(db: Database, which: str) -> str:
 
 @sec(15)
 @pytest.mark.parametrize("which", ["audit", "inbox", "quarantine", "goal", "command-key"])
-def test_downgrade_refuses_to_lose_a_record(scratch, s02, which) -> None:
-    """S02-SEC-15 (D-32, D-49, N-47): one obstacle at a time; everything stays at 0003, grants included."""
-    db = scratch.new(s02.name)
+def test_downgrade_refuses_to_lose_a_record(scratch, head, which) -> None:
+    """S02-SEC-15 (D-32, D-49, N-47): one obstacle at a time; the whole way down to 0002 is one transaction,
+    so everything stays at the newest schema, grants included."""
+    db = scratch.new(head.name)
     guard = _obstacle(db, which)
     p = db.migrate("downgrade", S01)
     assert p.returncode != 0 and guard in p.stderr, p.stderr[-600:]
-    assert (db.version(), db.leftovers()) == (S02, [])
-    assert live_grants(db) == PINNED_GRANTS and constraint_problems(db) == []
+    assert (db.version(), db.leftovers()) == (HEAD, [])
+    assert pinned_problems(db) == []
 
 
 @sec(15)
 @sec(12)
-def test_clean_downgrade_takes_every_right_away(scratch, s02) -> None:
-    """S02-SEC-15 and S02-SEC-12 (a), (d) (SR-77, N-41): back to 0002 with no S02 right left; a purge deletes nothing;
+def test_clean_downgrade_takes_every_right_away(scratch, head) -> None:
+    """S02-SEC-15 and S02-SEC-12 (a), (d) (SR-77, N-41): back to 0002 with no S02 or S03 right left; a purge deletes nothing;
     a grant put back by hand is refused by both steps; upgrade and step B then work again."""
-    db = scratch.new(s02.name)
+    db = scratch.new(head.name)
     p = db.migrate("downgrade", S01)
     assert p.returncode == 0, p.stderr[-600:]
     assert (db.version(), db.leftovers(), db.s02_objects()) == (S01, [], [])
@@ -169,10 +180,9 @@ def test_clean_downgrade_takes_every_right_away(scratch, s02) -> None:
     assert b.returncode != 0 and "step B refused" in b.stderr, b.stderr[-400:]
     db.sql("REVOKE DELETE ON goal_requests FROM revenueos_purge;")
 
-    assert db.step("step-a").returncode == 0
-    assert db.migrate("upgrade", S02).returncode == 0
-    assert db.step("step-b").returncode == 0
-    assert live_grants(db) == PINNED_GRANTS and constraint_problems(db) == []
+    db.before_migration()
+    db.make_head()
+    assert pinned_problems(db) == []
 
 
 # ---------------------------------------------------------------------------
@@ -200,9 +210,9 @@ def test_step_b_before_the_migration_grants_nothing(scratch, s01) -> None:
      "DROP POLICY goal_requests_purge_limit ON goal_requests",
      "DROP POLICY goal_requests_purge ON goal_requests"],
 )
-def test_step_b_refuses_an_altered_policy(scratch, s02, change) -> None:
+def test_step_b_refuses_an_altered_policy(scratch, head, change) -> None:
     """S02-SEC-12 (c) (N-44): refused, and no grant is made."""
-    db = scratch.new(s02.name)
+    db = scratch.new(head.name)
     db.sql(f"REVOKE DELETE ON goal_requests FROM revenueos_purge; {change};")
     p = db.step("step-b")
     assert p.returncode != 0 and "step B refused" in p.stderr, p.stderr[-400:]
@@ -284,9 +294,9 @@ OPEN_RELAY = (
      pytest.param(6, "ALTER TABLE outbox_events DROP CONSTRAINT outbox_events_published_needs_receipt;", marks=sec(6),
                   id="06-receipt-check")],
 )
-def test_relay_checks_notice_a_removed_control(scratch, s02, row, mutation) -> None:
+def test_relay_checks_notice_a_removed_control(scratch, head, row, mutation) -> None:
     """MUT of S02-SEC-04, -05, -06: the check passes on the reviewed schema and fails on the mutated one."""
-    db = scratch.new(s02.name)
+    db = scratch.new(head.name)
     events = _events(db)
     if row == 4:
         _publish_committed(db, events[TA], TA)
@@ -320,9 +330,9 @@ _DROP_LIMIT = "DROP POLICY goal_requests_purge_limit ON goal_requests;"
     [pytest.param(f"DROP POLICY goal_requests_purge ON goal_requests; {_DROP_LIMIT}", None, id="both-dropped"),
      pytest.param(_DROP_LIMIT, f"context {TA}", id="limit-dropped")],
 )
-def test_purge_check_notices_removed_policies(scratch, s02, mutation, seen_in) -> None:
+def test_purge_check_notices_removed_policies(scratch, head, mutation, seen_in) -> None:
     """MUT of S02-SEC-11 (SR-77): without the limit, the purge role in a tenant's context reaches live keys."""
-    db = scratch.new(s02.name)
+    db = scratch.new(head.name)
     for tenant in (TA, TB):
         db.goal(tenant, ledger=True, key_age_days=8)
 
@@ -361,11 +371,9 @@ def test_purge_check_notices_removed_policies(scratch, s02, mutation, seen_in) -
      ("ALTER TABLE outbox_events DROP CONSTRAINT outbox_events_receipt_fk", "outbox_events_receipt_fk"),
      ("ALTER TABLE outbox_events DROP CONSTRAINT outbox_events_published_needs_receipt", "outbox_events_published_needs_receipt")],
 )
-def test_pinned_catalog_names_each_change(scratch, s02, mutation, names) -> None:
+def test_pinned_catalog_names_each_change(scratch, head, mutation, names) -> None:
     """MUT of S02-SEC-01 (N-16, SR-86): each single change gives a finding that names the object."""
-    from security._s02 import pinned_problems
-
-    db = scratch.new(s02.name)
+    db = scratch.new(head.name)
     assert pinned_problems(db) == []
     db.sql(f"{mutation};")
     problems = pinned_problems(db)
@@ -376,9 +384,9 @@ def test_pinned_catalog_names_each_change(scratch, s02, mutation, names) -> None
 # S02-SEC-51, operator check
 # ---------------------------------------------------------------------------
 @sec(51)
-def test_both_checks_name_every_held_event(scratch, s02) -> None:
+def test_both_checks_name_every_held_event(scratch, head) -> None:
     """S02-SEC-51 (SR-85, N-51), operator check and inspector check: each finding carries its event and tenant id; a clean database has none."""
-    db = scratch.new(s02.name)
+    db = scratch.new(head.name)
     clean = db.step("check-events")
     assert clean.returncode == 0 and " 0 finding(s)" in clean.stdout, clean.stdout + clean.stderr[-300:]
     waiting = _events(db)
@@ -408,10 +416,10 @@ def test_both_checks_name_every_held_event(scratch, s02) -> None:
 
 
 @sec(51)
-def test_suppressed_event_is_impossible_then_found(scratch, s02) -> None:
+def test_suppressed_event_is_impossible_then_found(scratch, head) -> None:
     """S02-SEC-51 (SR-84, N-49): with the receipt key in place an event cannot be marked published without its inbox
     row, and the operator check is clean. Without the key the suppression works, and the same check names the event."""
-    db = scratch.new(s02.name)
+    db = scratch.new(head.name)
     event = _events(db)[TA]
 
     def suppress():
@@ -458,10 +466,11 @@ class FakeDocker:
         (self.bin / "docker").chmod(0o755)
         self.home = tmp_path
 
-    def run(self, script: str, project: str, *args: str) -> tuple[int, str, bool]:
+    def run(self, script: str, project: str, *args: str, slot: str | None = None) -> tuple[int, str, bool]:
         """(exit code, stderr, docker was called)"""
         self.record.unlink(missing_ok=True)
         env = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.home), "REVENUEOS_ENV": "test", "REVENUEOS_FI_PROJECT": project}
+        env |= {} if slot is None else {"REVENUEOS_S02_SCRATCH_SLOT": slot}
         p = subprocess.run(["bash", str(ROOT / "tests" / "fixtures" / script), *args], env=env, input="SELECT 1;", text=True,
                            capture_output=True, timeout=30)
         return p.returncode, p.stderr, self.record.exists()
@@ -477,7 +486,8 @@ def test_no_parent_stack_may_be_named_s02(fake_docker, project) -> None:
     """SR-104: both scripts refuse the name before any Docker call, for every command."""
     for script, commands in (
         ("fi_stack.sh", ("up", "down", "pg-stop", "pg-start", "restart", "status")),
-        ("s02_scratch.sh", ("up", "down", "sql s02_t1", "drop-s02-roles", "pg-kill", "pg-start")),
+        ("s02_scratch.sh", ("up", "down", "sql s02_t1", "drop-s02-roles", "pg-kill", "pg-start", "monitor-before s02_t1", "temporal-up",
+                            "temporal-kill", "temporal-down")),
     ):
         for command in commands:
             rc, err, called = fake_docker.run(script, project, *command.split())
@@ -486,6 +496,11 @@ def test_no_parent_stack_may_be_named_s02(fake_docker, project) -> None:
     rc, err, called = fake_docker.run("fi_stack.sh", "revenueos-fi-s02x", "up")
     assert (rc, called) == (2, True) and "docker daemon not reachable" in err, err[-300:]
     assert "unknown command" in fake_docker.run("s02_scratch.sh", "revenueos-fi-s02x", "status-none")[1]
+    # the second cluster of one parent: the script adds the slot to the name, so only the known one is accepted
+    for slot in ("x", "w10-x", "w10/..", "W10", " "):
+        rc, err, called = fake_docker.run("s02_scratch.sh", "revenueos-fi-s02x", "down", slot=slot)
+        assert (rc, called) == (2, False) and "REVENUEOS_S02_SCRATCH_SLOT must be unset or w10" in err, (slot, rc, err[-300:])
+    assert "unknown command" in fake_docker.run("s02_scratch.sh", "revenueos-fi-s02x", "status-none", slot="w10")[1]
 
 
 @pytest.fixture
@@ -508,6 +523,7 @@ def test_scratch_script_refuses_the_state_of_another_script(fake_docker, foreign
         content = f"{header}\nPOSTGRES_HOST_PORT=56999\n"
         env_file.write_text(content, encoding="utf-8")
         for command in ("pg-kill", "pg-start", "sql s02_t1", "drop-s02-roles", "new s02_t1", "step-a s02_t1", "inspector s02_t1",
+                        "drop-monitor-role", "monitor-before s02_t1", "temporal-up", "temporal-kill", "temporal-down",
                         "dsn app s02_t1", "down"):
             rc, err, called = fake_docker.run("s02_scratch.sh", parent, *command.split())
             assert (rc, called) == (2, False) and "was not written by s02_scratch.sh" in err, (command, rc, err[-300:])

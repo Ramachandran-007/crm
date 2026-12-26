@@ -1,7 +1,8 @@
 """Shared helpers of the S02 security rows (docs/security/S02_SECURITY_TEST_LIST.md). QA-owned.
 
 Imports no implementation code. ``PINNED`` is written by hand from S02_DB_RELAY_DESIGN.md sections 1.1, 1.2,
-1.4 and 2.2 and is deliberately NOT read from ``revenueos_persistence.role_catalog``: a mistake there, or a
+1.4 and 2.2, and for schema 0004 from S03-ratified section 2 (D-53) and S03_WORKFLOW_DESIGN.md sections 4.3, 8 and 11.
+``S02_GRANTS`` and ``S02_ROLE_POLICIES`` are the part of schema 0003. It is deliberately NOT read from ``revenueos_persistence.role_catalog``: a mistake there, or a
 change made to both the migration and that file, must still turn S02-SEC-01 red. Change it only after the
 security reviewer has approved a change of the design text.
 
@@ -26,7 +27,7 @@ import httpx
 
 from revenueos_testlib import Api, ConnectionRoleError, Db, checked_connect, dsn_user, new_key, valid_goal_body
 
-APP, RELAY, PURGE = "revenueos_app", "revenueos_relay", "revenueos_purge"
+APP, RELAY, PURGE, MONITOR = "revenueos_app", "revenueos_relay", "revenueos_purge", "revenueos_monitor"
 RELAY_DSN_ENV = "REVENUEOS_RELAY_DATABASE_URL"
 PURGE_DSN_ENV = "REVENUEOS_PURGE_DATABASE_URL"
 
@@ -40,12 +41,18 @@ RELAY_WRITE = (
 )
 RELAY_READ = ("id", "tenant_id", "aggregate_type", "aggregate_id", "aggregate_version", "occurred_at", *RELAY_WRITE)
 GOAL_TRANSITION = ("status", "row_version", "updated_at", "status_entered_at", "interrupted_status")
+MONITOR_READ = {  # D-53, S03-ratified section 2: these columns and no other
+    "outbox_events": ("id", "tenant_id", "aggregate_id", "occurred_at", "published_at", "delivered_by", "quarantined_at"),
+    "consumer_inbox": ("tenant_id", "consumer", "event_id"),
+    "goals": ("id", "tenant_id", "status", "deadline", "created_at", "status_entered_at"),
+    "tenants": ("id", "status"),
+}
 
 # ---------------------------------------------------------------------------
 # PINNED (list section 3.3)
 # ---------------------------------------------------------------------------
 # (role, table, column or "*", privilege)
-PINNED_GRANTS: frozenset[tuple[str, str, str, str]] = frozenset(
+S02_GRANTS: frozenset[tuple[str, str, str, str]] = frozenset(
     [(APP, t, "*", "SELECT") for t in (
         "alembic_version", "tenants", "goals", "goal_requests", "outbox_events", "domain_events", "consumer_inbox")]
     + [(APP, t, "*", "INSERT") for t in ("goals", "goal_requests", "domain_events", "consumer_inbox", "audit_log")]
@@ -55,6 +62,8 @@ PINNED_GRANTS: frozenset[tuple[str, str, str, str]] = frozenset(
     + [(RELAY, "outbox_events", c, "UPDATE") for c in RELAY_WRITE]
     + [(PURGE, "goal_requests", "*", "DELETE")]
 )
+PINNED_GRANTS = S02_GRANTS | {(APP, "goal_operations", "*", "SELECT"), (APP, "goal_operations", "*", "INSERT")} | {
+    (MONITOR, table, column, "SELECT") for table, columns in MONITOR_READ.items() for column in columns}
 
 _UNPUBLISHED = "((published_at IS NULL) OR (published_at = now()))"
 _BOUNDED = (
@@ -63,7 +72,7 @@ _BOUNDED = (
 )
 _EXPIRED = "(expires_at <= now())"
 # (table, policy, kind, roles, command, USING, WITH CHECK), as PostgreSQL deparses them
-PINNED_ROLE_POLICIES: frozenset[tuple] = frozenset({
+S02_ROLE_POLICIES: frozenset[tuple] = frozenset({
     ("outbox_events", "outbox_events_relay", "PERMISSIVE", RELAY, "ALL", _UNPUBLISHED, _UNPUBLISHED),
     ("outbox_events", "outbox_events_relay_limit", "RESTRICTIVE", RELAY, "ALL", _UNPUBLISHED, _UNPUBLISHED),
     ("outbox_events", "outbox_events_relay_no_release", "RESTRICTIVE", RELAY, "UPDATE", "(quarantined_at IS NULL)", "true"),
@@ -71,12 +80,18 @@ PINNED_ROLE_POLICIES: frozenset[tuple] = frozenset({
     ("goal_requests", "goal_requests_purge", "PERMISSIVE", PURGE, "DELETE", _EXPIRED, None),
     ("goal_requests", "goal_requests_purge_limit", "RESTRICTIVE", PURGE, "DELETE", _EXPIRED, None),
 })
+PINNED_ROLE_POLICIES = S02_ROLE_POLICIES | {policy for t in MONITOR_READ for policy in (
+    (t, f"{t}_monitor", "PERMISSIVE", MONITOR, "SELECT", "true", None),
+    (t, f"{t}_monitor_limit", "RESTRICTIVE", MONITOR, "ALL", "true", "false"),
+    (t, f"{t}_monitor_no_delete", "RESTRICTIVE", MONITOR, "DELETE", "false", None),
+)}
 _TENANT = "(NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid"
 PINNED_TENANT_POLICIES: frozenset[tuple] = frozenset(
     (t, f"{t}_tenant_isolation", "PERMISSIVE", "public", "ALL", f"({k} = {_TENANT})", f"({k} = {_TENANT})")
     for t, k in (
         ("tenants", "id"), ("goals", "tenant_id"), ("goal_requests", "tenant_id"), ("outbox_events", "tenant_id"),
         ("domain_events", "tenant_id"), ("consumer_inbox", "tenant_id"), ("audit_log", "tenant_id"),
+        ("goal_operations", "tenant_id"),
     )
 )
 PINNED_CONSTRAINTS = {
@@ -90,6 +105,7 @@ PINNED_ATTRIBUTES = {
     APP: (True, False, False, False, False, False, False, -1),
     RELAY: (True, False, False, False, False, False, False, 5),
     PURGE: (True, False, False, False, False, False, False, 1),
+    MONITOR: (True, False, False, False, False, False, False, 2),
 }
 
 _POLICY_SQL = (
@@ -292,7 +308,7 @@ class Watch:
 
     def _take(self) -> dict:
         counts = {t: self.db.scalar(f"SELECT count(*) FROM {t}") for t in (
-            "goals", "goal_requests", "domain_events", "outbox_events")}
+            "goals", "goal_requests", "domain_events", "outbox_events", "goal_operations")}
         return {
             "counts": counts,
             "audit": audit_rows(self.db),

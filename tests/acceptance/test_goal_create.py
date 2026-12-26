@@ -49,7 +49,8 @@ def test_acc002_exactly_one_goal_request_and_outbox_row(api_a: Api, db: Db, env)
 
     after = db.table_counts()
     assert {k: after[k] - before[k] for k in after} == {
-        "goals": 1, "goal_requests": 1, "outbox_events": 1, "domain_events": 1, "consumer_inbox": 0, "audit_log": 0}
+        "goals": 1, "goal_requests": 1, "outbox_events": 1, "domain_events": 1, "consumer_inbox": 0, "audit_log": 0,
+        "goal_operations": 0}
 
     assert db.count_rows_containing("goals", marker) == 1
     goal = db.goal_row(goal_id)

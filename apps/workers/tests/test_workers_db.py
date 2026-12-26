@@ -13,12 +13,11 @@ from contextlib import contextmanager
 import pytest
 import sqlalchemy.exc as sa_exc
 from sqlalchemy import text
-from workers_testkit import KILLED, LOCAL, OTHER_DB, Stack, wait_until
+from workers_testkit import KILLED, LOCAL, OTHER_DB, Silent, Stack, wait_until
 
 from revenueos_persistence import tenant_transaction
 from revenueos_persistence.held_events import held_events
 from revenueos_workers.config import RelaySettings
-from revenueos_workers.consumer import DeliveryProbe
 from revenueos_workers.dispatcher import Dispatcher
 from revenueos_workers.queue import Claim, OutboxQueue
 
@@ -28,7 +27,7 @@ FAST = {"REVENUEOS_RELAY_BACKOFF_CAP_S": "1"}
 def published(stack: Stack, event: uuid.UUID) -> bool:
     row = stack.row(event)
     done = row.published_at is not None
-    assert (row.delivered_by == "delivery_probe") is done
+    assert (row.delivered_by == "workflow_starter") is done
     if done:
         assert (row.claim_token, row.claimed_until, row.last_error_code) == (None, None, None)
     return done
@@ -38,8 +37,8 @@ def queue(stack: Stack, **settings: int) -> OutboxQueue:
     return OutboxQueue(stack.engines["relay"], RelaySettings(**settings))
 
 
-def dispatcher(stack: Stack, consumer: DeliveryProbe | None = None, timeout: int = 10) -> Dispatcher:
-    return Dispatcher(stack.engines["app"], consumer or DeliveryProbe(), timeout_seconds=timeout)
+def dispatcher(stack: Stack, consumer: Silent | None = None, timeout: int = 10) -> Dispatcher:
+    return Dispatcher(stack.engines["app"], consumer or Silent(), timeout_seconds=timeout)
 
 
 # -- normal work ---------------------------------------------------------------------------------
@@ -118,6 +117,7 @@ def test_loop_mode_goes_on_after_its_connections_are_cut(stack: Stack) -> None:
         ("relay_kill_before_claim", False, 0, False),  # K1
         ("relay_kill_before_claim_commit", False, 0, False),  # K2
         ("relay_kill_after_claim", True, 0, False),  # K3
+        ("relay_kill_after_signal", True, 0, False),  # W5: Temporal knows, no receipt
         ("consumer_kill_before_commit", True, 0, False),  # K4
         ("relay_kill_after_deliver", True, 1, False),  # K5
         ("relay_kill_before_ack_commit", True, 1, False),  # K6
@@ -143,15 +143,15 @@ def test_n56_killed_at_each_point_then_recovered(stack: Stack, point: str, claim
 def test_k9_an_event_that_kills_the_relay_is_stopped_by_the_sweep(stack: Stack) -> None:
     bad, good = stack.new_event(), stack.new_event()
     fault = {"REVENUEOS_FAULT_INJECT": "relay_poison_kill", "REVENUEOS_FAULT_EVENT_ID": str(bad)}
-    for _ in range(3):
-        assert stack.relay(REVENUEOS_RELAY_MAX_ATTEMPTS="3", **fault).code == KILLED
+    for _ in range(8):
+        assert stack.relay(**fault).code == KILLED
         stack.end_leases()
-    run = stack.relay(REVENUEOS_RELAY_MAX_ATTEMPTS="3", **fault)
+    run = stack.relay(**fault)
     assert run.code == 5
     assert "sweep_quarantined" in run.outcomes()
     assert run.of("delivery")[0]["alert"] == "event_quarantined"
     row = stack.row(bad)
-    assert (row.quarantine_reason, row.attempts, row.claim_token) == ("attempts_exhausted", 3, None)
+    assert (row.quarantine_reason, row.attempts, row.claim_token) == ("attempts_exhausted", 8, None)
     # The good event shared only its first batch with the bad one, so it lost one attempt, not all.
     assert published(stack, good)
     assert stack.row(good).attempts == 2
@@ -204,7 +204,7 @@ def test_n29_n30_only_the_live_token_changes_the_row(stack: Stack) -> None:
 
     def nothing_works(claim: Claim) -> bool:
         before = stack.row(event)
-        tries = [q.acknowledge(claim, "delivery_probe"), q.fail(claim, "db_error"),
+        tries = [q.acknowledge(claim, "workflow_starter"), q.fail(claim, "db_error"), q.refuse(claim, "call_error"),
                  q.quarantine(claim, "rejected", "event_invalid"), q.give_back(claim)]  # fmt: skip
         return not any(tries) and stack.row(event) == before
 
@@ -214,7 +214,7 @@ def test_n29_n30_only_the_live_token_changes_the_row(stack: Stack) -> None:
     (new,) = queue(stack).claim(retry=True)
     assert new.token != old.token
     assert nothing_works(old)
-    assert queue(stack).acknowledge(new, "delivery_probe")
+    assert queue(stack).acknowledge(new, "workflow_starter")
     assert nothing_works(new)  # published is the end
 
 
@@ -351,33 +351,43 @@ def test_an_event_id_of_another_tenant_is_not_found(stack: Stack) -> None:
     assert stack.inbox() == []
 
 
-def test_the_effect_and_the_inbox_row_commit_together_or_not_at_all(stack: Stack) -> None:
+def test_a_receipt_is_written_only_after_the_consumer_was_told(stack: Stack) -> None:
+    from revenueos_workers.consumer import Refused, ServiceUnavailable
     from revenueos_workers.dispatcher import DeliveryFailed
 
-    class Slow(DeliveryProbe):
-        sql = "SELECT pg_sleep(5)"
+    class Told(Silent):
+        answer: Exception | None = None
+        times = 0
 
-        def apply(self, conn, event) -> None:  # type: ignore[no-untyped-def]
-            conn.execute(text("UPDATE goals SET status = 'paused', interrupted_status = 'accepted', row_version = 2"))
-            conn.execute(text(self.sql))
-
-    class Broken(Slow):
-        sql = "SELECT 1 / 0"
+        def tell(self, event, timeout_seconds) -> None:  # type: ignore[no-untyped-def]
+            assert stack.inbox() == []
+            self.times += 1
+            if self.answer:
+                raise self.answer
 
     tenant = stack.tenant()
     event = stack.new_event(tenant)
-    for consumer, code in ((Slow(), "dispatch_timeout"), (Broken(), "db_error")):
-        started = time.monotonic()
-        with pytest.raises(DeliveryFailed) as caught:
-            dispatcher(stack, consumer, timeout=1).deliver(tenant, event)
-        assert caught.value.code == code
-        assert time.monotonic() - started < 4
+    told = Told()
+    d = dispatcher(stack, told)
+    for answer, kind, text_ in (
+        (ServiceUnavailable("temporal_timeout"), ServiceUnavailable, "temporal_timeout"),
+        (Refused("temporal_internal"), Refused, "temporal_internal"),
+        (ValueError("MARKER"), Refused, "call_error"),  # an error of our own call is a refusal, without its text
+    ):
+        told.answer = answer
+        with pytest.raises(kind) as caught:
+            d.deliver(tenant, event)
+        assert str(caught.value) == text_
         assert stack.inbox() == []
-        assert stack.rows("SELECT DISTINCT status FROM goals") == [("accepted",)]
-    Slow.sql = "SELECT 1"
-    assert dispatcher(stack, Slow()).deliver(tenant, event)
-    assert stack.inbox() == [event]
-    assert stack.rows("SELECT DISTINCT status FROM goals") == [("paused",)]
+    told.answer = None
+    with ddl(stack, "REVOKE INSERT ON consumer_inbox FROM revenueos_app", "GRANT INSERT ON consumer_inbox TO revenueos_app"):
+        with pytest.raises(DeliveryFailed, match="^db_error$"):
+            d.deliver(tenant, event)
+    assert (told.times, stack.inbox()) == (4, [])
+    assert d.deliver(tenant, event) is True
+    assert (told.times, stack.inbox()) == (5, [event])
+    assert d.deliver(tenant, event) is False
+    assert told.times == 5  # with a receipt, nobody is told again
 
 
 def test_receipt_missing_is_an_alert_and_never_published(stack: Stack) -> None:
@@ -411,7 +421,7 @@ def test_n40_n61_payload_reaches_the_consumer_unchanged_and_no_log(stack: Stack)
 
     seen = []
 
-    class Keep(DeliveryProbe):
+    class Keep(Silent):
         def validate(self, event, on_dropped_fields):  # type: ignore[no-untyped-def]
             seen.append(event.payload_text)
             return super().validate(event, on_dropped_fields)
@@ -449,7 +459,7 @@ def test_n59_sigterm_within_the_lease(stack: Stack) -> None:
         # An uncommitted inbox row of the same event makes the delivery wait at its own insert.
         c.execute(
             text("INSERT INTO consumer_inbox (tenant_id, consumer, event_id, outcome)"
-                 " VALUES (:t, 'delivery_probe', :e, 'applied')"), {"t": tenants[0], "e": first}
+                 " VALUES (:t, 'workflow_starter', :e, 'applied')"), {"t": tenants[0], "e": first}
         )  # fmt: skip
         process = stack.start("relay")
         wait_until(lambda: stack.row(first).claim_token is not None)
@@ -492,7 +502,7 @@ def test_n60_dispatcher_outage_costs_no_attempt(stack: Stack) -> None:
             return []
 
     dead = create_engine(to_sqlalchemy_url(stack.dsn("app").replace(f":{stack.port}/", ":1/")))
-    d = NoConnection(dead, DeliveryProbe(), timeout_seconds=1)
+    d = NoConnection(dead, Silent(), timeout_seconds=1)
     assert Relay(queue(stack), d, RelaySettings()).run_once() == 7
     for event in events:
         row = stack.row(event)

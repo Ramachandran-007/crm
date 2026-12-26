@@ -9,7 +9,7 @@ docs/contracts/STATE_MACHINES.md):
   evaluated by running work, never from a paused/blocked/awaiting state);
 - ``failed`` and ``cancelled`` are reachable from every non-terminal state;
 - ``paused`` and ``blocked`` resume to the phase they interrupted
-  (``planning`` or ``running``);
+  (``planning`` or ``running``; ``paused`` also to ``accepted``, D-55, 0.5.0);
 - terminal states have no outgoing transitions; self-transitions are invalid.
 
 ``paused_budget`` (owner Q-70 (Q-8), contract 0.3.0; exits ruled by owner Q-86 (Q-12), 0.3.1,
@@ -108,7 +108,7 @@ GOAL_TRANSITIONS: Mapping[GoalStatus, frozenset[GoalStatus]] = MappingProxyType(
             }
         ),
         S.AWAITING_APPROVAL: frozenset({S.RUNNING, S.PAUSED, S.BLOCKED, S.FAILED, S.CANCELLED}),
-        S.PAUSED: frozenset({S.PLANNING, S.RUNNING, S.BLOCKED, S.FAILED, S.CANCELLED}),
+        S.PAUSED: frozenset({S.ACCEPTED, S.PLANNING, S.RUNNING, S.BLOCKED, S.FAILED, S.CANCELLED}),
         S.PAUSED_BUDGET: frozenset({S.PLANNING, S.RUNNING, S.CANCELLED}),
         S.BLOCKED: frozenset({S.PLANNING, S.RUNNING, S.PAUSED, S.FAILED, S.CANCELLED}),
         S.COMPLETED: frozenset(),

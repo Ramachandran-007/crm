@@ -7,6 +7,8 @@
 #                      gate  = dedicated gate/CI DB (project revenueos-gate, port 55433, tmpfs data,
 #                              connection logging on). CI uses STACK=gate.
 #   DB=dev|test        database for migrate / seed / api (revenueos | revenueos_test). Test suites always use test.
+#   PROFILE=workflow   `make up` only: start Temporal too, without its web UI. PROFILE=workflow-ui: with the UI on
+#                      127.0.0.1:58233 (SR-118); not both at once
 #   GATE=1             gate mode for test / test-security: REVENUEOS_REQUIRE_IMPLEMENTATION=1, so a missing
 #                      implementation is a hard error, never a skip.
 #   GITLEAKS=path      gitleaks binary (default: .tools/bin/gitleaks from `make tools`, else PATH)
@@ -30,6 +32,7 @@ MAKEFLAGS += --no-builtin-rules
 STACK ?= local
 DB ?= dev
 GATE ?= 0
+PROFILE ?=
 
 UV_VERSION := 0.11.32
 PYTHON_VERSION := 3.13
@@ -80,18 +83,55 @@ define opwin_bind
 	  echo "operator windows: $(OPWIN) started fresh for container $${opwin_cid:0:12} (SR-22)"
 	fi
 endef
-# S02 operator step (D-26, D-37) with its SR-12 window from the container's clock; run opwin_bind first.
-# Arguments: window label, step of infra/local/s02-operator.sh, database (dev|test).
-define s02_operator
-	s02_from="$$($(RUN) compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
-	s02_rc=0
-	$(RUN) --db $(3) --dsns s02-operator infra/local/s02-operator.sh $(2) || s02_rc=$$?
-	echo "$(1) $$s02_from $$($(RUN) compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> $(OPWIN)
-	if [[ $$s02_rc != 0 ]]; then exit $$s02_rc; fi
+# The running Temporal server of the stack, with or without its UI -> temporal_address=127.0.0.1:<port>.
+define find_temporal
+	temporal_address="$$($(RUN) compose port temporal 7233 2>/dev/null || $(RUN) compose port temporal-ui 7233 2>/dev/null || true)"
+	[[ "$$temporal_address" =~ ^127\.0\.0\.1:[1-9][0-9]*$$ ]] \
+	  || { echo "make: Temporal ($(STACK) stack) is not running; run 'make up STACK=$(STACK) PROFILE=workflow'" >&2; exit 2; }
+endef
+# An operator step with its SR-12 window from the container's clock; run opwin_bind first.
+# Arguments: window label, script (s02-operator: D-26, D-37; s03-operator: D-53), its step, database (dev|test).
+define operator
+	op_from="$$($(RUN) compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
+	op_rc=0
+	$(RUN) --db $(4) --dsns $(2) infra/local/$(2).sh $(3) || op_rc=$$?
+	echo "$(1) $$op_from $$($(RUN) compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> $(OPWIN)
+	if [[ $$op_rc != 0 ]]; then exit $$op_rc; fi
+endef
+# Migration 0004 needs the role revenueos_monitor. Only the disposable gate stack gets it from here. On the local stack a
+# person creates it, after the owner's approval (S03-ratified section 2); until then nothing there is changed.
+define monitor_role_there
+	role_rc=0
+	$(RUN) --db $(1) --dsns app $(VENV)/python -I -c 'import os, sys, psycopg
+	db = psycopg.connect(os.environ["REVENUEOS_APP_DATABASE_URL"], connect_timeout=10)
+	found = db.execute("SELECT count(*) FROM pg_roles WHERE rolname = %s", ["revenueos_monitor"]).fetchone()
+	sys.exit(0 if found == (1,) else 3)' || role_rc=$$?
+	if [[ $$role_rc = 3 ]]; then
+	  echo "make: STOPPED, nothing was changed. Migration 0004 needs the database role revenueos_monitor, and this database does not have it." >&2
+	  echo "  This is your own local stack, so make never creates the role by itself. It may be created once the owner has" >&2
+	  echo "  approved the pull request that carries docs/decisions/S03-ratified.md section 2. After that, run this once" >&2
+	  echo "  (it refuses, and says how to go on, as long as the owner has not confirmed the approval):" >&2
+	  echo "    infra/local/run-with-env.sh --stack local --dsns s03-operator infra/local/s03-operator.sh before-migration" >&2
+	  echo "  and then this make command again." >&2
+	  exit 2
+	elif [[ $$role_rc != 0 ]]; then
+	  echo "make: STOPPED, nothing was changed: the database did not say whether the role revenueos_monitor exists" >&2
+	  exit 2
+	fi
+endef
+# All that a migration needs before it runs, and what follows it. Argument: database (dev|test).
+define before_migration
+	$(if $(filter gate,$(STACK)),,$(call monitor_role_there,$(1)))
+	$(call operator,s02-step-a,s02-operator,before-migration,$(1))
+	$(if $(filter gate,$(STACK)),$(call operator,s03-before,s03-operator,before-migration,$(1)))
+endef
+define after_migration
+	$(call operator,s02-step-b,s02-operator,after-migration,$(1))
+	$(if $(filter gate,$(STACK)),$(call operator,s03-after,s03-operator,after-migration,$(1)))
 endef
 
-.PHONY: help bootstrap tools up down migrate check-events relay-once purge-keys seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-down demo demo-s02 \
-        lint typecheck sbom scan scan-pins scan-secrets scan-deps audit-superuser rotate-local-passwords \
+.PHONY: help bootstrap tools up down migrate check-events relay-once purge-keys seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-down demo demo-s02 demo-s03 \
+        worker temporal-check lint typecheck sbom scan scan-source scan-one-writer scan-pins scan-secrets scan-deps audit-superuser rotate-local-passwords \
         test-rotation
 
 help: ## List targets
@@ -117,35 +157,42 @@ tools: ## Download pinned, SHA-256-verified gitleaks and actionlint into .tools/
 	.github/scripts/install_tool.sh gitleaks $(TOOLS_BIN)
 	.github/scripts/install_tool.sh actionlint $(TOOLS_BIN)
 
-up: ## Start PostgreSQL (STACK=local|gate) and wait until healthy
+up: ## Start PostgreSQL (STACK=local|gate), with PROFILE=workflow Temporal too, and wait until healthy
 	$(need_docker)
 	$(need_envfile)
-	$(RUN) compose up -d --wait --wait-timeout 180 postgres
+	case "$(PROFILE)" in
+	  "") services=(postgres) ;;
+	  workflow) services=(postgres temporal) ;;
+	  workflow-ui) test "$(STACK)" = local || { echo "make: the Temporal UI runs in the local stack only" >&2; exit 2; }
+	    services=(postgres temporal-ui) ;;
+	  *) echo "make: PROFILE must be workflow or workflow-ui" >&2; exit 2 ;;
+	esac
+	$(RUN) compose up -d --wait --wait-timeout 180 "$${services[@]}"
 	$(RUN) compose ps
 	$(opwin_bind)
 
 down: ## Stop the stack; named volumes (your data) are KEPT (the gate stack's tmpfs data is discarded)
 	$(need_docker)
 	$(need_envfile)
-	$(RUN) compose --profile workflow down
+	$(RUN) compose --profile workflow --profile workflow-ui down
 
-migrate: ## S02 roles (step A), migrations as the owner role (DB=dev|test; migration URL only), purge grant (step B)
+migrate: ## Operator steps before, migrations as the owner role (DB=dev|test; migration URL only), operator steps after
 	$(need_envfile)
 	$(need_venv)
 	$(need_docker)
 	$(need_postgres)
 	$(opwin_bind)
-	$(call s02_operator,s02-step-a,before-migration,$(DB))
+	$(call before_migration,$(DB))
 	$(RUN) --db $(DB) --dsns migration $(VENV)/revenueos-migrate upgrade head
 	$(RUN) --db $(DB) --dsns migration $(VENV)/revenueos-migrate current
-	$(call s02_operator,s02-step-b,after-migration,$(DB))
+	$(call after_migration,$(DB))
 
 check-events: ## SR-85: list quarantined, long-waiting and receipt-less events of every tenant (DB=dev|test); exit 3 if any
 	$(need_envfile)
 	$(need_docker)
 	$(need_postgres)
 	$(opwin_bind)
-	$(call s02_operator,s02-check-events,check-events,$(DB))
+	$(call operator,s02-check-events,s02-operator,check-events,$(DB))
 
 seed: ## Create/converge the synthetic tenants as the owner (DB=dev|test); ids -> infra/local/.state/
 	$(need_envfile)
@@ -177,12 +224,14 @@ api: ## Run the API (`revenueos-api` console script) as the app role against DB=
 	$(need_postgres)
 	$(RUN) --db $(DB) --dsns app $(VENV)/revenueos-api
 
-relay-once: ## Deliver all waiting events once and stop (DB=dev|test); relay and app URLs only, no outbound call
+relay-once: ## Deliver all waiting events once and stop (DB=dev|test); relay and app URLs and the stack's Temporal only
 	$(need_envfile)
 	$(need_venv)
 	$(need_docker)
 	$(need_postgres)
-	$(RUN) --db $(DB) --profile $(if $(filter test,$(DB)),test,local) --dsns relay,app $(VENV)/revenueos-relay --once
+	$(find_temporal)
+	$(RUN) --db $(DB) --profile $(if $(filter test,$(DB)),test,local) --dsns relay,app \
+	  env REVENUEOS_TEMPORAL_ADDRESS="$$temporal_address" $(VENV)/revenueos-relay --once
 
 purge-keys: ## Delete expired idempotency keys (DB=dev|test); purge URL only
 	$(need_envfile)
@@ -191,6 +240,46 @@ purge-keys: ## Delete expired idempotency keys (DB=dev|test); purge URL only
 	$(need_postgres)
 	$(RUN) --db $(DB) --profile $(if $(filter test,$(DB)),test,local) --dsns purge $(VENV)/revenueos-purge
 
+worker: ## Run relay, both Temporal workers and monitor (DB=dev|test) until Ctrl-C; each gets only its own database URL
+	$(need_envfile)
+	$(need_venv)
+	$(need_docker)
+	$(need_postgres)
+	$(find_temporal)
+	pids=()
+	stopping=0
+	# Started in the background, they do not see Ctrl-C; they are told here. If make itself is killed, the kernel tells them.
+	start() {
+	  setpriv --pdeathsig TERM $(RUN) --db $(DB) --profile $(if $(filter test,$(DB)),test,local) --dsns "$$1" \
+	    env REVENUEOS_TEMPORAL_ADDRESS="$$temporal_address" "$(VENV)/$$2" &
+	  pids+=("$$!")
+	}
+	stop_all() {
+	  stopping=1
+	  kill -TERM "$${pids[@]}" 2>/dev/null || true
+	}
+	trap stop_all INT TERM HUP
+	start relay,app revenueos-relay
+	start none revenueos-workflow-worker
+	start app revenueos-activity-worker
+	start monitor revenueos-monitor
+	# One that ends by itself is a fault: stop the others and say so. They are only useful together.
+	rc=0
+	wait -n "$${pids[@]}" || rc=$$?
+	asked=$$stopping
+	stop_all
+	for _ in $$(seq 1 200); do
+	  alive=0
+	  for pid in "$${pids[@]}"; do if kill -0 "$$pid" 2>/dev/null; then alive=1; fi; done
+	  if [[ $$alive = 0 ]]; then break; fi
+	  sleep 0.1
+	done
+	kill -KILL "$${pids[@]}" 2>/dev/null || true
+	wait || true
+	if [[ $$asked = 1 ]]; then echo "make worker: stopped"; exit 0; fi
+	echo "make worker: FAILED: a process ended by itself (exit $$rc; its last line above says why); all are stopped" >&2
+	exit 1
+
 test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), apps/*, orchestrator, QA suite (GATE=1: gate mode)
 	$(need_envfile)
 	$(need_venv)
@@ -198,9 +287,9 @@ test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), ap
 	$(need_docker)
 	$(need_postgres)
 	mkdir -p $(ART)
-	# 0003 needs the relay and purge roles before it runs (step A); the persistence suite migrates the test DB.
+	# The migrations need the relay, purge and monitor roles before they run; the persistence suite migrates the test DB.
 	$(opwin_bind)
-	$(call s02_operator,s02-step-a,before-migration,test)
+	$(call before_migration,test)
 	# Every suite runs even if an earlier one fails; the target fails if ANY suite failed.
 	failed=()
 	echo "== test: packages/contracts"
@@ -210,7 +299,7 @@ test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), ap
 	  $(VENV)/pytest -c packages/persistence/pyproject.toml packages/persistence/tests -q -p no:cacheprovider \
 	  || failed+=(persistence)
 	# The suite downgrades and upgrades, which takes the purge grant away (SR-77): give it again (step B).
-	$(call s02_operator,s02-step-b,after-migration,test)
+	$(call after_migration,test)
 	if compgen -G 'apps/api/tests/test_*.py' >/dev/null; then
 	  # The API's database tests leave audit rows, which make a later 0003 downgrade refuse. So they get
 	  # the owner URL only on the disposable gate stack (CI); on the local stack they skip and say why.
@@ -286,6 +375,13 @@ demo-s02: ## S02 demo on its own THROWAWAY stack (blank in-memory DB, synthetic 
 	test -x infra/local/demo-s02.sh || { echo "make: infra/local/demo-s02.sh missing or not executable" >&2; exit 2; }
 	infra/local/demo-s02.sh
 
+demo-s03: ## S03 demo on its own THROWAWAY stack (blank in-memory DB and Temporal, synthetic tenants): goals worked on by themselves, crash, pause, deadline, monitor; always torn down
+	@# quiet recipe (.ONESHELL: the prefix covers every line), as for demo
+	$(need_docker)
+	$(need_venv)
+	test -x infra/local/demo-s03.sh || { echo "make: infra/local/demo-s03.sh missing or not executable" >&2; exit 2; }
+	infra/local/demo-s03.sh
+
 rotate-local-passwords: ## Rotate stale role passwords in infra/local/.env and the running LOCAL cluster (Q-83 (ADR 1); ALL=1: every one)
 	$(need_docker)
 	$(need_envfile)
@@ -302,7 +398,7 @@ test-rotation: ## SR-22: rotation-tool test on a DISPOSABLE tmpfs project + env 
 gate-down: ## Stop the gate stack (tmpfs data is discarded; no volume is ever removed)
 	$(need_docker)
 	$(need_envfile)
-	infra/local/run-with-env.sh --stack gate compose down
+	infra/local/run-with-env.sh --stack gate compose --profile workflow down
 
 lint: ## Ruff (rules in pyproject.toml) over the whole repository
 	$(need_venv)
@@ -313,6 +409,35 @@ typecheck: ## mypy --strict over shipped source (packages/*, apps/*)
 	$(need_venv)
 	$(VENV)/mypy --version
 	$(VENV)/mypy $(TYPECHECK_SRC)
+
+scan-source: ## S03 source rules: imports, recorded histories, published ports (REQUIRE_BASE=1: fail without origin/main)
+	$(need_venv)
+	$(need_docker)
+	$(VENV)/python -I tests/ci/check_imports.py
+	$(VENV)/python -I tests/ci/check_history_files.py $(if $(filter 1,$(REQUIRE_BASE)),--require-base,)
+	$(VENV)/python -I tests/ci/check_compose_ports.py
+
+scan-one-writer: ## S03-SEC-19: only goal_writes.py changes goals and writes events (BEFORE_T3=1: only for commits before S03-T3)
+	$(need_venv)
+	$(VENV)/python -I tests/ci/check_one_writer.py $(if $(filter 1,$(BEFORE_T3)),--before-t3,)
+
+temporal-check: ## Start the pinned Temporal image on a throwaway stack of its own, use it once, remove it (no .env needed)
+	$(need_docker)
+	$(need_venv)
+	compose=(docker compose -p revenueos-temporal-check -f infra/local/docker-compose.yml -f infra/local/docker-compose.gate.yml \
+	  --env-file infra/local/.env.example --profile workflow)
+	export REVENUEOS_GATE_TEMPORAL_PORT=0
+	trap '"$${compose[@]}" down --timeout 3' EXIT
+	"$${compose[@]}" up -d --wait --wait-timeout 180 temporal
+	address="$$("$${compose[@]}" port temporal 7233)"
+	[[ "$$address" =~ ^127\.0\.0\.1:[0-9]+$$ ]] || { echo "temporal-check: FAILED: gRPC port at '$$address'" >&2; exit 1; }
+	published="$$(docker port "$$("$${compose[@]}" ps -q temporal)")"
+	[[ "$$published" == "7233/tcp -> $$address" ]] || { echo "temporal-check: FAILED: more is published: $$published" >&2; exit 1; }
+	$(VENV)/python -I -c 'import asyncio, sys; from temporalio.client import Client
+	run = asyncio.new_event_loop().run_until_complete
+	client = run(asyncio.wait_for(Client.connect(sys.argv[1], identity="revenueos-monitor"), 30))
+	print("temporal-check: open workflows:", run(asyncio.wait_for(client.count_workflows(), 30)).count)' "$$address"
+	echo "temporal-check: OK: the pinned image runs, answers on $$address, and publishes nothing else"
 
 sbom: ## CycloneDX 1.5 SBOM of the runtime dependency set from uv.lock -> build/sbom/
 	$(need_uv)

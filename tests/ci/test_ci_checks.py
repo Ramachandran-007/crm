@@ -517,6 +517,7 @@ ROLE_DSN_NAMES = {
     "REVENUEOS_INSPECTOR_DATABASE_URL",
     "REVENUEOS_RELAY_DATABASE_URL",
     "REVENUEOS_PURGE_DATABASE_URL",
+    "REVENUEOS_MONITOR_DATABASE_URL",  # S03-ratified section 2 (D-53)
 }
 # A line that names another DSN variable only to say it is refused, retired or ignored is allowed.
 DSN_CONTEXT_OK = ("ignored", "retired", "refus", "not an alias", "no alias", "rejected")

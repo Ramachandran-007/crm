@@ -15,7 +15,7 @@ def _stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
         pytest.fail("docker is required for the throwaway PostgreSQL stack")  # never a skip
     stack = Stack(tmp_path_factory.mktemp("s02t5"))
     try:
-        stack.compose("up", "-d", "--wait", "--wait-timeout", "180", "postgres")
+        stack.compose("up", "-d", "--wait", "--wait-timeout", "180", "postgres", "temporal")
         stack.prepare()
         yield stack
     finally:

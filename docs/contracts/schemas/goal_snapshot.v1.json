@@ -1,0 +1,86 @@
+{
+  "$defs": {
+    "GoalStatus": {
+      "enum": [
+        "accepted",
+        "planning",
+        "running",
+        "awaiting_approval",
+        "paused",
+        "paused_budget",
+        "blocked",
+        "completed",
+        "failed",
+        "cancelled"
+      ],
+      "title": "GoalStatus",
+      "type": "string"
+    },
+    "SnapshotOutcome": {
+      "enum": [
+        "read",
+        "applied",
+        "repeated",
+        "stale",
+        "tenant_not_active",
+        "goal_not_found"
+      ],
+      "title": "SnapshotOutcome",
+      "type": "string"
+    }
+  },
+  "$id": "urn:revenueos:contracts:goal_snapshot.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Answer of every activity: what happened, and the goal as it is now.\n\n``seconds_left`` is the time to the deadline on database time, **rounded up**, so\nthat zero or less means that the deadline has passed and never that it is close.\nThe three goal fields are absent exactly when the goal was not found.",
+  "properties": {
+    "outcome": {
+      "$ref": "#/$defs/SnapshotOutcome"
+    },
+    "row_version": {
+      "anyOf": [
+        {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Row Version"
+    },
+    "seconds_left": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Seconds Left"
+    },
+    "status": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GoalStatus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "outcome"
+  ],
+  "title": "Snapshot",
+  "type": "object",
+  "x-revenueos-contracts-version": "0.5.0"
+}

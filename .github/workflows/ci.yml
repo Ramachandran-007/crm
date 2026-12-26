@@ -86,6 +86,10 @@ jobs:
         run: |
           tests/.venv/bin/python -I tests/ci/check_frozen_records.py --require-base
           tests/.venv/bin/python -I tests/ci/check_question_ids.py
+      - name: S03 source rules (imports, recorded histories against origin/main, published ports)
+        run: make scan-source REQUIRE_BASE=1
+      - name: One writer of goal state and events (S03-SEC-19)
+        run: make scan-one-writer
 
   secret-scan:
     name: secret-scan (gitleaks; working tree incl. docs/** + full history vs ADR 1 baseline)
@@ -244,6 +248,10 @@ jobs:
         run: cp infra/local/.env.example infra/local/.env
       - name: Bootstrap (pinned, from uv.lock)
         run: make bootstrap
+      # The S03 kill tests need a Temporal server. This shows on its own that the runner can pull, start and use the
+      # pinned image, on a throwaway stack that the target removes.
+      - name: Temporal dev server starts and answers (pinned image, make temporal-check)
+        run: make temporal-check
       # fi_stack.sh refuses every CI run except this one: GITHUB_ACTIONS=true, RUNNER_ENVIRONMENT=github-hosted
       # (ephemeral VM), this explicit opt-in, and the default project revenueos-fi. The stack is always
       # torn down by the target (never `down -v`; only revenueos-fi_pgdata is removed).

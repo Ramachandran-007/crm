@@ -161,9 +161,11 @@ started=1
 setup "blank PostgreSQL started (first run downloads the image)" compose up -d --wait --wait-timeout 180 postgres
 op_start="$(container_now)"
 setup "relay and purge roles created (operator step, before the migration)" $RUN --dsns s02-operator infra/local/s02-operator.sh before-migration
+setup "monitor role created (operator step, before the migration)" $RUN --dsns s03-operator infra/local/s03-operator.sh before-migration
 setup "schema migrated from blank (owner role)" $RUN --dsns migration .venv/bin/revenueos-migrate upgrade head
 setup "purge role may delete expired keys (operator step, after the migration)" $RUN --dsns s02-operator infra/local/s02-operator.sh after-migration
-echo "s02-operator $op_start $(container_now)" >>"$OPWIN"
+setup "roles and privileges equal the reviewed catalog (operator step, after the migration)" $RUN --dsns s03-operator infra/local/s03-operator.sh after-migration
+echo "operator-steps $op_start $(container_now)" >>"$OPWIN"
 setup "synthetic tenants seeded (tenant ids -> $SEED_ENV)" $RUN --dsns migration .venv/bin/revenueos-seed --env-file "$SEED_ENV"
 chmod 600 "$SEED_ENV"
 op_start="$(container_now)"

@@ -37,10 +37,12 @@ def test_each_adjacent_pair_first_check_wins(cast: Cast, db) -> None:
     own, sup = cast.own, cast.sup
     path = f"/v1/goals/{goal}/commands"
     applied(own.send(goal, command_body("pause"), used), status="paused", version=2)
+    open_goal = cast.goal()  # still ``accepted``: a resume is refused there after D-55 too (S03 list, section 5.1)
+    not_paused = f"/v1/goals/{open_goal}/commands"
     bad_token = Commands(own.base_url, tamper_signature(own.token))
     suspended = cast.as_roles("business_owner", tenant=cast.p.tenant_s)
     dump = lambda b: json.dumps(b).encode()  # noqa: E731
-    with watch(db, goal) as w:
+    with watch(db, goal, open_goal) as w:
         cases = {
             "404 route before 405": (send(own, path + "/x", TOO_BIG, method="PUT"), 404, "not_found"),
             "405 before 413": (send(own, path, TOO_BIG, method="PUT"), 405, "method_not_allowed"),
@@ -60,8 +62,8 @@ def test_each_adjacent_pair_first_check_wins(cast: Cast, db) -> None:
                 send(own, f"/v1/goals/{uuid.uuid4()}/commands", dump(command_body(reason="x"))), 422, "validation_failed"),
             "404 before 409 version": (
                 send(own, f"/v1/goals/{uuid.uuid4()}/commands", dump(command_body(version=99))), 404, "not_found"),
-            "NEG-36 409 version before 409 transition": (send(own, path, dump(command_body("resume", 9))), 409, "version_conflict"),
-            "last: 409 transition": (send(own, path, dump(command_body("resume", 2))), 409, "invalid_transition"),
+            "NEG-36 409 version before 409 transition": (send(own, not_paused, dump(command_body("resume", 9))), 409, "version_conflict"),
+            "last: 409 transition": (send(own, not_paused, dump(command_body("resume", 1))), 409, "invalid_transition"),
         }
     for name, (r, status, code) in cases.items():
         try:

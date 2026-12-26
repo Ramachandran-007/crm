@@ -1,0 +1,721 @@
+"""Self-tests of the S03 source checks and of ``make worker``: each rule must be able to fail (S03-SEC-19, -21, -24, -48,
+-50, -56; N3-20, N3-21, N3-29, N3-30). Written with the checks (S03-T7b); for QA to take over.
+
+Everything runs on small trees in temporary folders. The checks of the repository itself are ``make scan-source`` and
+``make scan-one-writer``. No container is started.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+pytestmark = [pytest.mark.ci_check, pytest.mark.security]
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+ORCH = "packages/orchestrator/src/revenueos_orchestrator"
+PERSISTENCE = "packages/persistence/src/revenueos_persistence"
+
+
+def _tree(root: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+
+
+def _check(name: str, root: Path, *args: str) -> tuple[int, str]:
+    command = [sys.executable, "-I", str(HERE / f"check_{name}.py"), "--root", str(root), *args]
+    r = subprocess.run(command, capture_output=True, text=True, timeout=60)
+    return r.returncode, r.stdout + r.stderr
+
+
+# ---- imports -------------------------------------------------------------------------------------------------------
+GOOD_IMPORTS = {
+    f"{ORCH}/__init__.py": '"""Docstring."""\n',
+    f"{ORCH}/goal_workflow.py": (
+        "from __future__ import annotations\n"
+        "from datetime import timedelta\n"
+        "from temporalio import workflow\n"
+        "from temporalio.common import RetryPolicy\n"
+        "with workflow.unsafe.imports_passed_through():\n"
+        "    from revenueos_contracts import GoalRef\n"
+        "from . import timers\n"
+        "@workflow.defn\nclass GoalWorkflow:\n    def now(self): return workflow.now()\n"
+    ),
+    f"{ORCH}/timers.py": "from datetime import timedelta\n",
+    f"{ORCH}/activities.py": "import sqlalchemy\nfrom revenueos_persistence import tenant_transaction\nfrom temporalio import activity\n",
+    "apps/workers/src/revenueos_workers/workflow_worker.py": "from temporalio.worker import Worker\nimport revenueos_orchestrator\n",
+    "apps/api/src/revenueos_api/app.py": "import fastapi\n",
+    "packages/contracts/src/revenueos_contracts/__init__.py": "import pydantic\n",
+}
+
+
+def test_imports_the_good_tree_passes(tmp_path: Path) -> None:
+    _tree(tmp_path, GOOD_IMPORTS)
+    code, out = _check("imports", tmp_path)
+    assert code == 0 and "7 file(s), 1 workflow module(s), 1 workflow class(es), 0 finding(s)" in out, out
+
+
+@pytest.mark.parametrize("path", ["apps/api/src/revenueos_api/app.py", "packages/contracts/src/revenueos_contracts/x.py",
+                                  "packages/persistence/tests/test_x.py"])
+@pytest.mark.parametrize("line", ["import temporalio", "from temporalio.client import Client",
+                                  "import importlib\nimportlib.import_module('temporalio')", "import revenueos_orchestrator"])
+def test_imports_temporal_outside_its_two_members_fails(tmp_path: Path, path: str, line: str) -> None:
+    _tree(tmp_path, GOOD_IMPORTS | {path: line + "\n"})
+    code, out = _check("imports", tmp_path)
+    assert code == 1 and f"FINDING {path}:" in out and "may be imported only in" in out, out
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["import sqlalchemy", "import revenueos_persistence", "from revenueos_persistence import tenant_transaction",
+     "import socket", "import httpx", "import random", "import time", "import os", "from temporalio.client import Client",
+     "from temporalio import client", "from . import activities", "from .activities import x",
+     "with workflow.unsafe.imports_passed_through():\n    from . import activities",
+     "def f():\n    import sqlalchemy", "__import__('sqlalchemy')", "open('x')",
+     # Section 7 of the S03 security review: network, subprocess, thread and clock through modules that are allowed.
+     *(f"import asyncio\nasyncio.{name}()" for name in (
+         "open_connection", "open_unix_connection", "start_server", "start_unix_server", "create_subprocess_exec",
+         "create_subprocess_shell", "to_thread", "run_coroutine_threadsafe")),
+     *(f"import asyncio\nasyncio.get_running_loop().{name}()" for name in (
+         "run_in_executor", "create_connection", "create_server", "create_datagram_endpoint", "subprocess_exec")),
+     "from asyncio import to_thread", "from asyncio import open_connection as x", "from asyncio import subprocess",
+     "from asyncio import *", "import asyncio as a\nf = a.to_thread",
+     "import datetime\ndatetime.datetime.now()", "import datetime as d\nd.date.today()",
+     "from datetime import datetime\ndatetime.now()", "from datetime import datetime as D\nf = D.now",
+     "from datetime import datetime\ndatetime.utcnow()", "from datetime import date\ndate.today()",
+     "from datetime import datetime\nd = datetime\nd.now()", "import time\ntime.time()", "from time import time"],
+)
+@pytest.mark.parametrize("where", ["goal_workflow.py", "timers.py", "__init__.py"])
+def test_imports_a_side_door_in_workflow_code_fails(tmp_path: Path, where: str, line: str) -> None:
+    """In the workflow module itself, in a helper it imports, and in the package that both belong to."""
+    name = f"{ORCH}/{where}"
+    _tree(tmp_path, GOOD_IMPORTS | {name: GOOD_IMPORTS[name] + line + "\n"})
+    code, out = _check("imports", tmp_path)
+    assert code == 1 and "workflow code may not" in out and "goal_workflow.py)" in out, out
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["with workflow.unsafe.sandbox_unrestricted():\n    pass", "from temporalio.worker import UnsandboxedWorkflowRunner",
+     "@workflow.defn(sandboxed=False)\nclass W: ...", "with workflow.unsafe.imports_passed_through():\n    import httpx",
+     "r.with_passthrough_modules('httpx')", "r.with_passthrough_modules(*names)", "r.with_passthrough_all_modules()"],
+)
+def test_imports_the_sandbox_cannot_be_opened(tmp_path: Path, line: str) -> None:
+    path = "apps/workers/src/revenueos_workers/workflow_worker.py"
+    _tree(tmp_path, GOOD_IMPORTS | {path: line + "\n"})
+    code, out = _check("imports", tmp_path)
+    assert code == 1 and f"FINDING {path}:" in out and "sandbox:" in out, out
+
+
+@pytest.mark.parametrize("member", [ORCH, "apps/workers/src/revenueos_workers", "packages/orchestrator/tests"])
+@pytest.mark.parametrize("line", ["import temporalio", "import temporalio as t", "from temporalio import *", "import os, temporalio"])
+def test_imports_temporalio_must_name_its_submodule(tmp_path: Path, member: str, line: str) -> None:
+    _tree(tmp_path, GOOD_IMPORTS | {f"{member}/x.py": line + "\n"})
+    code, out = _check("imports", tmp_path)
+    assert code == 1 and f"FINDING {member}/x.py:1: name the submodule" in out, out
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["import temporalio\n@temporalio.workflow.defn\nclass W: ...", "import temporalio.client\n@temporalio.workflow.defn\nclass W: ...",
+     "import temporalio.client as c\nimport temporalio.worker\n@temporalio.workflow.defn(name='x')\nclass W: ...",
+     "from .again import workflow\n@workflow.defn\nclass W: ...", "from .again import defn\n@defn\nclass W: ...",
+     "from .again import defn as d\n@d\nclass W: ...", "from . import again\nmark = again.workflow.defn\n@mark\nclass W: ...",
+     "from .again import workflow\nclass X: ...\nW = workflow.defn(X)"],
+)
+def test_imports_a_workflow_outside_a_workflow_module_fails(tmp_path: Path, text: str) -> None:
+    """The reviewer's probe: such a module escaped every workflow rule, here with sqlalchemy and socket."""
+    again = "from temporalio import workflow\nfrom temporalio.workflow import defn\n"
+    _tree(tmp_path, GOOD_IMPORTS | {f"{ORCH}/again.py": again, f"{ORCH}/hidden.py": f"import sqlalchemy, socket\n{text}\n"})
+    code, out = _check("imports", tmp_path)
+    assert code == 1 and f"FINDING {ORCH}/hidden.py:" in out and "outside a workflow module" in out, out
+
+
+def test_imports_nothing_to_look_at_is_no_pass(tmp_path: Path) -> None:
+    assert _check("imports", tmp_path)[0] == 2
+    _tree(tmp_path, {f"{ORCH}/goal_workflow.py": "x = 1\n"})
+    code, out = _check("imports", tmp_path)
+    assert code == 2 and "no workflow class" in out, out
+    _tree(tmp_path, {f"{ORCH}/goal_workflow.py": "from temporalio import workflow\n"})
+    code, out = _check("imports", tmp_path)
+    assert code == 2 and "no workflow class" in out, out
+
+
+# ---- one writer ----------------------------------------------------------------------------------------------------
+GOOD_WRITER = {
+    f"{PERSISTENCE}/goal_writes.py": (
+        'A = "UPDATE goals SET status = :s"\nB = "INSERT INTO domain_events (id) VALUES (:id)"\n'
+        'C = "INSERT INTO outbox_events (id) VALUES (:id)"\n'
+    ),
+    f"{PERSISTENCE}/seed.py": 'A = "UPDATE goals SET x = 1"\n',
+    f"{PERSISTENCE}/migrations/versions/0004.py": 'A = "INSERT INTO domain_events SELECT 1"\n',
+    "apps/api/tests/test_x.py": 'A = "UPDATE goals SET x = 1"\n',
+    "apps/api/src/revenueos_api/store.py": (
+        '"""Uses UPDATE goals through goal_writes."""\nA = "SELECT 1 FROM goals FOR UPDATE OF goals"\n'
+        'B = "INSERT INTO goals (id) VALUES (:id)"\nC = f"INSERT INTO audit_log ({x}) VALUES (1)"\n'
+        'D = "INSERT INTO x VALUES (1) ON CONFLICT DO UPDATE SET a = 1"\n'
+    ),
+    "apps/workers/src/revenueos_workers/queue.py": 'A = "UPDATE outbox_events SET attempts = 1"\n',
+    f"{ORCH}/activities.py": 'A = "INSERT INTO goal_operations (tenant_id) VALUES (:t)"\n',
+}
+
+
+def test_one_writer_the_good_tree_passes(tmp_path: Path) -> None:
+    _tree(tmp_path, GOOD_WRITER)
+    code, out = _check("one_writer", tmp_path)
+    assert code == 0 and "4 file(s) scanned, 0 finding(s)" in out, out
+
+
+@pytest.mark.parametrize("path", ["apps/api/src/revenueos_api/x.py", f"{ORCH}/x.py", f"{PERSISTENCE}/sql/x.sql"])
+@pytest.mark.parametrize(
+    "sql", ["UPDATE goals SET status = 'failed'", "update\n  only public.goals set x = 1", 'UPDATE "goals" SET x = 1',
+            "DELETE FROM goals", "WITH x AS (UPDATE goals SET a = 1 RETURNING id) SELECT 1", "UPDATE /* a */ goals SET x = 1",
+            "INSERT INTO domain_events (id) VALUES (1)", "INSERT INTO outbox_events (id) VALUES (1)",
+            "MERGE INTO outbox_events USING x ON true"],
+)
+def test_one_writer_a_second_writer_fails(tmp_path: Path, path: str, sql: str) -> None:
+    _tree(tmp_path, GOOD_WRITER | {path: sql if path.endswith(".sql") else f"A = {sql!r}\n"})
+    code, out = _check("one_writer", tmp_path)
+    assert code == 1 and f"FINDING {path}:" in out and "1 finding(s)" in out, out
+
+
+@pytest.mark.parametrize(
+    "line",
+    ['f"INSERT INTO {t} (id) VALUES (1)"', '"UPDATE " + t + " SET x = 1"', '"UPDATE {} SET x = 1".format(t)',
+     '"UPDATE %s SET x = 1" % t', '"UPDATE " + "goals SET x = 1"', '"UPDATE " "goals SET x = 1"', 'f"UPDATE goals SET {c} = 1"'],
+)
+def test_one_writer_a_hidden_table_name_fails(tmp_path: Path, line: str) -> None:
+    _tree(tmp_path, GOOD_WRITER | {"apps/api/src/revenueos_api/x.py": f"A = {line}\n"})
+    code, out = _check("one_writer", tmp_path)
+    assert code == 1 and "FINDING apps/api/src/revenueos_api/x.py:1:" in out, out
+
+
+def test_one_writer_builders_other_orchestrator_writes_and_a_lost_module_fail(tmp_path: Path) -> None:
+    lost = {k: v for k, v in GOOD_WRITER.items() if not k.endswith("goal_writes.py")}
+    _tree(tmp_path, lost | {"apps/api/src/a/x.py": "from sqlalchemy.dialects.postgresql import insert\n",
+                            f"{ORCH}/x.py": 'A = "INSERT INTO consumer_inbox VALUES (1)"\n'})
+    code, out = _check("one_writer", tmp_path)
+    assert code == 1 and "hides the table" in out and "writes only goal_operations" in out, out
+    assert out.count("goal_writes.py: does not hold") == 3, out
+    assert _check("one_writer", tmp_path / "empty")[0] == 2
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["import sqlalchemy as sa\nsa.{}(t)", "import sqlalchemy\nsqlalchemy.{}(t)", "import sqlalchemy as sa\nf = sa.{}",
+     "from sqlalchemy.dialects import postgresql as pg\npg.{}(t)", "import sqlalchemy.dialects.postgresql\nsqlalchemy.dialects.postgresql.{}(t)",
+     "goals.{}()", "table('goals').{}()", "goals.{}().values(x=1)", "from sqlalchemy import {} as x"],
+)
+@pytest.mark.parametrize("verb", ["insert", "update", "delete", "merge"])
+def test_one_writer_sqlalchemy_builders_in_any_static_form_fail(tmp_path: Path, text: str, verb: str) -> None:
+    if verb == "merge" and text.startswith(("goals", "table")):
+        text = "import sqlalchemy as s\nx = s.sql.{}(t)"  # merge without arguments is no SQLAlchemy form
+    _tree(tmp_path, GOOD_WRITER | {"apps/api/src/a/x.py": text.format(verb) + "\n"})
+    code, out = _check("one_writer", tmp_path)
+    assert code == 1 and "FINDING apps/api/src/a/x.py:" in out and "hides the table" in out, out
+
+
+def test_one_writer_python_methods_of_the_same_name_pass(tmp_path: Path) -> None:
+    text = "import hashlib\nh = hashlib.sha256()\nh.update(b'x')\n{}.update(a=1)\n[].insert(0, 1)\n"
+    _tree(tmp_path, GOOD_WRITER | {"apps/api/src/a/x.py": "from sqlalchemy import text\nimport sqlalchemy.exc as e\n" + text})
+    code, out = _check("one_writer", tmp_path)
+    assert code == 0, out
+
+
+# SR-128: three static forms that the check did not see
+@pytest.mark.parametrize("path", ["apps/api/src/revenueos_api/x.py", f"{ORCH}/x.py"])
+@pytest.mark.parametrize("line", ["b'UPDATE goals SET x = 1'", "b'INSERT INTO domain_events (id) VALUES (1)'", "b'UPDATE %s SET x = 1' % t",
+                                  "b'UPDATE ' + b'goals SET x = 1'", "b'INSERT INTO ' + t", "b'\\xff UPDATE goals SET x = 1'"])
+def test_one_writer_sr128_a_bytes_literal_is_sql_too(tmp_path: Path, path: str, line: str) -> None:
+    _tree(tmp_path, GOOD_WRITER | {path: f"A = {line}\n"})
+    code, out = _check("one_writer", tmp_path)
+    assert code == 1 and f"FINDING {path}:1:" in out and "1 finding(s)" in out, out
+
+
+@pytest.mark.parametrize("text", ["from sqlalchemy.sql.dml import {}\n{}(t)", "from sqlalchemy import {} as x\nx(t)",
+                                  "from sqlalchemy.dialects.postgresql.dml import {}", "from sqlalchemy.sql import dml\ndml.{}(t)",
+                                  "import sqlalchemy.sql.dml\nsqlalchemy.sql.dml.{}(t)"])
+@pytest.mark.parametrize("name", ["Insert", "Update", "Delete"])
+def test_one_writer_sr128_the_statement_classes_are_builders(tmp_path: Path, text: str, name: str) -> None:
+    _tree(tmp_path, GOOD_WRITER | {"apps/api/src/a/x.py": text.replace("{}", name) + "\n"})
+    code, out = _check("one_writer", tmp_path)
+    assert code == 1 and "FINDING apps/api/src/a/x.py:" in out and f"SQLAlchemy {name}" in out, out
+
+
+@pytest.mark.parametrize("folder", ["apps/api/src/revenueos_api/tests", "apps/api/src/tests", f"{ORCH}/tests/a", "apps/tests",
+                                    f"{PERSISTENCE}/sql/tests", "packages/tests", "apps/api/src/a/node_modules", "apps/api/src/.venv"])
+def test_one_writer_sr128_only_a_members_own_tests_folder_is_skipped(tmp_path: Path, folder: str) -> None:
+    _tree(tmp_path, GOOD_WRITER | {f"{folder}/w.py": 'A = "UPDATE goals SET x = 1"\n'})
+    code, out = _check("one_writer", tmp_path)
+    assert code == 1 and f"FINDING {folder}/w.py:1: UPDATE goals" in out, out
+
+
+@pytest.mark.parametrize("folder", ["apps/api/tests", "packages/persistence/tests/deep", "apps/api/.venv/lib/x"])
+def test_one_writer_sr128_a_members_own_tests_stay_outside(tmp_path: Path, folder: str) -> None:
+    _tree(tmp_path, GOOD_WRITER | {f"{folder}/w.py": 'A = "UPDATE goals SET x = 1"\n'})
+    code, out = _check("one_writer", tmp_path)
+    assert code == 0 and "4 file(s) scanned, 0 finding(s)" in out, out
+
+
+@pytest.mark.parametrize("text", ["import sqlalchemy.orm", "from sqlalchemy.orm import Session", "from sqlalchemy import orm",
+                                  "import sqlalchemy.orm.session as s", "import sqlalchemy as sa\nsa.orm.Session()",
+                                  "import importlib\nimportlib.import_module('sqlalchemy.orm')", "from sqlalchemy import *"])
+@pytest.mark.parametrize("where", ["apps/api/src/a", "apps/workers/src/a", ORCH, PERSISTENCE])
+def test_one_writer_the_orm_is_refused(tmp_path: Path, where: str, text: str) -> None:
+    _tree(tmp_path, GOOD_WRITER | {f"{where}/x.py": text + "\n"})
+    code, out = _check("one_writer", tmp_path)
+    assert code == 1 and f"FINDING {where}/x.py:" in out, out
+
+
+@pytest.mark.parametrize("sql", ["SELECT set_goal(1)", "select * from public.set_goal (1)", 'SELECT "set_goal"(1)', "CALL set_goal(1)",
+                                 "CALL public.move_goal(1)", "SELECT 1, SET_GOAL(1)"])
+def test_one_writer_a_function_of_a_migration_is_not_called_elsewhere(tmp_path: Path, sql: str) -> None:
+    created = ("A = 'CREATE FUNCTION public.set_goal(x int) RETURNS int'\n"
+               "B = 'create or replace procedure \"move_goal\"(x int)'\n")
+    tree = GOOD_WRITER | {f"{PERSISTENCE}/migrations/versions/0004.py": created}
+    _tree(tmp_path, tree)
+    assert _check("one_writer", tmp_path)[0] == 0
+    _tree(tmp_path, {"apps/api/src/a/x.py": f"A = {sql!r}\n"})
+    code, out = _check("one_writer", tmp_path)
+    assert code == 1 and "FINDING apps/api/src/a/x.py:1: calls" in out, out
+
+
+def test_one_writer_func_call_and_a_hidden_function_name_fail(tmp_path: Path) -> None:
+    _tree(tmp_path, GOOD_WRITER | {f"{PERSISTENCE}/migrations/versions/0004.py": "A = 'CREATE FUNCTION set_goal()'\n",
+                                   "apps/api/src/a/x.py": "from sqlalchemy import func\nfunc.set_goal(1)\n"})
+    code, out = _check("one_writer", tmp_path)
+    assert code == 1 and "FINDING apps/api/src/a/x.py:2: calls set_goal" in out, out
+    _tree(tmp_path, {f"{PERSISTENCE}/migrations/versions/0004.py": "A = f'CREATE FUNCTION {name}()'\n",
+                     "apps/api/src/a/x.py": ""})
+    code, out = _check("one_writer", tmp_path)
+    assert code == 1 and "0004.py:1: creates a function whose name is filled in later" in out, out
+
+
+def test_one_writer_before_t3_tolerates_only_the_known_findings(tmp_path: Path) -> None:
+    store = "apps/api/src/revenueos_api/store.py"
+    old = {k: v for k, v in GOOD_WRITER.items() if not k.endswith("goal_writes.py")} | {store: 'A = "UPDATE goals SET x = 1"\n'}
+    _tree(tmp_path, old)
+    assert _check("one_writer", tmp_path)[0] == 1
+    code, out = _check("one_writer", tmp_path, "--before-t3")
+    assert code == 0 and "TOLERATED" in out and "FINDING" not in out, out
+    # The module under another name is a second writer; so is anything new.
+    for name in (f"{PERSISTENCE}/goal_store.py", f"{ORCH}/x.py", "apps/api/src/revenueos_api/store_py.py"):
+        _tree(tmp_path, {name: 'A = "UPDATE goals SET x = 1"\n'})
+        code, out = _check("one_writer", tmp_path, "--before-t3")
+        assert code == 1 and f"FINDING {name}:1:" in out and "1 finding(s)" in out, out
+        (tmp_path / name).unlink()
+    _tree(tmp_path, {f"{PERSISTENCE}/goal_writes.py": GOOD_WRITER[f"{PERSISTENCE}/goal_writes.py"]})
+    code, out = _check("one_writer", tmp_path, "--before-t3")
+    assert code == 2 and "remove BEFORE_T3" in out, out
+
+
+def test_one_writer_always_runs_in_ci_and_strictly_once_the_module_exists() -> None:
+    ci = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    step = ci.partition("- name: One writer of goal state and events (S03-SEC-19)\n")[2].partition("\n\n")[0]
+    assert "run: make scan-one-writer" in step
+    assert "if:" not in step and "continue-on-error" not in step, "the step always runs, and its result counts"
+    if (REPO / PERSISTENCE / "goal_writes.py").exists():
+        assert "BEFORE_T3" not in ci, "goal_writes.py exists: delete BEFORE_T3=1 in ci.yml"
+
+
+# ---- histories -----------------------------------------------------------------------------------------------------
+HISTORIES = "packages/orchestrator/tests/histories"
+CASE = f"{HISTORIES}/0.5.0/normal.json"
+STICKY = {"kind": "TASK_QUEUE_KIND_STICKY", "normalName": "goal_control"}
+
+
+def _history(**attributes: object) -> str:
+    good = {"identity": "revenueos-workflow-worker", "taskQueue": STICKY | {"name": "revenueos-workflow-worker-" + "0a" * 16}}
+    return json.dumps({"events": [{"eventId": "1", "someEventAttributes": good | attributes}]})
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    """A repository whose base branch ``main`` holds one history."""
+    _tree(tmp_path, {CASE: _history(), f"{ORCH}/goal_workflow.py": "from temporalio import workflow\n"})
+    for args in (["init", "-q", "-b", "main"], ["add", "."], ["commit", "-q", "-m", "base"], ["checkout", "-q", "-b", "work"]):
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                        "-c", "commit.gpgsign=false", *args], check=True)
+    return tmp_path
+
+
+def _histories(root: Path) -> tuple[int, str]:
+    return _check("history_files", root, "--base-ref", "main", "--require-base")
+
+
+def test_history_a_new_file_beside_an_unchanged_one_passes(repo: Path) -> None:
+    _tree(repo, {f"{HISTORIES}/0.5.0/cancel.json": _history()})
+    code, out = _histories(repo)
+    assert code == 0 and "compared with the base" in out and "2 file(s), 0 finding(s)" in out, out
+
+
+@pytest.mark.parametrize("how", ["changed", "removed", "renamed", "all-removed", "linked"])
+def test_history_a_recorded_file_is_never_changed_or_removed(repo: Path, how: str) -> None:
+    case = repo / CASE
+    if how == "changed":
+        case.write_text(_history() + "\n", encoding="utf-8")
+    elif how == "renamed":
+        case.rename(case.with_name("other.json"))
+    elif how == "all-removed":
+        shutil.rmtree(repo / HISTORIES)
+    else:
+        case.unlink()
+        if how == "linked":
+            _tree(repo, {"elsewhere.json": _history()})
+            case.symlink_to(repo / "elsewhere.json")
+    code, out = _histories(repo)
+    assert code == (2 if how in {"removed", "all-removed", "linked"} else 1), out
+    assert f"FINDING {CASE}: a recorded history was {'changed' if how == 'changed' else 'removed'}" in out, out
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"identity": "4711@owners-laptop"}, {"identity": "owners-laptop"}, {"identity": "revenueos-other"}, {"identity": ""},
+        {"taskQueue": STICKY | {"name": "4711@owners-laptop-" + "0a" * 16}},
+        {"taskQueue": STICKY | {"name": "owners-laptop-" + "0a" * 16}},
+        {"lastFailure": {"message": "worker 4711@owners-laptop"}},
+        {"lastFailure": {"stackTrace": '  File "/home/owner/crm/packages/x.py", line 1'}},
+        {"input": {"payloads": [{"data": base64.b64encode(b'"4711@owners-laptop"').decode()}]}},
+        # Section 7 of the S03 security review: failure messages repeat connection errors.
+        {"lastFailure": {"message": "cannot connect to postgresql://owner:example-4711@db:5432/x"}},
+        {"lastFailure": {"message": "redis://:example-4711@db"}},
+        {"input": {"payloads": [{"data": base64.b64encode(b'"postgresql+psycopg://owner:example-4711@db/x"').decode()}]}},
+        {"input": {"payloads": [{"data": base64.b64encode(b'{"a":["https:\\/\\/owner\\u003a4711@db"]}').decode()}]}},
+        *({key: value} for key in ("memo", "searchAttributes", "header")
+          for value in ({"fields": {"owner": {"data": "NDcxMQ=="}}}, {"fields": {"owner": {}}}, {"indexedFields": {"owner": {}}})),
+        {"startChild": {"search_attributes": {"owner": 1}}},
+        {"upsertedMemo": {"fields": {"owner": {}}}},
+    ],
+    ids=["pid-at-host", "host", "unknown-name", "empty", "sticky-pid", "sticky-host", "text", "home-folder", "payload",
+         "url", "url-no-user", "url-payload", "url-escaped", *(f"{k}-{n}" for k in ("memo", "search", "header") for n in "123"),
+         "snake-case", "upserted-memo"],
+)
+def test_history_that_names_a_computer_fails_without_repeating_the_name(repo: Path, bad: dict) -> None:
+    _tree(repo, {f"{HISTORIES}/0.5.0/new.json": _history(**bad)})
+    code, out = _histories(repo)
+    assert code == 1 and f"FINDING {HISTORIES}/0.5.0/new.json: events" in out.replace(": .events", ": events"), out
+    assert "owner" not in out and "4711" not in out, out
+
+
+def test_history_with_plain_urls_and_empty_context_passes(repo: Path) -> None:
+    fine = {"header": {}, "memo": {"fields": {}}, "searchAttributes": {"indexedFields": {}},
+            "lastFailure": {"message": "cannot connect to postgresql://db:5432/x, see https://example.invalid/a?b=c"}}
+    _tree(repo, {f"{HISTORIES}/0.5.0/new.json": _history(**fine)})
+    code, out = _histories(repo)
+    assert code == 0, out
+
+
+def _b64(text: str) -> str:
+    return base64.b64encode(text.encode()).decode()
+
+
+def _patches(data: str) -> dict:
+    """What the SDK writes for ``workflow.patched``, as recorded from the real server 1.10.2."""
+    return {"metadata": {"type": _b64("KeywordList"), "encoding": _b64("json/plain")}, "data": _b64(data)}
+
+
+PATCHED_CODE = {
+    f"{ORCH}/goal_workflow.py": """from temporalio import workflow
+if workflow.patched("sleep_first"):
+    pass
+if workflow.patched("order_2"):
+    pass
+other.patch("only_mentioned")
+# workflow.patched("in_a_comment")
+"""
+}
+
+
+@pytest.mark.parametrize("names", ['["sleep_first"]', '["order_2","sleep_first"]'])
+def test_history_the_patch_names_of_the_code_pass(repo: Path, names: str) -> None:
+    attributes = {"searchAttributes": {"indexedFields": {"TemporalChangeVersion": _patches(names)}}}
+    _tree(repo, PATCHED_CODE | {f"{HISTORIES}/0.5.0/new.json": _history(**attributes)})
+    code, out = _histories(repo)
+    assert code == 0, out
+
+
+GOOD_PATCH = _patches('["sleep_first"]')
+BAD_PATCHES: dict[str, dict] = {
+    "other-name": {"searchAttributes": {"indexedFields": {"Owner": GOOD_PATCH}}},
+    "one-more-name": {"searchAttributes": {"indexedFields": {"TemporalChangeVersion": GOOD_PATCH, "Owner": GOOD_PATCH}}},
+    "other-case": {"searchAttributes": {"indexedFields": {"temporalChangeVersion": GOOD_PATCH}}},
+    "one-more-key": {"searchAttributes": {"indexedFields": {"TemporalChangeVersion": GOOD_PATCH}, "x": 1}},
+    "in-the-memo": {"memo": {"fields": {"TemporalChangeVersion": GOOD_PATCH}}},
+    "in-the-memo-as-index": {"memo": {"indexedFields": {"TemporalChangeVersion": GOOD_PATCH}}},
+    "in-a-header": {"header": {"indexedFields": {"TemporalChangeVersion": GOOD_PATCH}}},
+    **{
+        f"value-{n}": {"searchAttributes": {"indexedFields": {"TemporalChangeVersion": value}}}
+        for n, value in enumerate([
+            *map(_patches, ['["not_in_the_code"]', '["only_mentioned"]', '["in_a_comment"]', '["sleep_first","not_in_the_code"]',
+                            '["sleep_first-1"]', '["Sleep_first"]', '["owner@4711"]', '["sleep_first\\n"]', "[]", '"sleep_first"',
+                            '{"sleep_first": 1}', "[1]", "[null]", '[["sleep_first"]]', "4711", "{"]),
+            GOOD_PATCH | {"data": "%%"}, GOOD_PATCH | {"data": 1}, GOOD_PATCH | {"data": None}, GOOD_PATCH | {"more": 1},
+            GOOD_PATCH | {"metadata": {"type": _b64("Text"), "encoding": _b64("json/plain")}},
+            GOOD_PATCH | {"metadata": {"type": _b64("KeywordList"), "encoding": _b64("json/plain"), "owner": "NDcxMQ=="}},
+            {}, None, "sleep_first", ["sleep_first"],
+        ])
+    },
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("bad", BAD_PATCHES.values(), ids=BAD_PATCHES)
+def test_history_every_other_search_attribute_or_value_fails(repo: Path, bad: dict) -> None:
+    _tree(repo, PATCHED_CODE | {f"{HISTORIES}/0.5.0/new.json": _history(**bad)})
+    code, out = _histories(repo)
+    assert code == 1 and "(SR-120)" in out and "owner" not in out.lower() and "4711" not in out, out
+
+
+@pytest.mark.parametrize("name", ["sleep-first", "Upper", "owner@4711", "2nd", "a" * 65, "_a"])
+def test_history_a_patch_name_of_another_form_fails_even_if_the_code_has_it(repo: Path, name: str) -> None:
+    attributes = {"searchAttributes": {"indexedFields": {"TemporalChangeVersion": _patches(json.dumps([name]))}}}
+    code_of_it = {f"{ORCH}/goal_workflow.py": f"from temporalio import workflow\nworkflow.patched({name!r})\n"}
+    _tree(repo, code_of_it | {f"{HISTORIES}/0.5.0/new.json": _history(**attributes)})
+    code, out = _histories(repo)
+    assert code == 1 and "(SR-120)" in out and "4711" not in out, out
+
+
+@pytest.mark.parametrize("path,text", [("0.5.0/x.json", "{"), ("0.5.0/x.json", '{"events": []}'), ("x.json", _history()),
+                                       ("0.5.0/x.txt", _history())])
+def test_history_with_a_wrong_shape_fails(repo: Path, path: str, text: str) -> None:
+    _tree(repo, {f"{HISTORIES}/{path}": text})
+    code, out = _histories(repo)
+    assert code == 1 and f"FINDING {HISTORIES}/{path}:" in out, out
+
+
+def test_history_missing_base_or_no_history_at_all_is_no_pass(tmp_path: Path, repo: Path) -> None:
+    assert _check("history_files", repo, "--base-ref", "nowhere", "--require-base")[0] == 2
+    code, out = _check("history_files", repo, "--base-ref", "nowhere")
+    assert code == 0 and "SKIPPED, not passed" in out, out
+    subprocess.run(["git", "-C", str(repo), "branch", "-q", "-f", "main", "work"], check=True)
+    subprocess.run(["git", "-C", str(repo), "update-ref", "-d", "HEAD"], check=True)
+    shutil.rmtree(repo / HISTORIES)
+    code, out = _check("history_files", repo, "--base-ref", "nowhere")
+    assert code == 2 and "workflow code but no recorded history" in out, out
+
+
+# ---- published ports -----------------------------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "name,old,new,why",
+    [
+        ("docker-compose.yml", "start-dev, --headless,", "start-dev,", "runs with its UI"),
+        ("docker-compose.yml", ':-57233}:7233"\n    volumes', ':-57233}:7233"\n      - "127.0.0.1:58233:8233"\n    volumes', "port 8233 is published"),
+        ("docker-compose.yml", '"127.0.0.1:${TEMPORAL_HOST_PORT:-57233}:7233"\n    volumes', '"57233:7233"\n    volumes', "beyond 127.0.0.1"),
+        ("docker-compose.yml", "127.0.0.1:${TEMPORAL_UI_HOST_PORT", "0.0.0.0:${TEMPORAL_UI_HOST_PORT", "port 8233 is published beyond"),
+        ("docker-compose.yml", "temporal:1.10.2@sha256:ab03d4a30532dab7c630599232e4c85b860e8bc874e0d3cb839855d7c373ac00", "temporal:1.10.2", "not pinned by digest"),
+        ("docker-compose.gate.yml", "    volumes: !reset []\n    tmpfs:\n      - /home/temporal:rw,size=256m,uid=1000,gid=1000,mode=0700\n", "",
+         "mounts a named volume"),
+        ("docker-compose.gate.yml", "  temporal-ui: !reset null\n", "", "gate stack, profile workflow-ui"),
+        ("", "", "", ""),
+    ],
+    ids=["ui-on", "ui-port", "grpc-everywhere", "ui-everywhere", "no-digest", "gate-volume", "gate-ui", "unchanged"],
+)
+def test_compose_ports_each_rule_can_fail(tmp_path: Path, name: str, old: str, new: str, why: str) -> None:
+    """N3-30. Needs the docker command with compose, but no daemon."""
+    local = tmp_path / "infra" / "local"
+    local.mkdir(parents=True)
+    for f in ("docker-compose.yml", "docker-compose.gate.yml", ".env.example"):
+        shutil.copy(REPO / "infra" / "local" / f, local / f)
+    if name:
+        text = (local / name).read_text(encoding="utf-8")
+        assert text.count(old) == 1, "the compose file has changed: update this case"
+        (local / name).write_text(text.replace(old, new), encoding="utf-8")
+    code, out = _check("compose_ports", tmp_path)
+    assert (code == 1 and why in out) if name else (code == 0 and "0 finding(s)" in out), out
+
+
+# ---- outbound clients ----------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("member", ["apps/api", "apps/workers", "packages/contracts", "packages/orchestrator", "packages/persistence"])
+def test_no_outbound_scans_the_source_of_every_member(tmp_path: Path, member: str) -> None:
+    _tree(tmp_path, {"apps/api/src/a/ok.py": "", f"{member}/src/a/x.py": "import httpx\n"})
+    code, out = _check("no_outbound", tmp_path)
+    assert code == 1 and f"{member}/src/a/x.py:1: outbound client import 'httpx'" in out, out
+
+
+def test_no_outbound_default_targets_name_every_member() -> None:
+    members = {p.parent.relative_to(REPO).as_posix() for top in ("apps", "packages") for p in (REPO / top).glob("*/src")}
+    text = (HERE / "check_no_outbound.py").read_text(encoding="utf-8").partition("DEFAULT_TARGETS = (")[2].partition(")")[0]
+    assert members == {t.strip().strip('"').removesuffix("/src") for t in text.split(",") if t.strip()}
+
+
+# ---- make worker ---------------------------------------------------------------------------------------------------
+STUB_RUN = """#!/usr/bin/env bash
+if [[ "$1" == compose ]]; then case "$2" in ps) echo postgres ;; port) echo "${STUB_PORT:-127.0.0.1:1}" ;; esac; exit 0; fi
+while [[ "$1" != env ]]; do [[ "$1" != --dsns ]] || export STUB_DSNS="$2"; shift; done
+exec "$@"
+"""
+STUB_COMMAND = """#!/usr/bin/env bash
+name="$(basename "$0")"
+trap 'echo "$name" >>stopped; exit 0' TERM
+echo "$name $STUB_DSNS $REVENUEOS_TEMPORAL_ADDRESS" >>started
+echo $$ >>pids
+for _ in $(seq 1 300); do [[ ! -e "die-$name" ]] || exit 7; sleep 0.1; done
+"""
+WANT = ["revenueos-activity-worker app 127.0.0.1:1", "revenueos-monitor monitor 127.0.0.1:1",
+        "revenueos-relay relay,app 127.0.0.1:1", "revenueos-workflow-worker none 127.0.0.1:1"]
+
+
+def _worker_tree(root: Path) -> list[str]:
+    _tree(root, {"infra/local/.env": "", "run": STUB_RUN, "bin/docker": "#!/bin/sh\n", "venv/python": "",
+                 **{f"venv/{w.split()[0]}": STUB_COMMAND for w in WANT}})
+    for f in ("run", "bin/docker", *(f"venv/{p.name}" for p in (root / "venv").iterdir())):
+        (root / f).chmod(0o755)
+    return ["make", "-s", "-f", str(REPO / "Makefile"), "worker", "RUN=./run", "VENV=venv"]
+
+
+@pytest.mark.parametrize("address", ["0.0.0.0:7233", "localhost:7233", "http://127.0.0.1:7233", "127.0.0.1", "127.0.0.1:0", ":0",
+                                     "10.0.0.5:7233", "127.0.0.1:7233/x", "[::1]:7233"])
+def test_make_worker_passes_no_address_beyond_loopback(tmp_path: Path, address: str) -> None:
+    command = _worker_tree(tmp_path)
+    env = {"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "STUB_PORT": address}
+    r = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode != 0 and "is not running" in r.stderr and not (tmp_path / "started").exists(), r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("end", ["asked", "one-dies", "make-killed"])
+def test_make_worker_runs_four_processes_with_their_own_urls_and_stops_them_together(tmp_path: Path, end: str) -> None:
+    command = _worker_tree(tmp_path)
+    # An address in the caller's shell must not win over the one of the stack.
+    process = subprocess.Popen(command, cwd=tmp_path, text=True,
+                               env={"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "REVENUEOS_TEMPORAL_ADDRESS": "example.invalid:7233"},
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+
+    def lines(name: str) -> list[str]:
+        f = tmp_path / name
+        return sorted(f.read_text().splitlines()) if f.is_file() else []
+
+    deadline = time.monotonic() + 20
+    while len(lines("pids")) < 4 and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert lines("started") == WANT
+    if end == "asked":  # as Ctrl-C does: the whole foreground group
+        os.killpg(process.pid, signal.SIGINT)
+    elif end == "one-dies":
+        (tmp_path / "die-revenueos-monitor").touch()
+    else:
+        _kill_recipe_shell(process.pid)
+    out, _ = process.communicate(timeout=30)
+    names = [w.split()[0] for w in WANT]
+    if end == "one-dies":
+        names.remove("revenueos-monitor")
+        assert process.returncode != 0 and "FAILED: a process ended by itself (exit 7" in out, out
+    deadline = time.monotonic() + 10
+    while (lines("stopped") != names or _alive(lines("pids"))) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert lines("stopped") == names, out
+    assert not _alive(lines("pids"))
+
+
+def _alive(pids: list[str]) -> list[str]:
+    """A zombie has ended; only its parent has not collected it yet."""
+    alive = []
+    for pid in pids:
+        try:
+            state = Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0]
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        if state != "Z":
+            alive.append(pid)
+    return alive
+
+
+def _kill_recipe_shell(make_pid: int) -> None:
+    """kill -9 of the shell that ``make`` started: the four processes must not go on without it."""
+    children = Path(f"/proc/{make_pid}/task/{make_pid}/children").read_text().split()
+    assert len(children) == 1
+    os.kill(int(children[0]), signal.SIGKILL)
+
+
+# ---- the operator step for the monitor role (D-53, S03-ratified section 2) -------------------------------------------
+# On the owner's own database a person runs it, after the approval. Only disposable stacks run it by themselves.
+S03_COMMAND = "infra/local/run-with-env.sh --stack local --dsns s03-operator infra/local/s03-operator.sh before-migration"
+STUB_OPERATOR_RUN = """#!/usr/bin/env bash
+echo "$*" >>calls
+case "$*" in
+  "compose ps --status"*) echo postgres ;;
+  "compose ps -q"*) echo 0123456789abcdef ;;
+  "compose port temporal 7233") echo 127.0.0.1:1 ;;
+  *" date "*) echo 2026-01-01T00:00:00.000Z ;;
+  *"venv/python -I -c"*) python3 -I -c 'import sys; compile(sys.argv[1], "Makefile", "exec")' "${@: -1}" || exit 9; exit "$STUB_ROLE" ;;
+esac
+"""
+IN_ORDER = ["s02-operator.sh before-migration", "s03-operator.sh before-migration", "revenueos-migrate upgrade head",
+            "s02-operator.sh after-migration", "s03-operator.sh after-migration"]
+
+
+def _make(root: Path, *args: str, role: int) -> tuple[int, str, list[str]]:
+    """Runs a target with a stand-in for run-with-env.sh. ``role``: what the question "is the role there?" ends with."""
+    _tree(root, {"infra/local/.env": "", "run": STUB_OPERATOR_RUN, "calls": "",
+                 **dict.fromkeys(("bin/docker", "venv/python", "venv/pytest", "tests/.venv/bin/pytest", "tests/.venv/bin/python"),
+                                 "#!/bin/sh\n")})
+    for f in ("run", "bin/docker", "venv/python", "venv/pytest", "tests/.venv/bin/pytest", "tests/.venv/bin/python"):
+        (root / f).chmod(0o755)
+    env = {"PATH": f"{root / 'bin'}:{os.environ['PATH']}", "STUB_ROLE": str(role)}
+    r = subprocess.run(["make", "-s", "-f", str(REPO / "Makefile"), *args, "RUN=./run", "VENV=venv"], cwd=root, env=env,
+                       capture_output=True, text=True, timeout=60)
+    return r.returncode, r.stdout + r.stderr, (root / "calls").read_text(encoding="utf-8").splitlines()
+
+
+@pytest.mark.parametrize("args", [("migrate",), ("migrate", "DB=test"), ("migrate", "STACK=local"), ("test",)], ids=" ".join)
+@pytest.mark.parametrize("role", [3, 1], ids=["missing", "no-answer"])
+def test_local_stack_stops_before_it_changes_anything_if_the_monitor_role_is_not_there(
+    tmp_path: Path, args: tuple[str, ...], role: int
+) -> None:
+    code, out, calls = _make(tmp_path, *args, role=role)
+    assert code != 0 and "STOPPED, nothing was changed" in out, out
+    assert (S03_COMMAND in out and "S03-ratified.md section 2" in out) == (role == 3), out
+    assert not [c for c in calls if "operator" in c or "revenueos-migrate" in c or "pytest" in c], calls
+
+
+@pytest.mark.parametrize("args", [("migrate",), ("migrate", "DB=test"), ("test",)], ids=" ".join)
+def test_local_stack_never_calls_the_s03_operator_step_itself(tmp_path: Path, args: tuple[str, ...]) -> None:
+    _, out, calls = _make(tmp_path, *args, role=0)
+    assert [c for c in calls if "s02-operator.sh before-migration" in c], out
+    assert not [c for c in calls if "s03-operator" in c], calls
+
+
+def test_relay_once_gets_the_address_of_the_stack(tmp_path: Path) -> None:
+    code, out, calls = _make(tmp_path, "relay-once", role=0)
+    assert code == 0 and calls[-1].endswith("env REVENUEOS_TEMPORAL_ADDRESS=127.0.0.1:1 venv/revenueos-relay --once"), out
+
+
+def test_gate_stack_runs_the_operator_steps_in_order(tmp_path: Path) -> None:
+    code, out, calls = _make(tmp_path, "migrate", "STACK=gate", role=3)
+    steps = [s for c in calls for s in IN_ORDER if s in c]
+    assert code == 0 and steps == IN_ORDER, out + "\n".join(calls)
+    assert all("--dsns s03-operator " in c for c in calls if "s03-operator.sh" in c), calls
+    _, out, calls = _make(tmp_path / "suites", "test", "STACK=gate", role=3)
+    steps = [s for c in calls for s in IN_ORDER if s in c]
+    assert steps == [s for s in IN_ORDER if "upgrade" not in s], out + "\n".join(calls)
+
+
+@pytest.mark.parametrize("script", ["gate-a07.sh", "gate-s01.sh", "demo-s01.sh", "demo-s02.sh"])
+def test_disposable_stacks_run_the_operator_steps_in_order(script: str) -> None:
+    text = (REPO / "infra" / "local" / script).read_text(encoding="utf-8")
+    code = " ".join(line for line in text.replace("\\\n", " ").splitlines() if not line.lstrip().startswith("#"))
+    code = code.replace("s02-operator before-", "s02-operator.sh before-").replace("s02-operator after-", "s02-operator.sh after-")
+    code = code.replace("s03-operator before-", "s03-operator.sh before-").replace("s03-operator after-", "s03-operator.sh after-")
+    places = [code.find(step) for step in IN_ORDER]
+    assert -1 not in places and places == sorted(places), dict(zip(IN_ORDER, places, strict=True))
+    if script != "demo-s02.sh":  # that one has a project of its own
+        assert "--stack gate" in code and "--stack local" not in code
+
+
+def test_only_the_message_names_the_step_for_the_local_stack() -> None:
+    """The step itself is not looked at: it refuses there without the owner's word (test_s03_monitor_db.py)."""
+    scripts = [f for f in (REPO / "infra" / "local").glob("*.sh") if f.name != "s03-operator.sh"]
+    files = [REPO / "Makefile", *scripts, *(REPO / ".github").rglob("*.yml")]
+    named = [f"{f.name}: {line.strip()}" for f in files for line in f.read_text(encoding="utf-8").splitlines()
+             if "s03-operator" in line and "--stack local" in line]
+    assert len(named) == 1 and named[0].startswith("Makefile: echo ") and S03_COMMAND in named[0], named

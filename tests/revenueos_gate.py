@@ -4,8 +4,9 @@ QA-owned; imports no implementation code. Used by the root ``conftest.py`` in ga
 (``REVENUEOS_REQUIRE_IMPLEMENTATION=1``) only.
 
 The owner ruled (S01-ratified §8.5, Q-98 (SRQ-1)) that the edge-413 rows (S01-SEC-80 / Q-71 (Q-9) N5) may be a
-**named exclusion**, and extended it to S02 (S02-ratified §6, D-52); it ends with S02. The exact test IDs are listed in a gate configuration file
-(``tests/gate_exclusions.toml``) and reported as **EXCLUDED, never as passed**. Compensating control:
+**named exclusion**, and extended it to S02 (S02-ratified §6, D-52) and to S03 (S03-ratified §1, D-58); it ends with the S04
+gate record. The exact test IDs are listed in a gate configuration file (``tests/gate_exclusions.toml``)
+and reported as **EXCLUDED, never as passed**. Compensating control:
 the API's own byte-counted 64 KiB limit (S01-SEC-79). The exclusion **expires at the first non-local
 deployment or at G5, whichever comes first**. Every other BLOCKED check still fails in gate mode
 (SR-06 unchanged).
@@ -19,7 +20,8 @@ Fail-closed rules implemented here (each has a self-test in ``tests/ci/test_gate
    part is required when the function is parametrised). Wildcards (``*``, ``?``), whitespace, a bare
    module or function (prefix), ``::`` class paths and duplicates are refused.
 3. **Every field present and meaningful.** ``id``, ``row``, ``ruling`` (must cite S01-ratified §8.5
-   Q-98 (SRQ-1) and S02-ratified D-52; so must the file's own ``ruling``, and its ``stage`` must be ``S02``), ``compensating_control`` (must cite S01-SEC-79 and 64 KiB), ``expires`` (must name G5 and the
+   Q-98 (SRQ-1), S02-ratified D-52 and S03-ratified D-58; so must the file's own ``ruling``, and its ``stage``
+   must be ``S03``), ``compensating_control`` (must cite S01-SEC-79 and 64 KiB), ``expires`` (must name G5 and the
    first non-local deployment) and ``blocked_reason`` (the exact BLOCKED reason the test reports).
    Unknown keys are refused.
 4. **Run context = local.** "Non-local deployment" is detected, and the file is then INVALID (usage
@@ -30,12 +32,12 @@ Fail-closed rules implemented here (each has a self-test in ``tests/ci/test_gate
        socket.
 5. **Expiry markers** (any one makes the file INVALID):
      * ``docs/evidence/G5_GATE.md`` exists (G5 reached; a later G gate counts too);
-     * any ``docs/evidence/S<number>_GATE.md`` with a number >= 3 exists (``EXPIRES_AT_STAGE``; the exclusion is
-       for S01 and S02 only, D-52). An evidence directory such as ``s03_gate_<commit>`` counts as well;
+     * any ``docs/evidence/S<number>_GATE.md`` with a number >= 4 exists (``EXPIRES_AT_STAGE``; the exclusion is
+       for S01 to S03 only, D-58). An evidence directory such as ``s04_gate_<commit>`` counts as well;
      * a name in ``docs/evidence`` looks like a gate record, but its stage cannot be read (SR-106);
      * a name in ``docs/evidence`` is not plain ASCII, or is a symbolic link (SR-108).
-     Names are read at every level, in any case and with any number of digits: ``s3_gate.md`` is S03 (SR-106). Gate
-     logs such as ``gate-fi.log`` or ``gate_logs`` are not records, unless they name S03, G5 or later (SR-108);
+     Names are read at every level, in any case and with any number of digits: ``s4_gate.md`` is S04 (SR-106). Gate
+     logs such as ``gate-fi.log`` or ``gate_logs`` are not records, unless they name S04, G5 or later (SR-108);
      * any directory under ``infra/`` other than ``infra/local`` exists (non-local deployment
        configuration has been added to the repository);
      * the environment variable ``REVENUEOS_DEPLOYMENT_TARGET`` is set to anything (an operator marker
@@ -64,13 +66,13 @@ EXCLUSIONS_RELPATH = "tests/gate_exclusions.toml"
 # Rows the owner has ruled excludable -> (ruling reference, the ONE test function the entry may name).
 RULED_EXCLUSIONS: dict[str, tuple[str, str]] = {
     "S01-SEC-80": (
-        "S01-ratified.md §8.5 SRQ-1; S02-ratified.md §6 D-52",
+        "S01-ratified.md §8.5 SRQ-1; S02-ratified.md §6 D-52; S03-ratified.md §1 D-58",
         "tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1",
     ),
 }
 
-LAST_STAGE = "S02"  # D-52: the last stage the exclusion file is valid for
-EXPIRES_AT_STAGE = 3  # the gate record of this stage, or of any later one, ends the exclusion
+LAST_STAGE = "S03"  # D-58: the last stage the exclusion file is valid for
+EXPIRES_AT_STAGE = 4  # the gate record of this stage, or of any later one, ends the exclusion
 EXPIRES_AT_G = 5  # the same for the G gates
 
 # Names in docs/evidence, in lower case (SR-106, SR-108). A name whose stage is read by GATE_RECORD_RE is judged by its
@@ -139,12 +141,12 @@ def parse_exclusions(path: Path) -> ExclusionSet:
     if data.get("schema") != 1:
         raise ExclusionError(f"{path}: 'schema' must be 1")
     if data.get("stage") != LAST_STAGE:
-        raise ExclusionError(f"{path}: 'stage' must be \"{LAST_STAGE}\" (the SRQ-1 exclusion is for S01 and S02 only, D-52)")
+        raise ExclusionError(f"{path}: 'stage' must be \"{LAST_STAGE}\" (the SRQ-1 exclusion is for S01 to S03 only, D-58)")
     top_ruling = _need_str(data, "ruling", str(path))
     if "S01-ratified.md" not in top_ruling or "§8.5" not in top_ruling:
         raise ExclusionError(f"{path}: 'ruling' must cite S01-ratified.md §8.5 (SRQ-1)")
-    if not _cites_extension(top_ruling):
-        raise ExclusionError(f"{path}: 'ruling' must cite S02-ratified.md D-52 (the extension of SRQ-1 to S02)")
+    if not _cites_extensions(top_ruling):
+        raise ExclusionError(f"{path}: 'ruling' must cite S02-ratified.md D-52 and S03-ratified.md D-58 (the extensions of SRQ-1)")
     expiry = data.get("expiry")
     if not isinstance(expiry, dict) or set(expiry) != EXPIRY_KEYS:
         raise ExclusionError(f"{path}: [expiry] must hold exactly {sorted(EXPIRY_KEYS)}")
@@ -179,7 +181,7 @@ def parse_exclusions(path: Path) -> ExclusionSet:
             "S01-ratified.md" not in e.ruling
             or "§8.5" not in e.ruling
             or "SRQ-1" not in e.ruling
-            or not _cites_extension(e.ruling)
+            or not _cites_extensions(e.ruling)
         ):
             raise ExclusionError(f"{where}: 'ruling' must cite {ruling_ref}")
         if "S01-SEC-79" not in e.compensating_control or "64 KiB" not in e.compensating_control:
@@ -191,8 +193,12 @@ def parse_exclusions(path: Path) -> ExclusionSet:
     return ExclusionSet(path=path, sha256=hashlib.sha256(raw).hexdigest(), entries=tuple(entries))
 
 
-def _cites_extension(ruling: str) -> bool:
-    return "S02-ratified.md" in ruling and re.search(r"\bD-52\b", ruling) is not None
+def _cites_extensions(ruling: str) -> bool:
+    """Both extensions, each with its own record: D-52 for S02 and D-58 for S03."""
+    return all(
+        record in ruling and re.search(rf"\b{ruled}\b", ruling)
+        for record, ruled in (("S02-ratified.md", "D-52"), ("S03-ratified.md", "D-58"))
+    )
 
 
 def _check_id(nodeid: str, where: str) -> None:
@@ -237,7 +243,7 @@ def _stage_problem(shown: str, kind: str, number: int) -> str | None:
     if kind == "g":
         return f"{shown} exists: G5 reached (expiry)" if number >= EXPIRES_AT_G else None
     if number >= EXPIRES_AT_STAGE:
-        return f"{shown} exists: the exclusion is for S01 and S02 only (D-52) (expiry)"
+        return f"{shown} exists: the exclusion is for S01 to S03 only (D-58) (expiry)"
     return None
 
 
@@ -267,7 +273,7 @@ def _raise(error: OSError) -> None:
 
 
 def context_problems(env: dict[str, str], repo_root: Path) -> list[str]:
-    """Rules 4 and 5: why this run is not a local S01 or S02 run (empty list = the exclusions may apply)."""
+    """Rules 4 and 5: why this run is not a local run of S01 to S03 (empty list = the exclusions may apply)."""
     problems: list[str] = []
     profile = env.get("REVENUEOS_ENV")
     if profile not in LOCAL_PROFILES:

@@ -24,6 +24,7 @@ from fastapi.testclient import TestClient
 import revenueos_api.store as store_mod
 from revenueos_api.app import Runtime, create_app
 from revenueos_api.jsonlog import JsonFormatter
+from revenueos_persistence import goal_writes
 
 GOAL = uuid.UUID("019b1a00-5eed-7000-8000-000000000001")
 DB_NOW = datetime(2026, 12, 25, 10, 0, 0, 123456, tzinfo=UTC)
@@ -55,8 +56,8 @@ class StubDatabase:
         written: list[tuple[str, dict[str, Any]]] = []
 
         def execute(statement: Any, params: Any = None) -> _Result:
-            tables = {store_mod._INSERT_REQUEST_SQL: "goal_requests", store_mod._UPDATE_GOAL_SQL: "goals",
-                      store_mod._INSERT_LEDGER_SQL: "domain_events", store_mod._INSERT_OUTBOX_SQL: "outbox_events",
+            tables = {store_mod._INSERT_REQUEST_SQL: "goal_requests", goal_writes._UPDATE_GOAL_SQL: "goals",
+                      goal_writes._INSERT_LEDGER_SQL: "domain_events", goal_writes._INSERT_OUTBOX_SQL: "outbox_events",
                       store_mod._INSERT_AUDIT_SQL: "audit_log"}
             if statement in tables:
                 written.append((tables[statement], params))

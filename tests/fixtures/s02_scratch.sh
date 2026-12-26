@@ -20,10 +20,22 @@
 #                             the real infra/local/s02-operator.sh, unchanged.
 #   sql DB                    psql script on stdin, as the bootstrap superuser over the container's Unix socket (as the
 #                             operator steps do). Set-up, mutation and evidence only. Tests never get this DSN.
+#   monitor-before DB | monitor-after DB
+#                             the real infra/local/s03-operator.sh, unchanged (S03). Every migration needs the first one.
+#   drop-monitor-role         remove the monitor role from the whole cluster ("monitor-before was never run").
+#   temporal-up               the pinned Temporal dev server in the same project (S03): no UI, 127.0.0.1 only, own named
+#                             volume, and the same random port for the life of the cluster. Prints host:port.
+#   temporal-kill | temporal-start | temporal-pause | temporal-unpause
+#                             SIGKILL and start again with its data; freeze the process and let it go on.
+#   temporal-down             remove the server AND its volume ("the Temporal data is lost", W4b); temporal-up starts empty.
+#   temporal-cli ARGS...      the `temporal` command inside the container (workflow reset, terminate, ...).
 #   pg-kill | pg-start        SIGKILL to PostgreSQL of this cluster, and its start with WAL recovery (crash case K8).
 #   inspector DB              the D-06 inspector role (same attributes as create_inspector_role.sh) for DB.
-#   dsn app|relay|purge|inspector DB
+#   dsn app|relay|purge|monitor|inspector DB
 #                             print the connection string of a runtime role (never owner or superuser).
+#
+# REVENUEOS_S02_SCRATCH_SLOT=w10 names a second cluster, <REVENUEOS_FI_PROJECT>-s02-w10, for the one kill test that takes
+# minutes (W10) and runs beside the others. No other value is accepted.
 #
 # Refusals before any Docker call: REVENUEOS_FI_PROJECT unset or not ^revenueos-fi(-[a-z0-9]+)*$; a database name
 # other than ^s02_[a-z0-9_]{1,40}$; a reserved port (the dev and gate ports of fi_stack.sh, and the two port keys of
@@ -61,11 +73,14 @@ fi
 # this cluster on the parent's port (or volume). So every name that the env file below defines is dropped here.
 unset POSTGRES_HOST_PORT REVENUEOS_FI_PG_PORT REVENUEOS_FI_VOLUME POSTGRES_SUPERUSER POSTGRES_SUPERUSER_PASSWORD \
   REVENUEOS_OWNER_USER REVENUEOS_OWNER_PASSWORD REVENUEOS_APP_USER REVENUEOS_APP_PASSWORD REVENUEOS_RELAY_PASSWORD \
-  REVENUEOS_PURGE_PASSWORD REVENUEOS_INSPECTOR_PASSWORD REVENUEOS_DB REVENUEOS_TEST_DB
-PROJECT="$PARENT-s02"
+  REVENUEOS_PURGE_PASSWORD REVENUEOS_MONITOR_PASSWORD REVENUEOS_INSPECTOR_PASSWORD REVENUEOS_DB REVENUEOS_TEST_DB \
+  REVENUEOS_FI_TEMPORAL_PORT
+case "${REVENUEOS_S02_SCRATCH_SLOT:-}" in ""|w10) ;; *) die "REVENUEOS_S02_SCRATCH_SLOT must be unset or w10" ;; esac
+PROJECT="$PARENT-s02${REVENUEOS_S02_SCRATCH_SLOT:+-$REVENUEOS_S02_SCRATCH_SLOT}"
 STATE="$ROOT/build/fi/$PROJECT"
 ENVF="$STATE/compose.env"
 VOLUME="${PROJECT}_pgdata"
+TEMPORAL_VOLUME="${VOLUME}_temporal"
 BASE=infra/local/docker-compose.yml
 compose() { docker compose -p "$PROJECT" -f "$BASE" -f tests/fixtures/fi/docker-compose.fi.yml --env-file "$ENVF" "$@"; }
 cfg() { sed -n "s/^$1=//p" "$ENVF"; }
@@ -81,12 +96,31 @@ super() { # $1 database; script on stdin
     exec psql -X -q -A -t -v ON_ERROR_STOP=1 --username "${POSTGRES_USER:?}" --dbname "$1"' _ "$1"
 }
 url() { printf 'postgresql://%s:%s@127.0.0.1:%s/%s' "$1" "$2" "$(cfg POSTGRES_HOST_PORT)" "$3"; }
-operator() { # $1 step, $2 database
-  local relay_pw purge_pw
-  relay_pw="$(cfg REVENUEOS_RELAY_PASSWORD)"; purge_pw="$(cfg REVENUEOS_PURGE_PASSWORD)"
+operator() { # $1 script, $2 step, $3 database; each step gets only the passwords it sets
+  local -a passwords=()
+  local name
+  case "$1/$2" in
+    s02-operator.sh/*) for name in REVENUEOS_RELAY_PASSWORD REVENUEOS_PURGE_PASSWORD; do passwords+=("$name=$(cfg "$name")"); done ;;
+    s03-operator.sh/before-migration) passwords=("REVENUEOS_MONITOR_PASSWORD=$(cfg REVENUEOS_MONITOR_PASSWORD)") ;;
+  esac
   REVENUEOS_ENV=test COMPOSE_PROJECT_NAME="$PROJECT" REVENUEOS_COMPOSE_FILE="$BASE" REVENUEOS_COMPOSE_ENV_FILE="$ENVF" \
-    REVENUEOS_DB=revenueos REVENUEOS_TEST_DB="$2" REVENUEOS_OPERATOR_DB="$2" \
-    REVENUEOS_RELAY_PASSWORD="$relay_pw" REVENUEOS_PURGE_PASSWORD="$purge_pw" infra/local/s02-operator.sh "$1"
+    REVENUEOS_DB=revenueos REVENUEOS_TEST_DB="$3" REVENUEOS_OPERATOR_DB="$3" env "${passwords[@]}" "infra/local/$1" "$2"
+}
+remove_volume() { # $1 name: only a volume of this project
+  local label
+  docker volume inspect "$1" >/dev/null 2>&1 || return 0
+  label="$(docker volume inspect -f '{{index .Labels "com.docker.compose.project"}}' "$1")"
+  [[ "$label" == "$PROJECT" ]] || die "volume $1 is not owned by $PROJECT; not removed"
+  docker volume rm "$1" >/dev/null
+}
+temporal() { compose --profile workflow "$@" >/dev/null 2>&1 || die "Temporal of $PROJECT: $1 failed"; }
+free_port() { # prints a port outside the reserved ones; the system may offer 55432 while the local stack is stopped
+  local port
+  for _ in $(seq 1 50); do
+    port="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')" || return 1
+    if usable_port "$port"; then echo "$port"; return 0; fi
+  done
+  return 1
 }
 migrate() { # $1 database, $2 PYTHONPATH or "", then the arguments
   local dsn db="$1" path="$2"; shift 2
@@ -101,14 +135,11 @@ case "$CMD" in
     [[ -x .venv/bin/revenueos-migrate ]] || die "root .venv incomplete (make bootstrap)"
     [[ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT")" ]] || die "$PROJECT exists; run down first"
     docker volume inspect "$VOLUME" >/dev/null 2>&1 && die "volume $VOLUME exists; run down first"
-    port="${REVENUEOS_S02_SCRATCH_PORT:-}"
-    for _ in $(seq 1 50); do  # the system may offer 55432 while the local stack is stopped: draw again
-      if usable_port "$port"; then break; fi
-      port="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')" || die "no free port"
-    done
-    usable_port "$port" || die "no free port outside the reserved ones"
+    docker volume inspect "$TEMPORAL_VOLUME" >/dev/null 2>&1 && die "volume $TEMPORAL_VOLUME exists; run down first"
+    port="${REVENUEOS_S02_SCRATCH_PORT:-$(free_port)}" && usable_port "$port" || die "no free port outside the reserved ones"
+    temporal_port="$(free_port)" && [[ "$temporal_port" != "$port" ]] || die "no free port for Temporal"
     declare -A gen=()
-    for name in SUPERUSER OWNER APP RELAY PURGE INSPECTOR; do
+    for name in SUPERUSER OWNER APP RELAY PURGE MONITOR INSPECTOR; do
       value="$(python3 -I -c 'import secrets; print("fi-" + secrets.token_hex(20))')" || die "password generation failed ($name)"
       [[ "$value" =~ ^fi-[0-9a-f]{40}$ ]] || die "generated password for $name has the wrong form"
       gen[$name]="$value"
@@ -120,6 +151,7 @@ $HEADER
 POSTGRES_HOST_PORT=$port
 REVENUEOS_FI_PG_PORT=$port
 REVENUEOS_FI_VOLUME=$VOLUME
+REVENUEOS_FI_TEMPORAL_PORT=$temporal_port
 POSTGRES_SUPERUSER=revenueos_local_superuser
 POSTGRES_SUPERUSER_PASSWORD=${gen[SUPERUSER]}
 REVENUEOS_OWNER_USER=revenueos_owner
@@ -128,6 +160,7 @@ REVENUEOS_APP_USER=revenueos_app
 REVENUEOS_APP_PASSWORD=${gen[APP]}
 REVENUEOS_RELAY_PASSWORD=${gen[RELAY]}
 REVENUEOS_PURGE_PASSWORD=${gen[PURGE]}
+REVENUEOS_MONITOR_PASSWORD=${gen[MONITOR]}
 REVENUEOS_INSPECTOR_PASSWORD=${gen[INSPECTOR]}
 REVENUEOS_DB=revenueos
 REVENUEOS_TEST_DB=revenueos_test
@@ -138,14 +171,10 @@ EOF
     echo "s02_scratch: $PROJECT ready on 127.0.0.1:$port"
     ;;
   down)
-    if [[ -f "$ENVF" ]]; then need_state; compose down --remove-orphans >/dev/null 2>&1 || true; fi
-    if docker volume inspect "$VOLUME" >/dev/null 2>&1; then
-      label="$(docker volume inspect -f '{{index .Labels "com.docker.compose.project"}}' "$VOLUME")"
-      [[ "$label" == "$PROJECT" ]] || die "volume $VOLUME is not owned by $PROJECT; not removed"
-      docker volume rm "$VOLUME" >/dev/null
-    fi
+    if [[ -f "$ENVF" ]]; then need_state; compose --profile workflow down --remove-orphans >/dev/null 2>&1 || true; fi
+    remove_volume "$VOLUME"; remove_volume "$TEMPORAL_VOLUME"
     left="$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" | wc -l)"
-    left_v="$(docker volume ls -q --filter "name=^${VOLUME}\$" | wc -l)"
+    left_v="$(docker volume ls -q --filter "name=^${VOLUME}(_temporal)?\$" | wc -l)"
     [[ -f "$ENVF" ]] && { shred -u "$ENVF" 2>/dev/null || true; }
     rm -rf "$STATE"
     echo "s02_scratch: down $PROJECT containers=$left volumes=$left_v"
@@ -160,7 +189,7 @@ EOF
 CREATE DATABASE $1 OWNER revenueos_owner TEMPLATE $template;
 REVOKE ALL ON DATABASE $1 FROM PUBLIC;
 GRANT CONNECT ON DATABASE $1 TO revenueos_app;
-SELECT format('GRANT CONNECT ON DATABASE $1 TO %I', rolname) FROM pg_roles WHERE rolname IN ('revenueos_relay', 'revenueos_purge') \gexec
+SELECT format('GRANT CONNECT ON DATABASE $1 TO %I', rolname) FROM pg_roles WHERE rolname IN ('revenueos_relay', 'revenueos_purge', 'revenueos_monitor') \gexec
 EOF
     ;;
   migrate)
@@ -178,17 +207,32 @@ EOF
     [[ "$removed" == 4 ]] || die "expected to remove 4 statements from the copy, removed $removed: migration 0003 changed, review this fixture"
     migrate "$1" "$copy" upgrade head
     ;;
-  drop-s02-roles)
+  drop-s02-roles|drop-monitor-role)
     need_state
+    [[ "$CMD" == drop-s02-roles ]] && roles="'revenueos_relay', 'revenueos_purge'" || roles="'revenueos_monitor'"
     dbs="$(super postgres <<<"SELECT datname FROM pg_database WHERE datallowconn AND datname <> 'template1' ORDER BY 1")"
     for db in $dbs; do
-      super "$db" <<<"SELECT format('DROP OWNED BY %I', rolname) FROM pg_roles WHERE rolname IN ('revenueos_relay', 'revenueos_purge') \\gexec"
+      super "$db" <<<"SELECT format('DROP OWNED BY %I', rolname) FROM pg_roles WHERE rolname IN ($roles) \\gexec"
     done
-    super postgres <<<"DROP ROLE IF EXISTS revenueos_relay, revenueos_purge;"
+    super postgres <<<"DROP ROLE IF EXISTS ${roles//\'/};"
     ;;
-  step-a) need_db "${1:-}"; need_state; operator before-migration "$1" ;;
-  step-b) need_db "${1:-}"; need_state; operator after-migration "$1" ;;
-  check-events) need_db "${1:-}"; need_state; operator check-events "$1" ;;
+  step-a) need_db "${1:-}"; need_state; operator s02-operator.sh before-migration "$1" ;;
+  step-b) need_db "${1:-}"; need_state; operator s02-operator.sh after-migration "$1" ;;
+  check-events) need_db "${1:-}"; need_state; operator s02-operator.sh check-events "$1" ;;
+  monitor-before) need_db "${1:-}"; need_state; operator s03-operator.sh before-migration "$1" ;;
+  monitor-after) need_db "${1:-}"; need_state; operator s03-operator.sh after-migration "$1" ;;
+  temporal-up)
+    need_state
+    docker volume inspect "$TEMPORAL_VOLUME" >/dev/null 2>&1 && die "Temporal of $PROJECT exists; run temporal-down first"
+    temporal up -d --wait --wait-timeout 120 temporal
+    echo "127.0.0.1:$(cfg REVENUEOS_FI_TEMPORAL_PORT)"
+    ;;
+  temporal-kill) need_state; temporal kill -s SIGKILL temporal ;;
+  temporal-start) need_state; temporal up -d --no-recreate --wait --wait-timeout 120 temporal ;;
+  temporal-pause) need_state; temporal pause temporal ;;
+  temporal-unpause) need_state; temporal unpause temporal ;;
+  temporal-down) need_state; temporal rm -s -f temporal; remove_volume "$TEMPORAL_VOLUME" ;;
+  temporal-cli) need_state; compose --profile workflow exec -T temporal temporal "$@" --address 127.0.0.1:7233 ;;
   pg-kill) need_state; compose kill -s SIGKILL postgres >/dev/null 2>&1 || die "PostgreSQL of $PROJECT not killed" ;;
   pg-start) need_state; compose up -d --wait --wait-timeout 180 postgres >/dev/null 2>&1 || die "PostgreSQL of $PROJECT did not start" ;;
   inspector) # the password passes on stdin, never on a command line
@@ -211,8 +255,9 @@ EOF
       app) url revenueos_app "$(cfg REVENUEOS_APP_PASSWORD)" "$2" ;;
       relay) url revenueos_relay "$(cfg REVENUEOS_RELAY_PASSWORD)" "$2" ;;
       purge) url revenueos_purge "$(cfg REVENUEOS_PURGE_PASSWORD)" "$2" ;;
+      monitor) url revenueos_monitor "$(cfg REVENUEOS_MONITOR_PASSWORD)" "$2" ;;
       inspector) url revenueos_qa_inspector "$(cfg REVENUEOS_INSPECTOR_PASSWORD)" "$2" ;;
-      *) die "dsn: only app, relay, purge or inspector" ;;
+      *) die "dsn: only app, relay, purge, monitor or inspector" ;;
     esac
     ;;
   *) die "unknown command '${CMD}' (see the header)" ;;

@@ -11,7 +11,7 @@ license = { text = "Proprietary" }
 # Exact pins only (A-11). Transitive pins live in uv.lock. No HTTP, message or model
 # library; temporalio talks to the local Temporal server only.
 dependencies = [
-    "revenueos-contracts==0.4.0",
+    "revenueos-contracts==0.5.0",
     "revenueos-persistence==0.1.0",
     "revenueos-orchestrator==0.1.0",
     "temporalio==1.38.0",  # the same pin as packages/orchestrator

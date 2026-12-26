@@ -1,4 +1,5 @@
 """S02-SEC-30 ... S02-SEC-34: the state table, versions, races and client authority (D-28, D-34, D-45, D-46). GATE.
+Rows 30 and 31 as re-issued for D-55 in S03_SECURITY_TEST_LIST.md section 5.1.
 
 The states an API client can reach (accepted, paused, cancelled) are tested end to end. The other seven need
 fixture goals (``_fixture_goals.py``, approved in S02_SECURITY_REVIEW section 13): "integration on a fixture
@@ -32,7 +33,7 @@ _OPEN = {"pause": "+paused", "resume": "goal_not_paused", "cancel": "+cancelled"
 _CLOSED = dict.fromkeys(COMMANDS, "goal_closed")
 TABLE = {
     "accepted": _OPEN, "planning": _OPEN, "running": _OPEN, "awaiting_approval": _OPEN, "blocked": _OPEN,
-    "paused": {"pause": "=", "resume": "interrupted_status_not_resumable", "cancel": "+cancelled"},
+    "paused": {"pause": "=", "resume": "+accepted", "cancel": "+cancelled"},
     "paused_budget": {"pause": "paused_budget_pause_refused", "resume": "paused_budget_resume_unavailable", "cancel": "+cancelled"},
     "completed": _CLOSED, "failed": _CLOSED, "cancelled": _CLOSED | {"cancel": "="},
 }
@@ -96,9 +97,9 @@ def check_cell(cast: Cast, inspector, tenant, goal: str, version: int, status: s
 
 @sec(30)
 def test_the_table_has_30_cells() -> None:
-    """Guard of the table above: 12 applied, 2 no change, 15 refused, 1 decided by the interrupted status."""
+    """Guard of the table above. ``paused`` x ``resume`` is a goal paused in ``accepted`` (D-55)."""
     kinds = Counter(v[0] if v[0] in "+=" else "refused" for row in TABLE.values() for v in row.values())
-    assert kinds == {"+": 12, "=": 2, "refused": 16}
+    assert kinds == {"+": 13, "=": 2, "refused": 15}
 
 
 @sec(30)
@@ -137,28 +138,43 @@ def test_state_table_fixture_goals(env, cast: Cast, inspector, tenants, status, 
 
 @sec(31)
 def test_resume_after_pausing_an_accepted_goal(cast: Cast, inspector, tenants) -> None:
-    """S02-SEC-31 (D-28, NEG-17): refused; a second pause does not touch the stored status; cancel works."""
+    """S02-SEC-31 (D-55, NEG-17): applied once, back to ``accepted``, for a person who may resume. The second pause before it
+    does not touch the stored status, a second resume after it is refused, and cancel still works."""
     own, goal = cast.own, cast.goal()
     applied(own.send(goal, command_body("pause")), status="paused", version=2)
     with watch(inspector, goal) as w:
-        before = own.send(goal, command_body("resume", 2))
         again = own.send(goal, command_body("pause", 2))
-        after = own.send(goal, command_body("resume", 2))
+        supervisor = cast.sup.send(goal, command_body("resume", 2))
     assert again.status_code == 200 and again.json()["event_id"] is None
-    for r in (before, after):
-        assert_one_error(r, 409, "invalid_transition")
+    assert_one_error(supervisor, 403, "forbidden")
     assert w.after["goals"] == w.before["goals"]
-    assert sorted(r["refusal_reason"] or r["outcome"] for r in w.new_audit()) == [
-        "interrupted_status_not_resumable", "interrupted_status_not_resumable", "no_change"]
+    assert sorted(r["refusal_reason"] or r["outcome"] for r in w.new_audit()) == ["no_change", "step_up_unavailable"]
     assert inspector.query(FROZEN, (uuid.UUID(goal),)) == [("paused", "accepted", 2)]
-    applied(own.send(goal, command_body("cancel", 2)), status="cancelled", version=3)
-    assert inspector.query(FROZEN, (uuid.UUID(goal),)) == [("cancelled", None, 3)]
+
+    with watch(inspector, goal) as w:
+        data = applied(own.send(goal, command_body("resume", 2)), status="accepted", version=3)
+    assert inspector.query(FROZEN, (uuid.UUID(goal),)) == [("accepted", None, 3)]
+    assert (w.new_rows("domain_events"), w.new_rows("outbox_events")) == (1, 1)
+    (record,) = w.new_audit()
+    assert (record["outcome"], record["from_status"], record["to_status"], record["event_id"]) == (
+        "applied", "paused", "accepted", data["event_id"])
+    events = inspector.query("SELECT event_type, actor_type::text, payload->>'from_status', payload->>'to_status' FROM domain_events "
+                             "WHERE id = %s", (uuid.UUID(data["event_id"]),))
+    assert events == [("goal.resumed", "human", "paused", "accepted")]
+
+    with watch(inspector, goal) as w:
+        assert_one_error(own.send(goal, command_body("resume", 3)), 409, "invalid_transition")
+    w.unchanged()
+    w.audit((tenants.a, "goal_not_paused"))
+    applied(own.send(goal, command_body("cancel", 3)), status="cancelled", version=4)
+    assert inspector.query(FROZEN, (uuid.UUID(goal),)) == [("cancelled", None, 4)]
 
 
 @sec(31)
 @pytest.mark.parametrize(("interrupted", "ok"), [("planning", True), ("running", True), ("awaiting_approval", False), ("blocked", False)])
 def test_resume_follows_the_interrupted_status(env, cast: Cast, inspector, tenants, interrupted, ok) -> None:
-    """S02-SEC-31 (D-45, NEG-18, NEG-20) on fixture goals: the only place where a resume succeeds in S02."""
+    """S02-SEC-31 (D-45, NEG-18, NEG-20) on fixture goals. D-55 changes nothing here: a pause in ``awaiting_approval``
+    or ``blocked`` stays refused."""
     goal, own = fixture_goal(env.app_database_url, tenants.a, "paused", interrupted), cast.own
     again = own.send(goal, command_body("pause", VERSION))
     assert again.status_code == 200 and (again.json()["event_id"], again.json()["row_version"]) == (None, VERSION)

@@ -37,6 +37,7 @@ KILLS = {
     "relay_kill_before_claim": ((0, False, 0, False), 1),
     "relay_kill_before_claim_commit": ((0, False, 0, False), 1),
     "relay_kill_after_claim": ((1, True, 0, False), 2),
+    "relay_kill_after_signal": ((1, True, 0, False), 2),  # S03: Temporal knows, nothing is in the database
     "consumer_kill_before_commit": ((1, True, 0, False), 2),
     "relay_kill_after_deliver": ((1, True, 1, False), 2),
     "relay_kill_before_ack_commit": ((1, True, 1, False), 2),
@@ -119,8 +120,8 @@ def test_poison_event_costs_the_others_one_attempt(bench: Bench) -> None:
         goal = history(bench, cast, versions=2)
         good = bench.event_of(cast.goal("b"))
     bad, held = bench.event_of(goal, 1), bench.event_of(goal, 2)
-    fault = {"REVENUEOS_FAULT_INJECT": "relay_poison_kill", "REVENUEOS_FAULT_EVENT_ID": bad, "REVENUEOS_RELAY_MAX_ATTEMPTS": 3}
-    for n in range(1, 4):
+    fault = {"REVENUEOS_FAULT_INJECT": "relay_poison_kill", "REVENUEOS_FAULT_EVENT_ID": bad}
+    for n in range(1, 9):
         assert bench.relay(**fault).rc == KILLED
         assert bench.queue()[bad].attempts == n
         bench.end_leases()
@@ -129,7 +130,7 @@ def test_poison_event_costs_the_others_one_attempt(bench: Bench) -> None:
     swept = [(r["event_id"], r["alert"]) for r in last.of("delivery") if r["outcome"] == "sweep_quarantined"]
     assert swept == [(bad, "event_quarantined")]
     q = bench.queue()
-    assert (q[bad].quarantine, q[bad].attempts) == ("attempts_exhausted", 3)
+    assert (q[bad].quarantine, q[bad].attempts) == ("attempts_exhausted", 8)
     assert (q[good].published, q[good].attempts) == (True, 2)
     assert (q[held].published, q[held].attempts) == (False, 0)
     assert [k[2] for k in bench.inbox()] == [good]
@@ -215,30 +216,64 @@ def test_purge_killed_before_commit_deletes_nothing(bench: Bench) -> None:
     assert bench.db.one("SELECT count(*) FROM goal_requests") == "0"
 
 
-@pytest.mark.parametrize("settings", [
-    pytest.param({}, id="normal-lease"),
-    # A delivery takes about as long as this lease, so events need more attempts than the normal limit (design 10.8).
-    pytest.param({"REVENUEOS_RELAY_TEST_LEASE_MS": 20, "REVENUEOS_RELAY_MAX_ATTEMPTS": 50, "REVENUEOS_RELAY_BACKOFF_CAP_S": 1},
-                 id="lease-20ms"),
-])
-def test_four_relays_during_writes(bench: Bench, settings: dict) -> None:
-    """N-32: 16 goals with 9 versions each, of two tenants, written while four relays run. One effect per event, in
-    version order; deliveries at most the attempts; nothing quarantined."""
-    with bench.api() as cast:
+MOST_THEFTS = 40
+# Up to 40 times: wait for a live lease, and end all there are. In one session, because a new one for each time is too slow to meet
+# many. A minute ago and not now(): an acknowledgement compares with the start of its own transaction, which may be a little earlier.
+END_LEASES = f"""
+CREATE TABLE public.qa_ended (n int);
+DO $$
+DECLARE ended int; latest timestamptz := clock_timestamp() + interval '60 seconds';
+BEGIN
+  WHILE (SELECT count(*) FROM public.qa_ended) < {MOST_THEFTS} AND clock_timestamp() < latest LOOP
+    UPDATE outbox_events SET claimed_until = clock_timestamp() - interval '1 minute'
+     WHERE claimed_until > clock_timestamp() AND published_at IS NULL;
+    GET DIAGNOSTICS ended = ROW_COUNT;
+    IF ended > 0 THEN INSERT INTO public.qa_ended VALUES (ended); END IF;
+    COMMIT;
+    PERFORM pg_sleep(CASE WHEN ended > 0 THEN 0.1 ELSE 0.002 END);
+  END LOOP;
+END $$;
+"""
+
+
+@pytest.mark.parametrize("lost_leases", [False, True], ids=["normal-lease", "lost-leases"])
+def test_four_relays_during_writes(bench: Bench, lost_leases: bool) -> None:
+    """N-32: 16 goals with 9 versions each, of two tenants, written while four relays run. One effect per event, in version order;
+    every attempt has one recorded end; nothing quarantined.
+
+    ``lost-leases``: again and again, all leases of the moment end in the database while their relays are still at work, so another
+    relay takes the event over in the middle of a delivery. Before, a lease of 20 ms did this. On a busy machine check and
+    acknowledgement did not fit into it, and events used up all 50 attempts. Now the speed does not matter: one end of all leases
+    costs an event at most one attempt, so with 40 of them and a limit of 50 nothing can be quarantined."""
+    settings = {"REVENUEOS_RELAY_MAX_ATTEMPTS": 50, "REVENUEOS_RELAY_BACKOFF_CAP_S": 1} if lost_leases else {}
+
+    def finished() -> bool:
+        """Also at the first quarantine: it holds back later versions for good, so waiting for them would only hide it."""
+        q = bench.queue().values()
+        return any(e.quarantine for e in q) or all(e.published for e in q)
+
+    with bench.api() as cast, ThreadPoolExecutor(5) as pool:
         relays = [bench.start_relay(REVENUEOS_RELAY_POLL_INTERVAL_MS=10, **settings) for _ in range(4)]
         try:
             for r in relays:
                 r.wait_for('"startup"')
-            with ThreadPoolExecutor(4) as pool:
-                goals = list(pool.map(lambda i: history(bench, cast, tenant="ab"[i % 2], versions=9), range(16)))
-            _until(lambda: all(e.published or e.quarantine for e in bench.queue().values()), 120)
+            thief = pool.submit(bench.db.sql, END_LEASES) if lost_leases else None
+            writes = [pool.submit(history, bench, cast, tenant="ab"[i % 2], versions=9) for i in range(16)]
+            goals = [w.result() for w in writes]
+            _until(finished, 120)
+            if thief:
+                thief.result(timeout=90)
         finally:
             runs = [r.stop() for r in relays]
+    ended = [int(n) for (n,) in bench.db.sql("SELECT n FROM public.qa_ended")] if lost_leases else []
     assert [r.rc for r in runs] == [0] * 4
     q = bench.queue()
+    assert not [e for e in q.values() if e.quarantine], "an event was quarantined"
     assert len(q) == 9 * 16 and {e.goal for e in q.values()} == set(goals)
     bench.delivered_exactly_once()
     outcomes = sum((r.outcomes() for r in runs), Counter())
-    assert outcomes["acknowledged"] == len(q) and set(outcomes) <= {"acknowledged", "lease_lost"}, outcomes
-    assert sum(outcomes.values()) <= sum(e.attempts for e in q.values())
+    assert outcomes == Counter(acknowledged=len(q)) + Counter(lease_lost=sum(ended)), (outcomes, ended)
+    assert sum(outcomes.values()) == sum(e.attempts for e in q.values()) and max(e.attempts for e in q.values()) <= 1 + len(ended)
+    assert not lost_leases or sum(ended) >= 20, f"too few leases were lost to show anything: {ended}"
     assert sum(1 for r in runs if r.outcomes()["acknowledged"]) >= 2, "only one relay worked: nothing ran at the same time"
+    print(f"leases ended: {sum(ended)} in {len(ended)} times, most attempts {max(e.attempts for e in q.values())}, {dict(outcomes)}")

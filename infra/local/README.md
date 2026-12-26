@@ -11,12 +11,13 @@ provisions cloud resources, and nothing here may be pointed at staging, pilot or
 
 | File | Purpose |
 |---|---|
-| `docker-compose.yml` | PostgreSQL 17 (always on); Temporal dev server (profile `workflow`). Images pinned by tag **and digest** |
+| `docker-compose.yml` | PostgreSQL 17 (always on); Temporal dev server (profile `workflow`, or `workflow-ui` with its web page). Images pinned by tag **and digest** |
 | `docker-compose.gate.yml` | Gate/CI override: project `revenueos-gate`, tmpfs data (blank every run), port 55433, connection logging (H-SEC-10) |
 | `.env.example` | `example-*` placeholder values only. Copy to `.env` (git-ignored via `infra/local/.gitignore`) |
 | `db/init/10-roles-and-databases.sh` | One-time bootstrap on an empty volume: owner role, app role, `revenueos` + `revenueos_test` DBs |
 | `run-with-env.sh` | Runs one command with the stack's environment; derives the role-named DB URLs and exports only those requested (`--dsns`) |
 | `s02-operator.sh` | Operator steps for the S02 roles: `before-migration` (step A), `after-migration` (step B), `check-events` (held events of every tenant), see [S02 roles](#s02-roles-operator-steps) |
+| `s03-operator.sh` | Operator steps for the S03 role: `before-migration` and `after-migration`, see [S03](#s03-monitor-role-temporal-and-the-workers) |
 | `gate-a07.sh` | The A-07 gate harness (`make gate-a07`; run order in `docs/architecture/A07_RLS_DESIGN.md` §8.2) |
 | `audit_pg_connections.py` | S01-SEC-19 superuser-use audit of a gate/CI connection log (with `--self-test`); SR-12 operator-session counts and windows |
 | `rotate-local-passwords.sh` (+ `rotate_local_passwords.py`) | `make rotate-local-passwords`: replace stale local role passwords in `.env` and apply them to the running local cluster (Q-83 (ADR 1)) |
@@ -24,11 +25,13 @@ provisions cloud resources, and nothing here may be pointed at staging, pilot or
 | `gate_preload.py` | Gate step: one accepted `POST /v1/goals` per tenant through the real API (non-vacuity rows) |
 | `demo-s01.sh` (+ `demo_s01.py`) | `make demo` (ROS-009): the S01 demonstration on the gate stack, see [Demo](#demo-make-demo-ros-009) |
 | `demo-s02.sh` | `make demo-s02`: the S02 demonstration on its own throwaway stack, see [S02 demo](#s02-demo-make-demo-s02) |
+| `demo-s03.sh` | `make demo-s03`: the S03 demonstration on its own throwaway stack, see [S03 demo](#s03-demo-make-demo-s03) |
 
 | Service | Image (exact tag) | Host address | Profile | First needed |
 |---|---|---|---|---|
 | `postgres` | `mirror.gcr.io/library/postgres:17.12-bookworm@sha256:1eff563f…` | `127.0.0.1:55432` (gate: 55433) | (default) | S01 |
-| `temporal` | `mirror.gcr.io/temporalio/temporal:1.10.2@sha256:ab03d4a3…` (`server start-dev`, SQLite) | gRPC `127.0.0.1:57233`, UI `http://127.0.0.1:58233` | `workflow` | S03 |
+| `temporal` | `mirror.gcr.io/temporalio/temporal:1.10.2@sha256:ab03d4a3…` (`server start-dev`, SQLite) | `127.0.0.1:57233` | `workflow` (no web page) | S03 |
+| `temporal-ui` | the same image and the same data | `127.0.0.1:57233`, web page `http://127.0.0.1:58233` | `workflow-ui` | S03, only if you want to look. Not together with `temporal` |
 
 Non-standard host ports (55432, 57233, …) avoid colliding with services already running on a developer machine.
 
@@ -58,11 +61,11 @@ docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env ps 
 docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env exec postgres \
   pg_isready -h 127.0.0.1 -p 5432 -d revenueos
 
-# Optional service (not used in S01)
+# Temporal (needed from S03 on; `make up PROFILE=workflow` starts both)
 docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env --profile workflow up -d temporal
 
 # Stop. Containers are removed; named volumes (your data) are KEPT.
-docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env --profile workflow down
+docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env --profile workflow --profile workflow-ui down
 ```
 
 If no env file is supplied (and `infra/local/.env` does not exist), Compose **fails closed**: every credential
@@ -114,17 +117,18 @@ or written there by the demo.
 ## S02 demo (`make demo-s02`)
 
 Shows what S02 added: pausing and cancelling a goal, the list of events, the audit records, and the delivery of
-events, also after a crash. It also shows that resuming a goal is refused: that comes with S03. All companies and goals in it are made up. Nothing is sent to anyone.
+events, also after a crash. A paused goal is resumed, and a cancelled one is not. All companies and goals in it are made up. Nothing is sent to anyone.
 
 **What it needs.** Docker must be running, and the project must be set up once. You do not need an `.env` file.
 
 ```bash
 make bootstrap    # once
-make demo-s02     # about 20 seconds; the first run also downloads the PostgreSQL image
+make demo-s02     # about 20 seconds before S03, not measured since; the first run also downloads two images
 ```
 
-**What it touches.** It starts its own temporary database (project `revenueos-demo-s02`), uses it only for this run,
-and removes it at the end. Your local database is not touched and can keep running.
+**What it touches.** It starts its own temporary database and its own temporary Temporal (project `revenueos-demo-s02`),
+uses them only for this run, and removes them at the end. The events are delivered to that Temporal. No worker runs, so
+nobody works on the goals. Your local database and your local Temporal are not touched and can keep running.
 
 **How to read it.** Each check shows what was done, what was expected and what happened. The last line is the result:
 
@@ -152,6 +156,21 @@ make demo-s02
 
 If it says that another `make demo-s02` is running, wait a minute and try again.
 
+## S03 demo (`make demo-s03`)
+
+Shows what S03 added: goals are worked on by themselves, also after a crash and a pause, a passed deadline ends a goal,
+and the monitor finds nothing wrong. All companies and goals in it are made up. Nothing is sent to anyone.
+
+```bash
+make bootstrap    # once
+make demo-s03     # about 70 seconds
+```
+
+It starts its own throwaway database and Temporal (project `revenueos-demo-s03`) and removes them at the end. It needs
+Docker, but no `.env` file and no approval for your own stack, which it does not touch. The last line is
+`DEMO RESULT: PASS` or `DEMO RESULT: FAIL`; details are in `build/demo-s03/`. Reading it, stopping it and starting again
+after a power cut work as described for the S02 demo above.
+
 ## Connecting
 
 | Who | Role | DSN variable in `.env.example` | Rights |
@@ -160,11 +179,12 @@ If it says that another `make demo-s02` is running, wait a minute and try again.
 | API, workers, app-role tests | `revenueos_app` | `REVENUEOS_APP_DATABASE_URL` | CONNECT + schema USAGE; SELECT/INSERT/UPDATE on owner-created tables and sequences via default privileges. No CREATE, no TEMP, no DELETE/TRUNCATE by default, NOBYPASSRLS, not an owner |
 | Relay process only (S02, D-26) | `revenueos_relay` | `REVENUEOS_RELAY_DATABASE_URL` | Unpublished rows of `outbox_events` only: SELECT on 15 columns, UPDATE on 9. No other table |
 | Purge command only (S02, D-37) | `revenueos_purge` | `REVENUEOS_PURGE_DATABASE_URL` | DELETE of expired `goal_requests` rows. No SELECT |
+| Monitor process only (S03, D-53) | `revenueos_monitor` | `REVENUEOS_MONITOR_DATABASE_URL` | SELECT on IDs, states and times of all tenants; no goal text, no writing |
 | QA inspection (D-06, test fixture) | `revenueos_qa_inspector` | `REVENUEOS_INSPECTOR_DATABASE_URL` | BYPASSRLS, read-only, `revenueos_test` only; created by `tests/fixtures/create_inspector_role.sh` (Q-61 (ADR-Q2)), never by a migration |
 | Container entrypoint and Q-61 (ADR-Q2) step only | `revenueos_local_superuser` | — | Superuser, Unix socket inside the container only. Applications and tests must not connect as it |
 
-Exactly five DB URL variables exist, named by **role** (three from S01-ratified §8.2, relay and purge from
-S02-ratified §5). The environment selects the value
+Exactly six DB URL variables exist, named by **role** (three from S01-ratified §8.2, relay and purge from
+S02-ratified §5, monitor from S03-ratified §2). The environment selects the value
 (`--db dev|test`, `--stack local|gate`), never the name: there are no `TEST_` variants.
 
 **Why the app role must not own tables.** PostgreSQL skips RLS for a table's owner unless the table also has
@@ -193,6 +213,54 @@ Steps 1 and 3 are safe to repeat. Step 3 is needed again after each downgrade an
 The two passwords are `REVENUEOS_RELAY_PASSWORD` and `REVENUEOS_PURGE_PASSWORD`. In the local stack they come from
 `.env`; `make rotate-local-passwords` adds them to an older `.env`. The gate stack generates them for each run if `.env`
 does not have them.
+
+## S03: monitor role, Temporal and the workers
+
+S03 adds programs that work on goals: the relay, two Temporal workers and the monitor. They need Temporal and one more
+database role, `revenueos_monitor`, which can read IDs, states and times of all tenants but no content.
+
+**UNVERIFIED** marks a command that has not been run in this form yet: it needs the owner's approval on this stack, or
+S03 code that is not finished.
+
+### Once: the operator step and the migration
+
+**Your own stack stops here on purpose until you approve.** The new role is allowed only after the owner has approved the
+S03 pull request (`docs/decisions/S03-ratified.md`, section 2). Before that, `make migrate` prints `STOPPED, nothing was
+changed`, and the operator step prints `refused`. Both are right: your database keeps working as in S02. No program sets
+the approval for you.
+
+After you have approved the pull request, with the stack running (`make up`):
+
+| Step | Command | What |
+|---|---|---|
+| 1 | `make rotate-local-passwords` (UNVERIFIED) | Adds a password for the new role to your `infra/local/.env`. It also replaces placeholder passwords |
+| 2 | `REVENUEOS_S03_MONITOR_APPROVED=yes infra/local/run-with-env.sh --stack local --dsns s03-operator infra/local/s03-operator.sh before-migration` (UNVERIFIED) | You say that you have approved. Creates the role, for both databases, and closes the right to write large objects. Do not put the approval into `.env`: it is not read from there |
+| 3 | `make migrate` (UNVERIFIED) | Migration 0004. For the test database also `make migrate DB=test` |
+| 4 | `infra/local/run-with-env.sh --stack local --db dev --dsns s03-operator infra/local/s03-operator.sh after-migration` (UNVERIFIED) | Compares all roles and rights with the reviewed list. Changes nothing. For the test database use `--db test` |
+
+If a step refuses, it says why and has changed nothing, unless its message says otherwise. Correct the reason and repeat the step.
+If a database is ever deleted and made again, repeat all steps.
+
+### Every day: Temporal and the workers
+
+```bash
+make up PROFILE=workflow    # PostgreSQL and Temporal (UNVERIFIED)
+make worker                 # relay, both workers and monitor, until Ctrl-C (UNVERIFIED)
+```
+
+- `make worker` keeps the terminal busy and shows the lines of all four programs. Use a second terminal for the rest.
+- If one of the four ends by itself, `make worker` stops the others and says `FAILED`. The last line of that program says why.
+- `make: Temporal (local stack) is not running` means that the first command is missing.
+- After `make down`, goals, events and workflows are still there. Start both commands again.
+- To see Temporal's web page, use `make up PROFILE=workflow-ui` instead of `PROFILE=workflow` (UNVERIFIED), then open
+  `http://127.0.0.1:58233`. If Temporal is already running, stop the stack first with `make down`: both use the same port.
+- `make worker` uses the program `setpriv`, which Linux has. On macOS it may be missing.
+- Use one database at a time with this Temporal: `docs/runbooks/MONITOR_FINDINGS.md`, section 6.
+
+`make temporal-check` tests only that the Temporal image runs on this computer. It uses a stack of its own.
+
+What to do when the monitor reports something: `docs/runbooks/MONITOR_FINDINGS.md`. How to change the workflow code, and how
+to go back: `docs/runbooks/WORKFLOW_VERSIONING.md`.
 
 ## Rotating local passwords (Q-83 (ADR 1), S01-ratified §8.4)
 

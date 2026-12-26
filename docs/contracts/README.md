@@ -1,11 +1,11 @@
-# Revenue OS Contracts (package 0.4.0)
+# Revenue OS Contracts (package 0.5.0)
 
 **Status:** S00 baseline amended by the ratified pre-S01 contract amendments
 (`docs/decisions/S01-ratified.md` §6, items 1–7, package 0.2.0) and by the later owner rulings
 (§8, §8.2; execution step §8.3(1), package 0.3.0), the third owner ruling set (§8.4: Q-66 (ADR-Q7),
 Q-85 (Q-11), Q-86 (Q-12), Q-87 (Q-13); package 0.3.1) and the fourth owner ruling set (§8.5: SR-17, Q-86 details,
-tzdata, Q-96 (Q-14), Q-95 (Q-11a); plus reviewer finding SR-16; package 0.3.2), and by the S02 rulings (`docs/decisions/S02-ratified.md`; package **0.4.0**, see §7
-changelog). These are contracts only; the services that use them live elsewhere. Source of truth: `packages/contracts/src/revenueos_contracts`
+tzdata, Q-96 (Q-14), Q-95 (Q-11a); plus reviewer finding SR-16; package 0.3.2), and by the S02 rulings (`docs/decisions/S02-ratified.md`; package 0.4.0) and the S03
+rulings (`docs/decisions/S03-ratified.md`; package **0.5.0**, see §7 changelog). These are contracts only; the services that use them live elsewhere. Source of truth: `packages/contracts/src/revenueos_contracts`
 (Pydantic v2). Everything in `schemas/` is **generated** by
 `packages/contracts/scripts/export_schemas.py`, so do not edit those files by hand.
 
@@ -27,11 +27,16 @@ later), which win where they disagree with it.
 | Audit record of a command | `AuditRecordV1`, `ActorRole`, `AUDIT_RECORD_MAX_BYTES` | `schemas/audit_record.v1.json` | API → `audit_log` | S02 |
 | Event page (`GET /v1/goals/{goal_id}/events`) | `GoalEventPageV1`, `GoalEventItemV1`, `build_goal_event_page`, `project_goal_event`, `EVENT_PAGE_DATA`, `GOAL_EVENTS_ROUTE` | `schemas/goal_event_page.v1.json` | API → client | S02 |
 | Event page query and opaque cursor | `parse_goal_events_query`, `encode_event_cursor`, `decode_event_cursor`, `InvalidEventCursorError` | pattern `^[A-Za-z0-9_-]{1,128}$` | client → API | S02 |
+| Payloads of the system events | `GoalPlanningStartedPayloadV1`, `GoalFailedPayloadV1`, `SystemReasonCode`, `SYSTEM_EVENT_TYPES`, `GOAL_WORKFLOW_ACTOR_ID`, `system_event_allowed_from` | `schemas/event_payload.goal_planning_started.v1.json`, `schemas/event_payload.goal_failed.v1.json` | workflow → ledger, outbox | S03 |
+| Goal workflow: ID | `goal_workflow_id`, `parse_goal_workflow_id`, `InvalidGoalWorkflowIdError` | `goal/<tenant_id>/<goal_id>` | relay, workflow, activities, monitor | S03 |
+| Goal workflow: inputs | `GoalRef`, `GoalTransitionInput`, `SyntheticStepInput` | `schemas/goal_ref.v1.json`, `goal_transition_input.v1.json`, `synthetic_step_input.v1.json` | in the Temporal history | S03 |
+| Goal workflow: answers | `Snapshot`, `SnapshotOutcome`, `GoalWorkflowState` | `schemas/goal_snapshot.v1.json`, `goal_workflow_state.v1.json` | in the Temporal history | S03 |
+| Goal workflow: names | `GOAL_WORKFLOW_TYPE`, `GOAL_TASK_QUEUE`, `GOAL_CHANGED_SIGNAL`, `GOAL_STATE_QUERY`, `GoalActivity`, `NOT_THIS_GOAL`, `SYNTHETIC_STEPS` | none | relay, workers, monitor | S03 |
 | Error body (all non-2xx) | `ErrorV1`, `ErrorCode` | `schemas/error.v1.json` | API → client | S01 |
 | `Allow` on 405 (Q-66 (ADR-Q7)) | `ALLOW_HEADER_ERROR_CODES`, `requires_allow_header` | see [`HTTP_ERRORS.md`](HTTP_ERRORS.md) §1 | API | S01 |
 | Safe 422 details / 422 code choice | `safe_validation_details`, `error_code_for_validation`, `is_unsupported_goal_type` | see [`HTTP_ERRORS.md`](HTTP_ERRORS.md) §4 | API | S01 |
 | Event envelope `revenueos.event.v1` | `EventEnvelopeV1` | `schemas/event_envelope.v1.json` | outbox → consumers | S01 (write), S02 (relay) |
-| Envelope ↔ `outbox_events` columns | `OUTBOX_COLUMN_MAP`, `OUTBOX_COLUMNS`, `OUTBOX_RELAY_COLUMNS` | §5 below | persistence | S01 |
+| Envelope ↔ `outbox_events` columns | `OUTBOX_COLUMN_MAP`, `envelope_row`, `OUTBOX_COLUMNS`, `OUTBOX_RELAY_COLUMNS` | §5 below | persistence | S01 |
 | Other S02 columns | `OUTBOX_RELAY_READ_COLUMNS`, `DOMAIN_EVENTS_COLUMNS`, `AUDIT_LOG_COLUMN_MAP`, `GOAL_TRANSITION_COLUMNS`, `CONSUMER_INBOX_COLUMNS` and the value lists beside them | §5.1 below | persistence, relay, API | S02 |
 | `goal.created` payload | `GoalCreatedPayloadV1` | `schemas/event_payload.goal_created.v1.json` | outbox → consumers | S01 |
 | `goal.paused`, `goal.resumed`, `goal.cancelled` payloads | `GoalPausedPayloadV1`, `GoalResumedPayloadV1`, `GoalCancelledPayloadV1` | `schemas/event_payload.goal_{paused,resumed,cancelled}.v1.json` | outbox → consumers | S02 |
@@ -80,6 +85,9 @@ from revenueos_contracts import (
     CommandRefusalReason, REFUSAL_ERROR_CODES, AuditRecordV1, AUDIT_LOG_COLUMN_MAP,
     parse_event_for_consumer, parse_goal_events_query, build_goal_event_page,
     InvalidEventCursorError, OUTBOX_RELAY_READ_COLUMNS, DOMAIN_EVENTS_COLUMNS,
+    # added in 0.5.0
+    GoalRef, Snapshot, SnapshotOutcome, goal_workflow_id, parse_goal_workflow_id,
+    SystemReasonCode, WORKFLOW_STARTER_CONSUMER, RETIRED_CONSUMERS,
 )
 ```
 
@@ -196,7 +204,7 @@ These rules are enforced by `packages/contracts/tests/test_public_surface_and_ar
   `revenueos.event.v1`). The package version (`revenueos_contracts.__version__`, also
   `x-revenueos-contracts-version` in every schema) follows SemVer. **0.2.0** carried the breaking
   pre-S01 amendments; **0.3.0** carries the §8/§8.2 owner rulings; **0.3.1** the §8.4 rulings;
-  **0.3.2** the §8.5 rulings and SR-16; **0.4.0** the S02 rulings (§7 changelog). Breaking changes are allowed in 0.x before any S01 migration exists. From
+  **0.3.2** the §8.5 rulings and SR-16; **0.4.0** the S02 rulings; **0.5.0** the S03 rulings (§7 changelog). Breaking changes are allowed in 0.x before any S01 migration exists. From
   the first S01 migration on, the rules below apply strictly.
 - **Request contracts are closed** (`additionalProperties: false`), so every change is visible:
   - *Additive, compatible (MINOR):* a new **optional** request field, a new response field
@@ -233,16 +241,16 @@ Field names are the blueprint §9.3 names, plus `aggregate_type`:
 | Field | Type | Rule |
 |---|---|---|
 | `event_id` | UUID | |
-| `event_type` | string | registered in `EVENT_PAYLOADS` (`goal.created`; from 0.4.0 `goal.paused`, `goal.resumed`, `goal.cancelled`) |
+| `event_type` | string | registered in `EVENT_PAYLOADS` (`goal.created`; from 0.4.0 `goal.paused`, `goal.resumed`, `goal.cancelled`; from 0.5.0 `goal.planning_started`, `goal.failed`) |
 | `event_version` | int ≥ 1 | only `1` supported (default `1`) |
 | `tenant_id` | UUID | server-derived from the principal |
 | `aggregate_type` | string | must equal `EVENT_AGGREGATE_TYPES[event_type]` (`goal`) |
 | `aggregate_id` | UUID | equals `payload.goal_id` |
-| `aggregate_version` | int ≥ 1 | aggregate `row_version` after the change; `goal.created`: `1`; the command events: `2` or more |
+| `aggregate_version` | int ≥ 1 | aggregate `row_version` after the change; `goal.created`: `1`; every other event: `2` or more |
 | `occurred_at_utc` | RFC 3339 | UTC only |
 | `correlation_id` | UUID | |
-| `causation_id` | UUID \| null | must not equal `event_id` |
-| `actor_type` | `human` \| `agent` \| `system` | |
+| `causation_id` | UUID \| null | must not equal `event_id`; required for the system events |
+| `actor_type` | `human` \| `agent` \| `system` | `system` for the two system events, and for no other event |
 | `actor_id` | opaque id | never an email or name |
 | `trace_id` | opaque id \| null | |
 | `payload` | object | validated against the registered payload model |
@@ -269,7 +277,8 @@ exist. The constant `EVENT_SCHEMA_ID = "revenueos.event.v1"` remains as the enve
 ## 5. Envelope ↔ `outbox_events` column map (D-02)
 
 `OUTBOX_COLUMN_MAP` is 1:1 and total over the envelope fields. A package test asserts this. The
-`payload` column holds the **inner payload only**, never the whole envelope.
+`payload` column holds the **inner payload only**, never the whole envelope. `envelope_row` makes the row;
+the API and the workflow activities both use it.
 
 | Envelope field | `outbox_events` column | Suggested SQL type | In blueprint §9.2 DDL? |
 |---|---|---|---|
@@ -307,7 +316,8 @@ Defined once in `revenueos_contracts.columns`, from `docs/architecture/S02_DB_RE
 | `DOMAIN_EVENTS_COLUMNS` | the ledger: exactly the 14 envelope columns |
 | `AUDIT_LOG_COLUMN_MAP`, `AUDIT_LOG_COLUMNS` | `AuditRecordV1` field → `audit_log` column; only `audit_id` → `id` and `occurred_at_utc` → `occurred_at` differ |
 | `GOAL_TRANSITION_COLUMNS` | the 5 `goals` columns the app role may update |
-| `CONSUMER_INBOX_COLUMNS`, `CONSUMER_INBOX_OUTCOMES`, `DELIVERY_PROBE_CONSUMER` | `consumer_inbox`, its two outcomes and the one S02 consumer |
+| `CONSUMER_INBOX_COLUMNS`, `CONSUMER_INBOX_OUTCOMES`, `DELIVERY_PROBE_CONSUMER` | `consumer_inbox`, its two outcomes and the S02 consumer |
+| `WORKFLOW_STARTER_CONSUMER`, `RETIRED_CONSUMERS` | the one live consumer from S03 on, and the earlier ones whose receipts still count (0.5.0) |
 | `OUTBOX_QUARANTINE_REASONS` | `attempts_exhausted`, `rejected` |
 | `GOAL_REQUEST_RESPONSE_STATUSES` | 200 (command) and 202 (goal creation) |
 
@@ -336,6 +346,28 @@ Per `AGENTS.md`, the blueprint wins when it conflicts with other inputs. The rat
 | Q-96 (Q-14) | Routing position (404/405 vs 413/415/401) | **RESOLVED: accepted by the owner (§8.5)** | `route` (404) → `method` (405) precede the Q-71 (Q-9) order: an unserved route or method never reads the body or authenticates; the app reads **no body byte** before routing. The route set is public. Through the edge an oversized body may get the edge's 413 first (Q-72 (Q-10)). See `HTTP_ERRORS.md` §2.6. |
 
 ## 7. Changelog
+
+### 0.5.0 (S03-ratified D-53 to D-60; design `docs/architecture/S03_WORKFLOW_DESIGN.md`)
+
+MINOR. Deploy readers before writers: relay and API first, then the workers. A 0.4.x reader rejects the
+two new event types, and a `goal.resumed` with `to_status` `accepted`.
+
+- **System events:** `goal.planning_started` (`accepted → planning`, `workflow_started`) and `goal.failed`
+  (from `accepted`, `planning` or `paused`, `deadline_passed`). Both need `actor_type` `system`,
+  `actor_id` `goal-workflow` and a `causation_id`. Every other event refuses `actor_type` `system`, which
+  0.4.0 accepted and no code wrote. Their reasons are the closed list `SystemReasonCode`, apart from `CommandReasonCode`.
+- **Resume of an early pause (D-55):** one new entry in `GOAL_TRANSITIONS`, `paused → accepted`, and
+  `accepted` in `RESUMABLE_INTERRUPTED_STATUSES`. So `decide_goal_command`, `GoalCommandResultV1` and
+  `goal.resumed` accept it. A pause in `awaiting_approval` or `blocked` is still refused, and nothing
+  changes for `paused_budget`.
+- **Event page:** the two new event types, with `GoalSystemChangeEventDataV1` as `data`: the same three
+  fields as for a command, with the system's reasons.
+- **Goal workflow:** new module `workflow` with the ID functions, the payload types and the fixed names.
+  It does not import the Temporal SDK. The types are Pydantic models, so clients and workers need
+  `temporalio.contrib.pydantic.pydantic_data_converter`.
+- **Consumers:** `WORKFLOW_STARTER_CONSUMER` and `RETIRED_CONSUMERS`; `DELIVERY_PROBE_CONSUMER` stays.
+- 7 new schemas (23 in all). In the 16 existing files only the version changed, except `goal_event_page.v1`
+  and `event_payload.goal_resumed.v1`.
 
 ### 0.4.0 (S02-ratified D-28 to D-47; design `docs/architecture/S02_COMMAND_CONTRACT.md`)
 

@@ -316,7 +316,7 @@ def test_every_event_type_has_a_projection() -> None:
     assert GOAL_EVENTS_ROUTE == "/v1/goals/{goal_id}/events"
     shown = {t: set(m.model_fields) for t, m in EVENT_PAGE_DATA.items()}
     change = {"from_status", "to_status", "reason_code"}
-    assert shown == {"goal.created": {"status"}, "goal.paused": change, "goal.resumed": change, "goal.cancelled": change}
+    assert shown == {"goal.created": {"status"}, **dict.fromkeys(set(EVENT_PAYLOADS) - {"goal.created"}, change)}
 
 
 def test_page_example_and_next_cursor() -> None:

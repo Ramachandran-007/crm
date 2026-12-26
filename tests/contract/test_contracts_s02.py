@@ -1,4 +1,5 @@
-"""CT-101..CT-108: contract tests for ``revenueos_contracts`` 0.4.0 (goal commands).
+"""CT-101..CT-108: contract tests for ``revenueos_contracts`` 0.4.0 (goal commands);
+CT-101 and CT-107 changed for 0.5.0 (S03-ratified D-55).
 
 Written with the package (ticket S02-T1) against docs/architecture/S02_COMMAND_CONTRACT.md and
 docs/architecture/S02_DB_RELAY_DESIGN.md §1.2. They use only the package root, like CT-001..CT-038.
@@ -36,8 +37,8 @@ COMMANDS = ["pause", "resume", "cancel"]
 
 
 def test_ct101_version_and_surface() -> None:
-    """CT-101: the package says 0.4.0 and exports the S02 names from its root."""
-    assert rc.__version__ == rc.CONTRACTS_VERSION == "0.4.0"
+    """CT-101: the package says its version and exports the S02 names from its root."""
+    assert rc.__version__ == rc.CONTRACTS_VERSION == "0.5.0"
     for name in (
         "GoalCommandV1", "GoalCommandResultV1", "decide_goal_command", "COMMAND_CHECK_ORDER", "AuditRecordV1",
         "parse_event_for_consumer", "GoalEventPageV1", "encode_event_cursor", "decode_event_cursor",
@@ -132,13 +133,13 @@ def test_ct106_no_open_goal_is_ever_stuck() -> None:
 
 
 def test_ct107_no_resume_ever_reaches_a_state_that_needs_approval_or_ends_the_goal() -> None:
-    """CT-107 (D-28): over all inputs, a resume is applied only from paused, to planning or running."""
+    """CT-107 (D-28, D-55): over all inputs, a resume is applied only from paused, to accepted, planning or running."""
     seen = {
         (status, d.to_status.value)
         for status in STATUSES for stored in (None, "nonsense", *STATUSES) for days in (1, 8)
         if (d := _decide("resume", status, 0, stored, days)).outcome == "applied"
     }
-    assert seen == {("paused", "planning"), ("paused", "running")}
+    assert seen == {("paused", "accepted"), ("paused", "planning"), ("paused", "running")}
 
 
 def test_ct108_consumer_tolerance_stops_at_the_payload() -> None:

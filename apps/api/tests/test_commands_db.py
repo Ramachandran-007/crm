@@ -1,7 +1,8 @@
 """S02-T4 integration tests: goal commands against PostgreSQL with the real roles.
 
 Case numbers are those of docs/architecture/S02_COMMAND_CONTRACT.md §10. "Unchanged" compares every
-goal, event, delivery and key row of the tenant. Resume can succeed only on fixture goals (D-45).
+goal, event, delivery and key row of the tenant. A goal that was paused while accepted resumes to
+``accepted`` (S03-ratified D-55); every other resume needs a fixture goal here.
 """
 
 from __future__ import annotations
@@ -300,14 +301,31 @@ def test_neg15_neg16_neg36_every_cell(api: Api, tenant: uuid.UUID, own: str, sta
         assert (row["from_status"], row["row_version"], row["alert"]) == (status, 5, None)
 
 
-def test_neg17_paused_while_accepted_cannot_resume_but_can_be_cancelled(
-    api: Api, tenant: uuid.UUID, own: str
-) -> None:
+def test_d55_paused_while_accepted_resumes_to_accepted(api: Api, tenant: uuid.UUID, own: str) -> None:
+    """D-55 replaces NEG-17. The new status comes from the row: a request that names one is refused."""
     g = api.create(own)
     api.send(own, g, E1)
-    err(api.send(own, g, command("resume", 2)), 409, "invalid_transition")
-    refused(api, tenant, "interrupted_status_not_resumable", 2)
-    assert api.send(own, g, command("cancel", 2)).status_code == 200
+    before = api.db.everything(tenant)
+    for name in ("status", "to_status", "interrupted_status"):
+        err(api.send(own, g, {**command("resume", 2), name: "planning"}), 422, "validation_failed")
+    assert api.db.everything(tenant) == before
+
+    r = api.send(own, g, command("resume", 2))
+    assert r.status_code == 200, r.text
+    assert (r.json()["status"], r.json()["row_version"]) == ("accepted", 3)
+    goal = api.db.goal(tenant, g)
+    assert (goal["status"], goal["row_version"], goal["interrupted_status"]) == ("accepted", 3, None)
+    event = api.db.events(tenant)[-1]
+    assert (event["event_type"], event["aggregate_version"]) == ("goal.resumed", 3)
+    assert event["payload"] == {"goal_id": str(g), "from_status": "paused", "to_status": "accepted",
+                                "reason_code": "operator_request"}
+    row = api.db.audits(tenant)[-1]
+    assert (row["outcome"], row["from_status"], row["to_status"]) == ("applied", "paused", "accepted")
+    page = api.events(own, g).json()["events"]
+    assert page[-1]["data"] == {"from_status": "paused", "to_status": "accepted", "reason_code": "operator_request"}
+    # The goal is as good as new: it can be paused, resumed and cancelled again.
+    for n, (name, status) in enumerate((("pause", "paused"), ("resume", "accepted"), ("cancel", "cancelled")), 3):
+        assert api.send(own, g, command(name, n)).json()["status"] == status
 
 
 @pytest.mark.parametrize("interrupted", ["awaiting_approval", "blocked"])
@@ -637,7 +655,7 @@ def test_neg60_to_neg63_neg66_mixed_token_on_every_route(api: Api, tenant: uuid.
     assert all("auth_reason" not in api.logs.of_request(r.headers["x-request-id"]) for r in early)
 
 
-# -- POST /v1/goals on schema 0003 (D-51) ---------------------------------------------------------------------------------
+# -- POST /v1/goals writes ledger and outbox (D-51) ---------------------------------------------------------------------------------
 def test_goal_creation_writes_the_ledger_row_and_an_equal_outbox_row(api: Api, tenant: uuid.UUID, own: str) -> None:
     earlier = datetime.now(UTC)
     g = api.create(own)

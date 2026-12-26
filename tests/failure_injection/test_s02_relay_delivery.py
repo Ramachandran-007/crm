@@ -20,6 +20,7 @@ from security._relay import CONSUMER, LOG_KEYS, MARKER, RELAY_ENV, Bench, histor
 from security._proc import RUN_ENV
 from security._s02 import ENVELOPE, command_body
 from security._scratch import TA, TB
+from security._temporal import workflow_id
 
 pytestmark = [pytest.mark.security, pytest.mark.failure_injection, pytest.mark.requires_env(*RELAY_ENV, *RUN_ENV)]
 
@@ -276,69 +277,64 @@ def test_random_command_mix_leaves_a_complete_history(bench: Bench, seed: int) -
 # Dedupe under concurrency (S02 exit line of the blueprint)
 # ---------------------------------------------------------------------------
 class _Copies:
-    """One event given to the product's dispatcher by ``n`` threads, each with its own connection, as the app role. The
-    consumer is the product's one plus an effect that can be counted: a row in a table without any key, written in the
-    transaction of the inbox row. The first copy stays in its transaction until every other copy waits for a lock, so the
-    copies really overlap (``overlapped``); it then commits, or fails if ``first_fails``."""
+    """One event given to the product's dispatcher by ``n`` threads, each with its own connection, as the app role, and with the
+    product's own consumer. Since S03 the effect is a call to Temporal between two transactions, so every copy makes it; what
+    must stay single is the workflow run and the receipt. All copies meet after the call, before the receipt, so all of them
+    have seen "not processed yet" (``overlapped``). With ``first_fails`` the first one of them then fails."""
 
-    def __init__(self, bench: Bench, event: str, n: int, *, first_fails: bool = False, hold: float = 20) -> None:
+    def __init__(self, bench: Bench, event: str, n: int, *, first_fails: bool = False) -> None:
         _, consumer, db, dispatcher, _, _ = _product()
-        outer, self.bench, self.first, self.overlapped = self, bench, threading.Lock(), False
-        waiting = ("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND "
-                   "application_name = 'qa-copy' AND wait_event_type = 'Lock'")
+        meeting, first = threading.Barrier(n), threading.Lock()
+        self.overlapped = 0
 
-        class Counted(consumer.DeliveryProbe):
-            def apply(self, conn, envelope) -> None:
-                from sqlalchemy import text
-
-                super().apply(conn, envelope)
-                conn.execute(text("INSERT INTO qa_effects VALUES (:e)"), {"e": envelope.event_id})
-                if outer.first.acquire(blocking=False):
-                    end = time.monotonic() + hold
-                    while not outer.overlapped and time.monotonic() < end:
-                        outer.overlapped = bench.db.one(waiting) == str(n - 1)
+        class Meeting(consumer.WorkflowStarter):
+            def tell(self, envelope, timeout_seconds) -> None:
+                super().tell(envelope, timeout_seconds)
+                meeting.wait(30)
+                if first.acquire(blocking=False):
+                    copies.overlapped = n
                     if first_fails:
                         raise RuntimeError("the first copy fails after its effect")
 
-        start = threading.Barrier(n)
+        copies = self
 
         def copy(_: int) -> object:
             engine = db.one_connection_engine(bench.dsn["app"], "qa-copy")
+            told = Meeting(bench.temporal_address)
             try:
-                d = dispatcher.Dispatcher(engine, Counted(), timeout_seconds=30)
-                start.wait(30)
-                return d.deliver(TA, uuid.UUID(event))
-            except dispatcher.DeliveryFailed as exc:
+                return dispatcher.Dispatcher(engine, told, timeout_seconds=30).deliver(TA, uuid.UUID(event))
+            except consumer.Refused as exc:
                 return exc.code
             finally:
+                told.close()
                 engine.dispose()
 
         with ThreadPoolExecutor(n) as pool:
             self.answers = Counter(pool.map(copy, range(n)))
-        self.effects = int(bench.db.one(f"SELECT count(*) FROM qa_effects WHERE event_id = '{event}'"))
         self.inbox = bench.inbox()[(str(TA), CONSUMER, event)]
+        identifier = workflow_id(TA, bench.queue()[event].goal)
+        self.workflow = bench.temporal.told([identifier])[identifier]
 
 
 @sec(49)
 def test_copies_of_one_event_at_the_same_moment_have_one_effect(bench: Bench) -> None:
-    """Blueprint exit line "dedupe under concurrency", S02-SEC-49 (one effect per event): 8 copies of one event at the same
-    moment give one inbox row and one effect; the other 7 are told that it was already processed. If the copy that came
-    first fails, exactly one other copy does the work. Without the key of the inbox the same count sees 8 effects."""
+    """Blueprint exit line "dedupe under concurrency", S02-SEC-49 (one effect per event; since S03 counted as workflow runs and
+    inbox rows): 8 copies of one event at the same moment give one inbox row and one workflow; the other 7 are told that it was
+    already processed. If the copy that came first fails after its call, exactly one other copy gets the receipt. Without the
+    key of the inbox the same count sees 8 receipts."""
     n = 8
     with bench.api() as cast:
         once, first_fails, unprotected = (bench.event_of(cast.goal("a")) for _ in range(3))
-    bench.db.sql("CREATE TABLE qa_effects (event_id uuid); GRANT INSERT ON qa_effects TO revenueos_app;")
     before = bench.goals()
     c = _Copies(bench, once, n)
-    assert (c.overlapped, c.answers, c.inbox, c.effects) == (True, Counter({False: n - 1, True: 1}), 1, 1)
+    assert (c.overlapped, c.answers, c.inbox, c.workflow) == (n, Counter({False: n - 1, True: 1}), 1, (1, {1}))
     c = _Copies(bench, first_fails, n, first_fails=True)
-    assert (c.overlapped, c.answers, c.inbox, c.effects) == (
-        True, Counter({False: n - 2, True: 1, "consumer_error": 1}), 1, 1)
+    assert (c.overlapped, c.answers, c.inbox, c.workflow) == (n, Counter({False: n - 2, True: 1, "call_error": 1}), 1, (1, {1}))
     assert bench.goals() == before and set(bench.inbox()) == {(str(TA), CONSUMER, e) for e in (once, first_fails)}
     bench.db.sql("ALTER TABLE outbox_events DROP CONSTRAINT outbox_events_receipt_fk; "  # this test's own database
                  "ALTER TABLE consumer_inbox DROP CONSTRAINT consumer_inbox_pkey;")
-    c = _Copies(bench, unprotected, n, hold=0.5)
-    assert (c.answers, c.inbox, c.effects) == (Counter({True: n}), n, n)
+    c = _Copies(bench, unprotected, n)
+    assert (c.answers, c.inbox, c.workflow) == (Counter({True: n}), n, (1, {1}))
 
 
 # ---------------------------------------------------------------------------
@@ -358,7 +354,7 @@ def test_event_reaches_the_consumer_unchanged(bench: Bench) -> None:
 
     seen: list = []
 
-    class Recording(consumer.DeliveryProbe):
+    class Recording(consumer.WorkflowStarter):
         def validate(self, delivered, on_dropped_fields):
             seen.append((delivered.payload_text, set(delivered.envelope)))
             model = super().validate(delivered, on_dropped_fields)
@@ -368,7 +364,7 @@ def test_event_reaches_the_consumer_unchanged(bench: Bench) -> None:
     engine = db.one_connection_engine(bench.dsn["app"], "qa-dispatcher")
     try:
         with pytest.raises(dispatcher.Rejected):
-            dispatcher.Dispatcher(engine, Recording(), timeout_seconds=10).deliver(TA, uuid.UUID(event))
+            dispatcher.Dispatcher(engine, Recording(bench.temporal_address), timeout_seconds=10).deliver(TA, uuid.UUID(event))
     finally:
         engine.dispose()
     (text, envelope), handled = seen
@@ -438,7 +434,7 @@ def test_unknown_envelope_field_is_refused(bench: Bench) -> None:
         event = uuid.UUID(bench.event_of(cast.goal("a")))
     results: list[str] = []
 
-    class Widened(consumer.DeliveryProbe):
+    class Widened(consumer.WorkflowStarter):
         def validate(self, delivered, on_dropped_fields):
             super().validate(delivered, on_dropped_fields)
             results.append("accepted")
@@ -448,7 +444,7 @@ def test_unknown_envelope_field_is_refused(bench: Bench) -> None:
     engine = db.one_connection_engine(bench.dsn["app"], "qa-dispatcher")
     try:
         with pytest.raises(dispatcher.Rejected, match="event_invalid"):
-            dispatcher.Dispatcher(engine, Widened(), timeout_seconds=10).deliver(TA, event)
+            dispatcher.Dispatcher(engine, Widened(bench.temporal_address), timeout_seconds=10).deliver(TA, event)
     finally:
         engine.dispose()
     assert results == ["accepted"] and bench.inbox() == Counter()
@@ -463,7 +459,7 @@ def test_a_pair_that_does_not_belong_together_is_refused(bench: Bench) -> None:
     before = bench.goals()
     engine = db.one_connection_engine(bench.dsn["app"], "qa-dispatcher")
     try:
-        d = dispatcher.Dispatcher(engine, consumer.DeliveryProbe(), timeout_seconds=10)
+        d = dispatcher.Dispatcher(engine, consumer.WorkflowStarter(bench.temporal_address), timeout_seconds=10)
         for tenant in (TB, uuid.uuid4()):
             with pytest.raises(dispatcher.Rejected, match="event_not_found"):
                 d.deliver(tenant, event)
@@ -583,7 +579,7 @@ def test_only_the_live_token_can_end_a_claim(bench: Bench) -> None:
         refused(old)  # superseded
         assert q.acknowledge(new, CONSUMER) is True  # control
         refused(new)  # twice
-    bench.delivered_exactly_once()
+    bench.delivered_exactly_once(told=False)
 
 
 @sec(48)
@@ -618,19 +614,19 @@ def test_always_failing_event_is_quarantined_at_the_limit(bench: Bench) -> None:
         goal = history(bench, cast, versions=2)
         other = bench.event_of(cast.goal("b"))
     bad, held = bench.event_of(goal, 1), bench.event_of(goal, 2)
-    fault = {"REVENUEOS_FAULT_INJECT": "consumer_error", "REVENUEOS_FAULT_EVENT_ID": bad, "REVENUEOS_RELAY_MAX_ATTEMPTS": 3}
+    fault = {"REVENUEOS_FAULT_INJECT": "consumer_error", "REVENUEOS_FAULT_EVENT_ID": bad}
     runs = [bench.relay(**fault)]
-    for _ in range(2):
+    for _ in range(7):
         assert runs[-1].rc == 4 and not bench.queue()[bad].claimed
         bench.ready_now()
         runs.append(bench.relay(**fault))
     q = bench.queue()
     assert runs[-1].rc == 5
-    assert (q[bad].quarantine, q[bad].attempts, q[bad].error) == ("attempts_exhausted", 3, "consumer_error")
+    assert (q[bad].quarantine, q[bad].attempts, q[bad].error) == ("attempts_exhausted", 8, "consumer_error")
     assert (q[held].published, q[held].attempts) == (False, 0)
     assert q[other].published and bench.inbox() == Counter({(str(TB), CONSUMER, other): 1})
     log = [(r["event_id"], r["outcome"]) for run in runs for r in run.of("delivery")]
-    assert Counter(log) == Counter({(bad, "failed"): 2, (bad, "quarantined_attempts_exhausted"): 1, (other, "acknowledged"): 1})
+    assert Counter(log) == Counter({(bad, "failed"): 7, (bad, "quarantined_attempts_exhausted"): 1, (other, "acknowledged"): 1})
     after = bench.relay()  # without the fault: nobody releases it (D-49)
     assert (after.rc, after.outcomes()) == (5, Counter())
 

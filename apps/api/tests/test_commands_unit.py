@@ -124,13 +124,13 @@ def test_s01_capabilities_are_unchanged() -> None:
 MARKER = "SECRET-MARKER"
 # Built from parts, so that no line of this file looks like a connection string with a password.
 FOREIGN_DSN = "postgresql://" + ":".join(("example_other", MARKER)) + "@127.0.0.1/example_db"
-FOREIGN_VARS = ("REVENUEOS_RELAY_DATABASE_URL", "REVENUEOS_PURGE_DATABASE_URL")
+FOREIGN_VARS = ("REVENUEOS_RELAY_DATABASE_URL", "REVENUEOS_PURGE_DATABASE_URL", "REVENUEOS_MONITOR_DATABASE_URL")
 
 
 @pytest.mark.parametrize("value", ["", FOREIGN_DSN], ids=["empty", "set"])
 @pytest.mark.parametrize("var", FOREIGN_VARS)
 @pytest.mark.parametrize("profile", ["local", "test", "staging", "pilot", "production", None])
-def test_relay_and_purge_strings_are_refused_in_every_profile(profile: str | None, var: str, value: str) -> None:
+def test_strings_of_other_processes_are_refused_in_every_profile(profile: str | None, var: str, value: str) -> None:
     env = {var: value} if profile is None else {"REVENUEOS_ENV": profile, var: value}
     with pytest.raises(ProfileSafetyError) as info:
         assert_env_profile_safety(env)

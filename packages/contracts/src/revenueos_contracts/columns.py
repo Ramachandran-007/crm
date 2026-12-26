@@ -1,4 +1,5 @@
-"""Database column names that S02 code and migration 0003 share (contract 0.4.0).
+"""Database column names that S02 code and migration 0003 share (contract 0.4.0),
+and the consumer names (0.5.0).
 
 Pure data: this module reads no database. It mirrors
 ``docs/architecture/S02_DB_RELAY_DESIGN.md`` §1.2 and §2, so that the migration,
@@ -26,6 +27,8 @@ __all__ = [
     "GOAL_TRANSITION_COLUMNS",
     "OUTBOX_QUARANTINE_REASONS",
     "OUTBOX_RELAY_READ_COLUMNS",
+    "RETIRED_CONSUMERS",
+    "WORKFLOW_STARTER_CONSUMER",
 ]
 
 # ``domain_events`` (permanent ledger, D-30): exactly the 14 envelope columns,
@@ -47,12 +50,16 @@ OUTBOX_RELAY_READ_COLUMNS: frozenset[str] = OUTBOX_RELAY_COLUMNS | {
 # Values of ``outbox_events.quarantine_reason``.
 OUTBOX_QUARANTINE_REASONS: frozenset[str] = frozenset({"attempts_exhausted", "rejected"})
 
-# ``consumer_inbox`` (insert only), its outcomes and the one S02 consumer.
+# ``consumer_inbox`` (insert only) and its outcomes.
 CONSUMER_INBOX_COLUMNS: frozenset[str] = frozenset(
     {"tenant_id", "consumer", "event_id", "processed_at", "outcome"}
 )
 CONSUMER_INBOX_OUTCOMES: frozenset[str] = frozenset({"applied", "ignored"})
-DELIVERY_PROBE_CONSUMER: Final = "delivery_probe"
+# The one live consumer since S03 (S03_WORKFLOW_DESIGN.md §2.2), and those before it. Receipts
+# of a retired consumer still count as "the previous event was processed" (§2.5, SR-121).
+WORKFLOW_STARTER_CONSUMER: Final = "workflow_starter"
+DELIVERY_PROBE_CONSUMER: Final = "delivery_probe"  # S02
+RETIRED_CONSUMERS: Final[tuple[str, ...]] = (DELIVERY_PROBE_CONSUMER,)
 
 # The only ``goals`` columns the app role may UPDATE: exactly those a command writes.
 GOAL_TRANSITION_COLUMNS: frozenset[str] = frozenset(

@@ -15,6 +15,8 @@
 #     developer volume revenueos_local_pgdata is never mounted. fi_stack.sh removes ONLY this volume, by
 #     exact name, and never runs `down -v` (the base file also declares the developer volumes).
 #   * restart "no": a stopped PostgreSQL stays stopped until the test starts it again.
+#   * Temporal (S03, only under profile `workflow`, started by s02_scratch.sh): own port, own named volume, and a health
+#     check every second, because the kill tests wait for it.
 # Same digest-pinned image, same db/init role model (relative paths resolve from infra/local).
 
 name: revenueos-fi
@@ -28,6 +30,19 @@ services:
       - fi_pgdata:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro
 
+  temporal:
+    restart: "no"
+    ports: !override
+      - "127.0.0.1:${REVENUEOS_FI_TEMPORAL_PORT:-0}:7233"
+    volumes: !override
+      - fi_temporal:/home/temporal
+    healthcheck:
+      interval: 1s
+      retries: 60
+      start_period: 1s
+
 volumes:
   fi_pgdata:
     name: ${REVENUEOS_FI_VOLUME:?set by tests/fixtures/fi_stack.sh}
+  fi_temporal:
+    name: ${REVENUEOS_FI_VOLUME:?set by tests/fixtures/fi_stack.sh}_temporal

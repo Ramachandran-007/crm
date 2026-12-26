@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 license = { text = "Proprietary" }
 # Exact pins only (A-11). Transitive pins live in uv.lock.
 dependencies = [
-    "revenueos-contracts==0.4.0",  # 0.4.0: goal commands, event page, audit record (S02-ratified)
+    "revenueos-contracts==0.5.0",  # 0.5.0: system events, resume to accepted (S03-ratified D-55)
     "revenueos-persistence==0.1.0",
     "fastapi==0.168.0",
     "starlette==1.10.0",

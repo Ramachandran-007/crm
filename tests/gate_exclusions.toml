@@ -1,7 +1,8 @@
 # Revenue OS: named gate exclusions (QA-owned; read by tests/conftest.py in gate mode only).
 #
 # Owner ruling Q-98 (SRQ-1) (docs/decisions/S01-ratified.md §8.5): the edge-413 rows (S01-SEC-80 / Q-71 (Q-9) N5) are a
-# NAMED EXCLUSION, ruled for S01 and extended to S02 by D-52 (docs/decisions/S02-ratified.md §6). It ends with S02.
+# NAMED EXCLUSION, ruled for S01, extended to S02 by D-52 (docs/decisions/S02-ratified.md §6) and to S03 by D-58
+# (docs/decisions/S03-ratified.md §1). It ends with the S04 gate record.
 # They are reported as EXCLUDED, never as passed. Every other BLOCKED check still fails in gate mode (SR-06
 # unchanged).
 #
@@ -13,14 +14,14 @@
 #     failure or another BLOCKED reason is a FAILURE;
 #   * the file is INVALID (the run fails, exit 4) outside a local run (REVENUEOS_ENV must be local/test; every
 #     target URL and DSN host must be loopback) or once an expiry marker exists: docs/evidence/G5_GATE.md,
-#     docs/evidence/S03_GATE.md or later, a directory under infra/ other than infra/local, or
+#     docs/evidence/S04_GATE.md or later, a directory under infra/ other than infra/local, or
 #     REVENUEOS_DEPLOYMENT_TARGET set.
-# When the exclusion expires, delete this file (or the entries). It was extended once by D-52; do not edit the rules
-# again without a new owner ruling.
+# When the exclusion expires, delete this file (or the entries). It was extended by D-52 and by D-58; do not edit
+# the rules again without a new owner ruling.
 
 schema = 1
-stage = "S02"
-ruling = "docs/decisions/S01-ratified.md §8.5 SRQ-1 (owner, 2026-12-12); extended to S02 by docs/decisions/S02-ratified.md §6 D-52 (owner, 2026-12-25)"
+stage = "S03"
+ruling = "docs/decisions/S01-ratified.md §8.5 SRQ-1 (owner, 2026-12-12); extended to S02 by docs/decisions/S02-ratified.md §6 D-52 (owner, 2026-12-25) and to S03 by docs/decisions/S03-ratified.md §1 D-58 (owner, 2026-12-26)"
 
 [expiry]
 rule = "first non-local deployment or G5, whichever comes first"
@@ -28,7 +29,7 @@ rule = "first non-local deployment or G5, whichever comes first"
 [[exclusion]]
 id = "tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]"
 row = "S01-SEC-80 (Q-9 N5, Q-10 edge 413): accurate Content-Length through the edge"
-ruling = "docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only"
+ruling = "docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02; S03-ratified.md §1 D-58: extended to S03 only"
 compensating_control = "S01-SEC-79: the API's own byte-counted 64 KiB limit (tests/security/test_input_limits.py::test_limit_counts_bytes_read, tests/acceptance/test_error_precedence.py::test_row1b_413_streaming, ::test_row1_413_beats_415, ::test_n2_413_beats_401)"
 expires = "first non-local deployment or G5, whichever comes first"
 blocked_reason = "no edge in S01 (S01-SEC-80; named exclusion SRQ-1, S01-ratified §8.5)"
@@ -36,7 +37,7 @@ blocked_reason = "no edge in S01 (S01-SEC-80; named exclusion SRQ-1, S01-ratifie
 [[exclusion]]
 id = "tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]"
 row = "S01-SEC-80 (Q-9 N5, Q-10 edge 413): chunked, no Content-Length, through the edge"
-ruling = "docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only"
+ruling = "docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02; S03-ratified.md §1 D-58: extended to S03 only"
 compensating_control = "S01-SEC-79: the API's own byte-counted 64 KiB limit (tests/security/test_input_limits.py::test_limit_counts_bytes_read, tests/acceptance/test_error_precedence.py::test_row1b_413_streaming, ::test_row1_413_beats_415, ::test_n2_413_beats_401)"
 expires = "first non-local deployment or G5, whichever comes first"
 blocked_reason = "no edge in S01 (S01-SEC-80; named exclusion SRQ-1, S01-ratified §8.5)"
@@ -44,7 +45,7 @@ blocked_reason = "no edge in S01 (S01-SEC-80; named exclusion SRQ-1, S01-ratifie
 [[exclusion]]
 id = "tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]"
 row = "S01-SEC-80 (Q-9 N5, Q-10 edge 413): Transfer-Encoding chunked with a lying Content-Length, through the edge"
-ruling = "docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02 only"
+ruling = "docs/decisions/S01-ratified.md §8.5 SRQ-1: named exclusion for S01; S02-ratified.md §6 D-52: extended to S02; S03-ratified.md §1 D-58: extended to S03 only"
 compensating_control = "S01-SEC-79: the API's own byte-counted 64 KiB limit (tests/security/test_input_limits.py::test_limit_counts_bytes_read, tests/acceptance/test_error_precedence.py::test_row1b_413_streaming, ::test_row1_413_beats_415, ::test_n2_413_beats_401)"
 expires = "first non-local deployment or G5, whichever comes first"
 blocked_reason = "no edge in S01 (S01-SEC-80; named exclusion SRQ-1, S01-ratified §8.5)"

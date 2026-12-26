@@ -150,8 +150,8 @@ def test_rls_catalog(inspector, env) -> None:
 
     if not S01_MINIMUM_TENANT_TABLES <= names:
         problems.append(f"tenant tables missing: {sorted(S01_MINIMUM_TENANT_TABLES - names)}")
-    # Widened for S02 (D-26, D-48, S02_SECURITY_TEST_LIST section 5): exactly the six reviewed role-bound
-    # policies, equal in every field, are not tenant isolation. A missing one is a problem as well (a
+    # Widened for S02 (D-26, D-48, S02_SECURITY_TEST_LIST section 5) and S03 (D-53): exactly the reviewed role-bound
+    # policies (six for relay and purge, three for each of the monitor's four tables), equal in every field, are not tenant isolation. A missing one is a problem as well (a
     # permissive one without its limit). Everything else still has to pass the D-05 checks below.
     live = live_policies(inspector)
     problems += [f"reviewed role-bound policy missing or changed: {p}" for p in sorted(PINNED_ROLE_POLICIES - live, key=str)]

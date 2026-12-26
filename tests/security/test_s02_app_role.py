@@ -15,7 +15,7 @@ from ._s02 import ENVELOPE, GOAL_TRANSITION, RELAY_WRITE, create_goal, goal_even
 from ._s02_checks import CHECK, DENIED, FOREIGN_KEY, expect
 
 pytestmark = [pytest.mark.security, pytest.mark.needs_impl]
-APPEND_ONLY = ("outbox_events", "domain_events", "consumer_inbox", "audit_log", "goal_requests")
+APPEND_ONLY = ("outbox_events", "domain_events", "consumer_inbox", "audit_log", "goal_requests", "goal_operations")
 
 
 def sec(n: int):

@@ -91,7 +91,8 @@ def _log(summary: str, listed: list[str] | None = None, count: int | None = None
 # (SR-105) adds 8 testcases here and row S02-SEC-37 adds 1 to test_s02_tenant.py (1715); D-52 adds
 # 6 to test_gate_exclusions.py (1721) and SR-106 adds 34 there (1755);
 # S02-T14 adds 3 to test_s02_units.py (1758); SR-108 adds 27 to test_gate_exclusions.py and SR-114 the module
-# test_demo_s02.py with 9 (1794); SR-125 adds 3 there: now 1797 in 53 modules. The SEC-79
+# test_demo_s02.py with 9 (1794); SR-125 adds 3 there (1797 in 53 modules);
+# S03 adds 517, with four modules (see the derivation in check_gate_report.py): now 2314 in 57 modules. The SEC-79
 # compensating testcases carry their real node ids (14 = all 10 of test_input_limits.py + the 4 named
 # test_error_precedence.py cases); every other testcase gets a synthetic name in its real module.
 REAL_SHAPE: dict[str, int] = {
@@ -107,16 +108,19 @@ REAL_SHAPE: dict[str, int] = {
     "tests/ci/test_check_migrations_reviewed.py": 36,
     "tests/ci/test_ci_checks.py": 43,
     "tests/ci/test_fi_stack_refusals.py": 236,
-    "tests/ci/test_demo_s02.py": 12,  # 9 until SR-125
-    "tests/ci/test_gate_exclusions.py": 115,  # 48 until D-52; 54 until SR-106; 88 until SR-108
-    "tests/ci/test_gate_report.py": 73,  # 27 at b3a77b9; 52 after SR-30 (§12.3 R3); 65 after SR-35/36; 73 after SR-105
+    "tests/ci/test_demo_s02.py": 24,  # 9 until SR-125; 12 until the demo had its own Temporal (S03)
+    "tests/ci/test_demo_s03.py": 24,
+    "tests/ci/test_gate_exclusions.py": 134,  # 48 until D-52; 54 until SR-106; 88 until SR-108; 115 until D-58
+    "tests/ci/test_gate_report.py": 79,  # 27 at b3a77b9; 52 after SR-30 (§12.3 R3); 65 after SR-35/36; 73 after SR-105; 79 with S03
     "tests/ci/test_p18_ci_profile.py": 12,
     "tests/ci/test_records_guard.py": 53,
+    "tests/ci/test_s03_source_checks.py": 439,
     "tests/contract/test_contracts_s01.py": 232,
     "tests/contract/test_contracts_s02.py": 37,
+    "tests/contract/test_contracts_s03.py": 12,
     "tests/security/test_authn.py": 15,
     "tests/security/test_authz.py": 7,
-    "tests/security/test_db_roles.py": 12,
+    "tests/security/test_db_roles.py": 14,
     "tests/security/test_errors.py": 12,
     "tests/security/test_fault_hook.py": 1,
     "tests/security/test_forced_429.py": 5,
@@ -132,7 +136,7 @@ REAL_SHAPE: dict[str, int] = {
     "tests/security/test_profile_safety.py": 245,
     "tests/security/test_rls.py": 14,
     "tests/security/test_routing.py": 20,
-    "tests/security/test_s02_app_role.py": 44,
+    "tests/security/test_s02_app_role.py": 45,
     "tests/security/test_s02_audit.py": 7,
     "tests/security/test_s02_authz.py": 57,
     "tests/security/test_s02_boot.py": 22,
@@ -141,6 +145,7 @@ REAL_SHAPE: dict[str, int] = {
     "tests/security/test_s02_relay_role.py": 20,
     "tests/security/test_s02_tenant.py": 29,
     "tests/security/test_s02_transitions.py": 75,
+    "tests/security/test_s03_schema.py": 2,
     "tests/security/test_superuser_guard.py": 13,
     "tests/security/test_tenant.py": 11,
     "tests/security/test_tenant_status.py": 16,
@@ -273,7 +278,7 @@ def _without(cases, drop: set[str], pad_module: str | None = None):
 
 def test_real_shape_is_the_reviewed_run_and_the_floor_is_defined_once() -> None:
     assert sum(REAL_SHAPE.values()) == cgr.S01_MIN_PASSED  # C1 / SR-35: the floor IS the reviewed count
-    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 53
+    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 57
     assert len(SEC79_ALL) == len(set(SEC79_ALL)) == 14 and len(SEC79_MODULE_REST) + 1 == REAL_SHAPE[_IL]
     refs = cgr.parse_node_refs(EXCL.entries[0].compensating_control)
     assert refs == [f"{_IL}::test_limit_counts_bytes_read", f"{_EP}::test_row1b_413_streaming",
@@ -503,15 +508,17 @@ def _fi_out(tmp_path: Path, cases, summary: str) -> tuple[int, list[str]]:
 
 
 # The REAL shape of the fi gate run (SR-105): PASSED testcases per module, from the JUnit of the reviewed run
-# (S02_SECURITY_REVIEW §21.1: `129 passed`) plus the 24 testcases of S02-T14 (153). Written out here as well, so a change of the pinned map alone fails.
+# (S02_SECURITY_REVIEW §21.1: `129 passed`) plus the 24 testcases of S02-T14 (153);
+# S03 adds 37 (190). Written out here as well, so a change of the pinned map alone fails.
 FI_REAL_SHAPE: dict[str, int] = {
     "tests/failure_injection/test_atomic_rollback.py": 3,
     "tests/failure_injection/test_db_outage.py": 1,
     "tests/failure_injection/test_restart_persistence.py": 1,
     "tests/failure_injection/test_s02_processes.py": 33,
-    "tests/failure_injection/test_s02_relay_crash.py": 16,
+    "tests/failure_injection/test_s02_relay_crash.py": 17,
     "tests/failure_injection/test_s02_relay_delivery.py": 18,
     "tests/failure_injection/test_s02_scratch_cluster.py": 65,
+    "tests/failure_injection/test_s03_schema.py": 36,
     "tests/throwaway/test_srq3_indirect_superuser.py": 16,
 }
 _SC = "tests/failure_injection/test_s02_scratch_cluster.py"
@@ -524,7 +531,7 @@ F = len(FI_GOOD)
 
 def test_fi_real_shape_is_the_reviewed_run_and_every_module_is_pinned() -> None:
     assert cgr.FI_MODULE_CASES == FI_REAL_SHAPE
-    assert sum(FI_REAL_SHAPE.values()) == cgr.FI_MIN_PASSED == F == 153
+    assert sum(FI_REAL_SHAPE.values()) == cgr.FI_MIN_PASSED == F == 190
     assert sorted(FI_REAL_SHAPE) == FI_MODULES  # exactly the modules on disk: none missing, none unpinned
     assert {m.rsplit("/", 1)[0] for m in FI_REAL_SHAPE} == set(cgr.S01_IGNORED_DIRS)  # what gate-s01 leaves to gate-fi
 
@@ -604,3 +611,30 @@ def test_fi_duplicate_testcase_does_not_replace_a_missing_one(tmp_path: Path) ->
 def test_fi_bad_run_fails(tmp_path: Path, cases, summary: str, expect: str) -> None:
     rc, fails = _fi_out(tmp_path, cases, summary)
     assert rc == 1 and any(expect in f for f in fails), fails
+
+
+# ---- tests written before their product code (T9 of the S03 design)
+@pytest.mark.parametrize(
+    "pending,record,want",
+    [
+        ("pending_s03_kill.py", "S02_GATE.md", []),
+        ("pending_s03_kill.py", "S03_GATE.md", ["was never run, and docs/evidence has the gate record of stage 3"]),
+        ("pending_s03_kill.py", "s04-gate.md", ["was never run, and docs/evidence has the gate record of stage 4"]),
+        ("pending_kill.py", "S02_GATE.md", ["the name must be pending_sNN_*.py"]),
+        ("test_s03_kill.py", "S03_GATE.md", []),
+    ],
+    ids=["stage-open", "stage-recorded", "later-stage-recorded", "no-stage-in-the-name", "none-left"],
+)
+def test_no_pending_test_is_left_when_the_stage_is_recorded(tmp_path: Path, pending: str, record: str, want: list[str]) -> None:
+    for name in (f"tests/failure_injection/{pending}", f"docs/evidence/{record}", "docs/evidence/gate-s03.log"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).touch()
+    got = cgr.pending_problems(tmp_path)
+    assert len(got) == len(want) and all(w in g for w, g in zip(want, got, strict=True)), got
+
+
+def test_a_pending_test_fails_both_gates(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(cgr, "pending_problems", lambda repo: ["left behind"])
+    rc, out = _s01(tmp_path, _good_cases(), _log(f"{P} passed, 3 excluded"))
+    assert rc == 1 and _fails(out) == ["check-gate-report: FAIL: pending tests: left behind"]
+    assert _fi_out(tmp_path, FI_GOOD, f"{F} passed") == (1, ["check-gate-report: FAIL: pending tests: left behind"])

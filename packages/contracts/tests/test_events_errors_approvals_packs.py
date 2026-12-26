@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import json
 from typing import Any
 from uuid import uuid4
 
@@ -28,6 +29,7 @@ from revenueos_contracts import (
     GoalCreatedPayloadV1,
     IndustryPackManifestV1,
     approval_scope_hash,
+    envelope_row,
     http_status_for,
     requires_allow_header,
     requires_retry_after,
@@ -192,6 +194,15 @@ def test_outbox_row_roundtrip_through_column_map() -> None:
     assert row["payload"] == _event()["payload"]  # inner payload only, not the envelope
     back = {f: row[c] for f, c in OUTBOX_COLUMN_MAP.items()}
     assert EventEnvelopeV1.model_validate(back) == env
+
+
+def test_envelope_row_has_every_column_and_database_values() -> None:
+    env = EventEnvelopeV1.model_validate(_event())
+    row = envelope_row(env)
+    assert list(row) == list(OUTBOX_COLUMN_MAP.values())
+    assert type(row["actor_type"]) is str and row["actor_type"] == "human"
+    assert row["id"] == env.event_id and row["occurred_at"] == env.occurred_at_utc and row["causation_id"] is None
+    assert json.loads(row["payload"]) == _event()["payload"] and " " not in row["payload"]
 
 
 def test_outbox_map_is_immutable() -> None:

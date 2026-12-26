@@ -52,8 +52,9 @@ def e7() -> dict[str, Any]:
 # ---- registry and payloads ---------------------------------------------------------------
 
 
-def test_registry_has_exactly_the_four_goal_events() -> None:
-    assert set(EVENT_PAYLOADS) == {"goal.created", "goal.paused", "goal.resumed", "goal.cancelled"}
+def test_registry_has_exactly_the_six_goal_events() -> None:
+    assert set(EVENT_PAYLOADS) == {
+        "goal.created", "goal.paused", "goal.resumed", "goal.cancelled", "goal.planning_started", "goal.failed"}
     assert dict(EVENT_AGGREGATE_TYPES) == dict.fromkeys(EVENT_PAYLOADS, "goal")
 
 
@@ -65,7 +66,7 @@ def test_payload_values_follow_the_state_table_and_the_reason_table(command: Goa
     assert values["reason_code"] == COMMAND_REASON_CODES[command]
     assert (values["from_status"], values["to_status"]) == {
         GoalCommand.PAUSE: (set(INTERRUPTED_GOAL_STATUSES), {GoalStatus.PAUSED}),
-        GoalCommand.RESUME: ({GoalStatus.PAUSED}, {GoalStatus.PLANNING, GoalStatus.RUNNING}),
+        GoalCommand.RESUME: ({GoalStatus.PAUSED}, {GoalStatus.ACCEPTED, GoalStatus.PLANNING, GoalStatus.RUNNING}),
         GoalCommand.CANCEL: (set(GoalStatus) - TERMINAL_GOAL_STATUSES, {GoalStatus.CANCELLED}),
     }[command]
 

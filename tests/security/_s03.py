@@ -1,0 +1,252 @@
+"""The real S03 processes on a database and a Temporal server of their own (QA-owned; S03_SECURITY_TEST_LIST.md section 3).
+
+``Stage`` adds the two workers and the monitor to the ``Bench`` of S02. Written from S03_WORKFLOW_DESIGN.md sections 3 to 9
+and 12; imports no implementation code. Every run of a process checks its own output (``Run``): keys of the allowlist only, no
+password, connection string, token or marker. ``Stage.close`` does the same for the processes that were still running, and
+scans every Temporal history that the test made (HISTSCAN), so these two checks belong to every test that uses a stage.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shlex
+import socket
+import sys
+import time
+import uuid
+from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any
+
+from ._relay import APP_DSN_ENV, CONSUMER, MARKER, RELAY_ENV, TEMPORAL_ENV, Bench, Process, Run
+from ._rows import build_row
+from ._s02 import Cast, create_goal
+from ._scratch import TA, Scratch
+from ._temporal import Temporal, history_problems, until, workflow_id
+
+MONITOR_DSN_ENV = "REVENUEOS_MONITOR_DATABASE_URL"
+RELAY, WORKFLOW, ACTIVITY, MONITOR = "relay", "workflow-worker", "activity-worker", "monitor"
+COMMANDS = {RELAY: "REVENUEOS_RELAY_RUN_CMD", WORKFLOW: "REVENUEOS_WORKFLOW_WORKER_RUN_CMD",
+            ACTIVITY: "REVENUEOS_ACTIVITY_WORKER_RUN_CMD", MONITOR: "REVENUEOS_MONITOR_RUN_CMD"}
+S03_ENV = tuple(dict.fromkeys((*RELAY_ENV, *COMMANDS.values())))
+# Which strings a process holds (design section 9). Every S03 process also gets the Temporal address.
+STRINGS = {RELAY: ("relay", "app"), WORKFLOW: (), ACTIVITY: ("app",), MONITOR: ("monitor",)}
+DSN_ENV = {"relay": "REVENUEOS_RELAY_DATABASE_URL", "app": APP_DSN_ENV, "monitor": MONITOR_DSN_ENV,
+           "purge": "REVENUEOS_PURGE_DATABASE_URL"}
+FAULT, SUBJECT = "REVENUEOS_FAULT_INJECT", "REVENUEOS_FAULT_EVENT_ID"
+READ_INTERVAL, PARK = "REVENUEOS_WORKFLOW_TEST_READ_INTERVAL_MS", "REVENUEOS_WORKFLOW_TEST_PARK_MS"
+REFUSAL_WAIT, MONITOR_LIMIT = "REVENUEOS_RELAY_TEST_REFUSAL_WAIT_MS", "REVENUEOS_MONITOR_TEST_LIMIT_MS"
+CLEAN, FINDINGS, UNCHECKED = 0, 4, 1  # exit codes of ``revenueos-monitor --once`` (design section 8)
+OPEN = ("accepted", "planning", "paused")
+STEPS = ("step:1", "step:2", "step:3")
+TC = uuid.UUID("5ec02000-0000-4000-8000-00000000000d")  # a third active tenant
+_OPEN_SQL = "('accepted', 'planning', 'paused')"
+
+# Everything that a finished run may leave in the database (design sections 4.2 to 5). Each query names what is wrong.
+_PROBLEMS = {
+    "a goal's versions have a gap, or do not end at row_version": """
+        SELECT g.id, g.row_version, string_agg(d.aggregate_version::text, ',' ORDER BY d.aggregate_version)
+          FROM goals g LEFT JOIN domain_events d ON d.aggregate_id = g.id AND d.tenant_id = g.tenant_id
+         GROUP BY g.id, g.row_version
+        HAVING count(d.id) <> g.row_version OR max(d.aggregate_version) <> g.row_version OR min(d.aggregate_version) <> 1""",
+    "ledger and outbox differ": """
+        SELECT coalesce(d.id, o.id) FROM domain_events d FULL JOIN outbox_events o ON o.id = d.id
+         WHERE d.id IS NULL OR o.id IS NULL""",
+    "a transition without its key, or a key without its transition": """
+        SELECT coalesce(k.goal_id, d.aggregate_id), k.operation_key, d.event_type, d.aggregate_version
+          FROM (SELECT * FROM goal_operations WHERE operation_key !~ '^step:') k
+          FULL JOIN (SELECT * FROM domain_events WHERE event_type IN ('goal.planning_started', 'goal.failed')) d
+            ON d.aggregate_id = k.goal_id AND d.tenant_id = k.tenant_id
+           AND k.operation_key = CASE d.event_type WHEN 'goal.failed' THEN 'failed:' ELSE 'planning:' END || (d.aggregate_version - 1)
+         WHERE k.goal_id IS NULL OR d.id IS NULL""",
+    "a system event with wrong fields": """
+        SELECT d.id, d.event_type, d.actor_type, d.actor_id FROM domain_events d
+          LEFT JOIN domain_events b ON b.aggregate_id = d.aggregate_id AND b.tenant_id = d.tenant_id
+           AND b.aggregate_version = d.aggregate_version - 1
+         WHERE d.event_type IN ('goal.planning_started', 'goal.failed') AND (d.actor_type <> 'system' OR d.actor_id <> 'goal-workflow'
+            OR d.causation_id IS DISTINCT FROM b.id OR d.correlation_id IS DISTINCT FROM b.correlation_id
+            OR d.occurred_at NOT BETWEEN b.occurred_at AND now())""",
+    "a system actor outside the two system events": """
+        SELECT id, event_type FROM domain_events
+         WHERE (actor_type = 'system') <> (event_type IN ('goal.planning_started', 'goal.failed'))""",
+    "an audit row for a system transition": "SELECT id FROM audit_log WHERE actor_type = 'system' OR actor_id = 'goal-workflow'",
+    "a state that S03 does not write":
+        "SELECT id, status FROM goals WHERE status NOT IN ('accepted', 'planning', 'paused', 'cancelled', 'failed')",
+    "a step out of order": """
+        SELECT goal_id, string_agg(operation_key, ',' ORDER BY operation_key) FROM goal_operations WHERE operation_key ~ '^step:'
+         GROUP BY goal_id HAVING max(right(operation_key, 1)::int) <> count(*)""",
+    "a quarantined event": "SELECT id, quarantine_reason, last_error_code FROM outbox_events WHERE quarantined_at IS NOT NULL",
+}
+
+
+class Stage(Bench):
+    """One database, the module's Temporal server, and the processes that this test starts."""
+
+    def __init__(self, scratch: Scratch, template: str, temporal: Temporal) -> None:
+        temporal.clean()
+        super().__init__(scratch, template, temporal)
+        self.dsn["monitor"] = scratch.ok("dsn", "monitor", self.db.name).strip()
+        self.secrets += (self.dsn["monitor"].split("://", 1)[1].split("@", 1)[0].split(":", 1)[1],)
+        self.running: list[tuple[str, Process]] = []
+        self.runs: list[tuple[str, Run]] = []  # every finished process with its checked output
+        self.since = temporal.now()
+        self.own_forgery: set[str] = set()  # workflows whose content the test wrote and checks itself
+
+    # -- processes ----------------------------------------------------------------------------------
+    def start(self, name: str, *args: str, change: str | None = None, **extra: Any) -> Process:
+        """``change`` (Python; ``m`` is the module of the process) makes a mutated copy of the command."""
+        strings = {DSN_ENV[s]: self.dsn[s] for s in STRINGS[name]} | {TEMPORAL_ENV: self.temporal_address}
+        if name == RELAY:
+            strings["REVENUEOS_RELAY_POLL_INTERVAL_MS"] = "50"
+        command = shlex.split(os.environ[COMMANDS[name]])
+        if change is not None:
+            command = [sys.executable, "-c", f"import sys, revenueos_workers.{name.replace('-', '_')} as m\n{change}\nsys.exit(m.main(sys.argv[1:]))"]
+        process = Process([*command, *args], self.environment(strings, extra), self.secrets)
+        self.running.append((name, process))
+        return process
+
+    def fleet(self, *names: str, **extra: Any) -> None:
+        """The processes that run all the time; ``extra`` goes to each of them."""
+        for name in names or (RELAY, WORKFLOW, ACTIVITY):
+            self.start(name, **extra)
+
+    def once(self, name: str, *, rc: int | None = None, **extra: Any) -> Run:
+        run = self.end(self.start(name, "--once", **extra))
+        assert rc is None or run.rc == rc, (name, run.rc, run.stderr[-300:], [r for r in run.records if r["level"] != "INFO"][-5:])
+        return run
+
+    def end(self, process: Process, *, how: str = "wait") -> Run:
+        """``wait`` for its own end, ``stop`` (SIGTERM) or ``kill`` (SIGKILL)."""
+        name = next(n for n, p in self.running if p is process)
+        self.running = [(n, p) for n, p in self.running if p is not process]
+        if how == "kill":
+            process.kill()
+        run = process.stop() if how == "stop" else process.finish()
+        self.runs.append((name, run))
+        return run
+
+    def end_all(self, *names: str, how: str = "kill") -> None:
+        chosen = [p for n, p in self.running if not names or n in names]
+        if how == "kill":  # all of them at once, not one after the other
+            for p in chosen:
+                if p.popen.poll() is None:
+                    p.popen.kill()
+        for p in chosen:
+            self.end(p, how=how)
+
+    def records(self, name: str) -> list[dict]:
+        """Every log record so far of all processes of this kind, finished or not."""
+        texts = [r.stdout for n, r in self.runs if n == name] + [p.read("out") for n, p in self.running if n == name]
+        return [json.loads(line) for text in texts for line in text.splitlines(keepends=True) if line.endswith("\n")]
+
+    def close(self) -> None:
+        self.end_all()
+        problems = self.histories_problems()
+        assert problems == [], problems[:10]
+
+    def histories_problems(self) -> list[str]:
+        """HISTSCAN over every run that this test made. The host name must be nowhere (SR-119)."""
+        out = []
+        for identifier, run in self.temporal.all_runs(self.since):
+            if identifier in self.own_forgery:
+                continue
+            events = self.temporal.history(identifier, run)
+            out += [f"{identifier}: {p}" for p in history_problems(
+                events, markers=(MARKER, socket.gethostname(), *self.secrets), forged=self.temporal.forged)]
+        return out
+
+    # -- content ------------------------------------------------------------------------------------
+    def tenant(self, tenant: uuid.UUID, status: str = "active") -> None:
+        self.db.insert("tenants", build_row("tenants", tenant) | {"status": status})
+
+    @staticmethod
+    def goal(cast: Cast, tenant: uuid.UUID = TA) -> str:
+        """Through the API, with the marker in ``original_intent``."""
+        return create_goal(cast.url, cast.token("business_owner", tenant=str(tenant)), MARKER)
+
+    def goals_of(self, *tenants: uuid.UUID) -> list[str]:
+        """One new goal for each name in the list, from an API that is gone again afterwards."""
+        with self.api() as cast:
+            return [self.goal(cast, t) for t in tenants]
+
+    def set_goal(self, goal: str, *, deadline: str | None = None, **columns: Any) -> None:
+        """Operator SQL for a state that no path of S03 makes, or a deadline that is near. ``deadline``: an interval from now."""
+        sets = [f"{k} = NULL" if v is None else f"{k} = '{v}'" for k, v in columns.items()]
+        sets += [f"deadline = now() + interval '{deadline}'"] if deadline else []
+        self.db.sql(f"UPDATE goals SET {', '.join(sets)} WHERE id = '{goal}';")
+
+    def tenant_of(self, goal: str) -> str:
+        return self.db.one(f"SELECT tenant_id FROM goals WHERE id = '{goal}'")
+
+    def workflow(self, goal: str) -> str:
+        return workflow_id(self.tenant_of(goal), goal)
+
+    # -- evidence -----------------------------------------------------------------------------------
+    def state(self, goal: str) -> tuple[str, int]:
+        status, version = self.db.sql(f"SELECT status, row_version FROM goals WHERE id = '{goal}'")[0]
+        return status, int(version)
+
+    def ops(self, goal: str) -> list[str]:
+        return [k for (k,) in self.db.sql(
+            f"SELECT operation_key FROM goal_operations WHERE goal_id = '{goal}' ORDER BY created_at, operation_key")]
+
+    def events(self, goal: str) -> list[str]:
+        return [t for (t,) in self.db.sql(f"SELECT event_type FROM domain_events WHERE aggregate_id = '{goal}' ORDER BY aggregate_version")]
+
+    def image(self) -> list[list[str]]:
+        """NOEFFECT: everything that an activity could change."""
+        return [*self.goals(), *self.db.sql(
+            "SELECT 'o', md5(string_agg(o::text, '|' ORDER BY o::text)) FROM goal_operations o UNION ALL "
+            "SELECT 'x', md5(string_agg(e.id::text, '|' ORDER BY e.id)) FROM outbox_events e")]
+
+    @contextmanager
+    def no_effect(self) -> Iterator[None]:
+        before = self.image()
+        yield
+        assert self.image() == before
+
+    def planned(self, goal: str) -> bool:
+        """Where a goal stays in S03 (D-57): in planning, with its three steps."""
+        return self.state(goal)[0] == "planning" and set(STEPS) <= set(self.ops(goal))
+
+    def wait_planned(self, *goals: str, timeout: float = 60) -> None:
+        until(lambda: all(self.planned(g) for g in goals), timeout, "every goal in planning with three steps")
+
+    def delivered(self) -> bool:
+        return self.db.one("SELECT count(*) FROM outbox_events WHERE published_at IS NULL") == "0"
+
+    def problems(self, *allow: str) -> list[str]:
+        """ONEEFFECT for the whole database: keys, transitions, events, versions and states fit together."""
+        assert set(allow) <= set(_PROBLEMS)
+        return [f"{what}: {rows[:3]}" for what, query in _PROBLEMS.items() if what not in allow and (rows := self.db.sql(query))]
+
+    def consistent(self, *allow: str) -> None:
+        assert (problems := self.problems(*allow)) == [], problems
+
+    def match(self) -> None:
+        """No lost goal: every open goal has one open workflow of ours, and every open workflow has an open goal."""
+        goals = {workflow_id(t, g) for t, g in self.db.sql(f"SELECT tenant_id, id FROM goals WHERE status IN {_OPEN_SQL}")}
+        until(lambda: set(self.temporal.open_workflows()) == goals, 20, "open goals and open workflows are the same set")
+
+    def inbox_is_exact(self) -> None:
+        """One receipt of the live consumer for each published event, and no other."""
+        published = Counter((e.tenant, CONSUMER, e.id) for e in self.queue().values() if e.published)
+        assert published and self.inbox() == published
+
+
+def findings(run: Run) -> Counter:
+    """(finding, event, goal or workflow ID) of each alert line of the monitor."""
+    alerts = [r for r in run.records if r.get("finding")]
+    assert all(r["level"] == "ERROR" for r in alerts), alerts
+    return Counter((r["finding"], r.get("event_id") or r.get("goal_id") or r.get("workflow_id")) for r in alerts)
+
+
+def kinds(run: Run) -> set[str]:
+    return {f for f, _ in findings(run)}
+
+
+def settle(seconds: float) -> None:
+    """Only to give something that must NOT happen the time to happen."""
+    time.sleep(seconds)

@@ -39,6 +39,8 @@ BLOCKED reason, and the set of such ids equals the file's ids exactly.
   Completeness floor (SR-105): passed >= FI_MIN_PASSED (the reviewed count), every module of FI_MODULE_CASES
   has exactly its pinned number of PASSED testcases, no other module is in the run, and no testcase id
   appears twice. Defined in ONE block below, with the derivation.
+Both modes: tests written before their product code are files ``tests/**/pending_sNN_*.py``, which pytest does not
+  collect. They are printed as NOT RUN, and none may be left once docs/evidence has the gate record of that stage.
 
 Exit codes: 0 clean; 1 the run is not a clean gate result (every reason is printed); 2 unreadable input.
 
@@ -60,7 +62,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tests"))
-from revenueos_gate import ExclusionError, ExclusionSet, parse_exclusions  # noqa: E402
+from revenueos_gate import GATE_RECORD_RE, ExclusionError, ExclusionSet, parse_exclusions  # noqa: E402
 
 SUMMARY_RE = re.compile(r"^=*\s*(?P<body>\d+ [a-z]+(?:, \d+ [a-z]+)*) in [\d.]+s\b")
 EXCLUDED_COUNT_RE = re.compile(r"^EXCLUDED: (\d+)$")
@@ -103,6 +105,10 @@ EXCLUDED_ID_RE = re.compile(r"^EXCLUDED (tests/\S+)$")
 #    Then from 1758 to 1794: 27 self-testcases of the gate record names (SR-108; ``test_gate_exclusions.py`` 88 -> 115)
 #    and the 9 of the new module ``test_demo_s02.py`` (SR-114). Counted by collection (1797 - 3 exclusions).
 #    Then from 1794 to 1797: 3 testcases of SR-125 (``test_demo_s02.py`` 9 -> 12).
+#    S03: from 1797 to 2314. New modules: ``test_s03_source_checks.py`` 439, ``test_contracts_s03.py`` 12,
+#    ``test_demo_s03.py`` 24 and ``test_s03_schema.py`` 2. More testcases: ``test_gate_exclusions.py`` 115 -> 134 (D-58), ``test_demo_s02.py``
+#    12 -> 24 (the demo's own Temporal), ``test_gate_report.py`` 73 -> 79 (pending tests), ``test_db_roles.py``
+#    12 -> 14, ``test_s02_app_role.py`` 44 -> 45. Counted by collection (2317 - 3 exclusions).
 # 3. Compensating testcases: S01_COMPENSATING_CASES pins, per test reference, the exact number of PASSED
 #    testcases the Q-98 (SRQ-1) compensating control (S01-SEC-79) must have in the run (SR-36). The
 #    references parsed from every exclusion's ``compensating_control`` must EQUAL the map's keys (an
@@ -123,13 +129,16 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/ci/test_check_migrations_reviewed.py",
     "tests/ci/test_ci_checks.py",
     "tests/ci/test_demo_s02.py",
+    "tests/ci/test_demo_s03.py",
     "tests/ci/test_fi_stack_refusals.py",
     "tests/ci/test_gate_exclusions.py",
     "tests/ci/test_gate_report.py",
     "tests/ci/test_p18_ci_profile.py",
     "tests/ci/test_records_guard.py",
+    "tests/ci/test_s03_source_checks.py",
     "tests/contract/test_contracts_s01.py",
     "tests/contract/test_contracts_s02.py",
+    "tests/contract/test_contracts_s03.py",
     "tests/security/test_authn.py",
     "tests/security/test_authz.py",
     "tests/security/test_db_roles.py",
@@ -157,6 +166,7 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/security/test_s02_relay_role.py",
     "tests/security/test_s02_tenant.py",
     "tests/security/test_s02_transitions.py",
+    "tests/security/test_s03_schema.py",
     "tests/security/test_superuser_guard.py",
     "tests/security/test_tenant.py",
     "tests/security/test_tenant_status.py",
@@ -165,7 +175,7 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/security/unit/test_s02_units.py",
     "tests/security/unit/test_token_clock.py",
 )
-S01_MIN_PASSED = 1797
+S01_MIN_PASSED = 2314
 _EP = "tests/acceptance/test_error_precedence.py"
 S01_COMPENSATING_CASES: dict[str, int] = {
     "tests/security/test_input_limits.py::test_limit_counts_bytes_read": 1,
@@ -193,6 +203,7 @@ S01_COMPENSATING_CASES: dict[str, int] = {
 # now. S02 adds four modules with 108: 5 + 16 + 108 = 129.
 # S02-T14 closes the gaps of the row map with 24 more: processes 29 -> 33, relay_delivery 15 -> 18,
 # scratch_cluster 48 -> 65, so 5 + 16 + 132 = 153 (collected; the run on the commit is in the S02 gate record).
+# S03: the new module test_s03_schema.py with 36 and one kill point more in relay_crash (16 -> 17): 153 + 37 = 190.
 #
 # Not detected: one testcase replaced by another in the same module. That stays with the review (as SR-40).
 FI_MODULE_CASES: dict[str, int] = {
@@ -200,12 +211,13 @@ FI_MODULE_CASES: dict[str, int] = {
     "tests/failure_injection/test_db_outage.py": 1,
     "tests/failure_injection/test_restart_persistence.py": 1,
     "tests/failure_injection/test_s02_processes.py": 33,
-    "tests/failure_injection/test_s02_relay_crash.py": 16,
+    "tests/failure_injection/test_s02_relay_crash.py": 17,
     "tests/failure_injection/test_s02_relay_delivery.py": 18,
     "tests/failure_injection/test_s02_scratch_cluster.py": 65,
+    "tests/failure_injection/test_s03_schema.py": 36,
     "tests/throwaway/test_srq3_indirect_superuser.py": 16,
 }
-FI_MIN_PASSED = 153
+FI_MIN_PASSED = 190
 
 # A test node named in an exclusion's ``compensating_control`` (SR-30): ``tests/<path>.py::name`` (a class
 # path ``::Class::name`` and a ``[param]`` suffix are allowed), a bare module ``tests/<path>.py`` (all of
@@ -496,6 +508,24 @@ def check_fi(junit: Path, log: Path, required: list[str]) -> Result:
     return res
 
 
+def pending_tests(repo: Path) -> list[str]:
+    return sorted(p.relative_to(repo).as_posix() for p in (repo / "tests").rglob("pending_*.py") if ".venv" not in p.parts)
+
+
+def pending_problems(repo: Path) -> list[str]:
+    """A gate record may not stand beside tests of its stage that were never run."""
+    recorded = [int(m["number"]) for p in (repo / "docs" / "evidence").glob("*")
+                if (m := GATE_RECORD_RE.match(p.name.lower())) and m["kind"] == "s"]
+    out = []
+    for f in pending_tests(repo):
+        m = re.match(r"pending_s(\d+)_", f.rsplit("/", 1)[1])
+        if not m:
+            out.append(f"{f}: the name must be pending_sNN_*.py, with the stage")
+        elif max(recorded, default=0) >= int(m[1]):
+            out.append(f"{f} was never run, and docs/evidence has the gate record of stage {max(recorded)}")
+    return out
+
+
 def compensating_file_checksums(excl: ExclusionSet) -> list[str]:
     """SR-40 (S01-ratified §8.8): sha256 of every file holding a compensating test, next to the exclusion
     file's sha256, so the gate record pins the exact compensating code that ran."""
@@ -553,6 +583,10 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ET.ParseError, ExclusionError, ValueError) as exc:
         print(f"check-gate-report: unreadable input: {exc}", file=sys.stderr)
         return 2
+    for f in pending_tests(REPO):
+        print(f"check-gate-report: NOT RUN: {f} (tests written before their product code; they count for nothing)")
+    for p in pending_problems(REPO):
+        res.fail(f"pending tests: {p}")
     if res.problems:
         for p in res.problems:
             print(f"check-gate-report: FAIL: {p}", file=sys.stderr)

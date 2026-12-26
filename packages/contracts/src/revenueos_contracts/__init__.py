@@ -36,6 +36,12 @@ the events ``goal.paused``, ``goal.resumed`` and ``goal.cancelled``,
 cursor, the goal id in ``request_fingerprint`` for routes with path parameters,
 and the column names of migration 0003. No S01 model, status, transition, check
 order or stored fingerprint changes.
+
+0.5.0 (S03-ratified D-53 to D-60; docs/architecture/S03_WORKFLOW_DESIGN.md): the system
+events ``goal.planning_started`` and ``goal.failed`` with ``SystemReasonCode``; resume of
+a goal that was paused in ``accepted`` (D-55, one new transition); the names, types and
+ID functions of the goal workflow (``workflow``); ``WORKFLOW_STARTER_CONSUMER`` and
+``RETIRED_CONSUMERS``.
 """
 
 from __future__ import annotations
@@ -67,6 +73,8 @@ from .columns import (
     GOAL_TRANSITION_COLUMNS,
     OUTBOX_QUARANTINE_REASONS,
     OUTBOX_RELAY_READ_COLUMNS,
+    RETIRED_CONSUMERS,
+    WORKFLOW_STARTER_CONSUMER,
 )
 from .commands import (
     COMMAND_EVENT_TYPES,
@@ -114,6 +122,7 @@ from .event_page import (
     GoalEventsQuery,
     GoalEventsQueryV1,
     GoalStatusChangeEventDataV1,
+    GoalSystemChangeEventDataV1,
     InvalidEventCursorError,
     build_goal_event_page,
     decode_event_cursor,
@@ -125,17 +134,24 @@ from .events import (
     EVENT_AGGREGATE_TYPES,
     EVENT_PAYLOADS,
     EVENT_SCHEMA_ID,
+    GOAL_WORKFLOW_ACTOR_ID,
     OUTBOX_BLUEPRINT_DDL_COLUMNS,
     OUTBOX_COLUMN_MAP,
     OUTBOX_COLUMNS,
     OUTBOX_RELAY_COLUMNS,
+    SYSTEM_EVENT_TYPES,
     ActorType,
     EventEnvelopeV1,
     GoalCancelledPayloadV1,
     GoalCreatedPayloadV1,
+    GoalFailedPayloadV1,
     GoalPausedPayloadV1,
+    GoalPlanningStartedPayloadV1,
     GoalResumedPayloadV1,
+    SystemReasonCode,
+    envelope_row,
     parse_event_for_consumer,
+    system_event_allowed_from,
 )
 from .goals import (
     GOAL_HREF_PREFIX,
@@ -218,8 +234,26 @@ from .validation import (
     is_unsupported_goal_type,
     safe_validation_details,
 )
+from .workflow import (
+    GOAL_CHANGED_SIGNAL,
+    GOAL_STATE_QUERY,
+    GOAL_TASK_QUEUE,
+    GOAL_WORKFLOW_TYPE,
+    NOT_THIS_GOAL,
+    SYNTHETIC_STEPS,
+    GoalActivity,
+    GoalRef,
+    GoalTransitionInput,
+    GoalWorkflowState,
+    InvalidGoalWorkflowIdError,
+    Snapshot,
+    SnapshotOutcome,
+    SyntheticStepInput,
+    goal_workflow_id,
+    parse_goal_workflow_id,
+)
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 CONTRACTS_VERSION = __version__
 
 __all__ = [  # noqa: RUF022 - grouped by topic on purpose
@@ -293,7 +327,32 @@ __all__ = [  # noqa: RUF022 - grouped by topic on purpose
     "GoalPausedPayloadV1",
     "GoalResumedPayloadV1",
     "GoalCancelledPayloadV1",
+    "envelope_row",
     "parse_event_for_consumer",
+    "system_event_allowed_from",
+    # system events (0.5.0)
+    "GoalPlanningStartedPayloadV1",
+    "GoalFailedPayloadV1",
+    "SystemReasonCode",
+    "SYSTEM_EVENT_TYPES",
+    "GOAL_WORKFLOW_ACTOR_ID",
+    # goal workflow (0.5.0)
+    "GoalRef",
+    "GoalTransitionInput",
+    "SyntheticStepInput",
+    "Snapshot",
+    "SnapshotOutcome",
+    "GoalWorkflowState",
+    "GoalActivity",
+    "goal_workflow_id",
+    "parse_goal_workflow_id",
+    "InvalidGoalWorkflowIdError",
+    "GOAL_WORKFLOW_TYPE",
+    "GOAL_TASK_QUEUE",
+    "GOAL_CHANGED_SIGNAL",
+    "GOAL_STATE_QUERY",
+    "NOT_THIS_GOAL",
+    "SYNTHETIC_STEPS",
     # goal commands (0.4.0)
     "GoalCommandV1",
     "GoalCommandResultV1",
@@ -321,6 +380,7 @@ __all__ = [  # noqa: RUF022 - grouped by topic on purpose
     "GoalEventItemV1",
     "GoalCreatedEventDataV1",
     "GoalStatusChangeEventDataV1",
+    "GoalSystemChangeEventDataV1",
     "GoalEventsQuery",
     "GoalEventsQueryV1",
     "InvalidEventCursorError",
@@ -345,6 +405,9 @@ __all__ = [  # noqa: RUF022 - grouped by topic on purpose
     "GOAL_TRANSITION_COLUMNS",
     "OUTBOX_QUARANTINE_REASONS",
     "OUTBOX_RELAY_READ_COLUMNS",
+    # consumer names (0.5.0)
+    "WORKFLOW_STARTER_CONSUMER",
+    "RETIRED_CONSUMERS",
     # approvals
     "RiskTier",
     "ApprovalKind",

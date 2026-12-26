@@ -6,6 +6,11 @@ verification (§3 step 3), start-up check 2a (§5) and four fault points (§7.1)
 0.4.0 and schema 0003. Sources: `S02_COMMAND_CONTRACT.md`, `S02_DB_RELAY_DESIGN.md`, D-26 to D-51.
 S01 answers do not change, except that a token with `agent` and a human role now gets 401 (D-47).
 
+**S03 (work package T3, 2026-12-26): implemented, unreviewed, not merged.** Now contracts 0.5.0 and schema
+0004. Changed: resume of a real goal (§1, D-55), the shared writer of goal state in
+`revenueos_persistence.goal_writes`, readiness (§1, §5) and the monitor string (§5 check 2a). Source:
+`S03_WORKFLOW_DESIGN.md`.
+
 The status of the S01 part, as written in S01:
 
 Status: **implemented, unreviewed** (Backend Agent, S01 step 3 of `docs/decisions/S01-ratified.md`
@@ -27,11 +32,11 @@ adjacent pairs, R1/R2 routing steps), `packages/contracts` v0.3.2, `packages/per
 | Route | Purpose |
 |---|---|
 | `POST /v1/goals` | Accept a `GoalCreateV1` and answer `202 GoalAcceptedV1`. One transaction writes `goal_requests`, `goals`, `domain_events` and `outbox_events` (D-51). |
-| `POST /v1/goals/{goal_id}/commands` | S02. Pause, resume or cancel: `200 GoalCommandResultV1`. In S02 no resume can succeed through the product (D-45). |
+| `POST /v1/goals/{goal_id}/commands` | S02. Pause, resume or cancel: `200 GoalCommandResultV1`. From S03 a goal that was paused in `accepted` or `planning` can be resumed to that state (D-55; it replaces the limit of D-45). Who may resume does not change (D-35). |
 | `GET /v1/goals/{goal_id}/events` | S02. `200 GoalEventPageV1`: the goal's events, oldest first, from `domain_events`. |
 | `GET /v1/goals/{goal_id}` | `200 GoalReadV1`, scoped to the caller's tenant. |
 | `GET /health/live` | `{"status":"live"}`. The process is up; no DB access. |
-| `GET /health/ready` | `{"status":"ready"}` after one `SELECT 1` on the pool; `503 dependency_unavailable` + `Retry-After` otherwise. |
+| `GET /health/ready` | `{"status":"ready"}` if PostgreSQL answers and `alembic_version` holds one revision that the code supports (`0004` in S03); `503 dependency_unavailable` + `Retry-After` otherwise. Temporal is not part of it. |
 
 Any other path returns 404 `not_found` as an ErrorV1, for **every** method (never 405). A known
 path with a method it does not serve returns **405 `method_not_allowed`** (contracts 0.3.1, Q-66 (ADR-Q7)
@@ -233,7 +238,7 @@ password, key material or a configured token identifier.
 |---|---|---|---|
 | 1 | `unknown_profile` | `REVENUEOS_ENV` is not exactly `local`, `test`, `staging`, `pilot` or `production`. Unset or empty means `production`. Case and whitespace are not normalised. | all |
 | 2 | `inspector_url` | `REVENUEOS_INSPECTOR_DATABASE_URL` is present (even empty). Only its presence is checked; the API never connects with it. | outside local/test |
-| 2a | `relay_or_purge_url` (S02) | `REVENUEOS_RELAY_DATABASE_URL` or `REVENUEOS_PURGE_DATABASE_URL` is present (even empty): no process gets a connection string it does not need (S02_DB_RELAY_DESIGN.md §1.6). Only presence is checked. | **all** |
+| 2a | `relay_or_purge_url` (S02) | `REVENUEOS_RELAY_DATABASE_URL`, `REVENUEOS_PURGE_DATABASE_URL` or (S03) `REVENUEOS_MONITOR_DATABASE_URL` is present (even empty): no process gets a connection string it does not need (S02_DB_RELAY_DESIGN.md §1.6). Only presence is checked. | **all** |
 | 3 | `fault_inject` | `REVENUEOS_FAULT_INJECT` is present (even empty) and the profile is not `test`; or, in `test`, it names an unsupported point. Covers every point of §7.1, so the Q-90 (BE-Q1) forced-429 hook and the Q-99 (SRQ-2) 500 hook are refused outside `test`. | all |
 | 4 | `synthetic_key` | The loaded verification key's fingerprint equals the committed synthetic key, whatever the file encoding. | outside local/test |
 | 5 | `token_config` (SR-08) | `REVENUEOS_TOKEN_ISSUER`, `REVENUEOS_TOKEN_AUDIENCE` or `REVENUEOS_TOKEN_KID` is unset, empty or blank; or, in comparison form (see below), **equals** any synthetic identifier (the synthetic issuer, audience or kid, in any of the three variables) or the synthetic key fingerprint; or **contains** the synthetic issuer, kid or fingerprint (derived dev values). The audience word `revenueos-api` is refused only as an exact value. | outside local/test |
@@ -277,8 +282,8 @@ also use the fixed names. So a deployment cannot rename the app role: with anoth
 
 **Not checked at start-up:** the exact grants (`role_catalog.role_differences`). On a database without
 the schema that comparison reports 44 differences, so the API could not be started before the migration,
-which works today. Consequence, observed: `/health/ready` is only `SELECT 1`, so it stays 200 when the
-role lacks a grant, when the schema is older or missing, and when the database is read-only, while
+which works today. `/health/ready` reads the schema revision (S03), so an older, newer or missing schema
+gives 503. It still stays 200 when the role lacks a grant and when the database is read-only, while
 `POST /v1/goals` answers 500. See §9.
 
 **One sequence (SR-09).** `bootstrap.build_runtime` parses `Settings`, loads the key and then calls
@@ -309,7 +314,7 @@ Other refusals:
 | `REVENUEOS_APP_DATABASE_URL` | required | The user must be `revenueos_app` (§5 check 7). `postgresql://example-app-user:example-password@127.0.0.1:55432/example_db`. The **only** DSN the API connects with. |
 | `REVENUEOS_MIGRATION_DATABASE_URL` | unset | Never connected. If set, only its user is compared (check 7). |
 | `REVENUEOS_INSPECTOR_DATABASE_URL` | unset | Never connected. Presence outside local/test → refusal. Its user is compared (check 7). |
-| `REVENUEOS_RELAY_DATABASE_URL`, `REVENUEOS_PURGE_DATABASE_URL` | must be absent | S02. Present in any profile, even empty → `profile_safety_refused:relay_or_purge_url` (§5 check 2a). |
+| `REVENUEOS_RELAY_DATABASE_URL`, `REVENUEOS_PURGE_DATABASE_URL`, `REVENUEOS_MONITOR_DATABASE_URL` | must be absent | S02; the monitor string S03. Present in any profile, even empty → `profile_safety_refused:relay_or_purge_url` (§5 check 2a). |
 | `REVENUEOS_MIGRATION_DB_ROLE` | unset | Name of the migration role (not a secret). Compared in check 7. |
 | `REVENUEOS_API_HOST` / `REVENUEOS_API_PORT` | `127.0.0.1` / `8000` | H-SEC-1. |
 | `REVENUEOS_DB_POOL_SIZE` | `5` (1..100) | `max_overflow=0`. H-SEC-5 (the A-07 gate sets 1). |
@@ -407,8 +412,8 @@ make bootstrap                       # or: uv sync --locked --all-packages --ext
 apps/api/.venv/bin/pytest -q apps/api/tests      # or: make test
 
 # PostgreSQL integration tests of S02 (test_commands_db.py, test_events_db.py). They need both the app
-# and the migration DSN of a THROWAWAY revenueos_test at schema 0003: they leave audit rows and moved
-# goals, and the 0003 downgrade refuses while those exist. They create their own tenants (no seed).
+# and the migration DSN of a THROWAWAY revenueos_test at schema 0004: they leave audit rows and moved
+# goals, and the 0004 and 0003 downgrades can refuse while those exist. They create their own tenants (no seed).
 make test STACK=gate                 # disposable stack: they run
 make test                            # local stack: skipped with a BLOCKED reason; a skip is not a pass
 
@@ -449,4 +454,4 @@ non-synthetic values (`example-*` in docs and tests).
 | tz data source | Host tz database vs the pinned `tzdata` package. | **Closed by contracts 0.3.2:** `load_spend_window_zone` reads only the pinned `tzdata` package (never `zoneinfo.TZPATH`); the API delegates to it. A unit test blocks the `tzdata` import and shows the boot is refused (`tzdata_unavailable`) although this host has `/usr/share/zoneinfo`. |
 | S02 guard check name | `relay_or_purge_url` is new. | QA's boot matrix (`tests/security/_proc.py` `CHECK_NAMES`) needs it after `inspector_url`. |
 | S02 integration tests in `make test` and CI | They need a throwaway database and the migration DSN (§8). | `make test STACK=gate` passes both URLs; the local stack passes the app URL only. |
-| Readiness | `/health/ready` can be 200 while goals cannot be written (§5, "Not checked at start-up"). | Open: not built, for a decision. |
+| Readiness | `/health/ready` can be 200 while goals cannot be written (§5, "Not checked at start-up"). | **Schema revision: built in S03.** Grants and a read-only database are still not checked. |

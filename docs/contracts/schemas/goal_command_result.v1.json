@@ -72,5 +72,5 @@
   ],
   "title": "GoalCommandResultV1",
   "type": "object",
-  "x-revenueos-contracts-version": "0.4.0"
+  "x-revenueos-contracts-version": "0.5.0"
 }

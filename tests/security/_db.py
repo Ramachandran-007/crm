@@ -24,9 +24,10 @@ from revenueos_testlib import Db, checked_connect
 NON_TENANT_TABLES = frozenset({"alembic_version"})
 # Floor, not the definition: discovery is catalog-driven, but an S01 schema that
 # lacks any of these is not the schema under test (prevents a vacuous pass). Widened for schema 0003
-# (S02_SECURITY_TEST_LIST section 5): the four S01 tables plus the three of S02.
+# (S02_SECURITY_TEST_LIST section 5) and 0004 (S03 list, section 5): the four S01 tables, the three of S02, the one of S03.
 S01_MINIMUM_TENANT_TABLES = frozenset(
-    {"tenants", "goals", "goal_requests", "outbox_events", "domain_events", "consumer_inbox", "audit_log"}
+    {"tenants", "goals", "goal_requests", "outbox_events", "domain_events", "consumer_inbox", "audit_log",
+     "goal_operations"}
 )
 # SR-81, OQ-3: the ONLY tenant table the app role may not read. SELECT there must be 42501, not "0 rows or
 # 42501"; every other table must answer with 0 rows. Paired with the positive tests of S02-SEC-10.

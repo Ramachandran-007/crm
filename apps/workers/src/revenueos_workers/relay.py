@@ -1,4 +1,4 @@
-"""The relay: sweep, claim, deliver, acknowledge (design section 3).
+"""The relay: sweep, claim, deliver, acknowledge (design section 3; S03 design section 2.4).
 
 Log rule (SR-78): every state change writes exactly one ``delivery`` record, after its commit.
 """
@@ -6,19 +6,18 @@ Log rule (SR-78): every state change writes exactly one ``delivery`` record, aft
 from __future__ import annotations
 
 import logging
-import signal
-import time
 from collections.abc import Sequence
-from types import FrameType
 from typing import Final
 from uuid import UUID
 
 import sqlalchemy.exc as sa_exc
 
 from .config import RelaySettings
+from .consumer import Refused, ServiceUnavailable
 from .db import RECEIPT_STATES, is_transient, sqlstate
 from .dispatcher import DeliveryFailed, Dispatcher, DispatcherUnavailable, Rejected
 from .faults import Faults
+from .process import EXIT_DB_UNAVAILABLE, StopFlag
 from .queue import Claim, OutboxQueue
 
 log = logging.getLogger("revenueos_workers.relay")
@@ -27,7 +26,9 @@ EXIT_DONE: Final = 0
 EXIT_WAITING: Final = 4
 EXIT_STOPPED_EVENTS: Final = 5
 EXIT_FINDING: Final = 6
-EXIT_DB_UNAVAILABLE: Final = 7
+EXIT_TEMPORAL_UNAVAILABLE: Final = 8
+
+MAX_PAUSE_SECONDS: Final = 60  # while a service is away: 1, 2, 4 ... 60 s (SR-103)
 
 _ALERTS: Final = {
     "quarantined_attempts_exhausted": "event_quarantined",
@@ -35,29 +36,6 @@ _ALERTS: Final = {
     "sweep_quarantined": "event_quarantined",
     "receipt_missing": "receipt_missing",
 }
-
-
-class StopFlag:
-    """Set by SIGTERM or SIGINT. A plain flag: a handler must not take a lock."""
-
-    def __init__(self) -> None:
-        self._stop = False
-
-    def __call__(self) -> bool:
-        return self._stop
-
-    def set(self, _signum: int = 0, _frame: FrameType | None = None) -> None:
-        self._stop = True
-
-    def install(self) -> None:
-        for number in (signal.SIGTERM, signal.SIGINT):
-            signal.signal(number, self.set)
-
-    def sleep(self, seconds: float) -> None:
-        """Sleep, but notice a stop within 50 ms."""
-        end = time.monotonic() + seconds
-        while not self._stop and (left := end - time.monotonic()) > 0:
-            time.sleep(min(left, 0.05))
 
 
 class Relay:
@@ -74,6 +52,7 @@ class Relay:
         self._stop, self._faults = stop or StopFlag(), faults or Faults()
         self._tenants: set[UUID] = set()
         self._findings = 0
+        self._delivered = 0
 
     # -- the two modes -----------------------------------------------------------------------
     def run_once(self) -> int:
@@ -83,6 +62,9 @@ class Relay:
             self._drain()
             self._reconcile()
             state = self._queue.state()
+        except ServiceUnavailable as exc:
+            self._log_unavailable(exc)
+            return EXIT_TEMPORAL_UNAVAILABLE
         except DispatcherUnavailable as exc:
             self._log_unavailable(exc)
             return EXIT_DB_UNAVAILABLE
@@ -101,21 +83,29 @@ class Relay:
         return code
 
     def run_forever(self) -> None:
-        """Until a stop signal. An outage is waited out."""
-        checked = False
+        """Until a stop signal. An outage is waited out, with a longer pause after each try without a delivery."""
+        checked, outages = False, 0
         while not self._stop():
+            wait_ms, delivered = self._settings.poll_interval_ms, self._delivered
+            outage: Exception | None = None
             try:
                 if not checked:
                     self._reconcile()
                     checked = True
                 self._drain()
-            except DispatcherUnavailable as exc:
-                self._log_unavailable(exc)
+            except (DispatcherUnavailable, ServiceUnavailable) as exc:
+                outage = exc
             except sa_exc.SQLAlchemyError as exc:
                 if not is_transient(exc):
                     raise
-                self._log_unavailable(exc)
-            self._stop.sleep(self._settings.poll_interval_ms / 1000)
+                outage = exc
+            if outage is None:
+                outages = 0
+            else:
+                outages = 1 if self._delivered > delivered else outages + 1
+                wait_ms = 1000 * min(MAX_PAUSE_SECONDS, 1 << min(outages - 1, 10))
+                self._log_unavailable(outage, wait_ms)
+            self._stop.sleep(wait_ms / 1000)
 
     # -- one pass ----------------------------------------------------------------------------
     def _drain(self) -> None:
@@ -138,7 +128,7 @@ class Relay:
                 break
             try:
                 self._deliver(claim)
-            except DispatcherUnavailable:
+            except (DispatcherUnavailable, ServiceUnavailable):
                 self._give_back(claims[i:])
                 raise
         return bool(claims)
@@ -149,6 +139,11 @@ class Relay:
         except Rejected as exc:
             done = self._queue.quarantine(claim, "rejected", exc.code)
             self._finish(claim, done, "quarantined_rejected", error_code=exc.code)
+            return
+        except Refused as exc:  # this event waits, all others go on; never a quarantine (SR-116)
+            done = self._queue.refuse(claim, exc.code)
+            wait_ms = self._settings.refusal_wait(claim.attempts)
+            self._finish(claim, done, "refused", error_code=exc.code, exc_type=exc.exc_type, wait_ms=wait_ms)
             return
         except DeliveryFailed as exc:
             facts = {"error_code": exc.code, "exc_type": exc.exc_type, "sqlstate": exc.sqlstate}
@@ -171,6 +166,7 @@ class Relay:
             self._finish(claim, True, "receipt_missing", sqlstate=sqlstate(exc))
             return
         self._faults.at("relay_kill_after_ack", claim.event_id)
+        self._delivered += 1
         self._finish(claim, done, "acknowledged")
 
     def _give_back(self, claims: Sequence[Claim]) -> None:
@@ -178,13 +174,15 @@ class Relay:
             self._finish(claim, self._queue.give_back(claim), "released")
 
     # -- records -----------------------------------------------------------------------------
-    def _finish(self, claim: Claim, done: bool, outcome: str, **facts: str | None) -> None:
+    def _finish(self, claim: Claim, done: bool, outcome: str, **facts: str | int | None) -> None:
         self._record(outcome if done else "lease_lost", claim.event_id, claim.tenant_id, claim.attempts, **facts)
 
-    def _record(self, outcome: str, event_id: UUID, tenant_id: UUID, attempts: int, **facts: str | None) -> None:
+    def _record(
+        self, outcome: str, event_id: UUID, tenant_id: UUID, attempts: int, **facts: str | int | None
+    ) -> None:
         alert = _ALERTS.get(outcome)
         level = logging.ERROR if alert else logging.INFO
-        if outcome in ("failed", "lease_lost"):
+        if outcome in ("failed", "refused", "lease_lost"):
             level = logging.WARNING
         log.log(
             level,
@@ -218,8 +216,17 @@ class Relay:
         log.info("reconciliation finished", extra={"event": "reconciliation", "count": len(found)})
 
     @staticmethod
-    def _log_unavailable(exc: Exception) -> None:
+    def _log_unavailable(exc: Exception, wait_ms: int | None = None) -> None:
+        if isinstance(exc, ServiceUnavailable):
+            facts = {"event": "temporal_unavailable", "error_code": exc.code, "exc_type": exc.exc_type}
+            log.error("Temporal not available", extra={**facts, "wait_ms": wait_ms})
+            return
         log.error(
             "database not available",
-            extra={"event": "db_unavailable", "exc_type": type(exc).__name__, "sqlstate": sqlstate(exc)},
+            extra={
+                "event": "db_unavailable",
+                "exc_type": type(exc).__name__,
+                "sqlstate": sqlstate(exc),
+                "wait_ms": wait_ms,
+            },
         )

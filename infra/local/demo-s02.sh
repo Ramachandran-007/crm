@@ -5,11 +5,13 @@
 #
 #   make demo-s02                     # == infra/local/demo-s02.sh
 #
-# Stack    compose project `revenueos-demo-s02` (docker-compose.yml + docker-compose.gate.yml: pinned image, data
-#          in memory, connection log), random free 127.0.0.1 ports that no other stack uses, synthetic tenants.
+# Stack    compose project `revenueos-demo-s02` (docker-compose.yml + docker-compose.gate.yml: pinned images, data
+#          in memory, connection log): PostgreSQL, and since S03 a Temporal dev server, to which the relay delivers.
+#          No worker runs, so nothing works on a goal. Random free 127.0.0.1 ports that no other stack uses,
+#          synthetic tenants.
 #          All passwords are generated for this run. infra/local/.env is not needed; if it is there, only its
 #          port numbers are read, to stay away from them. A running local stack and its volume are not touched.
-# Setup    blank PostgreSQL -> operator step A (relay and purge roles) -> migrate -> operator step B ->
+# Setup    blank PostgreSQL and Temporal -> operator steps (relay, purge and monitor roles) -> migrate -> operator steps ->
 #          seed -> read-only inspector -> API (`revenueos-api`, app role only).
 # Steps    1-9, the Python part below. Commands go through the real API over HTTP. Events are delivered by the
 #          real `revenueos-relay --once`. Rows are read as the read-only inspector. No step is the superuser.
@@ -48,9 +50,9 @@ BASE=infra/local/docker-compose.yml
 ART=build/demo-s02
 STACK_ENV="$ART/stack.env"
 SEED_ENV="$ART/seed.env"
-STARTED="$ART/started"   # written by the body when it starts the stack: the run, the port, the body's process id
+STARTED="$ART/started"   # written by the body when it starts the stack: the run, the PostgreSQL port, the body's process id, the Temporal port
 OPWIN="$ART/operator-windows.txt"
-ALL_CHECKS="33 as expected, 0 different from expected"   # a check that did not run is a FAIL too
+ALL_CHECKS="35 as expected, 0 different from expected"   # a check that did not run is a FAIL too
 
 if [[ "$MODE" == demo ]]; then
   # A program started in the background by a script begins with Ctrl-C ignored, and bash cannot trap a signal that
@@ -86,7 +88,7 @@ project_left() {
   docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" \
     && docker network ls -q --filter "label=com.docker.compose.project=$PROJECT"
 }
-# Remove the stack of this project. $1 = its port. By name only, so it needs neither stack.env nor the compose files.
+# Remove the stack of this project. $1, $2 = its ports. By name only, so it needs neither stack.env nor the compose files.
 remove_stack() {
   local left=something clean=0
   # In a session of its own: docker does not ignore a second Ctrl-C, and it would stop half-way. 3 s are enough:
@@ -96,7 +98,7 @@ remove_stack() {
     if left="$(project_left)" && [[ -z "$left" ]]; then clean=$((clean + 1)); else clean=0; fi
     ((clean < 2)) || break
   done
-  ((clean == 2)) && port_free "$1"
+  ((clean == 2)) && port_free "$1" && { [[ -z "${2:-}" ]] || port_free "$2"; }
 }
 # Ask everything in the body's process group to stop (the API too), then after 5 s force it.
 stop_body() {
@@ -105,20 +107,22 @@ stop_body() {
   kill -KILL -- "-$1" 2>/dev/null
 }
 # Is the stack that exists the one that a run of this copy of the repository left behind? Only if that run's note is still
-# here, and every container was started from this folder with the port in the note (a random one for each run).
-# A network alone does not say who made it, so it is no proof. $1 = the port in the note.
+# here, and every container was started from this folder with a port in the note (random ones for each run).
+# A network alone does not say who made it, so it is no proof. $1, $2 = the ports in the note; $2 is empty in a note
+# from before the demo had a Temporal.
 stack_is_ours() {
-  local id ids
+  local id ids found
   [[ "$1" =~ ^[0-9]+$ ]] && ids="$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT")" && [[ -n "$ids" ]] || return 1
+  [[ -z "${2:-}" || "$2" =~ ^[0-9]+$ ]] || return 1
   for id in $ids; do
-    [[ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{range .HostConfig.PortBindings}}{{range .}}{{.HostIp}}:{{.HostPort}}|{{end}}{{end}}' "$id")" \
-      == "$ROOT/infra/local|127.0.0.1:$1|" ]] || return 1
+    found="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{range .HostConfig.PortBindings}}{{range .}}{{.HostIp}}:{{.HostPort}}|{{end}}{{end}}' "$id")"
+    [[ "$found" == "$ROOT/infra/local|127.0.0.1:$1|" || ( -n "${2:-}" && "$found" == "$ROOT/infra/local|127.0.0.1:$2|" ) ]] || return 1
   done
 }
 container_now() { compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ; }
 port_free() { python3 -I -c "import socket,sys; s=socket.socket(); sys.exit(0 if s.connect_ex(('127.0.0.1',$1)) else 1)"; }
 # The ports of the local, gate and fi stacks and of the APIs, also when those are stopped.
-reserved=(55432 55433 55441 57233 58233 8000 8001 58000 58101 58102)
+reserved=(55432 55433 55441 57233 57234 58233 8000 8001 58000 58101 58102)
 if [[ -f infra/local/.env ]]; then   # the port numbers only, never a password
   while IFS='=' read -r _ port; do [[ "$port" =~ ^[0-9]+$ ]] && reserved+=("$port"); done \
     < <(grep -E '^[A-Z_]*PORT=' infra/local/.env || true)
@@ -139,12 +143,14 @@ become() {
   export REVENUEOS_ENV=test REVENUEOS_MIGRATION_DB_ROLE=revenueos_owner
   [[ "$creds" != *,app,* ]] || export REVENUEOS_APP_DATABASE_URL="$(db revenueos_app "$app_pw")"
   [[ "$creds" != *,migration,* ]] || export REVENUEOS_MIGRATION_DATABASE_URL="$(db revenueos_owner "$owner_pw")"
-  [[ "$creds" != *,relay,* ]] || export REVENUEOS_RELAY_DATABASE_URL="$(db revenueos_relay "$relay_pw")"
+  [[ "$creds" != *,relay,* ]] || export REVENUEOS_RELAY_DATABASE_URL="$(db revenueos_relay "$relay_pw")" \
+    REVENUEOS_TEMPORAL_ADDRESS="127.0.0.1:$temporal_port"
   [[ "$creds" != *,inspector,* ]] || export REVENUEOS_INSPECTOR_DATABASE_URL="$(db revenueos_qa_inspector "$inspector_pw")"
   if [[ "$creds" == *,operator,* ]]; then
     export COMPOSE_PROJECT_NAME="$PROJECT" REVENUEOS_COMPOSE_FILE="$BASE" REVENUEOS_COMPOSE_ENV_FILE="$STACK_ENV" \
       REVENUEOS_DB=revenueos REVENUEOS_TEST_DB=revenueos_test REVENUEOS_OPERATOR_DB=revenueos_test \
-      REVENUEOS_RELAY_PASSWORD="$relay_pw" REVENUEOS_PURGE_PASSWORD="$purge_pw" REVENUEOS_INSPECTOR_PASSWORD="$inspector_pw"
+      REVENUEOS_RELAY_PASSWORD="$relay_pw" REVENUEOS_PURGE_PASSWORD="$purge_pw" REVENUEOS_INSPECTOR_PASSWORD="$inspector_pw" \
+      REVENUEOS_MONITOR_PASSWORD="$monitor_pw"
   fi
   exec "$@" 4>&- 9>&-   # the lock stays with this script
 }
@@ -154,7 +160,7 @@ setup() {
   local label="$1"; shift
   if "$@" >>"$ART/setup.log" 2>&1; then echo "  [ok] $label"; return 0; fi
   echo "  [FAILED] $label (last lines of $ART/setup.log follow)" >&2
-  tail -n 20 "$ART/setup.log" >&2
+  tail -n 20 "$ART/setup.log" | sed -E 's#://[^/@[:space:]]+@#://(login)@#g' >&2
   exit 1
 }
 # An operator step (superuser over the container socket) with its SR-12 window. $1 = window label.
@@ -172,15 +178,15 @@ no_time() { echo "  [FAILED] the time of operator step $1 could not be read from
 
 # ---- the outer process: wait, obey Ctrl-C, ALWAYS clean up, print the result line ---------------
 finish() {
-  local end_rc=$? body="${!:-}" owner="" pg_port=""
+  local end_rc=$? body="${!:-}" owner="" pg_port="" temporal_port=""
   trap - EXIT
   trap '' INT TERM HUP PIPE
   set +e
   [[ -z "$body" || "$body" == "${guard:-}" ]] || stop_body "$body"
-  [[ ! -f "$STARTED" ]] || read -r owner pg_port _ <"$STARTED"
+  [[ ! -f "$STARTED" ]] || read -r owner pg_port _ temporal_port <"$STARTED"
   if [[ "$owner" == "$RUN" ]]; then   # this run started the stack; never remove the stack of another run
     echo
-    if remove_stack "$pg_port"; then
+    if remove_stack "$pg_port" "$temporal_port"; then
       rm -f "$STARTED"
       echo "Clean-up: API stopped, throwaway stack $PROJECT removed (its data was in memory only). Nothing of this demo is left running."
     else   # the note stays: with it the next start can tell that the stack is its own
@@ -222,15 +228,15 @@ fi
 if [[ "$MODE" == guard ]]; then
   trap '' INT TERM HUP PIPE
   set +e
-  answer="" owner="" pg_port="" body=""
+  answer="" owner="" pg_port="" body="" temporal_port=""
   read -r answer
   [[ "$answer" != done ]] || exit 0
   sleep 1   # the kernel ends the body together with the outer process: its note below is final now
   echo "demo: the demo's main process was killed; cleaning up in its place" >&2
-  [[ ! -f "$STARTED" ]] || read -r owner pg_port body <"$STARTED"
+  [[ ! -f "$STARTED" ]] || read -r owner pg_port body temporal_port <"$STARTED"
   if [[ "$owner" == "$RUN" ]]; then
     stop_body "$body"
-    if remove_stack "$pg_port"; then
+    if remove_stack "$pg_port" "$temporal_port"; then
       echo "Clean-up: API stopped, throwaway stack $PROJECT removed. Nothing of this demo is left running."
       rm -f "$STARTED"
     else
@@ -253,18 +259,20 @@ docker_error="$(docker info 2>&1 >/dev/null)" || docker_unusable "$docker_error"
 for f in python revenueos-migrate revenueos-seed revenueos-api revenueos-dev-token revenueos-relay; do
   [[ -x ".venv/bin/$f" ]] || need ".venv/bin/$f is missing: run 'make bootstrap'"
 done
-for f in tests/fixtures/create_inspector_role.sh tests/fixtures/qa_gate_env.sh infra/local/s02-operator.sh; do
+for f in tests/fixtures/create_inspector_role.sh tests/fixtures/qa_gate_env.sh infra/local/s02-operator.sh infra/local/s03-operator.sh; do
   [[ -x "$f" ]] || need "$f missing or not executable"
 done
 existing="$(project_left)" || need "docker cannot list containers and networks"
 if [[ -n "$existing" ]]; then
-  old_port=""
-  [[ ! -f "$STARTED" ]] || read -r _ old_port _ <"$STARTED"
-  stack_is_ours "$old_port" || need "the project $PROJECT already exists, and nothing proves that this copy of the repository started it, so it is left alone. Remove it with: docker compose -p $PROJECT down   then run 'make demo-s02' again"
+  old_port="" old_temporal_port=""
+  [[ ! -f "$STARTED" ]] || read -r _ old_port _ old_temporal_port <"$STARTED"
+  stack_is_ours "$old_port" "$old_temporal_port" || need "the project $PROJECT already exists, and nothing proves that this copy of the repository started it, so it is left alone. Remove it with: docker compose -p $PROJECT down   then run 'make demo-s02' again"
   echo "An earlier demo from this folder was cut off. Removing what it left: project $PROJECT, 127.0.0.1:$old_port."
-  remove_stack "$old_port" || need "the project $PROJECT could not be removed. Remove it with: docker compose -p $PROJECT down   then run 'make demo-s02' again"
+  remove_stack "$old_port" "$old_temporal_port" || need "the project $PROJECT could not be removed. Remove it with: docker compose -p $PROJECT down   then run 'make demo-s02' again"
 fi
-pg_port="$(pick_port)" && api_port="$(pick_port)" && [[ "$pg_port" != "$api_port" ]] || need "no two free ports on 127.0.0.1; try again"
+pg_port="$(pick_port)" && temporal_port="$(pick_port)" && api_port="$(pick_port)" \
+  && [[ "$pg_port" != "$temporal_port" && "$pg_port" != "$api_port" && "$temporal_port" != "$api_port" ]] \
+  || need "no three free ports on 127.0.0.1; try again"
 API_URL="http://127.0.0.1:$api_port"
 rm -f "${ART:?}"/*.log "${ART:?}"/*.txt "${ART:?}"/*.env "${STARTED:?}"
 printf '' >"$OPWIN"   # fresh per run (SR-22: bound to this run's container)
@@ -445,9 +453,10 @@ def one_event(goal: str) -> str:
 
 
 def relay(**extra: str) -> str:
-    """One real run. It gets the relay and app URLs only, never the tokens or the inspector URL of this process."""
+    """One real run. It gets the relay and app URLs and the address of Temporal only, never the tokens or the inspector URL of this process."""
     keep = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "REVENUEOS_ENV", "REVENUEOS_MIGRATION_DB_ROLE",
-                                       "REVENUEOS_RELAY_DATABASE_URL", "REVENUEOS_APP_DATABASE_URL") if k in os.environ}
+                                       "REVENUEOS_RELAY_DATABASE_URL", "REVENUEOS_APP_DATABASE_URL",
+                                       "REVENUEOS_TEMPORAL_ADDRESS") if k in os.environ}
     done = subprocess.run([".venv/bin/revenueos-relay", "--once"], env=keep | extra, stdin=subprocess.DEVNULL,
                           capture_output=True, text=True, timeout=120, check=False)
     output = done.stdout + done.stderr
@@ -471,7 +480,7 @@ def main() -> None:
     check("1.5", "tenant A cancels the goal", 'yes (HTTP 200), the goal is now "cancelled"', said(*got))
     check("1.6", "read the event list", "goal.created, goal.paused, goal.cancelled", events(goal1))
 
-    step(2, "A step that is not allowed is refused and changes nothing")
+    step(2, "Resume: it works on a paused goal; where it is not allowed, it is refused and changes nothing")
     got = command("resume goal 1 (cancelled)", "A", goal1, "resume", 3, "demo-s02-g1-resume")
     check("2.1", "tenant A tries to resume the cancelled goal 1", "refused (HTTP 409), reason invalid_transition", said(*got))
     check("2.2", "read goal 1 again: nothing changed",
@@ -480,9 +489,15 @@ def main() -> None:
     got = command("pause goal 2", "A", goal2, "pause", 1, "demo-s02-g2-pause")
     check("2.3", "tenant A creates goal 2 and pauses it", 'yes (HTTP 200), the goal is now "paused"', said(*got))
     got = command("resume goal 2 (paused)", "A", goal2, "resume", 2, "demo-s02-g2-resume")
-    check("2.4", "tenant A tries to resume the paused goal 2", "refused (HTTP 409), reason invalid_transition", said(*got),
-          "why: in S02 nothing starts work on a goal yet, so there is no work to go back to; that comes with S03 (D-45)")
-    check("2.5", "read goal 2 again: nothing changed", '"paused", version 2, events: goal.created, goal.paused', state(goal2))
+    check("2.4", "tenant A resumes the paused goal 2", 'yes (HTTP 200), the goal is now "accepted"', said(*got),
+          "it goes back to the status it had when it was paused (D-55); in S02 this was refused (D-45)")
+    check("2.5", "read goal 2 again: one step further", '"accepted", version 3, events: goal.created, goal.paused, goal.resumed',
+          state(goal2))
+    got = command("resume goal 2 again (not paused)", "A", goal2, "resume", 3, "demo-s02-g2-resume-again")
+    check("2.6", "tenant A tries to resume goal 2 again, which is not paused any more",
+          "refused (HTTP 409), reason invalid_transition", said(*got))
+    check("2.7", "read goal 2 again: nothing changed", '"accepted", version 3, events: goal.created, goal.paused, goal.resumed',
+          state(goal2))
 
     step(3, "The same command sent twice has one effect (goal 3)")
     goal3, _ = create(3)
@@ -524,28 +539,31 @@ def main() -> None:
         "cancel goal 1: 1 record, applied",
         "resume goal 1 (cancelled): 1 record, refused",
         "pause goal 2: 1 record, applied",
-        "resume goal 2 (paused): 1 record, refused",
+        "resume goal 2 (paused): 1 record, applied",
+        "resume goal 2 again (not paused): 1 record, refused",
         "pause goal 3: 1 record, applied",
         "the same pause of goal 3, sent again: 0 records",
         "cancel goal 3 with old version 1: 1 record, refused",
         "tenant B cancels goal 3: 1 record, refused",
         "tenant B cancels an unknown goal: 1 record, refused",
     ], found, "the repeated pause is the same command, so it keeps the one record of the first time")
-    check("6.2", "count all audit records", "9 audit records", f"{len(records)} audit records")
+    check("6.2", "count all audit records", "10 audit records", f"{len(records)} audit records")
 
     step(7, "The relay delivers each waiting event once")
-    print("  The relay is the program that passes events on. The receiver writes one inbox row per event it handled.")
-    check("7.1", "count before the relay runs", "7 waiting, 0 delivered, 0 inbox rows", queue())
-    check("7.2", "run the relay", "the relay finished normally, events delivered: 7", relay())
-    check("7.3", "count again", "0 waiting, 7 delivered, 7 inbox rows", queue())
+    print("  The relay is the program that passes events on. Since S03 it tells the workflow service, Temporal, that a goal")
+    print("  has changed, and writes one inbox row for each event it delivered. No worker runs in this demo, so nothing")
+    print("  works on the goals.")
+    check("7.1", "count before the relay runs", "8 waiting, 0 delivered, 0 inbox rows", queue())
+    check("7.2", "run the relay", "the relay finished normally, events delivered: 8", relay())
+    check("7.3", "count again", "0 waiting, 8 delivered, 8 inbox rows", queue())
     check("7.4", "run the relay a second time", "the relay finished normally, events delivered: 0", relay())
     check("7.5", "count the inbox rows of each event",
-          "events with exactly 1 inbox row: 7, with none: 0, with more than 1: 0", inbox_per_event())
+          "events with exactly 1 inbox row: 8, with none: 0, with more than 1: 0", inbox_per_event())
 
     step(8, "The relay is killed in the middle of a delivery")
     goal4, _ = create(4)
     killed = relay(REVENUEOS_FAULT_INJECT="relay_kill_after_deliver", REVENUEOS_RELAY_TEST_LEASE_MS="2000")
-    check("8.1", "create goal 4 (one new event); kill the relay after the receiver got it, before the relay noted that",
+    check("8.1", "create goal 4 (one new event); kill the relay after it delivered the event, before it noted that",
           "the relay was killed, events delivered: 0", killed)
     check("8.2", "look at that event", "not marked as delivered, inbox rows: 1", one_event(goal4))
     time.sleep(3)  # the killed relay had reserved the event for 2 seconds
@@ -553,7 +571,7 @@ def main() -> None:
           "the relay finished normally, events delivered: 1", relay())
     check("8.4", "look at that event: still recorded exactly once", "marked as delivered, inbox rows: 1", one_event(goal4))
     check("8.5", "count the inbox rows of each event, all goals",
-          "events with exactly 1 inbox row: 8, with none: 0, with more than 1: 0", inbox_per_event())
+          "events with exactly 1 inbox row: 9, with none: 0, with more than 1: 0", inbox_per_event())
 
     step(9, "No event is stuck")
     with ENGINE.connect() as conn:
@@ -578,21 +596,23 @@ PY
 }
 
 echo "Revenue OS - S02 demo: pause, resume and cancel a goal; events; audit records; the relay"
-echo "Synthetic tenants only, on a throwaway stack of its own ($PROJECT, 127.0.0.1:$pg_port, data in memory)."
+echo "Synthetic tenants only, on a throwaway stack of its own ($PROJECT, 127.0.0.1, data in memory):"
+echo "PostgreSQL on port $pg_port and the workflow service Temporal on port $temporal_port."
 echo "Your local database is not touched. Nothing is sent to anyone."
 
 # ---- setup --------------------------------------------------------------------------------------
 echo
 echo "Setup (details in $ART/setup.log)"
-echo "$RUN $pg_port $$" >"$STARTED"
+echo "$RUN $pg_port $$ $temporal_port" >"$STARTED"
 new_password() { python3 -I -c 'import secrets; print("demo-" + secrets.token_hex(20))'; }
 superuser_pw="$(new_password)" owner_pw="$(new_password)" app_pw="$(new_password)"
-relay_pw="$(new_password)" purge_pw="$(new_password)" inspector_pw="$(new_password)"
-for value in "$superuser_pw" "$owner_pw" "$app_pw" "$relay_pw" "$purge_pw" "$inspector_pw"; do
+relay_pw="$(new_password)" purge_pw="$(new_password)" inspector_pw="$(new_password)" monitor_pw="$(new_password)"
+for value in "$superuser_pw" "$owner_pw" "$app_pw" "$relay_pw" "$purge_pw" "$inspector_pw" "$monitor_pw"; do
   [[ "$value" =~ ^demo-[0-9a-f]{40}$ ]] || { echo "  [FAILED] python3 could not generate the passwords" >&2; exit 1; }
 done
 ( umask 077; cat >"$STACK_ENV" <<ENV
 REVENUEOS_GATE_PG_PORT=$pg_port
+REVENUEOS_GATE_TEMPORAL_PORT=$temporal_port
 POSTGRES_SUPERUSER=revenueos_local_superuser
 POSTGRES_SUPERUSER_PASSWORD=$superuser_pw
 REVENUEOS_OWNER_USER=revenueos_owner
@@ -604,11 +624,16 @@ REVENUEOS_TEST_DB=revenueos_test
 ENV
 )
 setup "blank PostgreSQL started (first run downloads the image)" compose up -d --wait --wait-timeout 180 postgres
+setup "blank Temporal started (first run downloads the image)" compose up -d --wait --wait-timeout 180 temporal
 setup "relay and purge roles created (operator step, before the migration)" \
   operator s02-step-a as operator infra/local/s02-operator.sh before-migration
+setup "monitor role created (operator step, before the migration)" \
+  operator s03-before as operator infra/local/s03-operator.sh before-migration
 setup "schema migrated from blank (owner role)" as migration .venv/bin/revenueos-migrate upgrade head
 setup "purge role may delete expired keys (operator step, after the migration)" \
   operator s02-step-b as operator infra/local/s02-operator.sh after-migration
+setup "roles and privileges equal the reviewed catalog (operator step, after the migration)" \
+  operator s03-after as operator infra/local/s03-operator.sh after-migration
 setup "synthetic tenants seeded" as migration .venv/bin/revenueos-seed --env-file "$SEED_ENV"
 setup "read-only inspector role provisioned (used to count the rows)" \
   operator inspector as operator tests/fixtures/create_inspector_role.sh

@@ -99,21 +99,22 @@ def tenants() -> Tenants:
 
 @pytest.fixture(scope="session")
 def s02_precondition_rows(env: Env, inspector: Db, tenants: Tenants) -> None:
-    """One committed ``consumer_inbox`` and one ``audit_log`` row for T_A and for T_B, if there is none yet.
+    """One committed ``consumer_inbox``, ``audit_log`` and ``goal_operations`` row for T_A and for T_B, if there is none yet.
 
     Goals, keys and events come from the seed and accepted POSTs, as in S01. Inbox rows come from the
-    dispatcher (S02-T5) and audit rows from commands, and neither has to run before the A-07 rows. So they
+    dispatcher (S02-T5) and audit rows from commands, operation rows from a workflow, and none has to run before the A-07 rows. So they
     are written here through the real path: as the app role, in that tenant's own context, committed. The
     inbox row names a real event of the tenant and the consumer ``sec_probe``, which is no product consumer.
-    No event is invented: without one the non-vacuity check below fails."""
+    The operation row names a real goal and a version that no workflow reaches. No event is invented: without one the non-vacuity check below fails."""
     from ._db import insert_sql, set_tenant
     from ._rows import build_row
 
     for tenant in (tenants.a, tenants.b):
         event = inspector.scalar("SELECT id FROM domain_events WHERE tenant_id = %s ORDER BY id LIMIT 1", (tenant,))
-        for table, parents in (("consumer_inbox", {"domain_events": event}), ("audit_log", {})):
-            count = "SELECT count(*) FROM consumer_inbox" if table == "consumer_inbox" else "SELECT count(*) FROM audit_log"
-            if inspector.scalar(f"{count} WHERE tenant_id = %s", (tenant,)) or (table == "consumer_inbox" and not event):
+        goal = inspector.scalar("SELECT id FROM goals WHERE tenant_id = %s ORDER BY id LIMIT 1", (tenant,))
+        for table, parents in (("consumer_inbox", {"domain_events": event}), ("audit_log", {}), ("goal_operations", {"goals": goal})):
+            count = f"SELECT count(*) FROM {table} WHERE tenant_id = %s"
+            if inspector.scalar(count, (tenant,)) or not all(parents.values()):
                 continue
             conn = connect_app(env.app_database_url, autocommit=False)
             try:

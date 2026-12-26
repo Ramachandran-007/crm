@@ -1,6 +1,6 @@
 """One JSON object per line on stdout, with allowlisted keys only (design 10.6, S02-SEC-54).
 
-The text of a record is a fixed text of this package. The text of any other library is replaced,
+The text of a record is a fixed text of our own packages. The text of any other library is replaced,
 because a driver message can hold SQL values or a connection string.
 """
 
@@ -14,6 +14,7 @@ from types import TracebackType
 from typing import Any, Final
 
 ROOT_LOGGER: Final = "revenueos_workers"
+OWN_LOGGERS: Final = (ROOT_LOGGER, "revenueos_orchestrator")  # the activities log here
 
 LOG_FIELDS: Final = frozenset(
     {
@@ -36,6 +37,13 @@ LOG_FIELDS: Final = frozenset(
         "per_tenant",
         "lease_ms",
         "max_attempts",
+        # S03: IDs, fixed names and numbers only, as before
+        "component",  # name of the process; "process" would be the PID that logging adds
+        "goal_id",
+        "workflow_id",
+        "activity",
+        "finding",
+        "wait_ms",
     }
 )
 LOG_KEYS: Final = LOG_FIELDS | {"ts", "level", "logger", "msg"}
@@ -43,7 +51,7 @@ LOG_KEYS: Final = LOG_FIELDS | {"ts", "level", "logger", "msg"}
 
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
-        own = record.name.split(".", 1)[0] == ROOT_LOGGER
+        own = record.name.split(".", 1)[0] in OWN_LOGGERS
         out: dict[str, Any] = {
             "ts": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds"),
             "level": record.levelname,
@@ -65,7 +73,8 @@ def configure_logging() -> None:
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(logging.WARNING)
-    logging.getLogger(ROOT_LOGGER).setLevel(logging.INFO)
+    for name in OWN_LOGGERS:
+        logging.getLogger(name).setLevel(logging.INFO)
     logging.captureWarnings(True)
     sys.excepthook = _excepthook
 

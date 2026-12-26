@@ -131,6 +131,7 @@ MARKERS = {
     "boot": "starts the API with REVENUEOS_API_RUN_CMD in a subprocess (integration)",
     **{f"S01_SEC_{n:02d}": f"S01_SECURITY_TEST_LIST row S01-SEC-{n:02d}" for n in range(1, 89)},
     **{f"S02_SEC_{n:02d}": f"S02_SECURITY_TEST_LIST row S02-SEC-{n:02d}" for n in range(1, 63)},
+    **{f"S03_SEC_{n:02d}": f"S03_SECURITY_TEST_LIST row S03-SEC-{n:02d}" for n in range(1, 69)},
 }
 
 

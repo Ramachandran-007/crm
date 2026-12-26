@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 license = { text = "Proprietary" }
 # Exact pins only (A-11). Transitive pins live in uv.lock.
 dependencies = [
-    "revenueos-contracts==0.4.0",
+    "revenueos-contracts==0.5.0",
     "revenueos-persistence==0.1.0",
     # Only this package and apps/workers may import temporalio (S03-SEC-56). It brings three more packages. Licences as
     # stated in the installed packages, 2026-12-26 (S03-SEC-52): temporalio 1.38.0 MIT, nexus-rpc 1.6.0 MIT,

@@ -1,0 +1,41 @@
+{
+  "$id": "urn:revenueos:contracts:event_payload.goal_failed.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Payload of ``goal.failed``. Only a deadline fails a goal, never technical trouble (D-56).",
+  "properties": {
+    "from_status": {
+      "enum": [
+        "accepted",
+        "planning",
+        "paused"
+      ],
+      "title": "From Status",
+      "type": "string"
+    },
+    "goal_id": {
+      "format": "uuid",
+      "title": "Goal Id",
+      "type": "string"
+    },
+    "reason_code": {
+      "const": "deadline_passed",
+      "title": "Reason Code",
+      "type": "string"
+    },
+    "to_status": {
+      "const": "failed",
+      "title": "To Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "goal_id",
+    "from_status",
+    "to_status",
+    "reason_code"
+  ],
+  "title": "GoalFailedPayloadV1",
+  "type": "object",
+  "x-revenueos-contracts-version": "0.5.0"
+}

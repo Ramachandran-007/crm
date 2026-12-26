@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 import time
 import uuid
+from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine
@@ -290,3 +293,30 @@ def test_relay_settings_outside_the_limit_or_policy_refuse(settings: dict[str, i
 
     with pytest.raises(HeldEventSettingsError):
         assert_limit_covers_settings(**settings)
+
+
+# ---- which process gets which connection string (S03-ratified section 2) ------------------------
+
+LOCAL = Path(__file__).resolve().parents[3] / "infra" / "local"
+
+
+def _names_given(*args: str) -> tuple[int, set[str], str]:
+    """Names of the URL and password variables that run-with-env.sh gives a command, from the example file."""
+    clean = {k: v for k, v in os.environ.items() if not k.startswith(("REVENUEOS_", "COMPOSE_", "POSTGRES_"))}
+    env = clean | {"REVENUEOS_COMPOSE_ENV_FILE": str(LOCAL / ".env.example")}
+    r = subprocess.run([str(LOCAL / "run-with-env.sh"), *args, "--", "env"], env=env, capture_output=True, text=True, check=False)
+    names = {line.split("=", 1)[0] for line in r.stdout.splitlines()}
+    return r.returncode, {n for n in names if n.endswith(("DATABASE_URL", "PASSWORD", "OPERATOR_DB"))}, r.stderr
+
+
+def test_monitor_string_is_given_alone() -> None:
+    assert _names_given("--dsns", "monitor")[:2] == (0, {"REVENUEOS_MONITOR_DATABASE_URL"})
+    for other in ("app", "migration", "relay", "purge", "s02-operator", "s03-operator"):
+        code, names, stderr = _names_given("--dsns", f"monitor,{other}")
+        assert code == 2 and names == set() and "--dsns monitor goes alone" in stderr, other
+
+
+def test_s03_operator_step_gets_no_string() -> None:
+    assert _names_given("--dsns", "s03-operator")[:2] == (0, {"REVENUEOS_MONITOR_PASSWORD", "REVENUEOS_OPERATOR_DB"})
+    for others in ("none", "app", "relay,app", "purge", "s02-operator"):
+        assert not any("MONITOR" in n for n in _names_given("--dsns", others)[1]), others

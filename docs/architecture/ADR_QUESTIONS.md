@@ -545,3 +545,5 @@ The design is a proposal. The owner has not answered its §16 points; none of th
 | Q-179 | `S03_WORKFLOW_DESIGN.md` §4.4, OD-4 | Does a transition made by the system need a row in `audit_log` besides its permanent ledger event? | Open. Orchestrator default: no; the ledger event with a system actor is the record. | ORC |
 
 **Next free ID.** As of 2026-12-25 (S03 design): next free ID is **Q-180**. (This supersedes the notes above, which are left as written.)
+
+**Status of the S03 owner questions, 2026-12-26:** decided by the owner in `docs/decisions/S03-ratified.md`: Q-175 (D-53), Q-161 (D-54), Q-140 for a pause in `accepted` (D-55; for a pause in `awaiting_approval` it stays open and refused), Q-176 (D-56), Q-177 (D-57), Q-173 for S03 (D-58), Q-160 for S03 (D-59), Q-142 (D-60). Q-178 and Q-179 stay orchestrator defaults, and Q-172 stays as orchestrator default OD-6. The rows above are left as written.

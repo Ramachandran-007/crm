@@ -435,3 +435,125 @@ Can a login get out that way?
 - The change in §4.2 may come in the same commit or later. If it comes later, no new testcase is needed for it.
 
 Next finding ID: SR-126.
+
+## 5. The S03 decision record D-53 … D-60, the register status, the DEPENDS rows, and D-58 in the gate rule (2026-12-26)
+
+Read:
+- the uncommitted `docs/decisions/S03-ratified.md` (new);
+- the appended paragraph of `docs/architecture/ADR_QUESTIONS.md`;
+- against the owner's list and answer as the coordinator gave them verbatim ("Do you accept all eight recommendations
+  for S03?", answer "Use all eight"), design §8 and §16, and `S02-ratified.md` D-27, D-28, D-35, D-49, D-50, D-52.
+
+I changed none of these.
+
+### 5.1 §1, the rulings: no line claims more than the owner accepted
+
+- The column "What the owner was asked, and accepted" is the owner's list word for word, for all eight points.
+- The record says plainly that the "Rule for the work" column was written by the orchestrator and not shown to the
+  owner. That is honest and enough. It also says that the defaults OD-1 … OD-11 are not rulings.
+- Each rule is the same as, or narrower than, the accepted text:
+  - D-54 also keeps D-50's delivery.
+  - D-55 is limited to a pause in `accepted`.
+  - D-56 puts D-54 first.
+  - D-58 ends at `S04_GATE.md`.
+  - D-59 keeps D-49.
+  - D-60 has no counter.
+- **One change, before the commit:** D-53's rule must also say "It never starts a workflow for a goal with a quarantined
+  event (D-59)." Design §8 says so, and without it the record allows the monitor to walk around a quarantine.
+- **Two notes for the work, not changes:**
+  - D-55: "paused in `accepted`" must be read from the database, never from the request (row 18).
+  - Design N3-23 still says "refused as in S02". The author updates it to D-55.
+
+### 5.2 §2, the D-27 section: two changes before the commit; then migration 0004 may be written
+
+The substance is the owner's: point 1 accepted read-only access to IDs, states and times of all customers, without
+content. The section narrows that to fixed columns, no writes and 2 connections. Two things are still short of D-27.
+
+**(a) The limits do not yet say how "all tenants" is reached.**
+- Add to the Limits cell: "Role `revenueos_monitor`: LOGIN and no other attribute (no `BYPASSRLS`, `SUPERUSER`,
+  `CREATEROLE`, `CREATEDB`, `REPLICATION`), member of no role, and no role a member of it. Rows of all tenants are
+  visible only through one SELECT policy per listed table, `TO revenueos_monitor`."
+- Add to "May be given to": "never to a process that holds another string."
+- These are design §8. Without them, a migration with `BYPASSRLS` would match the record.
+
+**(b) The form.**
+- D-27 asks that the owner append the section. The owner's words of 2026-12-25 were about the pull request, merge and
+  push, not about this. "Asked … not to be given such steps" reads more into them than they say.
+- Replace that sentence with: "The owner asked on 2026-12-25 not to be asked for pull requests, merges and pushes. The
+  orchestrator reads that as covering this section as well. That is the orchestrator's reading, not a ruling. This
+  section is in force only with the owner's approving review of the pull request that carries it; until then it is a
+  proposal."
+- I accept the approving review as the owner's act, as I did for the S02 signature (S02 review §33). Conditions:
+  - The PR description lists §2 by name as a D-27 item for the owner to approve.
+  - The record is committed before migration 0004, in an earlier commit on the branch.
+  - Stale approvals stay dismissed, so that the owner's review covers the final §2.
+  - If the owner changes §2 in the review, 0004 and rows 04 to 06 follow the changed text.
+
+**After (a) and (b): yes, migration 0004 may be written now.**
+- Writing it and testing it in throwaway databases is local work and is allowed.
+- The monitor role is not created in the owner's local database before the review. Its password goes into the owner's
+  own `infra/local/.env`, by the owner, as for S02 (OQ-9). No agent touches that file.
+
+### 5.3 The register paragraph (`ADR_QUESTIONS.md`)
+
+- It matches the record: Q-175, Q-161, Q-140 (pause in `accepted` only), Q-176, Q-177, Q-173 for S03, Q-160 for S03,
+  and Q-142.
+- It is appended, and it changes no row.
+- One missing item: Q-172 was reopened by the design (OD-6) and is not ruled. Add "Q-172 stays as orchestrator default
+  OD-6" next to Q-178 and Q-179.
+
+### 5.4 The DEPENDS rows: re-issued in `S03_SECURITY_TEST_LIST.md` v1.2
+
+All eight rows are now TO IMPLEMENT, with the same IDs:
+
+| Row | Now based on |
+|---|---|
+| 04, 05, 06 | D-53 and §2 as approved |
+| 14 | D-54 before D-56 |
+| 17 | D-56: `accepted`, `planning` and `paused`, with a mutation that leaves `paused` out |
+| 18 | D-55 for a pause in `accepted` only, origin read from the database, D-28 for the rest, D-35; D-57 |
+| 20 | OD-4, Q-179 open |
+| 37 | D-60 |
+
+Rule 2 is in force (D-58). No row is DEPENDS any more.
+
+### 5.5 D-58 in the gate rule: traps for T9
+
+Moving `EXPIRES_AT_STAGE` to 4 alone is a trap. `LAST_STAGE = "S02"`, `stage = "S02"` in `tests/gate_exclusions.toml`,
+and the ruling check for D-52 would still pass. The S03 gate would then report an exclusion that says "S02 only". The
+change must be done as one change:
+
+1. In `tests/revenueos_gate.py`:
+   - `EXPIRES_AT_STAGE = 4` and `LAST_STAGE = "S03"`;
+   - the ruling check also demands `S03-ratified.md` and `D-58` (D-52 stays);
+   - the message becomes "for S01 to S03 only (D-58)".
+2. In `tests/gate_exclusions.toml`:
+   - `stage = "S03"`;
+   - each `ruling` cites D-58;
+   - the header comment names `S04_GATE.md` as the stage marker.
+3. `EXPIRES_AT_G` stays at G5. The "first non-local deployment or G5" expiry does not change.
+4. In `tests/ci/test_gate_exclusions.py`, every stage-3 refusal case becomes an accepted case:
+   - for example `S03_GATE.md`, `s3_gate.md`, `gate_s03.log`, `fi_gate_s03.log`, `s03_owner/S03_GATE.md`;
+   - each one gets a stage-4 twin that is refused, so that the number of refusal cases does not drop.
+
+   `stage = "S03"` becomes valid; `S02` and `S04` are refused.
+5. The order:
+   - after `S03-ratified.md` is committed;
+   - before any S03 gate evidence or `s03_gate_*` folder exists (until then such a name ends the exclusion and the gate
+     fails, which is safe);
+   - never later than the S03 gate.
+6. The floor changes with the testcase count. It needs my approval with a gate-s01 result.
+7. Frozen records that name the S03 end are not edited: `S02_GATE.md`, the S02 hosted logs, `S02-ratified` §6 and
+   D-52.
+
+### 5.6 Commit, and the checks
+
+- **The record may be committed after the changes of 5.1 (D-53 rule), 5.2 (a) and (b), and 5.3.** Each is one sentence
+  or one cell. I do not need to see it again if the text is as given here.
+- My test list v1.2 may go in the same commit.
+- Record guards on the present tree (they scan tracked files):
+  - `frozen-records: 84 record(s) checked, 0 finding(s)`;
+  - `question-ids: 179 registered, highest Q-179, 479 other file(s) scanned, 0 finding(s)`.
+- A grep of the untracked `S03-ratified.md` and of my two files finds no question ID above Q-179.
+
+Next finding ID: SR-126.

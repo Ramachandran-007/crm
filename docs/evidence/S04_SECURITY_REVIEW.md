@@ -477,3 +477,421 @@ Next finding ID: SR-144.
   - Do not skip them, delete them or change what they assert before A8. They are never counted as passed.
   - The merge needs them without the marker.
 - **Test list v0.4:** sha256 `f7cea75cb33ef0912361e83f8abf8fdd810119521dfbf5c1cf2b534d5d661182`.
+
+## 7. A10 and SR-141; the bound for charged calls (2026-12-27)
+
+What I reviewed (uncommitted, on top of `9cb01f4`): `Makefile`, `ci.yml`, `gate-fi.sh`, `test-ports.sh`, `tests/README.md`, and in `tests/ci` the files `check_spend_caps.py`, `check_model_sdk.py`, `check_imports.py`, `check_ports.py`, `check_gate_report.py`, `test_s04_source_checks.py`, `test_check_ports.py`, `test_gate_report.py`, `test_ci_test_parts.py`. For the bound, the design of sha256 `9af0cf4b…`, §5.5.
+
+### 7.1 What I ran (output seen; 1 process, `nice`)
+
+| Command | Result |
+|---|---|
+| `pytest tests/ci` | `1475 passed in 156.89s` |
+| `check_ports`, `check_spend_caps`, `check_model_sdk`, `check_imports`, `check_compose_ports` | 0 findings each |
+| gate-s01 collection | `3299 tests collected`; required modules 64, floor 3139 |
+| my earlier `check_ports` mutations, and 3 new ones, on a copy | see 7.2 |
+| 6 mutations of `check_spend_caps` input, on a copy | see 7.3 |
+| frozen-records, question IDs | 0 findings each, after this section too |
+
+### 7.2 SR-141: closed
+
+- **(a) and (b) are fixed.** The mutations that slipped through in §3.2 now give a finding each:
+  - `40001` and `57233` published in an FI compose fixture;
+  - port 0 handed on by `yield` and through `os.environ`.
+- The self-tests cover yield, a name, the environment (also `update`, `setdefault`, `monkeypatch.setenv`), attributes and `setattr`, and a class that closes its socket.
+- **(c) is written down as a limit** in the docstring, with a test that says when to remove that sentence.
+- **One more limit, not a reason to keep SR-141 open:** a port handed on as an argument (`subprocess.run([... "--port", str(p)])`) and a URL with a port of the developer's stack in a test module are not seen. The first should be added to the list of known limits. A miss still gives a stack that does not start, never a wrong result.
+
+### 7.3 A10
+
+- **`check_spend_caps.py`** checks the right things:
+  - the three numbers, once, at the top level of the module;
+  - no other binding of those names in shipped code;
+  - no text containing `SPEND_CAP`;
+  - no API path about caps.
+- **Two ways round that its rule ("nothing but the source can change them") does not catch, 0 findings each:**
+  - a lower-case settings field `spend_cap_per_goal_minor: int = …`. A pydantic settings class reads that from the environment variable `SPEND_CAP_PER_GOAL_MINOR` regardless of case, which is the honest mistake this check exists for;
+  - a keyword argument named like a cap (`spend_caps.__dict__.update(SPEND_CAP_PER_GOAL_MINOR=1)`).
+  - **SR-144 (low).** An aliased import and an environment variable under another name are out of reach of a text check; SPEND-07 tests behaviour.
+- **`check_model_sdk.py`, imports, the fourth part:** as in §6.3.
+- **`gate-fi-s04`:** red with no module (`fi-modules` exits 1 and the report fails). `FI_MIN_PASSED["s04"] = 0` is a placeholder that the first module must raise; I review the pin then.
+- **The S04 ports** are 25443, 28105 and 28106, inside 25000 to 29999.
+- **Pins:**
+  - The floor 3139 follows from the derivation in `check_gate_report.py`: 2457 + 115 for A1, then +567 for A10, SR-141, QA and the contract tests. Each module count matches the collection, except that QA's module now collects 399 against 395 in the derivation.
+  - The tree collects 3299 tests, so the floor leaves 157 tests of slack, because other packages are still changing. A floor below the count is allowed. But 157 tests could disappear without the gate noticing.
+  - **Condition, not a finding:** re-pin the floor to the counted run before the S04 gate and at each package commit that adds required modules.
+
+### 7.4 The bound for charged calls (§5.5)
+
+- **The argument is right.** The agent role cannot write `goals`; only `goal_writes.py` sets `status_entered_at`. Of the transitions the agent side can bring about:
+  - `planning → running` happens once and opens other phases;
+  - `→ blocked` and `→ paused_budget` lead to states with no call, which only a person can leave;
+  - a tenant suspension changes no goal row, so it resets nothing.
+- `created_at` (`clock_timestamp()`) against `status_entered_at` (transaction start) errs towards one call too many in the old state, never one too few.
+- With `stopped`, `model_error` and a cost of 0 now counted, no outcome the agent side can choose makes reservations go on.
+- **The limits that remain are wanted:**
+  - a person's resume gives 5 new calls;
+  - `not_started` (no claim) costs nothing and only delays the goal, which §2.3 accepts;
+  - the total over all phases (up to 36 task phases × 5) is limited by the goal's cap, which is at most 121 calls of 410 paise.
+- **Conditions for A4 and A8, each with a test:**
+  - (1) the count includes runs that are not yet settled, or `reserve` refuses while a run of the phase is open;
+  - (2) every transition sets `status_entered_at`, and no other write touches it;
+  - (3) `MAX_CALLS_PER_PHASE` is a pinned constant;
+  - (4) a later system path back from `blocked` or `paused_budget` reopens this ruling, as the design says.
+
+### 7.5 Findings
+
+| ID | Severity | Finding | Required | When |
+|---|---|---|---|---|
+| **SR-144** | low | **`check_spend_caps.py` misses a lower-case settings field and a keyword argument named like a cap** (7.3). The first is exactly the configurable cap the check is meant to prevent | Names compared case-insensitively (`spend_cap_…`), and `ast.keyword` names treated as bindings; a self-test for each | Before the S04 gate; does not block the commit |
+
+SR-141 is closed. Next finding ID: SR-145.
+
+### 7.6 Verdict
+
+- **A10 and the SR-141 fix may be committed now.**
+- `gate-fi-s04` stays red until its first module, on purpose.
+- The floor is re-pinned to the counted run before the S04 gate.
+
+## 8. Migration 0005 (A3), with the one-zone indexes (2026-12-27)
+
+What I reviewed (uncommitted):
+- `0005_s04_planner.py`: first sha256 `18a0a1a5…`, then `88385dad…`, which adds the two indexes;
+- `effect_guard.py`, `role_catalog.py`, `catalog.py`, `migrations/env.py`;
+- the S04 test kits and tests;
+- `s04-operator.sh` and the changed operator and rotation scripts;
+- `check_migrations.py`.
+
+Measured against S04-ratified §2, design §14 and §16, and SR-142.
+
+### 8.1 What I ran (output seen; `taskset -c 0,1`; own throwaway projects, removed)
+
+| Command | Result |
+|---|---|
+| A throwaway stack (`revenueos-s02test-bd494b5743`, then `-a4336a1d2f`, random ports), the three operator steps, `migrate upgrade head`, step B | version `0005`; the live catalog below, the same on both shas |
+| 60 statements as agent, app and monitor on that database | 8.3 |
+| 12 counter rows in 7 zones on the second database | 8.5 |
+| `pytest packages/persistence/tests/test_s04_agent_db.py` (its own throwaway stack) | `138 passed in 174.17s` |
+| `check_migrations.py` | `7 file(s) scanned, 0 finding(s)` |
+| Both stacks of mine afterwards | no container, no volume left. Two other `s02test` projects running on this machine are not mine; I did not touch them |
+
+**Not run by me:** `test_effect_guard_db.py` and the rest of the persistence suite (they need the gate stack's URLs), and the security, acceptance, FI, API, worker and orchestrator suites, as the author says. Their results belong to the hosted run.
+
+### 8.2 Rights read from the live catalog, against S04-ratified §2
+
+- **`revenueos_agent`:**
+  - LOGIN only (no SUPERUSER, CREATEROLE, CREATEDB, REPLICATION, BYPASSRLS, INHERIT), connection limit 5, `statement_timeout=15s`, `lock_timeout=5s`, `idle_in_transaction_session_timeout=15s`;
+  - no membership in either direction; no table-level right;
+  - column rights exactly as §2.1: `agent_runs` 10 columns; `goals` 7; `tenants` `id, status`; `goal_plans` 4; `tool_calls` 7; `model_calls` SELECT 7, INSERT key + `claimed_by`, UPDATE the 6 finishing columns;
+  - no EXECUTE on any function outside `pg_catalog`, no `lo_*`, no TEMP, no CREATE.
+  - It can CONNECT to `revenueos` as well. That is harmless, because the same policies hold there. Noted only.
+- **`revenueos_monitor`:** the S03 columns plus `goals.interrupted_status`, `usage_settlements` (key, `outcome`, `created_at`), `agent_runs` (key, `expires_at`). Read-only by default; INSERT is refused. §2.2 exactly.
+- **No other role has any right on the eight new tables.**
+- **All eight have RLS enabled and forced.** There is no SECURITY DEFINER function and no trigger.
+- **Policies:**
+  - a tenant policy on seven tables;
+  - `spend_months` only for the app;
+  - six restrictive policies for the agent (open run; recent calls; claim; once);
+  - three for the monitor on each of its new tables.
+- **App role:**
+  - `agent_runs` INSERT without `expires_at` and `created_at`; `model_calls` INSERT only key + `claimed_by`;
+  - counters: INSERT of the key, UPDATE of `used_minor` only;
+  - `tenants` UPDATE of `effect_lock` only, and `CHECK (NOT effect_lock)` holds;
+  - no UPDATE or DELETE on the other new tables.
+  - **But** `usage_settlements`, `goal_plans`, `tool_calls` and `policy_decisions` are granted at table level, so the app role **can write `created_at`** there (SR-145).
+
+### 8.3 Behaviour (the 60 statements; each committed only where named)
+
+- **The agent sees:**
+  - the goal with an open run, and not a goal of the same tenant without one;
+  - nothing of tenant A with tenant B set, and nothing without a tenant setting;
+  - after its finish, neither the goal nor the run, only the key of the call;
+  - a settled run without a claim is closed and cannot be claimed;
+  - `requested_roles`, `estimate_minor`, `answer`, `usage_settlements` and `spend_days` → permission denied.
+- **Claims:**
+  - as `settlement` → policy;
+  - a run of B with tenant A set → policy;
+  - writing `started_at` → permission denied (the app role too, and `expires_at` for the app role);
+  - a second claim → `model_calls_pkey`.
+- **Finish (SR-142 a):**
+  - `finished_at` an hour ahead, or before the start → policy `model_calls_agent_once`;
+  - an update of the tokens alone → policy;
+  - `started_at` or `claimed_by` → denied;
+  - the proper finish → 1 row, a second finish → 0 rows. DELETE, SET ROLE and TEMP → denied.
+- **Settlements:**
+  - `not_started` charging 410, or `stopped` charging 9 → `usage_settlements_charge_rule`;
+  - a false reserved amount → the foreign key.
+  - `allow` at R1 and a run with the right `outbound.send` → CHECK. `spend_months` with an amount, or a change of `window_start` → denied.
+- **SR-142 (b):**
+  - a call's row stays visible for 450 s after `started_at`;
+  - `started_at` ≥ the run's `created_at` (defaults only, and no runtime role can write either);
+  - `expires_at` ≤ `created_at` + 450 s by CHECK.
+  - So a row can disappear only after its run has ended. The window and the end time come from one constant, and a test compares them with the contract.
+- **SR-142 (c):** the column lists are read live (8.2) and the test module covers them. **SR-142 is closed.**
+
+### 8.4 Rulings on the author's departures
+
+1. **No runtime role writes `started_at`, `created_at` or `expires_at` of runs and calls.** Accepted; stricter. The same principle should hold for the four tables of SR-145.
+2. **Extra CHECKs:**
+   - `not_started` charges 0, `unknown` and `stopped` the full reservation;
+   - `allow` only for R0 with tool, tier and hash;
+   - rights only `goal.read` and `evidence.read` (§6.5).
+   - Accepted; each is a restrictive default. Charging `stopped` in full errs towards the caps.
+3. **JSON limits of 24,576 and 6,144** for the stored text, because `jsonb::text` adds a space after each comma and colon (at most 1.5 times for integers-only JSON; escapes only shrink).
+   - Accepted as a backstop, **with a condition for A4/A5:** the agent role can store any object up to that size as a `valid` answer, free text included (8.3: `{"note": "…"}` was accepted with `outcome='valid'`).
+   - So `use_run` must read the stored value through `read_plan_answer` / `read_step_answer` again, on its compact serialization with the program's byte limits, and never trust `outcome = 'valid'`.
+   - A stored value it refuses is never logged or shown. The design says the first; a test must show both.
+4. **More downgrade refusals:** accepted. Spent money and new states never disappear silently.
+5. **Column name `decision_phase`:** accepted.
+6. **`rls_catalog_problems` stricter:** accepted.
+
+### 8.5 The one-zone indexes (A7's point): SR-146
+
+- **The problem is real.** With different `REVENUEOS_SPEND_WINDOW_TZ`, two processes count one calendar window in two rows, and each can fill its row up to the cap. Q-87 allows one zone per deployment, not one per process. **SR-146 (medium).**
+- **Tried on the live database:**
+  - Month 2027-01 in Kolkata, then in UTC, Kiritimati (+14) or Pago Pago (−11) → `spend_months_one_zone`.
+  - Honolulu's 2026-12 and Kolkata's 2027-02 → accepted.
+  - Day 01-10 in Kolkata, then in UTC or Auckland (+13) → `spend_days_one_zone`.
+  - **Honolulu's 01-09, which overlaps Kolkata's 01-10 for 15.5 h, → accepted.**
+- So the day index alone does not stop overlap. The author's argument holds because **every reservation books the month row too, in the same transaction**: within a month, the first zone to book holds the month row, and a process of any other zone gets a unique violation at the month. The overlapping day pairs are refused there.
+- **Residual:** at a month's start, if the zone that held the old month is not the one that creates the new month row, two rows are active for up to 26 h. The excess is bounded by what was left in the old row, and needs two zones configured. Accepted.
+- **Conditions (A4, A7):**
+  - (a) a unique violation at a counter is a refusal (nothing booked, no call, a distinct log line) and never a crash loop or a silent skip. With `ON CONFLICT` it must not name only the primary key in a way that turns the violation into "nothing to do".
+  - (b) `remaining` and `window_closed` find the row by the index's normalised key, or notice a row of another zone, so that the API answers as `reserve` does. Otherwise the API says 202 and the goal can never run.
+  - (c) a test with two zones at instants where they disagree on the date, and at a month's start.
+- The reason is in the migration's comment. The index rests on "no zone that changes its clock today crosses −10:15 or +13:45". A test with the zones of the pinned `tzdata` should check that rule, so that a later tzdata update cannot break it silently.
+
+### 8.6 The known race: a `valid` call beside an `unknown` settlement
+
+- An agent's finishing update that passes its check just before 150 s but commits after `settle_run` has read the row leaves `model_calls.outcome='valid'` (with an answer and counts) beside `usage_settlements.outcome='unknown'`, charged the full reservation.
+- **The settlement stands, and no reader of S04 is misled:**
+  - `use_run` uses only answers settled `measured` (A5 ruling (d));
+  - the monitor reads only settlements;
+  - the agent sees neither.
+- **Who could be misled:** a later report or audit that reads `model_calls` alone, as "the call was valid and used", or that adds up its token counts as spending.
+- **Condition:** every reader of `model_calls.outcome`, the answer or the counts joins the settlement and treats only `measured` as used. A test of the race: valid call plus `unknown` settlement → answer not used, goal not advanced, full charge. SR-138's data map names the two tables together.
+
+### 8.7 Findings
+
+| ID | Severity | Finding | Required | When |
+|---|---|---|---|---|
+| **SR-145** | low | **The app role can write `created_at` of settlements, plans, tool calls and decisions** (table-level INSERT). The monitor reads `usage_settlements.created_at` (`cost_overrun` for 7 days); a back-dated row shortens that alert | INSERT by column list without `created_at` on those four tables, as for runs and calls; the catalog and `check_migrations.py` lists follow | Before the S04 gate; may be fixed in this commit |
+| **SR-146** | medium | **Two zones counted one window twice** (8.5). Fixed in 0005 by the one-zone indexes, with a residual of up to 26 h at a month's start | Conditions (a) to (c) of 8.5, and the tzdata test | (a) and (b) in A4/A7 before they are committed; (c) and the tzdata test before the S04 gate |
+
+SR-142 is closed. Next finding ID: SR-147.
+
+### 8.8 Verdict
+
+- **Migration 0005 (sha256 `88385dad…`) may be committed together with A10 and A5**, as the coordinator plans, once SR-145 is fixed or carried as written.
+- It must not be applied to `revenueos-local`, and the role must not be created there before the owner's approving review; `s04-operator.sh` refuses this without the owner's own variable.
+- The conditions of 8.4 (3), 8.5 and 8.6 go to A4, A5 and A7.
+
+## 9. A4 `packages/usage`, and the one-writer rule for the S04 tables (2026-12-27)
+
+What I reviewed (uncommitted):
+- `ledger.py`, sha256 `741ee3be…`;
+- `__init__.py` and the tests;
+- the callers: `apps/api/.../store.py` (`remaining`, `window_closed`), and `orchestrator/activities.py` and `runs.py`;
+- `check_one_writer.py`, working copy.
+
+### 9.1 What I ran (output seen; `taskset -c 0,1`)
+
+| Command | Result |
+|---|---|
+| `pytest packages/usage/tests` (its own throwaway stack `s04a4`, on migration 0005 `88385dad…`) | `123 passed in 102.56s`; afterwards no `s04a4` container left |
+| `check_one_writer.py` (working copy) | **crashed**: `ValueError: zip() argument 2 is longer than argument 1`, exit 1 (9.6) |
+
+The author's 37 faults were not run by me.
+
+### 9.2 Lock order
+
+- **`reserve`:**
+  - its caller holds the goal (`FOR UPDATE`) and the tenant (`FOR SHARE`); its parameter is typed `LockedGoal`;
+  - `_lock_goal` only confirms the goal lock;
+  - then, as plain reads: the open run, the phase count and what the goal has used;
+  - then the day row (insert, then `FOR UPDATE`), and the month row last.
+- **`settle`:** goal, then the UPDATEs of day and month in the windows stored on the run. That is a subset of the same order, so there is no cycle.
+- **`remaining` and `window_closed`:** only SELECTs, without `FOR`, after `_require_tenant`, so they take no lock.
+- The order is **confirmed**. The race tests (50 reservations, reserve beside settle, claim beside settle, and "the month is not touched while the day is waited for") cover it.
+
+### 9.3 `CallsUsedUp` as the fourth answer (the conditions of §7)
+
+1. **A run of the goal that is still open** gives `Existing` before anything is counted. Met.
+2. **Counted:** runs of the phase whose `created_at` ≥ `goals.status_entered_at`, for every outcome except `not_started`.
+   - `created_at` is `clock_timestamp()` by default, and no runtime role can write it (8.2).
+   - `status_entered_at` is set with `now()`, only in `goal_writes.py`.
+   - A run made while a transition waited for the goal lock can count in the new state too. That errs towards the bound. Met.
+3. **`MAX_CALLS_PER_PHASE`** comes from contracts and is pinned. Met. Running out of run numbers gives the same answer.
+4. **The caller blocks the goal** with `model_not_available` (`activities.py`). The goal is not paused, so no person's resume restarts the count by mistake. Met.
+
+Condition 4 of §7 (a later system path back from `blocked`) stays open.
+
+### 9.4 A `valid` call beside an `unknown` settlement (8.6)
+
+The two readers of S04 require `measured` and `valid`:
+- `gateway._latest_answer`;
+- `orchestrator/runs.py` (`_outcome`).
+
+`runs.py` reads the stored step again through `canonical()` and `read_step_answer` (condition 8.4 (3), for the step). The condition of 8.6 is met for S04. The race test is still owed (QA or A8).
+
+### 9.5 A process with the wrong zone: is a refusal at `reserve` enough?
+
+- **For money, yes.**
+  - `reserve` fails on `spend_days_one_zone` or `spend_months_one_zone` and books nothing; a test shows this for 3 zones and both rows.
+  - The activity's `RetryPolicy` stops after 10 attempts, so there is no endless loop.
+- **For a correct answer, no.**
+  - In that process, `remaining` and `window_closed` find no row at their key and read 0 used.
+  - The API answers 202 or allows a resume, and then the goal can never reserve.
+  - It needs a wrongly configured process and costs nothing, so it is an availability defect, not a spending one.
+- **Ruling:** condition 8.5 (a) is met for spending. These remain before the S04 gate (not blocking this commit):
+  - The reads find the counter by the index's normalised key. If a row there has another `window_start`, they raise `LedgerError`, so the API fails closed instead of answering 202.
+  - Alternatively, each process compares its zone with the one that holds the current month row when it starts, and refuses to start if they differ.
+  - In either case, the unique violation is logged under its own fixed code, not as a generic failure.
+  - SR-146 stays open for these and for 8.5 (c).
+
+### 9.6 A count above the plausible maximum, and what A9 may use
+
+- `model_cost_minor` returns `None` for a count above `MAX_PLAUSIBLE_TOKENS_*`. Settlement is then `unknown` with the full reservation, never more (SR-143).
+- **A9 uses only the columns the monitor already has (S04-ratified §2.2):** `usage_settlements` key, `outcome = 'unknown'` and `created_at`.
+  - An alert on `unknown` settlements per tenant and overall in a window covers lost calls and implausible counts together.
+  - **No new right for the monitor:** not on `model_calls` (it holds the answer) and not on `charged_minor`.
+- If the owner wants the two told apart, the way is a new settlement outcome, decided by the owner. That is a contract and migration change, so it needs a registered question. I have written no ID.
+
+### 9.7 One-writer rule for the S04 tables (the coordinator's question)
+
+- **Confirmed.** The `OWNERS` map in `check_one_writer.py` matches the 0005 grants and the code:
+  - orchestrator: `goal_plans` INSERT;
+  - usage: `agent_runs`, `usage_settlements` INSERT; `spend_days`, `spend_months` INSERT and UPDATE; `model_calls` INSERT (the settlement claim);
+  - policy: `tool_calls`, `policy_decisions` INSERT;
+  - agents: `model_calls` INSERT and UPDATE.
+- Every other package, verb (DELETE, TRUNCATE, COPY, MERGE, `ON CONFLICT DO UPDATE`) or module, including `goal_writes.py`, is a finding.
+- A package is matched by its exact first two path parts.
+- The orchestrator's exception is `goal_operations` and `goal_plans`, INSERT only.
+- **Corrections, required before commit:**
+  1. **The check crashes** on every file text that holds no write. `zip(found, [...], strict=True)` gets lengths 0 and 1. The exit is 1 with a traceback, not the documented 0, 1 or 2. Fix: return early when nothing is found. Add a self-test: a file with only a SELECT exits 0.
+  2. **`UPDATE tenants`** is a finding everywhere outside `seed.py`. Migration 0005 gives the app role UPDATE of `tenants.effect_lock` only so that it can take `FOR SHARE`; nothing may write it.
+- **Recommended:** `ON CONFLICT DO NOTHING` only on `spend_*` and the settlement claim on `model_calls`. On the other S04 tables, a duplicate must raise. The code already does this.
+- **Negative self-tests, each a finding:**
+  - `apps/api` INSERT `agent_runs`;
+  - orchestrator INSERT `tool_calls`;
+  - orchestrator `goal_plans` with `DO UPDATE`;
+  - policy INSERT `goal_plans`;
+  - usage UPDATE `usage_settlements`;
+  - usage DELETE `spend_days`;
+  - agents UPDATE `agent_runs`;
+  - `goal_writes.py` INSERT `model_calls`;
+  - a table name in an f-string in usage;
+  - `UPDATE tenants` in `apps/api`.
+- **Positive self-tests:** each owner's own statement.
+
+### 9.8 Findings and verdict
+
+- No new finding. SR-146 stays open (9.5); SR-145 is unchanged. Next finding ID: SR-147.
+- **A4 (`ledger.py` `741ee3be…`) may be committed** with 0005, A5 and A10, once these hold:
+  - `check_one_writer.py` has corrections 1 and 2 and the self-tests of 9.7;
+  - I have read the result again. Until then the one-writer part of A10 is **not** cleared.
+
+## 10. SR-139 (W9) root cause and fix; a fifth test against D-65; A8 (2026-12-27)
+
+### 10.1 What happened to A8, as the coordinator reports it
+
+- At 17:19 the coordinator let the A8 author start, because the W9 patches do not touch `packages/orchestrator`.
+- This went against my condition (§2, lines 135 and 201; §4, line 398): A8 and A9 wait until I have reviewed SR-139's root cause and any product fix is in.
+- The coordinator has said it was not theirs to lift, and paused A8.
+- When it stopped, its author reported this state:
+  - written and uncommitted in `packages/orchestrator`: `activities.py`, `goal_workflow.py`, `runs.py` (new), one line each in `timers.py` and `__init__.py`, and test kits and tests;
+  - the S03 histories replay on the new workflow: 19 passed;
+  - activities: 183 passed and 3 failed (one is the test set-up; two are unexplained);
+  - nothing committed relies on it.
+- I have reviewed none of it. Recorded as reported; no finding, because nothing was committed.
+
+### 10.2 What I read and ran
+
+- **Read:**
+  - the author's report (a39739d39000cd131);
+  - `w9_product.patch` sha256 `37852149…e1`, `w9_tests.patch` `ab2e93d8…35` and `stop_race_test.patch` `2006eaa6…31` (hashes match the report; `git apply --check` of all three, in order, against the working tree on `9cb01f4`: applies);
+  - the reproduction logs in their scratch folder, including the failure dump of a reproduced W9[frozen] failure on the old product.
+- **Ran:**
+  - `pytest apps/workers/tests/test_workers_unit.py` on a scratch copy of `HEAD` with `w9_product.patch` applied (imports checked to come from that copy): `141 passed in 53.94s`;
+  - installed `temporalio`: 1.38.0.
+- **Not run by me:** the FI and process tests of the patches, which need the FI stack; the machine's load is 7 to 10 on 4 cores. The author's numbers are below as theirs.
+
+### 10.3 Root cause: established as a product defect
+
+- **Mechanism:**
+  - Temporal goes away after our `connect` and before the SDK worker's first call (describe namespace) is answered.
+  - The SDK then raises `RuntimeError: Worker validation failed: …` after 30 s (frozen) or 6 to 10 s (killed).
+  - `_work` treated that as fatal, so the process exited with 1 and nothing restarts it.
+  - "worker connected" had already been logged.
+- **The reproduction shows it** (old product, one worker started 0 to 500 ms late: 4 of 17 failed). The dump of one of the 4 shows:
+  - the message and line of the hosted run (`not within 120 s: every goal in planning with three steps`);
+  - the activity worker with exit code 1 after "worker connected";
+  - all five goals `accepted` with `read_goal` pending at attempt 1;
+  - an activity backlog of 5 and no activity poller.
+  - That fits the mechanism and nothing else.
+- **The link to the hosted failure is inferred, not proven.** The hosted log has no exit codes. It is accepted:
+  - the symptom is the same;
+  - the hosted run was slow (1445 s against 1296 to 1326 s), which widens the window;
+  - the fix removes the mechanism;
+  - the new failure dump (`why_not_planned`: exit codes, states, pending activities, pollers, outbox; secrets masked) will show a different cause if one remains.
+- **The second hosted failure** (`test_a_stop_lets_the_running_transaction_end`) is a test race: the test took the workflow's short read of the goal for step 1. No transaction was cut. The corrected query (only transactions that have inserted their operation key) keeps the property.
+
+### 10.4 The fix: right, with conditions
+
+- **Fails closed:**
+  - only the five "away" statuses at the first check are waited out; NotFound, PermissionDenied and every other text stay fatal (exit 1);
+  - a changed SDK text falls back to the old fatal behaviour, not to waiting.
+- **Logging:** "connected" is logged only after the same question, asked by us, is answered. A wait logs only the exception class, never the text (it can hold an address).
+- **Stop:**
+  - before the first answer, the worker task is cancelled instead of shut down, because a shutdown would wait up to 30 s;
+  - **Accepted residual:** our answer can lag behind the SDK's own, so a stop could cancel an activity that has already started. Its transaction then rolls back, the operation key makes the retry exact, and the one-writer rule holds.
+- **Scope:** the workflow and activity workers both go through `_work`. The relay and monitor build no Worker; the author held each after connect through 45 s of outage, and 4 of 4 survived.
+- **Conditions before commit:**
+  1. **A pin of the SDK.** The unit test of `away_at_first_check` asserts `temporalio` 1.38.0, so an upgrade fails it until the texts are checked again. Three of the five texts are made up.
+  2. **The final wording of the two new W9 tests must fail on the old product.** The author has not done this yet. Show it once, with output.
+  3. **The F in the full S03 run is explained** (10.5) and the S03 part is otherwise green with all three patches.
+  4. **QA's pins in the same commit:** `test_s03_kill.py` 27 → 29, part s03 93 → 95, FI total 286 → 288, in `check_gate_report.py` and `test_gate_report.py`, including the literal "93 passed" strings. `w9_pins.patch` is dropped; `unit.patch` is not applied.
+  5. **Any later worker process** (`commands.py` already names an `agent_worker`) builds its Worker only through `run_worker`/`_work`, and the W9 start-outage test covers it.
+- **Verdict:**
+  - w9_product, w9_tests and stop_race_test **may be committed** once conditions 1 to 4 hold.
+  - **SR-139 closes with the green hosted S03 gate on that commit**, not before.
+
+### 10.5 The F: a fifth S03 test against D-65
+
+- `tests/failure_injection/test_s03_activities.py::test_only_an_open_goal_fails_and_only_by_its_deadline` still asserts the old rule: after the deadline, `fail_goal` answers `stale` for `running` and `blocked`.
+- D-65, carried by contracts 0.6.0 in `4fa789f`, ends those too. If a39739d39000cd131's runs confirm this (the test fails on `9cb01f4` without the patches as well), the F is not caused by the fix.
+- **Ruling: QA adapts the expectation now. No `xfail`.**
+  - The four orchestrator tests of §6 got `xfail(strict=True)` because the behaviour they test is not built yet (A8).
+  - Here the shipped product already does what D-65 says. An `xfail` would hide whether it does it correctly.
+- **The adapted test must keep everything it checks now, and add:**
+  - before the deadline, `running` and `blocked` are `stale` as well, with no effect;
+  - after it, each of `accepted`, `planning`, `paused`, `running` and `blocked` is `applied`, `failed` at version 2, with operation `failed:1`;
+  - every system-event field of row 20, and `from_status` equal to the goal's own state;
+  - no audit row;
+  - every other state stays `stale` with an unchanged image.
+- The commit message names D-65 and the node ID. The S03 gate record itself is not edited.
+- **If** the product answers anything else for `running` or `blocked`, the test gets `xfail(strict=True)` with that reason instead, and it is a finding.
+- QA's search for further S03 tests with the old rule (they run only on the FI stack) is required before the next commit.
+
+### 10.6 SR-147 (low): a contract change committed without the gate that covers it
+
+- `4fa789f` changed the state rules (contracts 0.6.0, D-65) without the S03 FI gate being run. No hosted run exists for `4fa789f` or later: the last hosted run of the branch is 52134863966 on `7ca3157`, before it, and a push to the branch starts no run (the coordinator checked with `gh api` at 17:36 UTC). The failure was seen in a39739d39000cd131's local run on `9cb01f4` with the W9 patches, and its cause is being confirmed (10.5).
+- **Required:** a commit that changes contracts, a state rule or the workers runs the S03 FI part before it is committed (locally, or in a hosted run started for that commit, since a push to the branch starts none). If that cannot be done, the commit message marks it BLOCKED, and the next commit waits for the hosted result.
+- **When:** from now on. Next finding ID: SR-148.
+
+### 10.7 A8
+
+- **The root cause requires no change in what A8 has written.** The defect and the fix lie in `apps/workers/temporal_client.py`, which A8 does not touch.
+- **A8 may resume writing now:** the root cause is reviewed. It may be committed only after the W9 fix is committed (my condition "any product fix is in"), and after my review of A8.
+- **Conditions for that review:**
+  - the two unexplained activity failures are explained;
+  - the two remaining D-65 `xfail` marks are handled as in §6;
+  - condition 4 of 10.4 if A8 adds a worker.
+
+### 10.8 Implausible counts
+
+- As the coordinator decided:
+  - A9 alerts on settlements with outcome `unknown`;
+  - the monitor gets no new right;
+  - there is no new outcome.
+- The owner's wish to tell lost calls from false counts apart is an open question, not needed for S04. Its ID is written only once it is in the mapping table of `ADR_QUESTIONS.md`.

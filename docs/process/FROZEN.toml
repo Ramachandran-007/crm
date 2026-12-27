@@ -94,6 +94,14 @@ bytes = 5021
 sha256 = "73ecf476ca6ddae57764c50a2993c222aa019d2262be08c2f0a2cdb7891b8fca"
 ruling = "S01-ratified §8.6; S03-ratified header, growth rule"
 
+[[record]]
+path = "docs/decisions/S04-ratified.md"
+mode = "append_only"
+commit = "f0584da"
+bytes = 8448
+sha256 = "fb69616800c33fed27d43c148178d52ab49201ca439f26f413e2f0bd96354479"
+ruling = "S01-ratified §8.6; S04-ratified header, growth rule"
+
 # ---- Security reviews: issued sections are frozen, new sections are appended ----
 
 [[record]]
@@ -120,6 +128,14 @@ bytes = 161449
 sha256 = "8013a18ea088f0f49746670b20bf5f654c34a13497f35ba9865b63de807fc399"
 ruling = "S01-ratified §8.6: review sections already issued; header of the file"
 
+[[record]]
+path = "docs/evidence/S04_SECURITY_REVIEW.md"
+mode = "append_only"
+commit = "f0584da"
+bytes = 43216
+sha256 = "f9a5237501e5fd9a56ed6542fa5be05b8dcaf8ef41a54aa53d451ec53dc2021c"
+ruling = "S01-ratified §8.6: review sections already issued; header of the file"
+
 # ---- Test plan ----
 
 [[record]]
@@ -134,9 +150,9 @@ ruling = "S01-ratified §8.8: append-only until the owner signs S01_GATE.md §7,
 [[record]]
 path = "docs/architecture/ADR_QUESTIONS.md"
 mode = "append_only"
-commit = "45e372b"
-bytes = 111213
-sha256 = "3181705b331d7c65cfceff486841c3139e03c4078c8aa51ee1d02a39582645f7"
+commit = "f0584da"
+bytes = 112857
+sha256 = "5913782ba9b54194d319fa80797de9102906c8121587cfbb0c08ec2b175df8bf"
 ruling = "S02-ratified D-40 (the list adds to §8.6); ADR_QUESTIONS.md rule 2 and its 'left as written' notes; AGENTS.md: new IDs are added, records are not edited"
 
 # ---- S00 deliverables ----

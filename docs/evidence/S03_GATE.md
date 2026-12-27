@@ -173,3 +173,22 @@ The signature is recorded here in the first commit after the merge, before any S
 3. Why may the monitor look at all customers, but see no goal text?
 
 **Local database.** On 2026-12-25 the owner's listing of Docker containers and volumes was empty, on the Docker daemon that their terminal reaches (`S02_GATE.md` §10.1), so there was no local database. If one was made since, `docs/runbooks/S03_LOCAL_UPGRADE.md` brings it to S03 after the approval. The demo needs none.
+
+## 11. Hosted CI (appended 2026-12-27)
+
+| Field | Value |
+|---|---|
+| Pull request | 3, opened with the agent account |
+| Run | https://github.com/Ramachandran-007/crm/actions/runs/52117815865 (`pull_request`, attempt 1, 13:46 to 14:09 UTC): **all 8 jobs green** |
+| Commit | `5e86174`, checked out as its merge `c74aa59` into `main` at `219caca` |
+| Main gate (G1-G3) | `2361 passed, 1 warning, 3 excluded in 376.33s`; floor and exclusions OK; audit 0 violations |
+| Failure injection (G4) | `193 passed in 531.10s`; floor OK |
+| S03 gate (kill tests) | `93 passed in 1325.78s`; floor OK; the operator check of held events `0 finding(s)` |
+| A-07 gate | `14 passed in 6.30s`; audit 0 violations |
+| All suites | contracts 2074, persistence 484, API 1155, workers 322, orchestrator 125 passed; QA dev mode `1482 passed, 1168 skipped`; audit 0 violations |
+| Static | lint, types and pins OK; CI rows `1116 passed`; frozen records, question IDs, imports, history files, ports and one-writer 0 findings |
+| Row 52 | Lock freshness and pin check in the static job; `No known vulnerabilities found` in the dependency audit |
+| Row 57 | `secret-scan: PASS`, no new history finding |
+| Logs | `docs/evidence/s03_gate_hosted_5e86174/`, checksums in `SHA256SUMS` |
+
+`5e86174` differs from the commit under test (`8e7b0fa`) only in documents: this record, its evidence, the review, two README files and `FROZEN.toml`. The commits that add this section change documents only, too. The checks run again on them. All 8 jobs must be green on the last commit, and the owner's approval must be given on it, before the merge.

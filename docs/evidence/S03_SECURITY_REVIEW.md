@@ -2095,3 +2095,36 @@ Next finding ID: SR-132.
 **4. Commit set: approved.** It is `S03_GATE.md`, the evidence folder, the two READMEs and this file, followed by the FROZEN prefix commit. This file grows by appending only; the frozen-records guard and the question-ID guard both report 0 findings. This approval does not cover the later §11 appendix (the hosted runs). I review that when I am sent its content.
 
 Next finding ID: SR-132.
+
+## 32. Hosted run 52117815865 on `5e86174`, section 11 of the gate record, and the last two commits (2026-12-27)
+
+**1. The run, read-only through `gh api`:** run 52117815865 of workflow `ci`, `pull_request` for pull request 3, attempt 1. head `5e86174d2ccb`, `completed`/`success`, 13:46:47 to 14:09:38 UTC. All 8 jobs are `success` on `5e86174`. The checkout is the merge `c74aa59` of `5e86174` into `219cacafb1f3` (`HEAD is now at c74aa59`, G1-G3 log line 134).
+
+**2. `docs/evidence/s03_gate_hosted_5e86174/`:** 11 files. `sha256sum -c SHA256SUMS` passes for all 11 entries, and `SHA256SUMS` itself is `842353a80728…`.
+- I downloaded the 8 job logs myself. Each is byte-identical to the evidence file and to the orchestrator's raw download (my raw files hold no CR).
+- `run.json` matches the run. `artifacts.json` equals the run's artifact list (6 artifacts with their digests). `COMMIT` is `5e86174d2ccb469b32d18f2ed1c9bae252dd3ce5`.
+- The folder holds no e-mail address and does not hold the login of the pull request's author. Its only key-related lines are test names. `make scan-secrets` on the tree with this folder: `secret-scan: PASS`.
+
+**3. Section 11 of `S03_GATE.md`** (sha256 `c04b59b07e7c…`). The first 175 lines are unchanged: their sha256 is still `13cbe7146125…`, and the diff adds 19 lines only. Every figure is in the logs:
+- `2361 passed, 1 warning, 3 excluded in 376.33s`, with `check-gate-report [s01]: OK`, floor 2361 in 59 modules, and 0 violations;
+- `193 passed in 531.10s` and `93 passed in 1325.78s`, each with its floor and pinned module counts;
+- `check-events: 0 finding(s)` in the S03 job;
+- `14 passed in 6.30s`, 0 violations;
+- the six suite counts, `all suites passed`, and audit `0 violation(s)`;
+- `1116 passed` and the 0-finding static checks (frozen records, question IDs, imports, history files, ports, one-writer);
+- row 52: `uv lock --check`, `pin-check: … 0 finding(s)`, and `No known vulnerabilities found` (twice);
+- row 57: `secret-scan: PASS`, 12 baselined history findings, 0 new.
+
+The sentence about the documents is true: `git diff 8e7b0fa 5e86174` changes only `README.md`, `S03_GATE.md`, the review, `FROZEN.toml`, the draft README and `s03_gate_8e7b0fa/`. Rows 52 and 57 are now proven by job output. This closes the last condition of §30 point 7. The security exit criteria of S03 are met on the security side.
+
+**4. The last two commits: approved in advance, as described.**
+- (1) Section 11, the hosted folder and this file.
+- (2) `FROZEN.toml` only:
+  - the prefix of this review up to the end of this section;
+  - `docs/evidence/s03_gate_8e7b0fa/` and `docs/evidence/s03_gate_hosted_5e86174/` as closed directories, with their files, in the same form as the S02 folders;
+  - the values taken from commit (1).
+
+  Conditions: commit (2) changes no other file, and `check_frozen_records.py` reports 0 findings on it.
+- This review needs no further commit before the owner's approval. Before the merge, the conditions of `S03_GATE.md` §9 still apply: all 8 jobs green on the last commit, SR-115 checked on the next test merge commit, and SR-127.
+
+Next finding ID: SR-132.

@@ -113,6 +113,8 @@ EXCLUDED_ID_RE = re.compile(r"^EXCLUDED (tests/\S+)$")
 #    Temporal), ``test_gate_report.py`` 73 -> 90 (pending tests, the two parts of gate-fi), ``test_db_roles.py``
 #    12 -> 14, ``test_s02_app_role.py`` 44 -> 45, ``test_check_migrations_reviewed.py`` 36 -> 55.
 #    Counted by collection (2364 - 3 exclusions).
+#    Then from 2361 to 2457 (SR-131 and the parts of the hosted job): new modules ``test_check_ports.py`` 70 and
+#    ``test_ci_test_parts.py`` 24; ``test_s03_source_checks.py`` 441 -> 443. Counted by collection (2460 - 3 exclusions).
 # 3. Compensating testcases: S01_COMPENSATING_CASES pins, per test reference, the exact number of PASSED
 #    testcases the Q-98 (SRQ-1) compensating control (S01-SEC-79) must have in the run (SR-36). The
 #    references parsed from every exclusion's ``compensating_control`` must EQUAL the map's keys (an
@@ -131,7 +133,9 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/acceptance/test_s02_error_precedence.py",
     "tests/acceptance/test_validation.py",
     "tests/ci/test_check_migrations_reviewed.py",
+    "tests/ci/test_check_ports.py",
     "tests/ci/test_ci_checks.py",
+    "tests/ci/test_ci_test_parts.py",
     "tests/ci/test_demo_s02.py",
     "tests/ci/test_demo_s03.py",
     "tests/ci/test_fi_stack_refusals.py",
@@ -181,7 +185,7 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/security/unit/test_s03_histscan.py",
     "tests/security/unit/test_token_clock.py",
 )
-S01_MIN_PASSED = 2361
+S01_MIN_PASSED = 2457
 _EP = "tests/acceptance/test_error_precedence.py"
 S01_COMPENSATING_CASES: dict[str, int] = {
     "tests/security/test_input_limits.py::test_limit_counts_bytes_read": 1,

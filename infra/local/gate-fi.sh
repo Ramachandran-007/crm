@@ -13,9 +13,9 @@
 # Steps (each through tests/fixtures/fi_stack.sh, which keeps every refusal: project ^revenueos-fi...,
 # never the dev/gate ports, profile local/test, never `down -v`, CI only on a GitHub-hosted runner with
 # REVENUEOS_FI_ALLOW_CI=1 and the default project, see fi_stack.sh):
-#   1  fi_stack.sh up      (own project revenueos-fi, 127.0.0.1:55441, named volume revenueos-fi_pgdata; part s03 on a
-#                           developer's machine: revenueos-fi-s03, :55442, APIs :58103 and :58104;
-#                           migrate, seed, inspector, Q-100 probe chain, API :58101, faulty API :58102)
+#   1  fi_stack.sh up      (own project revenueos-fi, 127.0.0.1:25441, named volume revenueos-fi_pgdata; part s03 on a
+#                           developer's machine: revenueos-fi-s03, :25442, APIs :28103 and :28104;
+#                           migrate, seed, inspector, Q-100 probe chain, API :28101, faulty API :28102)
 #   2  fi_stack.sh run -- pytest <the modules of the part> -rA   (gate mode via qa_gate_env.sh)
 #   3  copy the two API logs into build/gate-fi/PART/ (never the stack's throwaway credentials file)
 #   4  fi_stack.sh down    (ALWAYS, also after a failure: APIs stopped, probe roles dropped + verified 0,
@@ -52,7 +52,8 @@ FI=tests/fixtures/fi_stack.sh
 PROJECT=revenueos-fi              # the default project: the only one fi_stack.sh accepts in CI
 if [[ "$PART" == s03 && -z "${CI:-}" && -z "${GITHUB_ACTIONS:-}" ]]; then  # beside part base on one machine
   PROJECT=revenueos-fi-s03
-  export REVENUEOS_FI_PG_PORT=55442 REVENUEOS_FI_API_PORT=58103 REVENUEOS_FI_FAULTY_PORT=58104
+  . infra/local/test-ports.sh
+  export REVENUEOS_FI_PG_PORT="$FI_S03_PG_PORT" REVENUEOS_FI_API_PORT="$FI_S03_API_PORT" REVENUEOS_FI_FAULTY_PORT="$FI_S03_FAULTY_PORT"
 fi
 STATE="build/fi/$PROJECT"
 JUNIT="$ART/fi-junit.xml"

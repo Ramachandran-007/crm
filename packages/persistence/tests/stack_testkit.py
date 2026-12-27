@@ -10,8 +10,8 @@ from __future__ import annotations
 import os
 import secrets
 import shutil
-import socket
 import subprocess
+import sys
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -37,6 +37,8 @@ from revenueos_persistence.role_catalog import MONITOR_ROLE, PURGE_ROLE, RELAY_R
 
 REPO = Path(__file__).resolve().parents[3]
 LOCAL = REPO / "infra" / "local"
+sys.path.append(str(LOCAL))
+from free_test_port import free_test_ports  # noqa: E402  (shared with the scripts; path set just above)
 OPERATOR = LOCAL / "s02-operator.sh"
 S03_OPERATOR = LOCAL / "s03-operator.sh"
 INSPECTOR = REPO / "tests" / "fixtures" / "create_inspector_role.sh"
@@ -71,9 +73,7 @@ def clean_env() -> dict[str, str]:
 
 class Stack:
     def __init__(self, work: Path) -> None:
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            self.port = int(s.getsockname()[1])
+        self.port = free_test_ports(1)[0]
         self.project = f"revenueos-s02test-{uuid.uuid4().hex[:10]}"
         self.pw = {name: secrets.token_hex(16) for name in PASSWORD_VARS}
         self.env_file = work / "stack.env"

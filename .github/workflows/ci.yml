@@ -86,7 +86,7 @@ jobs:
         run: |
           tests/.venv/bin/python -I tests/ci/check_frozen_records.py --require-base
           tests/.venv/bin/python -I tests/ci/check_question_ids.py
-      - name: S03 source rules (imports, recorded histories against origin/main, published ports)
+      - name: S03 source rules (imports, recorded histories against origin/main, published and fixed ports)
         run: make scan-source REQUIRE_BASE=1
       - name: One writer of goal state and events (S03-SEC-19)
         run: make scan-one-writer
@@ -136,10 +136,23 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  db-tests:
-    name: all suites on the digest-pinned PostgreSQL + superuser-use audit
+  # `make test` in three parts beside each other, each on a machine and a gate stack of its own, with its own audit of that
+  # stack's whole connection log. tests/ci/test_ci_test_parts.py: every suite of the Makefile is in exactly one part.
+  # Measured on 5e86174: persistence 331 s, api 33 s, workers 430 s, orchestrator 285 s, qa 103 s, contracts 4 s.
+  db-tests-part:
+    name: suites (${{ matrix.part }}) + superuser-use audit
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false   # one red part must not hide the result of another
+      matrix:
+        include:
+          - part: database
+            suites: contracts persistence api
+          - part: workers
+            suites: workers
+          - part: orchestrator
+            suites: orchestrator qa
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -154,8 +167,8 @@ jobs:
         run: make bootstrap
       - name: Start PostgreSQL (digest-pinned image, connection logging on, blank tmpfs data)
         run: make up STACK=gate
-      - name: Unit + integration (contracts, persistence incl. throwaway role DB, api, QA suite in dev mode)
-        run: make test STACK=gate
+      - name: Unit + integration (the suites of this part; persistence incl. throwaway role DB, QA suite in dev mode)
+        run: make test STACK=gate SUITES="${{ matrix.suites }}"
       - name: Superuser-use audit of the connection log (S01-SEC-19, A-13)
         if: ${{ !cancelled() }}
         run: make audit-superuser STACK=gate
@@ -163,10 +176,26 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: db-tests-artifacts
+          name: db-tests-artifacts-${{ matrix.part }}
           path: build/test/
           if-no-files-found: warn
           retention-days: 14
+
+  # The one result of all parts, under the name the job had before it was split. It always runs: GitHub counts a skipped
+  # job as passed, so it must look at the parts itself and be red for a failed, cancelled or skipped one.
+  db-tests:
+    name: all suites on the digest-pinned PostgreSQL + superuser-use audit
+    needs: [db-tests-part]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          PARTS: ${{ needs.db-tests-part.result }}
+        run: |
+          echo "result of the parts: $PARTS"
+          test "$PARTS" = success
 
   a07-gate:
     name: A-07 gate (blank DB, migrate, seed, inspector, API, S01-SEC-01..08, audit)

@@ -38,6 +38,8 @@ from revenueos_workers.jsonlog import LOG_KEYS
 
 REPO = Path(__file__).resolve().parents[3]
 LOCAL = REPO / "infra" / "local"
+sys.path.append(str(LOCAL))
+from free_test_port import free_test_ports  # noqa: E402  (shared with the scripts; path set just above)
 SRC = Path(__file__).resolve().parents[1] / "src"
 ROLES = {
     "owner": "revenueos_owner",
@@ -64,17 +66,6 @@ TABLES = "tenants, goals, goal_requests, outbox_events, domain_events, consumer_
 def clean_env() -> dict[str, str]:
     """The caller's environment without this project's settings, which may name another stack."""
     return {k: v for k, v in os.environ.items() if not k.startswith(("REVENUEOS_", "COMPOSE_", "POSTGRES_"))}
-
-
-def free_ports(n: int) -> list[int]:
-    held = [socket.socket() for _ in range(n)]
-    try:
-        for s in held:
-            s.bind(("127.0.0.1", 0))
-        return [int(s.getsockname()[1]) for s in held]
-    finally:
-        for s in held:
-            s.close()
 
 
 class Silent:
@@ -168,7 +159,7 @@ class Run:
 
 class Stack:
     def __init__(self, work: Path) -> None:
-        self.port, self.temporal_port = free_ports(2)
+        self.port, self.temporal_port = free_test_ports(2)
         self.project = f"revenueos-s02t5-{uuid.uuid4().hex[:10]}"
         self.pw = {name: secrets.token_hex(16) for name in PASSWORD_VARS}
         self.temporal_address = f"127.0.0.1:{self.temporal_port}"

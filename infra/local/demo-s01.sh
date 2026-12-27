@@ -8,7 +8,7 @@
 #
 # Setup (same building blocks and order as gate-s01.sh steps 1-5; details -> build/demo-s01/setup.log)
 #   fresh gate PostgreSQL (compose project `revenueos-gate`, tmpfs data, port REVENUEOS_GATE_PG_PORT
-#   55433) -> migrate from blank as the owner -> seed the synthetic tenants -> inspector (Q-61 (ADR-Q2)
+#   25433) -> migrate from blank as the owner -> seed the synthetic tenants -> inspector (Q-61 (ADR-Q2)
 #   operator step over the container socket; SR-12 window recorded) -> API (`revenueos-api`, test
 #   profile, app URL only, pool size 1, 127.0.0.1).
 # Demo steps (infra/local/demo_s01.py, through the real API over HTTP; each prints did/expected/actual)
@@ -43,7 +43,8 @@ RUN="infra/local/run-with-env.sh --stack gate --db test --profile test"
 ART=build/demo-s01
 STATE=infra/local/.state
 SEED_ENV="$STATE/demo-s01-seed.env"
-API_PORT="${REVENUEOS_GATE_API_PORT:-58000}"
+. infra/local/test-ports.sh
+API_PORT="${REVENUEOS_GATE_API_PORT:-$GATE_API_PORT}"
 API_URL="http://127.0.0.1:${API_PORT}"
 OPWIN="$ART/operator-windows.txt"
 KEEP="${KEEP:-0}"

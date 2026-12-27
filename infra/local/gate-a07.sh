@@ -6,7 +6,7 @@
 #
 # Steps
 #   1  fresh gate PostgreSQL: compose project `revenueos-gate`, tmpfs data (docker-compose.gate.yml),
-#      port REVENUEOS_GATE_PG_PORT (55433), connection logging on. `down` first, so the cluster is
+#      port REVENUEOS_GATE_PG_PORT (25433), connection logging on. `down` first, so the cluster is
 #      initialised from blank every run. Never touches the developer stack or its volume.
 #   2  S01-SEC-16 (1)(2): no inspector and no non-superuser BYPASSRLS role before migrations
 #   3  S02 operator step A (relay and purge roles; superuser over the container Unix socket only), migrate
@@ -41,7 +41,8 @@ cd "$ROOT"
 RUN="infra/local/run-with-env.sh --stack gate --db test --profile test"
 ART=build/gate-a07
 STATE=infra/local/.state
-API_PORT="${REVENUEOS_GATE_API_PORT:-58000}"
+. infra/local/test-ports.sh
+API_PORT="${REVENUEOS_GATE_API_PORT:-$GATE_API_PORT}"
 API_URL="http://127.0.0.1:${API_PORT}"
 mkdir -p "$ART" "$STATE"
 chmod 700 "$STATE"

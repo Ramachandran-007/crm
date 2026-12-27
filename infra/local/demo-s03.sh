@@ -124,19 +124,12 @@ stack_is_ours() {
 container_now() { compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ; }
 port_free() { python3 -I -c "import socket,sys; s=socket.socket(); sys.exit(0 if s.connect_ex(('127.0.0.1',$1)) else 1)"; }
 # The ports of the local, gate and fi stacks and of the APIs, also when those are stopped.
-reserved=(55432 55433 55441 57233 57234 58233 8000 8001 58000 58101 58102)
+. infra/local/test-ports.sh
+reserved=("${SHARED_STACK_PORTS[@]}" "${FI_STACK_PORTS[@]}")
 if [[ -f infra/local/.env ]]; then   # the port numbers only, never a password
   while IFS='=' read -r _ port; do [[ "$port" =~ ^[0-9]+$ ]] && reserved+=("$port"); done \
     < <(grep -E '^[A-Z_]*PORT=' infra/local/.env || true)
 fi
-pick_port() {   # a free loopback port outside the reserved ones
-  local port
-  for _ in $(seq 1 50); do
-    port="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')" || return 1
-    [[ " ${reserved[*]} " == *" $port "* ]] || { echo "$port"; return 0; }
-  done
-  return 1
-}
 # Become one command that has only the credentials it needs: $1 = comma list of app, migration, inspector,
 # relay, monitor, operator. They travel in the environment, never in an argument list.
 become() {
@@ -274,7 +267,8 @@ if [[ -n "$existing" ]]; then
   echo "An earlier demo from this folder was cut off. Removing what it left: project $PROJECT, 127.0.0.1:$old_port."
   remove_stack "$old_port" "$old_temporal_port" || need "the project $PROJECT could not be removed. Remove it with: docker compose -p $PROJECT down   then run 'make demo-s03' again"
 fi
-pg_port="$(pick_port)" && temporal_port="$(pick_port)" && api_port="$(pick_port)" \
+pg_port="$(free_test_port "${reserved[@]}")" && temporal_port="$(free_test_port "$pg_port" "${reserved[@]}")" \
+  && api_port="$(free_test_port "$pg_port" "$temporal_port" "${reserved[@]}")" \
   && [[ "$pg_port" != "$temporal_port" && "$pg_port" != "$api_port" && "$temporal_port" != "$api_port" ]] \
   || need "no three free ports on 127.0.0.1; try again"
 API_URL="http://127.0.0.1:$api_port"

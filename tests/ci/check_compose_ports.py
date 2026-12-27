@@ -6,6 +6,7 @@ Asks ``docker compose config`` (no daemon is needed) for both stacks, local and 
   * the port of the Temporal UI (8233) is published by profile ``workflow-ui`` of the local stack only, and there it is;
     every other Temporal server runs with ``--headless``;
   * each image is pinned by digest;
+  * the gate stack's ports lie below those that Linux uses for outgoing connections (SR-131; the numbers: check_ports.py);
   * the gate stack mounts no named volume, so it never touches the data of the local stack.
 
 It reads the values of ``infra/local/.env.example``, never ``.env``.
@@ -29,6 +30,7 @@ BASE = "infra/local/docker-compose.yml"
 GATE = "infra/local/docker-compose.gate.yml"
 ENV = "infra/local/.env.example"
 UI_PORT = 8233
+LOWEST_OUTGOING = 32768
 PROFILES: tuple[str | None, ...] = (None, "workflow", "workflow-ui")
 
 
@@ -50,6 +52,8 @@ def check(where: str, doc: dict[str, Any], *, ui: bool, gate: bool) -> list[str]
         for port in service.get("ports", []):
             if port.get("host_ip") != "127.0.0.1":
                 findings.append(f"{at}: port {port['target']} is published beyond 127.0.0.1")
+            if gate and int(port.get("published") or 0) >= LOWEST_OUTGOING:
+                findings.append(f"{at}: port {port['published']} may be taken by an outgoing connection (SR-131)")
             if port["target"] == UI_PORT:
                 ui_published = True
                 if not ui:

@@ -5,7 +5,7 @@
 What it touches, and nothing else:
   * a throwaway compose project ``revenueos-rotatetest-st<random>`` built from the base compose file
     plus the gate override (tmpfs data: nothing survives ``down``; no named volume is mounted), on a
-    free 127.0.0.1 port that is neither the dev (55432) nor the gate (55433) port;
+    free 127.0.0.1 port that is neither the dev (55432) nor the gate (25433) port;
   * an env file generated from ``infra/local/.env.example`` (NEVER ``infra/local/.env``) in a private
     temporary directory (``/dev/shm`` when available, mode 700), removed at the end.
 It never reads or writes ``infra/local/.env`` (it only compares its inode/mtime/size before and after),
@@ -47,7 +47,6 @@ import re
 import secrets
 import shutil
 import signal
-import socket
 import stat
 import subprocess
 import sys
@@ -59,6 +58,7 @@ LOCAL_DIR = Path(__file__).resolve().parent
 ROOT = LOCAL_DIR.parents[1]
 sys.path.insert(0, str(LOCAL_DIR))
 import rotate_local_passwords as rot  # noqa: E402  (the system under test; path set just above)
+from free_test_port import free_test_ports  # noqa: E402
 
 TOOL = LOCAL_DIR / "rotate_local_passwords.py"
 EXAMPLE = LOCAL_DIR / ".env.example"
@@ -109,13 +109,10 @@ def compose(project: str, env_file: Path) -> list[str]:
 
 
 def free_port() -> int:
-    for _ in range(50):
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.bind(("127.0.0.1", 0))
-            port = int(s.getsockname()[1])
-        if 1024 <= port <= 65535 and port not in (55432, 55433):
-            return port
-    raise Blocked("no free 127.0.0.1 port")
+    try:
+        return free_test_ports(1)[0]  # its range holds neither the dev nor the gate port
+    except RuntimeError as exc:
+        raise Blocked(str(exc)) from None
 
 
 def real_env_stamp() -> tuple[int, int, int] | None:

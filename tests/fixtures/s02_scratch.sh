@@ -57,7 +57,8 @@ if [[ -n "${CI:-}" || -n "${GITHUB_ACTIONS:-}" ]]; then
   [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${REVENUEOS_FI_ALLOW_CI:-}" == 1 \
      && "$PARENT" == revenueos-fi ]] || die "refusing in CI (same conditions as fi_stack.sh)"
 fi
-reserved=(55432 55433 8000 8001 58000)
+. infra/local/test-ports.sh
+reserved=("${SHARED_STACK_PORTS[@]}")
 if [[ -f infra/local/.env ]]; then  # read ONLY the two port keys; never the credentials (as fi_stack.sh)
   while IFS='=' read -r k v; do
     [[ "$k" == POSTGRES_HOST_PORT || "$k" == REVENUEOS_GATE_PG_PORT ]] && [[ "$v" =~ ^[0-9]+$ ]] && reserved+=("$v")
@@ -116,14 +117,6 @@ remove_volume() { # $1 name: only a volume of this project
   docker volume rm "$1" >/dev/null
 }
 temporal() { compose --profile workflow "$@" >/dev/null 2>&1 || die "Temporal of $PROJECT: $1 failed"; }
-free_port() { # prints a port outside the reserved ones; the system may offer 55432 while the local stack is stopped
-  local port
-  for _ in $(seq 1 50); do
-    port="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')" || return 1
-    if usable_port "$port"; then echo "$port"; return 0; fi
-  done
-  return 1
-}
 migrate() { # $1 database, $2 PYTHONPATH or "", then the arguments
   local dsn db="$1" path="$2"; shift 2
   dsn="$(url revenueos_owner "$(cfg REVENUEOS_OWNER_PASSWORD)" "$db")"
@@ -138,8 +131,8 @@ case "$CMD" in
     [[ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT")" ]] || die "$PROJECT exists; run down first"
     docker volume inspect "$VOLUME" >/dev/null 2>&1 && die "volume $VOLUME exists; run down first"
     docker volume inspect "$TEMPORAL_VOLUME" >/dev/null 2>&1 && die "volume $TEMPORAL_VOLUME exists; run down first"
-    port="${REVENUEOS_S02_SCRATCH_PORT:-$(free_port)}" && usable_port "$port" || die "no free port outside the reserved ones"
-    temporal_port="$(free_port)" && [[ "$temporal_port" != "$port" ]] || die "no free port for Temporal"
+    port="${REVENUEOS_S02_SCRATCH_PORT:-$(free_test_port "${reserved[@]}")}" && usable_port "$port" || die "no free port outside the reserved ones"
+    temporal_port="$(free_test_port "$port" "${reserved[@]}")" || die "no free port for Temporal"
     declare -A gen=()
     for name in SUPERUSER OWNER APP RELAY PURGE MONITOR INSPECTOR; do
       value="$(python3 -I -c 'import secrets; print("fi-" + secrets.token_hex(20))')" || die "password generation failed ($name)"

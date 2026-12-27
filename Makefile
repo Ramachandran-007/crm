@@ -4,11 +4,13 @@
 #
 # Variables
 #   STACK=local|gate   local = developer stack (project revenueos-local, port 55432, volume revenueos_local_pgdata)
-#                      gate  = dedicated gate/CI DB (project revenueos-gate, port 55433, tmpfs data,
+#                      gate  = dedicated gate/CI DB (project revenueos-gate, port 25433, tmpfs data,
 #                              connection logging on). CI uses STACK=gate.
 #   DB=dev|test        database for migrate / seed / api (revenueos | revenueos_test). Test suites always use test.
 #   PROFILE=workflow   `make up` only: start Temporal too, without its web UI. PROFILE=workflow-ui: with the UI on
 #                      127.0.0.1:58233 (SR-118); not both at once
+#   SUITES='…'         `make test` only: which suites, default all: contracts persistence api workers orchestrator qa.
+#                      The hosted jobs run them in three parts beside each other (ci.yml, job db-tests-part)
 #   GATE=1             gate mode for test / test-security: REVENUEOS_REQUIRE_IMPLEMENTATION=1, so a missing
 #                      implementation is a hard error, never a skip.
 #   GITLEAKS=path      gitleaks binary (default: .tools/bin/gitleaks from `make tools`, else PATH)
@@ -33,6 +35,8 @@ STACK ?= local
 DB ?= dev
 GATE ?= 0
 PROFILE ?=
+ALL_SUITES := contracts persistence api workers orchestrator qa
+SUITES ?= $(ALL_SUITES)
 
 UV_VERSION := 0.11.32
 PYTHON_VERSION := 3.13
@@ -280,28 +284,41 @@ worker: ## Run relay, both Temporal workers and monitor (DB=dev|test) until Ctrl
 	echo "make worker: FAILED: a process ended by itself (exit $$rc; its last line above says why); all are stopped" >&2
 	exit 1
 
-test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), apps/*, orchestrator, QA suite (GATE=1: gate mode)
+test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), apps/*, orchestrator, QA suite (GATE=1: gate mode; SUITES='…': only these)
+	suites=" $(strip $(SUITES)) "
+	wanted() { [[ "$$suites" == *" $$1 "* ]]; }
+	[[ "$$suites" =~ [a-z] ]] || { echo "make: SUITES names no suite; known: $(ALL_SUITES)" >&2; exit 2; }
+	for suite in $$suites; do
+	  case " $(ALL_SUITES) " in *" $$suite "*) ;; *) echo "make: unknown suite '$$suite' in SUITES; known: $(ALL_SUITES)" >&2; exit 2 ;; esac
+	done
 	$(need_envfile)
 	$(need_venv)
 	$(need_testvenv)
 	$(need_docker)
 	$(need_postgres)
 	mkdir -p $(ART)
-	# The migrations need the relay, purge and monitor roles before they run; the persistence suite migrates the test DB.
 	$(opwin_bind)
+	# The migrations need the relay, purge and monitor roles before they run; the persistence suite migrates the test DB.
+	if wanted persistence || wanted api; then
 	$(call before_migration,test)
+	fi
 	# Every suite runs even if an earlier one fails; the target fails if ANY suite failed.
 	rm -f $(ART)/{contracts,persistence,api,workers,orchestrator,s01}-junit.xml  # so that a suite that did not run leaves no file of an earlier run
 	failed=()
-	echo "== test: packages/contracts"
-	$(VENV)/pytest -c packages/contracts/pyproject.toml packages/contracts/tests -q -p no:cacheprovider --junitxml=$(ART)/contracts-junit.xml || failed+=(contracts)
+	if wanted contracts; then
+	  echo "== test: packages/contracts"
+	  $(VENV)/pytest -c packages/contracts/pyproject.toml packages/contracts/tests -q -p no:cacheprovider --junitxml=$(ART)/contracts-junit.xml || failed+=(contracts)
+	fi
+	if wanted persistence; then
 	echo "== test: packages/persistence (revenueos_test on the $(STACK) stack; downgrades/upgrades it)"
 	$(RUN) --db test --profile test --dsns app,migration \
 	  $(VENV)/pytest -c packages/persistence/pyproject.toml packages/persistence/tests -q -p no:cacheprovider --junitxml=$(ART)/persistence-junit.xml \
 	  || failed+=(persistence)
 	# The suite downgrades and upgrades, which takes the purge grant away (SR-77): give it again (step B).
 	$(call after_migration,test)
-	if compgen -G 'apps/api/tests/test_*.py' >/dev/null; then
+	fi
+	if ! wanted api; then :
+	elif compgen -G 'apps/api/tests/test_*.py' >/dev/null; then
 	  # The API's database tests leave audit rows, which make a later 0003 downgrade refuse. So they get
 	  # the owner URL only on the disposable gate stack (CI); on the local stack they skip and say why.
 	  echo "== test: apps/api $(if $(filter gate,$(STACK)),(with database tests),(database tests skipped: STACK=gate runs them))"
@@ -311,10 +328,13 @@ test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), ap
 	  echo "== test: apps/api: no tests present (apps/api/tests/test_*.py) - nothing run"
 	fi
 	# The workers' tests start their own throwaway PostgreSQL, so they get no URL of this stack.
-	echo "== test: apps/workers"
-	$(RUN) --profile test --dsns none $(VENV)/pytest -c apps/workers/pyproject.toml apps/workers/tests -q -p no:cacheprovider --junitxml=$(ART)/workers-junit.xml \
-	  || failed+=(workers)
-	if compgen -G 'packages/orchestrator/tests/test_*.py' >/dev/null; then
+	if wanted workers; then
+	  echo "== test: apps/workers"
+	  $(RUN) --profile test --dsns none $(VENV)/pytest -c apps/workers/pyproject.toml apps/workers/tests -q -p no:cacheprovider --junitxml=$(ART)/workers-junit.xml \
+	    || failed+=(workers)
+	fi
+	if ! wanted orchestrator; then :
+	elif compgen -G 'packages/orchestrator/tests/test_*.py' >/dev/null; then
 	  echo "== test: packages/orchestrator"
 	  $(RUN) --profile test --dsns none $(VENV)/pytest -c packages/orchestrator/pyproject.toml packages/orchestrator/tests -q -p no:cacheprovider --junitxml=$(ART)/orchestrator-junit.xml \
 	    || failed+=(orchestrator)
@@ -324,12 +344,20 @@ test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), ap
 	# QA suite. Dev mode: no DB URLs, so the DB-level rows skip with their documented reason (the
 	# persistence suite above re-creates the tables, which drops the inspector's grants; the A-07 rows
 	# run in `make gate-a07`). GATE=1: app + inspector URLs, every missing precondition is an error.
+	if wanted qa; then
 	echo "== test: QA suite tests/ $(if $(GATE_FLAG),(GATE MODE),(dev mode: unavailable implementation is skipped))"
 	$(RUN) --db test --profile test --dsns $(if $(GATE_FLAG),app$(,)inspector$(,)relay$(,)purge,none) env $(GATE_FLAG) \
 	  tests/.venv/bin/pytest tests -v -rA -p no:cacheprovider --junitxml=$(ART)/s01-junit.xml 2>&1 \
 	  | tee $(ART)/s01-pytest.log || failed+=(qa)
+	fi
+	# Only persistence and api use the gate stack. Without them, one connection as the app role shows that its log, which
+	# `make audit-superuser` reads, was really on until the end; the audit refuses a log without one.
+	if [[ $(STACK) = gate ]] && ! wanted persistence && ! wanted api; then
+	  $(RUN) --db test --profile test --dsns app $(VENV)/python -I -c 'import os, psycopg; psycopg.connect(os.environ["REVENUEOS_APP_DATABASE_URL"], connect_timeout=10).close()' \
+	    || failed+=(app-role-connection)
+	fi
 	if (( $${#failed[@]} )); then echo "make test: FAILED suites: $${failed[*]}" >&2; exit 1; fi
-	echo "make test: all suites passed"
+	if [[ "$$suites" == " $(ALL_SUITES) " ]]; then echo "make test: all suites passed"; else echo "make test: passed:$$suites"; fi
 
 test-security: ## Security + CI rows (tests/security, tests/ci) from the S01 security test list (GATE=1: gate mode)
 	$(need_envfile)
@@ -422,12 +450,13 @@ typecheck: ## mypy --strict over shipped source (packages/*, apps/*)
 	$(VENV)/mypy --version
 	$(VENV)/mypy $(TYPECHECK_SRC)
 
-scan-source: ## S03 source rules: imports, recorded histories, published ports (REQUIRE_BASE=1: fail without origin/main)
+scan-source: ## S03 source rules: imports, recorded histories, published and fixed ports (REQUIRE_BASE=1: fail without origin/main)
 	$(need_venv)
 	$(need_docker)
 	$(VENV)/python -I tests/ci/check_imports.py
 	$(VENV)/python -I tests/ci/check_history_files.py $(if $(filter 1,$(REQUIRE_BASE)),--require-base,)
 	$(VENV)/python -I tests/ci/check_compose_ports.py
+	$(VENV)/python -I tests/ci/check_ports.py
 
 scan-one-writer: ## S03-SEC-19: only goal_writes.py changes goals and writes events (BEFORE_T3=1: only for commits before S03-T3)
 	$(need_venv)

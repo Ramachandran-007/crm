@@ -97,7 +97,8 @@ def _log(summary: str, listed: list[str] | None = None, count: int | None = None
 # 6 to test_gate_exclusions.py (1721) and SR-106 adds 34 there (1755);
 # S02-T14 adds 3 to test_s02_units.py (1758); SR-108 adds 27 to test_gate_exclusions.py and SR-114 the module
 # test_demo_s02.py with 9 (1794); SR-125 adds 3 there (1797 in 53 modules);
-# S03 adds 564, with six modules (see the derivation in check_gate_report.py): now 2361 in 59 modules. The SEC-79
+# S03 adds 564, with six modules (see the derivation in check_gate_report.py): 2361 in 59 modules;
+# SR-131 and the parts of the hosted job add 96, with two modules: now 2457 in 61 modules. The SEC-79
 # compensating testcases carry their real node ids (14 = all 10 of test_input_limits.py + the 4 named
 # test_error_precedence.py cases); every other testcase gets a synthetic name in its real module.
 REAL_SHAPE: dict[str, int] = {
@@ -111,7 +112,9 @@ REAL_SHAPE: dict[str, int] = {
     "tests/acceptance/test_s02_error_precedence.py": 4,
     "tests/acceptance/test_validation.py": 42,
     "tests/ci/test_check_migrations_reviewed.py": 55,
+    "tests/ci/test_check_ports.py": 70,
     "tests/ci/test_ci_checks.py": 43,
+    "tests/ci/test_ci_test_parts.py": 24,
     "tests/ci/test_fi_stack_refusals.py": 236,
     "tests/ci/test_demo_s02.py": 24,  # 9 until SR-125; 12 until the demo had its own Temporal (S03)
     "tests/ci/test_demo_s03.py": 24,
@@ -120,7 +123,7 @@ REAL_SHAPE: dict[str, int] = {
     "tests/ci/test_p18_ci_profile.py": 12,
     "tests/ci/test_records_guard.py": 53,
     "tests/ci/test_s03_replay.py": 3,
-    "tests/ci/test_s03_source_checks.py": 441,
+    "tests/ci/test_s03_source_checks.py": 443,
     "tests/contract/test_contracts_s01.py": 232,
     "tests/contract/test_contracts_s02.py": 37,
     "tests/contract/test_contracts_s03.py": 12,
@@ -285,7 +288,7 @@ def _without(cases, drop: set[str], pad_module: str | None = None):
 
 def test_real_shape_is_the_reviewed_run_and_the_floor_is_defined_once() -> None:
     assert sum(REAL_SHAPE.values()) == cgr.S01_MIN_PASSED  # C1 / SR-35: the floor IS the reviewed count
-    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 59
+    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 61
     assert len(SEC79_ALL) == len(set(SEC79_ALL)) == 14 and len(SEC79_MODULE_REST) + 1 == REAL_SHAPE[_IL]
     refs = cgr.parse_node_refs(EXCL.entries[0].compensating_control)
     assert refs == [f"{_IL}::test_limit_counts_bytes_read", f"{_EP}::test_row1b_413_streaming",
@@ -536,7 +539,7 @@ FI_REAL_SHAPE: dict[str, int] = {
 }
 _SC = "tests/failure_injection/test_s02_scratch_cluster.py"
 _PORTS = [f"{_SC}::test_scratch_script_refuses_reserved_ports[{p}]"  # 9 real node ids of one parametrized test
-          for p in ("55432", "55433", "8000", "8001", "58000", "80", "70000", "", "x")]
+          for p in ("55432", "25433", "8000", "8001", "28100", "80", "70000", "", "x")]
 FI_GOOD = [(i, "passed", "") for m, n in FI_REAL_SHAPE.items()
            for i in (_PORTS if m == _SC else []) + [f"{m}::test_shape_{k}" for k in range(n - len(_PORTS) * (m == _SC))]]
 F = len(FI_GOOD)
@@ -681,7 +684,8 @@ echo "$REVENUEOS_FI_PROJECT ${REVENUEOS_FI_PG_PORT:-default} $1" >>calls
         (folder / name).write_text(body)
         (folder / name).chmod(0o755)
     (folder / "infra/local").mkdir(parents=True)
-    shutil.copy(REPO / "infra/local/gate-fi.sh", folder / "infra/local")
+    for name in ("gate-fi.sh", "test-ports.sh"):
+        shutil.copy(REPO / "infra/local" / name, folder / "infra/local")
     return subprocess.run([str(folder / "infra/local/gate-fi.sh"), *args], env={"PATH": os.environ["PATH"], **env},
                           capture_output=True, text=True, timeout=60)
 
@@ -692,7 +696,7 @@ def test_fi_all_passes_only_if_both_parts_pass(tmp_path: Path, broken: str) -> N
     assert run.returncode == (1 if broken else 0) and run.stdout.endswith(
         "RESULT: FAIL (see build/gate-fi/)\n" if broken else "RESULT: PASS (both parts)\n"), run.stdout + run.stderr
     ups = {line for line in (tmp_path / "calls").read_text().splitlines() if line.endswith(" up")}
-    assert ups == {"revenueos-fi default up", "revenueos-fi-s03 55442 up"}, "the parts must not share a stack"
+    assert ups == {"revenueos-fi default up", "revenueos-fi-s03 25442 up"}, "the parts must not share a stack"
     assert {p.name for p in (tmp_path / "build/gate-fi").iterdir()} == {"base", "s03"}
 
 

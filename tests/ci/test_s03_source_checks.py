@@ -607,9 +607,12 @@ def test_history_missing_base_or_no_history_at_all_is_no_pass(tmp_path: Path, re
         ("docker-compose.gate.yml", "    volumes: !reset []\n    tmpfs:\n      - /home/temporal:rw,size=256m,uid=1000,gid=1000,mode=0700\n", "",
          "mounts a named volume"),
         ("docker-compose.gate.yml", "  temporal-ui: !reset null\n", "", "gate stack, profile workflow-ui"),
+        ("docker-compose.gate.yml", ":-27234}", f":-{32768 + 24466}}}", "may be taken by an outgoing connection"),
+        (".env.example", "GATE_PG_PORT=25433", f"GATE_PG_PORT={32768 + 22665}", "gate stack, profile none: service postgres: port"),
         ("", "", "", ""),
     ],
-    ids=["ui-on", "ui-port", "grpc-everywhere", "ui-everywhere", "no-digest", "gate-volume", "gate-ui", "unchanged"],
+    ids=["ui-on", "ui-port", "grpc-everywhere", "ui-everywhere", "no-digest", "gate-volume", "gate-ui", "gate-default-in-the-range",
+         "gate-value-in-the-range", "unchanged"],
 )
 def test_compose_ports_each_rule_can_fail(tmp_path: Path, name: str, old: str, new: str, why: str) -> None:
     """N3-30. Needs the docker command with compose, but no daemon."""

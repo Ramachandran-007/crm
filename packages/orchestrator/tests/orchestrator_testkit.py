@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import os
 import secrets
-import socket
 import subprocess
 import sys
 import uuid
@@ -46,6 +45,8 @@ from revenueos_persistence.goal_writes import change_status, write_event
 
 REPO = Path(__file__).resolve().parents[3]
 LOCAL = REPO / "infra" / "local"
+sys.path.append(str(LOCAL))
+from free_test_port import free_test_ports  # noqa: E402  (shared with the scripts; path set just above)
 TEST_DB = "revenueos_test"
 OWNER, APP = "revenueos_owner", "revenueos_app"
 SECRETS = ("POSTGRES_SUPERUSER_PASSWORD", "REVENUEOS_OWNER_PASSWORD", "REVENUEOS_APP_PASSWORD", "REVENUEOS_RELAY_PASSWORD",
@@ -67,10 +68,7 @@ class NoFaults:
 
 class Stack:
     def __init__(self, work: Path, suggest_after: int = SUGGEST_AFTER) -> None:
-        held = [socket.create_server(("127.0.0.1", 0)) for _ in range(2)]
-        self.port, temporal_port = (int(s.getsockname()[1]) for s in held)
-        for s in held:
-            s.close()
+        self.port, temporal_port = free_test_ports(2)
         self.temporal_address = f"127.0.0.1:{temporal_port}"
         self.project = f"revenueos-s03t4-{uuid.uuid4().hex[:10]}"
         self.pw = {name: secrets.token_hex(16) for name in SECRETS}

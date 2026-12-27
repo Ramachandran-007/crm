@@ -26,12 +26,16 @@ import re
 import shlex
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
+
+sys.path.append(str(Path(__file__).resolve().parents[2] / "infra" / "local"))
+from free_test_port import free_test_ports  # noqa: E402  (shared with the scripts; path set just above)
 
 RUN_ENV = ("REVENUEOS_API_RUN_CMD", "REVENUEOS_APP_DATABASE_URL", "REVENUEOS_SYNTHETIC_SIGNING_KEY_FILE")
 TOKEN_SETTINGS = (
@@ -70,12 +74,6 @@ def public_pem(pub, *, crlf: bool = False, extra_newline: bool = False) -> bytes
 
 def key_file_var() -> str:
     return (os.environ.get("REVENUEOS_API_KEY_FILE_VAR") or "REVENUEOS_TOKEN_PUBLIC_KEY_FILE").strip()
-
-
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def port_accepts(port: int) -> bool:
@@ -126,7 +124,7 @@ class ApiProcess:
     """Context manager: start the run command, wait for boot or exit, always kill the group."""
 
     def __init__(self, case_env: dict, *, port: int | None = None, timeout: float = 20.0):
-        self.port = port or free_port()
+        self.port = port or free_test_ports(1)[0]
         self.env = boot_env(self.port, case_env)
         self.timeout = timeout
         self._dir = tempfile.TemporaryDirectory(prefix="qa-api-")

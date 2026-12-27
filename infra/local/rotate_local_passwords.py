@@ -233,8 +233,8 @@ class Target:
         port = cfg.get(port_key, "")
         if not re.fullmatch(r"\d{4,5}", port):
             raise Refused(f"{port_key} missing or not numeric in the env file")
-        if self.disposable and port in (cfg.get("POSTGRES_HOST_PORT"), "55432", "55433"):
-            raise Refused("a disposable project must use its own port (not the dev 55432 or gate 55433 port)")
+        if self.disposable and port in (cfg.get("POSTGRES_HOST_PORT"), "55432", "25433"):
+            raise Refused("a disposable project must use its own port (not the dev 55432 or gate 25433 port)")
         ids = subprocess.run([*self.compose, "ps", "-q", "postgres"], capture_output=True, text=True,  # noqa: S603
                              env=self.env()).stdout.split()
         if len(ids) != 1:

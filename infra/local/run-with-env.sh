@@ -40,20 +40,21 @@
 #     *DATABASE_URL / password variable is unset first, so a stale URL from the caller's shell can
 #     never leak into a run.
 #   * URLs are DERIVED (user, password, 127.0.0.1, port, database), so one .env serves the dev
-#     stack (port 55432) and the dedicated gate stack (port 55433).
+#     stack (port 55432) and the dedicated gate stack (port 25433).
 #   * Loopback only; identifier and password charsets checked; REVENUEOS_ENV in the file must be
 #     `local`. Anything else fails closed with exit 2 and a one-line reason (never a secret value).
 #
 # Stacks:  local = project revenueos-local, docker-compose.yml, host port POSTGRES_HOST_PORT,
 #                  named volume revenueos_local_pgdata.
 #          gate  = project revenueos-gate, + docker-compose.gate.yml (tmpfs data, connection
-#                  logging H-SEC-10), host port REVENUEOS_GATE_PG_PORT (default 55433).
+#                  logging H-SEC-10), host port REVENUEOS_GATE_PG_PORT (default 25433).
 set -euo pipefail
 
 die() { echo "run-with-env: $*" >&2; exit 2; }
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
+. infra/local/test-ports.sh
 
 stack=local db=dev profile=local dsns=""
 while (($#)); do
@@ -153,7 +154,8 @@ for u in "${cfg[REVENUEOS_OWNER_USER]}" "${cfg[REVENUEOS_APP_USER]}"; do
 done
 
 if [[ "$stack" == gate ]]; then
-  port="${cfg[REVENUEOS_GATE_PG_PORT]:-55433}"
+  port="${cfg[REVENUEOS_GATE_PG_PORT]:-$GATE_PG_PORT}"
+  [[ "$port" != "$OLD_GATE_PG_PORT" ]] || port="$GATE_PG_PORT"   # an .env from before SR-131
   project=revenueos-gate
   compose_files=(-f "$BASE_COMPOSE" -f "$GATE_COMPOSE")
   export REVENUEOS_GATE_PG_PORT="$port"

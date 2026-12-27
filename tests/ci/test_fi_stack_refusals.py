@@ -3,8 +3,8 @@ THROWAWAY PostgreSQL; Q-100 (SRQ-3) probe chain only there).
 
 The script must refuse (exit 2) BEFORE it calls Docker when it would touch the shared stacks: the
 ``revenueos-local`` / ``revenueos-gate`` projects (or any project not matching
-``^revenueos-fi(-[a-z0-9]+)*$``), the dev/gate PostgreSQL ports (55432, 55433, and the port keys in
-``infra/local/.env``), the dev/gate API ports (8000, 8001, 58000), equal ports, a profile other than
+``^revenueos-fi(-[a-z0-9]+)*$``), the dev/gate PostgreSQL ports (55432, 25433, and the port keys in
+``infra/local/.env``), the dev/gate API ports (8000, 8001, 28100), equal ports, a profile other than
 local/test, or CI outside the narrow allowance (S01-ratified §8.6 hosted CI run): in CI (``CI`` or
 ``GITHUB_ACTIONS`` non-empty) only ``GITHUB_ACTIONS=true`` + ``RUNNER_ENVIRONMENT=github-hosted`` +
 ``REVENUEOS_FI_ALLOW_CI=1`` + project exactly ``revenueos-fi`` proceeds. A fake ``docker`` first on PATH
@@ -24,8 +24,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "tests" / "fixtures" / "fi_stack.sh"
-OK = ["--project", "revenueos-fi-ci", "--pg-port", "55491", "--api-port", "58191", "--faulty-port", "58192"]
-DEFAULT: list[str] = []  # the default project revenueos-fi and ports 55441 / 58101 / 58102
+OK = ["--project", "revenueos-fi-ci", "--pg-port", "25491", "--api-port", "28191", "--faulty-port", "28192"]
+DEFAULT: list[str] = []  # the default project revenueos-fi and ports 25441 / 28101 / 28102
 # A GitHub-hosted Actions run with the explicit opt-in: the ONLY CI context fi_stack.sh accepts.
 GHA = {"CI": "true", "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted", "REVENUEOS_FI_ALLOW_CI": "1"}
 
@@ -76,12 +76,12 @@ REFUSALS = [
     ("project-uppercase", _opts(project="revenueos-fi-CI"), {}, "project must match"),
     ("project-env-local", OK[2:], {"REVENUEOS_FI_PROJECT": "revenueos-local"}, "shared stack"),
     ("pg-port-dev", _opts(pg_port="55432"), {}, "refusing port 55432"),
-    ("pg-port-gate", _opts(pg_port="55433"), {}, "refusing port 55433"),
+    ("pg-port-gate", _opts(pg_port="25433"), {}, "refusing port 25433"),
     ("api-port-8000", _opts(api_port="8000"), {}, "refusing port 8000"),
     ("api-port-8001", _opts(api_port="8001"), {}, "refusing port 8001"),
-    ("faulty-port-58000", _opts(faulty_port="58000"), {}, "refusing port 58000"),
+    ("faulty-port-28100", _opts(faulty_port="28100"), {}, "refusing port 28100"),
     ("faulty-port-dev-pg", _opts(faulty_port="55432"), {}, "refusing port 55432"),
-    ("ports-equal", _opts(api_port="55491"), {}, "ports must differ"),
+    ("ports-equal", _opts(api_port="25491"), {}, "ports must differ"),
     ("port-privileged", _opts(pg_port="80"), {}, "ports must be numeric"),
     ("port-not-numeric", _opts(pg_port="5543x"), {}, "ports must be numeric"),
     ("profile-production", OK, {"REVENUEOS_ENV": "production"}, "REVENUEOS_ENV must be local or test"),
@@ -103,8 +103,8 @@ REFUSALS = [
         ("gha-hosted-variant-project", OK, GHA, "project must be exactly revenueos-fi"),
         ("gha-hosted-variant-project-env", DEFAULT, {**GHA, "REVENUEOS_FI_PROJECT": "revenueos-fi-x"}, "project must be exactly revenueos-fi"),
         ("gha-hosted-project-gate", ["--project", "revenueos-gate"], GHA, "shared stack"),
-        ("gha-hosted-port-gate", ["--pg-port", "55433"], GHA, "refusing port 55433"),
-        ("gha-hosted-api-port-58000", ["--api-port", "58000"], GHA, "refusing port 58000"),
+        ("gha-hosted-port-gate", ["--pg-port", "25433"], GHA, "refusing port 25433"),
+        ("gha-hosted-api-port-28100", ["--api-port", "28100"], GHA, "refusing port 28100"),
         ("gha-hosted-profile-production", DEFAULT, {**GHA, "REVENUEOS_ENV": "production"}, "REVENUEOS_ENV must be local or test"),
     ]
 ] + [

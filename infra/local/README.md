@@ -12,7 +12,9 @@ provisions cloud resources, and nothing here may be pointed at staging, pilot or
 | File | Purpose |
 |---|---|
 | `docker-compose.yml` | PostgreSQL 17 (always on); Temporal dev server (profile `workflow`, or `workflow-ui` with its web page). Images pinned by tag **and digest** |
-| `docker-compose.gate.yml` | Gate/CI override: project `revenueos-gate`, tmpfs data (blank every run), port 55433, connection logging (H-SEC-10) |
+| `docker-compose.gate.yml` | Gate/CI override: project `revenueos-gate`, tmpfs data (blank every run), port 25433, connection logging (H-SEC-10) |
+| `test-ports.sh` | The fixed ports of the test stacks (gate, failure injection), in one place and below the ports that the system gives to outgoing connections (SR-131). `make scan-source` checks them |
+| `free_test_port.py` | A free random port for a throwaway stack or process, from the block in `test-ports.sh`. The scripts and the tests all use this one |
 | `.env.example` | `example-*` placeholder values only. Copy to `.env` (git-ignored via `infra/local/.gitignore`) |
 | `db/init/10-roles-and-databases.sh` | One-time bootstrap on an empty volume: owner role, app role, `revenueos` + `revenueos_test` DBs |
 | `run-with-env.sh` | Runs one command with the stack's environment; derives the role-named DB URLs and exports only those requested (`--dsns`) |
@@ -29,11 +31,15 @@ provisions cloud resources, and nothing here may be pointed at staging, pilot or
 
 | Service | Image (exact tag) | Host address | Profile | First needed |
 |---|---|---|---|---|
-| `postgres` | `mirror.gcr.io/library/postgres:17.12-bookworm@sha256:1eff563f…` | `127.0.0.1:55432` (gate: 55433) | (default) | S01 |
+| `postgres` | `mirror.gcr.io/library/postgres:17.12-bookworm@sha256:1eff563f…` | `127.0.0.1:55432` (gate: 25433) | (default) | S01 |
 | `temporal` | `mirror.gcr.io/temporalio/temporal:1.10.2@sha256:ab03d4a3…` (`server start-dev`, SQLite) | `127.0.0.1:57233` | `workflow` (no web page) | S03 |
 | `temporal-ui` | the same image and the same data | `127.0.0.1:57233`, web page `http://127.0.0.1:58233` | `workflow-ui` | S03, only if you want to look. Not together with `temporal` |
 
 Non-standard host ports (55432, 57233, …) avoid colliding with services already running on a developer machine.
+The three ports of the local stack (55432, 57233, 58233) lie where Linux also takes ports for outgoing connections (32768 to
+60999). If `make up` once says "address already in use" although nothing runs there, start it again.
+The test stacks no longer have this problem. An older `.env` that still names the old gate port
+needs no change: the scripts read that old default as 25433.
 
 ## Prerequisites (blueprint §15.4)
 
@@ -86,7 +92,7 @@ Needs Docker with Compose 2.24.4 or newer (needed for `!override`; not tested on
 Python 3.13 in `.venv`. The API, the migrations, the tests, the connection-log audit and the A-07 preload run with it;
 the pin check, the secret scan and small helper commands in the scripts use the system `python3`.
 
-It uses the **gate stack** (project `revenueos-gate`, port 55433, data on tmpfs), so it starts from a blank database
+It uses the **gate stack** (project `revenueos-gate`, port 25433, data on tmpfs), so it starts from a blank database
 every time and never touches the local stack or its volume. Each check prints what was done, the expected result and
 the actual result. The last line is `DEMO RESULT: PASS` (exit 0) or `DEMO RESULT: FAIL` (exit 1); a missing
 prerequisite is exit 2 with a one-line reason.
@@ -271,7 +277,7 @@ it initialises a fresh tmpfs cluster from `.env` on every `make gate-a07`. The s
 `--disposable revenueos-rotatetest-<id> --env-file FILE` for tests against a throwaway tmpfs project.
 
 `make test-rotation` (SR-22) is the committed test of this tool. It starts its own `revenueos-rotatetest-st<random>`
-project (tmpfs data, a free port that is neither 55432 nor 55433), writes an env file generated from `.env.example`
+project (tmpfs data, a free port that is neither 55432 nor 25433), writes an env file generated from `.env.example`
 into a private temporary directory, and checks: the refusal guards (CI, gate/local/malformed/absent projects,
 `--env-file` without `--disposable`, the real `.env`, the dev port, a wrong port, a non-local profile), stale
 detection for each reason, new values accepted and replaced ones refused (owner, app, inspector), idempotency,

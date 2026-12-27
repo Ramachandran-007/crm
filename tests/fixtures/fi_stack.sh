@@ -26,8 +26,8 @@
 #              volume P_pgdata by exact name, and delete build/fi/P. Verifies nothing of P is left.
 #
 # Refusals (exit 2, before Docker is called): a project other than ^revenueos-fi(-[a-z0-9]+)*$ (so never
-# revenueos-local or revenueos-gate); the dev (55432) or gate (55433) PostgreSQL ports, or the ports set
-# in infra/local/.env (only the two port keys are read); the dev/gate API ports 8000, 8001, 58000; equal
+# revenueos-local or revenueos-gate); the dev (55432) or gate (25433) PostgreSQL ports, or the ports set
+# in infra/local/.env (only the two port keys are read); the dev/gate API ports 8000, 8001, 28100; equal
 # ports; REVENUEOS_ENV other than local/test; and any CI run outside the one narrow CI allowance below.
 #
 # CI ALLOWANCE (owner ruling S01-ratified §8.6: a hosted CI run is required for S01; SECURITY REVIEW: this
@@ -50,10 +50,11 @@ cd "$ROOT"
 die() { echo "fi_stack: $*" >&2; exit 2; }
 log() { printf '== fi_stack [%s] %s\n' "$(date -u +%H:%M:%SZ)" "$*" >&2; }
 
+. infra/local/test-ports.sh
 PROJECT="${REVENUEOS_FI_PROJECT:-revenueos-fi}"
-PG_PORT="${REVENUEOS_FI_PG_PORT:-55441}"
-API_PORT="${REVENUEOS_FI_API_PORT:-58101}"
-FAULTY_PORT="${REVENUEOS_FI_FAULTY_PORT:-58102}"
+PG_PORT="${REVENUEOS_FI_PG_PORT:-$FI_PG_PORT}"
+API_PORT="${REVENUEOS_FI_API_PORT:-$FI_API_PORT}"
+FAULTY_PORT="${REVENUEOS_FI_FAULTY_PORT:-$FI_FAULTY_PORT}"
 while (($#)); do
   case "$1" in
     --project) PROJECT="${2:?}"; shift 2 ;;
@@ -74,7 +75,7 @@ case "$PROJECT" in revenueos-local|revenueos-gate) die "refusing project '$PROJE
 for p in "$PG_PORT" "$API_PORT" "$FAULTY_PORT"; do
   [[ "$p" =~ ^[0-9]{4,5}$ && "$p" -ge 1024 && "$p" -le 65535 ]] || die "ports must be numeric 1024..65535"
 done
-reserved=(55432 55433 8000 8001 58000)
+reserved=("${SHARED_STACK_PORTS[@]}")
 if [[ -f infra/local/.env ]]; then  # read ONLY the two port keys; never the credentials
   while IFS='=' read -r k v; do
     [[ "$k" == POSTGRES_HOST_PORT || "$k" == REVENUEOS_GATE_PG_PORT ]] && [[ "$v" =~ ^[0-9]+$ ]] && reserved+=("$v")

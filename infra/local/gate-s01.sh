@@ -8,7 +8,7 @@
 #
 # Steps
 #   1  fresh gate PostgreSQL: compose project `revenueos-gate`, tmpfs data, port REVENUEOS_GATE_PG_PORT
-#      (55433), connection logging on. `down` first, so the cluster is initialised from blank. Never the
+#      (25433), connection logging on. `down` first, so the cluster is initialised from blank. Never the
 #      developer stack (revenueos-local, 55432) or its volume.
 #   2  S02 operator step A (relay and purge roles), migrate from blank as the owner (downgrade base;
 #      upgrade head; current), S02 operator step B; SR-12 windows recorded                [G1]
@@ -40,7 +40,8 @@ RUN="infra/local/run-with-env.sh --stack gate --db test --profile test"
 ART=build/gate-s01
 STATE=infra/local/.state
 SEED_ENV="$STATE/gate-s01-seed.env"
-API_PORT="${REVENUEOS_GATE_API_PORT:-58000}"
+. infra/local/test-ports.sh
+API_PORT="${REVENUEOS_GATE_API_PORT:-$GATE_API_PORT}"
 API_URL="http://127.0.0.1:${API_PORT}"
 OPWIN="$ART/operator-windows.txt"
 JUNIT="$ART/s01-gate-junit.xml"

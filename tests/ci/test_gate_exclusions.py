@@ -159,14 +159,14 @@ def test_repository_context_is_local_today() -> None:
 
 
 GITHUB_HOSTED = {"CI": "true", "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted"}
-LOOPBACK_DSN = "postgresql" + "://example-user:example-pw@127.0.0.1:55433/revenueos_test"
+LOOPBACK_DSN = "postgresql" + "://example-user:example-pw@127.0.0.1:25433/revenueos_test"
 
 
 def test_github_hosted_ci_run_on_loopback_is_a_local_run() -> None:
     """S01-ratified §8.6: CI uses the SAME gate configuration. A GitHub-hosted CI run (``make gate-s01``:
     test profile, API and DSNs on 127.0.0.1) is a local run for the exclusion file: the CI variables are not
     an invalidation reason (the ephemeral runner VM is not a deployment)."""
-    env = {**GITHUB_HOSTED, "REVENUEOS_ENV": "test", "REVENUEOS_API_URL": "http://127.0.0.1:58000",
+    env = {**GITHUB_HOSTED, "REVENUEOS_ENV": "test", "REVENUEOS_API_URL": "http://127.0.0.1:28100",
            "REVENUEOS_APP_DATABASE_URL": LOOPBACK_DSN, "REVENUEOS_INSPECTOR_DATABASE_URL": LOOPBACK_DSN,
            "REVENUEOS_MIGRATION_DATABASE_URL": LOOPBACK_DSN}
     assert rg.context_problems(env, REPO) == []
@@ -182,7 +182,7 @@ def test_github_hosted_ci_run_on_loopback_is_a_local_run() -> None:
 )
 def test_github_hosted_ci_does_not_relax_the_invalidation(over: dict, why: str) -> None:
     """Negative control: being in CI changes nothing else; every non-local signal still invalidates the file."""
-    env = {**GITHUB_HOSTED, "REVENUEOS_ENV": "test", "REVENUEOS_API_URL": "http://127.0.0.1:58000"}
+    env = {**GITHUB_HOSTED, "REVENUEOS_ENV": "test", "REVENUEOS_API_URL": "http://127.0.0.1:28100"}
     for k, v in over.items():
         if v is None:
             env.pop(k, None)

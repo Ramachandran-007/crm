@@ -10,7 +10,7 @@ from uuid import UUID
 import sqlalchemy.exc as sa_exc
 from sqlalchemy import Connection, Engine, text
 
-from revenueos_contracts.columns import DELIVERY_PROBE_CONSUMER
+from revenueos_contracts.columns import WORKFLOW_STARTER_CONSUMER
 from revenueos_persistence import UnsafeDatabaseRoleError, assert_db_role_safe, resolve_migration_role
 from revenueos_persistence.dsn import ForbiddenDatabaseUserError, assert_dsn_user_allowed
 from revenueos_persistence.role_catalog import role_differences
@@ -20,9 +20,11 @@ from .config import (
     FAULT_INJECT_ENV,
     KNOWN_PROFILES,
     LOCAL_TEST_PROFILES,
-    TEST_LEASE_ENV,
+    TEST_ONLY_ENV,
     ConfigError,
+    Process,
     resolve_profile,
+    temporal_address,
 )
 from .db import is_transient
 
@@ -41,20 +43,18 @@ class DatabaseUnavailable(RuntimeError):
     """PostgreSQL gave no usable connection."""
 
 
-def check_environment(
-    env: Mapping[str, str], *, allowed_dsns: Collection[str], fault_points: Collection[str], local_only: bool
-) -> str:
-    """Checks 1 to 4, without I/O. Returns the profile."""
+def check_environment(env: Mapping[str, str], process: Process) -> str:
+    """Checks 1 to 5, without I/O and before anything else. Returns the profile."""
     profile = resolve_profile(env)
     if profile not in KNOWN_PROFILES:
         raise SafetyError("unknown_profile")
-    if local_only and profile not in LOCAL_TEST_PROFILES:
+    if process.local_only and profile not in LOCAL_TEST_PROFILES:
         raise SafetyError("non_local_profile")
-    if any(v.startswith("REVENUEOS_") and v.endswith("DATABASE_URL") and v not in allowed_dsns for v in env):
+    if any(v.startswith("REVENUEOS_") and v.endswith("DATABASE_URL") and v not in process.dsns for v in env):
         raise SafetyError("other_role_url")
-    if any(v in env for v in (FAULT_INJECT_ENV, FAULT_EVENT_ENV, TEST_LEASE_ENV)) and profile != "test":
+    if any(v in env for v in TEST_ONLY_ENV) and profile != "test":
         raise SafetyError("fault_inject")
-    if FAULT_INJECT_ENV in env and env[FAULT_INJECT_ENV] not in fault_points:
+    if FAULT_INJECT_ENV in env and env[FAULT_INJECT_ENV] not in process.fault_points:
         raise SafetyError("fault_inject")
     if FAULT_EVENT_ENV in env:
         try:
@@ -63,12 +63,14 @@ def check_environment(
             raise SafetyError("fault_inject") from None
         if FAULT_INJECT_ENV not in env:
             raise SafetyError("fault_inject")
+    if process.temporal:
+        temporal_address(env)
     return profile
 
 
 def check_consumers(names: Collection[str]) -> None:
-    """The receipt proves one consumer, so there must be exactly that one (design 2.9, N-48)."""
-    if list(names) != [DELIVERY_PROBE_CONSUMER]:
+    """The receipt proves one consumer, so there must be exactly the live one (SR-84, S03 design 2.2)."""
+    if list(names) != [WORKFLOW_STARTER_CONSUMER]:
         raise SafetyError("consumers")
 
 

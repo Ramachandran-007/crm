@@ -132,15 +132,16 @@ def test_no_free_text_and_bounded_records(cast: Cast, inspector, tenants) -> Non
             own.send(goal, command_body(**{m: m, "note": m + big}), f"{m}-4"),
             own.send(goal, command_body(reason=m + big), f"{m}-5"),
             own.send(goal, command_body(command=m + big), f"{m}-6"),
-            own.send(goal, command_body("resume", 2), f"{m}-7"),
             own.send(goal, f'{{"{m}": 1.0}}'.encode(), f"{m}-8"),
             own.send(goal, command_body("pause", 2), f"{m} bad key"),
         ]
-    assert [r.status_code for r in refused] == [409, 422, 422, 422, 409, 422, 422]
+        resumed = own.send(goal, command_body("resume", 2), f"{m}-7")  # D-55: S03_SECURITY_TEST_LIST.md section 5.1
+        applied(resumed, status="accepted", version=3)
+    assert [r.status_code for r in refused] == [409, 422, 422, 422, 422, 422]
     records = w.new_audit()
     assert sorted(r["refusal_reason"] or r["outcome"] for r in records) == sorted([
-        "applied", "no_change", "version_conflict", "validation_failed", "validation_failed", "validation_failed",
-        "interrupted_status_not_resumable", "body_invalid", "idempotency_key_invalid"])
+        "applied", "applied", "no_change", "version_conflict", "validation_failed", "validation_failed", "validation_failed",
+        "body_invalid", "idempotency_key_invalid"])
     for record in records:
         assert record["actor_roles"] == ["business_owner"], record["actor_roles"]
         assert set(record["actor_roles"]) <= set(HUMAN_ROLES)
@@ -152,6 +153,6 @@ def test_no_free_text_and_bounded_records(cast: Cast, inspector, tenants) -> Non
         str(inspector.query(f"SELECT row_to_json(t)::text FROM {t} t WHERE aggregate_id = %s", (uuid.UUID(goal),)))
         for t in ("domain_events", "outbox_events"))
     assert m not in stored, "marker in an audit record or an event"
-    assert not any(m in r.text for r in refused), "marker in a response"
+    assert not any(m in r.text for r in (*refused, resumed)), "marker in a response"
     text = log.text()
     assert m not in text and big[:200] not in text, "marker or body text in the API log"

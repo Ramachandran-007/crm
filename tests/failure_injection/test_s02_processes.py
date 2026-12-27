@@ -23,7 +23,7 @@ import pytest
 
 from revenueos_testlib import Api, new_key, report_blocked, valid_goal_body
 from security._proc import RUN_ENV, process_sockets
-from security._relay import APP_DSN_ENV, KILLED, RELAY_ENV, Bench, Run
+from security._relay import APP_DSN_ENV, CLOCK, KILLED, RELAY_ENV, TEMPORAL_ENV, Bench, Run
 from security._s02 import PINNED_CONSTRAINTS, PURGE_DSN_ENV, RELAY_DSN_ENV, Commands, applied, command_body
 from security._scratch import TA
 from security.test_outbound_disabled import Sink, _is_loopback
@@ -73,7 +73,7 @@ class Unconnected:
     def refused(self, command: str, line: str, rc: int, **extra) -> None:
         extra = {k: self.dsn.get(v, v) for k, v in extra.items()}
         if command == "relay":
-            run = self.bench.relay(**{RELAY_DSN_ENV: self.dsn["relay"], APP_DSN_ENV: self.dsn["app"], **extra})
+            run = self.bench.relay(**{RELAY_DSN_ENV: self.dsn["relay"], APP_DSN_ENV: self.dsn["app"], TEMPORAL_ENV: f"127.0.0.1:{self.sink.port}", **extra})
         else:
             run = self.bench.purge(**{PURGE_DSN_ENV: self.dsn["purge"], **extra})
         run.refused(line, rc)
@@ -125,7 +125,7 @@ def test_settings_that_break_a_rule(unconnected: Unconnected) -> None:
         ("REVENUEOS_RELAY_LEASE_S", {"REVENUEOS_RELAY_BATCH": 6}),
         ("REVENUEOS_RELAY_BATCH", {"REVENUEOS_RELAY_BATCH": 30, "REVENUEOS_RELAY_LEASE_S": 300}),  # SR-94: at most 29
         ("REVENUEOS_RELAY_PER_TENANT", {"REVENUEOS_RELAY_PER_TENANT": 6}),
-        ("REVENUEOS_RELAY_MAX_ATTEMPTS", {"REVENUEOS_RELAY_MAX_ATTEMPTS": 0}),
+        ("REVENUEOS_RELAY_MAX_ATTEMPTS", {"REVENUEOS_RELAY_MAX_ATTEMPTS": 7}),
         ("REVENUEOS_RELAY_MAX_ATTEMPTS", {"REVENUEOS_RELAY_MAX_ATTEMPTS": 101}),
         ("REVENUEOS_RELAY_BACKOFF_CAP_S", {"REVENUEOS_RELAY_BACKOFF_CAP_S": 301}),
         ("REVENUEOS_HELD_EVENT_LIMIT_SECONDS", {"REVENUEOS_HELD_EVENT_LIMIT_SECONDS": 2879}),  # 8 x (60 + 300) s
@@ -249,7 +249,7 @@ def test_purge_refuses_an_unsound_role_or_policy(bench: Bench, give: str, take: 
 def test_two_databases_are_refused(bench: Bench, relay_cluster, relay_template) -> None:
     """S02-SEC-19 (N-55): the app string leads to another database of the same server."""
     event = _one_event(bench)
-    other = Bench(relay_cluster, relay_template)
+    other = Bench(relay_cluster, relay_template, bench.temporal)
     bench.relay(**{APP_DSN_ENV: other.dsn["app"]}).refused("profile_safety_refused:different_database")
     _untouched(bench, event)
 
@@ -314,27 +314,6 @@ def test_purge_never_breaks_a_live_key(bench: Bench) -> None:
 # ---------------------------------------------------------------------------
 # S02-SEC-53: the database's clock
 # ---------------------------------------------------------------------------
-_CLOCK = """
-import datetime, time
-import psycopg, sqlalchemy  # first: their tables of types must know the real datetime
-_shift = {shift}
-_time, _time_ns, _datetime = time.time, time.time_ns, datetime.datetime
-time.time = lambda: _time() + _shift
-time.time_ns = lambda: _time_ns() + int(_shift) * 10**9
-class _AnyDatetime(type(_datetime)):  # a time from the database is still a datetime
-    def __instancecheck__(cls, value):
-        return isinstance(value, _datetime)
-class _Shifted(_datetime, metaclass=_AnyDatetime):
-    @classmethod
-    def now(cls, tz=None):
-        return _datetime.now(tz) + datetime.timedelta(seconds=_shift)
-    @classmethod
-    def utcnow(cls):
-        return _datetime.utcnow() + datetime.timedelta(seconds=_shift)
-datetime.datetime = _Shifted
-"""
-
-
 _EDGES = """
 BEGIN;
 LOCK TABLE goal_requests IN SHARE ROW EXCLUSIVE MODE;
@@ -369,7 +348,7 @@ def _until(done, timeout: float = 20) -> None:
 def test_a_wrong_host_clock_changes_nothing(bench: Bench, tmp_path: Path, days: int) -> None:
     """S02-SEC-53 (N-36, N-38): the process's clock is one day wrong (Python's clock functions, replaced at start-up; the
     time stamps of its log prove it). A live lease stays live, an ended one is taken, a due key is deleted, others stay."""
-    (tmp_path / "sitecustomize.py").write_text(_CLOCK.format(shift=days * 86400), encoding="utf-8")
+    (tmp_path / "sitecustomize.py").write_text(CLOCK.format(shift=days * 86400), encoding="utf-8")
     wrong = {"PYTHONPATH": str(tmp_path)}
 
     def shifted(run: Run) -> Run:
@@ -444,7 +423,7 @@ def test_a_wrong_api_clock_changes_no_paused_budget_exit(bench: Bench, tmp_path:
     for age, goal in goals.items():
         bench.db.sql(f"UPDATE goals SET status = 'paused_budget', interrupted_status = 'running', "
                      f"status_entered_at = now() - interval '{age}' WHERE id = '{goal}';")
-    (tmp_path / "sitecustomize.py").write_text(_CLOCK.format(shift=days * 86400), encoding="utf-8")
+    (tmp_path / "sitecustomize.py").write_text(CLOCK.format(shift=days * 86400), encoding="utf-8")
     with bench.api(PYTHONPATH=tmp_path) as cast:
         assert cast.own.events(goals["1 day"]).status_code == 401, "a token of today is valid: the clock was not shifted"
         now = int(time.time()) + days * 86400
@@ -475,11 +454,12 @@ def test_a_wrong_api_clock_changes_no_paused_budget_exit(bench: Bench, tmp_path:
 @sec(55)
 def test_no_egress_and_no_listener(bench: Bench, sink: Sink) -> None:
     """S02-SEC-55 (A-03; S01-SEC-58 widened): sockets of both processes, sampled while they work, with every proxy variable
-    pointing at a counting sink. Only PostgreSQL, over loopback; no listening socket, no UDP."""
+    pointing at a counting sink. Only PostgreSQL and, for the relay since S03, Temporal, both over loopback; no listening socket, no UDP."""
     if not Path("/proc/self/net/tcp").exists():
         report_blocked("/proc/<pid>/net not available on this platform (socket sampling needs Linux)")
     proxy = {k: f"http://127.0.0.1:{sink.port}" for n in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY") for k in (n, n.lower())}
-    pg_port = urlsplit(bench.dsn["relay"]).port
+    pg_port, temporal_port = urlsplit(bench.dsn["relay"]).port, int(bench.temporal_address.split(":")[1])
+    allowed = {"relay": {pg_port, temporal_port}, "purge": {pg_port}}
     seen: dict[str, set] = {"relay": set(), "purge": set()}
 
     def sample(name: str, pid: int, until, timeout: float = 30) -> None:
@@ -514,6 +494,6 @@ def test_no_egress_and_no_listener(bench: Bench, sink: Sink) -> None:
     assert done.rc in (0, 7), done.stderr  # 7: it waited longer than its own lock timeout, which is no matter here
     assert sink.count == 0, f"the proxy sink received {sink.count} connection(s)"
     for name, sockets in seen.items():
-        assert any(rport == pg_port for *_, rport in sockets), f"{name}: no PostgreSQL socket seen (sampler blind?)"
-        bad = [s for s in sockets if not (s[0].startswith("tcp") and _is_loopback(s[3]) and s[4] == pg_port)]
+        assert {rport for *_, rport in sockets} >= allowed[name], f"{name}: a connection was not seen (sampler blind?)"
+        bad = [s for s in sockets if not (s[0].startswith("tcp") and _is_loopback(s[3]) and s[4] in allowed[name])]
         assert bad == [], f"{name}: a listener or another connection: {bad}"

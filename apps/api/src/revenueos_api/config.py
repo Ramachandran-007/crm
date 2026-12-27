@@ -8,8 +8,8 @@ DSN naming (owner ruling §8 / §8.2): variables are named by ROLE, never by env
 The API reads exactly one DSN for connecting: ``REVENUEOS_APP_DATABASE_URL``. It never
 connects with ``REVENUEOS_MIGRATION_DATABASE_URL`` or ``REVENUEOS_INSPECTOR_DATABASE_URL``;
 the startup guard only checks the inspector variable's presence and parses the migration
-variable's user name to compare it with the app role (``profile_safety``). The relay and purge
-strings (S02_DB_RELAY_DESIGN.md §1.6) belong to other processes: if one is present the API
+variable's user name to compare it with the app role (``profile_safety``). The relay, purge
+and monitor strings (S02_DB_RELAY_DESIGN.md §1.6, S03 D-53) belong to other processes: if one is present the API
 refuses to start, in every profile, and never reads its value. The retired names
 ``REVENUEOS_DATABASE_URL`` / ``REVENUEOS_TEST_DATABASE_URL`` are ignored.
 
@@ -46,6 +46,7 @@ __all__ = [
     "MAX_LIFETIME_SECONDS",
     "MAX_SKEW_SECONDS",
     "MIGRATION_DSN_ENV",
+    "MONITOR_DSN_ENV",
     "OTHER_PROCESS_DSN_ENVS",
     "PURGE_DSN_ENV",
     "RELAY_DSN_ENV",
@@ -65,7 +66,8 @@ MIGRATION_DSN_ENV: Final = "REVENUEOS_MIGRATION_DATABASE_URL"  # guard: parse us
 INSPECTOR_DSN_ENV: Final = "REVENUEOS_INSPECTOR_DATABASE_URL"  # guard: presence only, never read
 RELAY_DSN_ENV: Final = "REVENUEOS_RELAY_DATABASE_URL"  # guard: presence only, never read
 PURGE_DSN_ENV: Final = "REVENUEOS_PURGE_DATABASE_URL"  # guard: presence only, never read
-OTHER_PROCESS_DSN_ENVS: Final = (RELAY_DSN_ENV, PURGE_DSN_ENV)
+MONITOR_DSN_ENV: Final = "REVENUEOS_MONITOR_DATABASE_URL"  # guard: presence only, never read (S03, D-53)
+OTHER_PROCESS_DSN_ENVS: Final = (RELAY_DSN_ENV, PURGE_DSN_ENV, MONITOR_DSN_ENV)
 FAULT_INJECT_ENV: Final = "REVENUEOS_FAULT_INJECT"
 
 # Pinned token identifiers (D-11). Outside local/test each must be set explicitly and must not be a

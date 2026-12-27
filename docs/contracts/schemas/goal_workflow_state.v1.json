@@ -1,0 +1,67 @@
+{
+  "$defs": {
+    "GoalStatus": {
+      "enum": [
+        "accepted",
+        "planning",
+        "running",
+        "awaiting_approval",
+        "paused",
+        "paused_budget",
+        "blocked",
+        "completed",
+        "failed",
+        "cancelled"
+      ],
+      "title": "GoalStatus",
+      "type": "string"
+    }
+  },
+  "$id": "urn:revenueos:contracts:goal_workflow_state.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Answer of the query ``state``, for tests and operators. PostgreSQL is the authority.\n\n``status`` and ``row_version`` are those of the last read; absent before the first one.",
+  "properties": {
+    "parked": {
+      "default": false,
+      "title": "Parked",
+      "type": "boolean"
+    },
+    "row_version": {
+      "anyOf": [
+        {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Row Version"
+    },
+    "status": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GoalStatus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "steps_done": {
+      "default": 0,
+      "description": "Steps run in order: 2 means 1 and 2",
+      "maximum": 3,
+      "minimum": 0,
+      "title": "Steps Done",
+      "type": "integer"
+    }
+  },
+  "title": "GoalWorkflowState",
+  "type": "object",
+  "x-revenueos-contracts-version": "0.5.0"
+}

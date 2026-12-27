@@ -1,4 +1,4 @@
-# Revenue OS: S01 and S02 acceptance and security tests
+# Revenue OS: S01 to S03 acceptance and security tests
 
 Owner: QA workstream. The full plan, traceability and pass/fail rules are in
 [`docs/evidence/S01_TEST_PLAN.md`](../docs/evidence/S01_TEST_PLAN.md).
@@ -19,7 +19,7 @@ are unset skips with `S01 implementation not available: unset ...`. In a gate ru
 | `throwaway/` | Q-100 (SRQ-3): `revenueos_app` that reaches a SUPERUSER through a 3-hop membership chain is refused (`db_role`, exit 3), and boots once the first link is revoked. The same pair (refused with the fault, boots without it) for BYPASSRLS, a transitive BYPASSRLS membership, membership of the migration role, table ownership, CREATEROLE, CREATEDB and REPLICATION. Runs on the scratch cluster (`fixtures/s02_scratch.sh`), because the API starts only as `revenueos_app` (S02-SEC-19); the probe logins are refused by name | **only** the throwaway stack (`fixtures/fi_stack.sh`); guarded on `REVENUEOS_FI_PROJECT` and its port, BLOCKED anywhere else. The main gate run passes `--ignore=tests/throwaway` |
 | `security/` | S01 security rows (D-07), from `docs/security/S01_SECURITY_TEST_LIST.md`. See the table below | per file |
 | `ci/` | Static CI checks with negative self-tests: `check_migrations.py` (SEC-21), `check_tenant_context.py` (SEC-22), `check_dsn_hygiene.py` (SEC-23, docs included; SEC-86(d) DSN-name scan), `check_no_outbound.py` (SEC-59), `check_probe_roles.py` (SEC-83), gitleaks baseline lint (SEC-85), SR-06/SR-15 self-tests (BLOCKED and collection-time skips fail in gate mode; printed BLOCKED never passes, even under `-s`), `test_gate_exclusions.py` (Q-98 (SRQ-1) exclusion file: fail-closed validation), `test_fi_stack_refusals.py` (the throwaway stack refuses the shared projects/ports, and every CI run except a GitHub-hosted one with the opt-in and the default project, before calling Docker), `test_p18_ci_profile.py` (SEC-68 P18 CI part: no `ci` profile anywhere; suites run with `--profile test`; `gate-a07.sh` and `gate-s01.sh` run everything through one `--profile test` wrapper; every workflow job that calls pytest directly sets `REVENUEOS_ENV: test`), `check_gate_report.py` + `test_gate_report.py` (result check of `make gate-s01` / `make gate-fi`, below) | repository only |
-| `gate_exclusions.toml` | Q-98 (SRQ-1) named exclusion (S01-ratified §8.5; extended to S02 by D-52): the three exact node ids of S01-SEC-80 / Q-71 (Q-9) N5, each with ruling, compensating control (S01-SEC-79) and expiry. Read only in gate mode, by `revenueos_gate.py` | |
+| `gate_exclusions.toml` | Q-98 (SRQ-1) named exclusion (S01-ratified §8.5; extended to S02 by D-52 and to S03 by D-58): the three exact node ids of S01-SEC-80 / Q-71 (Q-9) N5, each with ruling, compensating control (S01-SEC-79) and expiry. Read only in gate mode, by `revenueos_gate.py` | |
 | `perf/baseline.py` | Performance baseline of one or more checkouts on throwaway stacks (S02-T10). Not a test and not part of any gate: it measures and judges nothing | Docker, a worktree with its own `.venv` for each version |
 | `revenueos_gate.py` | Loader/validator for `gate_exclusions.toml` (fail closed, see "Gate exclusions" below) | |
 | `fixtures/fi_stack.sh` | Throwaway failure-injection stack: own compose project (`revenueos-fi`), own port (55441) and named volume, from the unchanged `infra/local` base file + `fixtures/fi/docker-compose.fi.yml`. `up` (PostgreSQL, migrate, seed, inspector, Q-100 (SRQ-3) probe chain, API on 58101 and faulty API on 58102), `run -- CMD` (gate env + `REVENUEOS_PG_STOP_CMD` / `_START_CMD` / `REVENUEOS_RESTART_CMD` for this project only), `pg-stop`, `pg-start`, `restart`, `status`, `down` (drops the probe roles, never `down -v`, removes only `<project>_pgdata`). Refuses `revenueos-local` / `revenueos-gate`, the dev/gate ports and a non-local/test profile, before calling Docker. **CI:** refused (`CI` or `GITHUB_ACTIONS` set) unless `GITHUB_ACTIONS=true`, `RUNNER_ENVIRONMENT=github-hosted` (ephemeral VM), `REVENUEOS_FI_ALLOW_CI=1` and the project is exactly `revenueos-fi` (S01-ratified §8.6 hosted CI run; the `gate-fi` job). A self-hosted runner is always refused | Docker, root `.venv` |
@@ -82,6 +82,32 @@ are unset skips with `S01 implementation not available: unset ...`. In a gate ru
 | `security/_connected_role.py` | SR-101: calls the product's two role checks directly and returns the problem names |
 | `fixtures/s02_scratch.sh` | the empty throwaway cluster (project `<REVENUEOS_FI_PROJECT>-s02`), created and removed by each module that uses it: the four `failure_injection/test_s02_*.py` and `throwaway/`. Its name is fixed, so these modules never run at the same time. `pg-kill` and `pg-start` serve K8. No parent project may have an `-s02` segment (SR-104). If `up` dies before it has written the first line of its env file, `down` refuses that state: then remove the directory `build/fi/<project>-s02` by hand |
 
+### S03 rows (`docs/security/S03_SECURITY_TEST_LIST.md`, markers `S03_SEC_01`...`S03_SEC_68`)
+
+They lie in `failure_injection/` and run in `gate-fi`, all but the schema in its part `s03`, because they need the scratch cluster: PostgreSQL and the pinned Temporal dev
+server, both on loopback with their own port and volume. The SDK's time-skipping server is never used.
+
+| File | Rows |
+|---|---|
+| `security/test_s03_schema.py` | 02, and the catalog part of 01 (main gate) |
+| `failure_injection/test_s03_schema.py` | 01 (mutations), 03-07 |
+| `failure_injection/test_s03_kill.py` | 09, 13, 25-28, 32, 35, 37, 40, 53, 54: W1-W6 and W8-W12, a kill at every point |
+| `ci/test_s03_source_checks.py` | 18 (every code path that writes a status), 19, 21, 24, 48, 50, 56: self-tests of the source checks |
+| `ci/test_check_migrations_reviewed.py` | 03 (the bytes of the migrations), 55 |
+| `ci/test_s03_replay.py` | 24 (that no recorded history changes: `ci/test_s03_source_checks.py`) |
+| `failure_injection/test_s03_activities.py` | 09 (mutation), 10-12, 14-18, 20: each activity asked one by one, as anybody who reaches Temporal could |
+| `failure_injection/test_s03_relay.py` | 23, 30, 31, 32 (database lost during a delivery; the pause up to 60 s), 33, 34, 36 (late event), 65 |
+| `failure_injection/test_s03_monitor.py` | 08, 36 (quarantined goal), 39, 41-43, 67 |
+| `failure_injection/test_s03_processes.py` | 22, 29, 44-51 |
+| `security/unit/test_s03_histscan.py` | 47, 48: the scan of the histories finds each thing that must not be in one |
+| `security/_temporal.py` | helper: the Temporal server seen by the tests, and the scan of every history (names of fields, sizes, identities, markers) |
+| `security/_s03.py` | helper `Stage`: one database, the real processes, their logs, and what a finished run may leave in the database |
+| `security/_fake_temporal.py` | helper: an endpoint that answers each call as the test wants (a gRPC status, silence, a cut connection, a delay) |
+
+**Tests before their product code** are files `pending_sNN_*.py`. pytest does not collect them, so they count for nothing.
+`check_gate_report.py` prints them as NOT RUN, and refuses a gate run once `docs/evidence` has the gate record of their stage.
+A file becomes `test_sNN_*.py` when all its tests pass; its count then goes into `FI_PARTS` in review.
+
 A **fixture goal** (`_fixture_goals.py`, approved in `docs/evidence/S02_SECURITY_REVIEW.md` section 13) is written by the app
 role in a state that no S02 product path writes. A test on it is "integration on a fixture goal", never evidence that the API
 reaches that state.
@@ -99,6 +125,8 @@ variables have no alias: if one is set, the run stops with a usage error (exit 4
 | `REVENUEOS_RELAY_DATABASE_URL`, `REVENUEOS_PURGE_DATABASE_URL` | S02 role and boot rows | `revenueos_relay` and `revenueos_purge` on `revenueos_test`. The purge role allows one connection at a time |
 | `REVENUEOS_S02_SCRATCH_CMD` | `failure_injection/test_s02_*.py`, `throwaway/` | Set by `fixtures/fi_stack.sh run`: `fixtures/s02_scratch.sh`. Creates and removes its own cluster |
 | `REVENUEOS_RELAY_RUN_CMD`, `REVENUEOS_PURGE_RUN_CMD` | the three relay and purge modules | Set by `fixtures/fi_stack.sh run`: the commands `revenueos-relay` and `revenueos-purge` of the root environment |
+| `REVENUEOS_WORKFLOW_WORKER_RUN_CMD`, `REVENUEOS_ACTIVITY_WORKER_RUN_CMD`, `REVENUEOS_MONITOR_RUN_CMD` | S03 modules | Set by `fixtures/fi_stack.sh run`, as the two above |
+| `REVENUEOS_S02_SCRATCH_SLOT` | W10 in the kill tests | Unset, or `w10` for a second scratch cluster beside the first |
 | `REVENUEOS_MIGRATION_DATABASE_URL` | boot tests, SR-101 | Passed to the API under test to check it refuses the migration role (Q-65 (ADR-Q6)). The suite opens it in one case only, in `tests/throwaway`, after the project and loopback-port checks (SR-101) |
 | `REVENUEOS_TOKEN_TENANT_A` / `_B` / `_A_NO_CREATE` | older ACC tests | Pre-minted synthetic bearer tokens |
 | `REVENUEOS_SYNTHETIC_SIGNING_KEY_FILE` | Q-71 (Q-9), number rule, authn, tenant | Synthetic Ed25519 private key (dev only) for minting tokens at runtime |
@@ -146,9 +174,9 @@ Skip/gate policy (SR-06):
   exclusion Q-98 (SRQ-1), S01-ratified §8.5)`. It is a **named exclusion** (below), never a pass.
   Q-65 (ADR-Q6) 20(f) (Q-100 (SRQ-3)) is tested in `throwaway/`.
 
-Gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5; extended to S02 by S02-ratified §6, D-52), `tests/gate_exclusions.toml`:
+Gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5; extended to S02 by S02-ratified §6, D-52, and to S03 by S03-ratified §1, D-58), `tests/gate_exclusions.toml`:
 
-- Valid for S01 and S02 only (`stage = "S02"`). It ends with S02 and needs a new owner ruling to go further.
+- Valid for S01 to S03 only (`stage = "S03"`). It ends with the S04 gate record and needs a new owner ruling to go further.
 - Lists exact node ids only (the three N5 parametrisations), each with its row, the ruling, the
   compensating control (S01-SEC-79, the API's byte-counted 64 KiB limit) and the expiry (first
   non-local deployment or G5, whichever comes first).
@@ -163,7 +191,7 @@ Gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5; extended to S02 by S02-ratifi
 - Invalidation, detected from the run context before any test runs: `REVENUEOS_ENV` not exactly
   `local`/`test`; a non-loopback `REVENUEOS_API_URL`, `REVENUEOS_FAULTY_API_URL` or `REVENUEOS_EDGE_URL`;
   a non-loopback, non-socket host in any `*DATABASE_URL`; `REVENUEOS_DEPLOYMENT_TARGET` set. Expiry
-  markers: `docs/evidence/G5_GATE.md`, any `docs/evidence/S<NN>_GATE.md` with NN >= 03, or any
+  markers: `docs/evidence/G5_GATE.md`, any `docs/evidence/S<NN>_GATE.md` with NN >= 04, or any
   `infra/<dir>` other than `infra/local`. Any of these makes the file INVALID and the run a usage error.
 - Developer runs ignore the file (N5 skips as BLOCKED, like any other BLOCKED row).
 - Q-71 (Q-9) rows 4a/4b/5a/5b and SEC-88 run on **forced** instances. A forced 429 is labelled
@@ -176,13 +204,15 @@ Gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5; extended to S02 by S02-ratifi
 
 Owner ruling S01-ratified §8.6: a hosted CI run is required, and CI uses **the same gate configuration** as
 the local gate (S01-SEC-80 EXCLUDED, not failed, under `gate_exclusions.toml`). The two targets are the
-local G1-G4 of `docs/evidence/S01_GATE.md` §1 as one command each; `.github/workflows/ci.yml` jobs
-`gate-s01` and `gate-fi` call exactly these targets.
+local G1-G4 of `docs/evidence/S01_GATE.md` §1 as one command each. The `.github/workflows/ci.yml` job
+`gate-s01` calls the first; the jobs `gate-fi` and `gate-fi-s03` call one part of the second each.
 
 ```bash
 make gate-s01     # infra/local/gate-s01.sh: GATE stack only (project revenueos-gate, tmpfs, 127.0.0.1:55433)
 make gate-down    # afterwards: stop the gate stack (gate-s01 leaves it up for inspection)
-make gate-fi      # infra/local/gate-fi.sh: throwaway stack (fi_stack.sh up / run / down; always torn down)
+make gate-fi      # infra/local/gate-fi.sh: both parts beside each other, each on its own throwaway stack (always torn down)
+make gate-fi-base # only S01, S02 and the S03 schema
+make gate-fi-s03  # only the real S03 processes: kill tests W1 to W12, outages, monitor
 ```
 
 `make gate-s01`: fresh gate PostgreSQL -> migrate from blank (owner) -> seed -> inspector (operator step,
@@ -193,8 +223,10 @@ pytest tests --ignore=tests/failure_injection --ignore=tests/throwaway -rA`, JUn
 superuser-use audit (operator windows `inspector`, `probe-create`, `probe-drop`) -> result check. Exit 0
 only if all of them pass.
 
-`make gate-fi`: `fi_stack.sh up`, `run -- pytest tests/failure_injection tests/throwaway -rA` (JUnit
-`build/gate-fi/fi-junit.xml`), the API logs copied to `build/gate-fi/`, then `down` (always). Exit 0 only
+`make gate-fi`, each part: `fi_stack.sh up`, `run -- pytest <its modules> -rA` (JUnit
+`build/gate-fi/<part>/fi-junit.xml`), the API logs copied beside it, then `down` (always). `FI_PARTS` in
+`ci/check_gate_report.py` says which module belongs to which part, with its exact count. A module that is in
+no part fails both. On one machine the parts use the projects `revenueos-fi` and `revenueos-fi-s03`. Exit 0 only
 if every step, the teardown and the result check pass.
 
 Result check, `ci/check_gate_report.py` (self-tests: `ci/test_gate_report.py`). What pytest emits for an
@@ -207,7 +239,7 @@ error or other skip; the log summary must be exactly `<passed> passed, 3 exclude
 is ignored) and the log's EXCLUDED section must list exactly those ids and the file's sha256. It prints
 the EXCLUDED list (row, ruling, compensating control, expiry, JUnit message) into the log and writes
 `build/gate-s01/gate-exclusions-report.txt`. `fi` mode: 0 failed / errors / skipped / excluded, and
-every module under `failure_injection/` and `throwaway/` has a passing testcase.
+every module of the part has exactly its pinned number of passed testcases.
 
 CI context: `revenueos_gate.py` does not treat CI as non-local. A GitHub-hosted run (`CI=true`,
 `GITHUB_ACTIONS=true`, `RUNNER_ENVIRONMENT=github-hosted`) with the test profile and loopback targets keeps

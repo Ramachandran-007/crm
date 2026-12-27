@@ -1,0 +1,172 @@
+Revenue OS - S03 demo: goals are worked on by themselves, also after a crash, a pause or a passed deadline
+Made-up customers only, on a throwaway stack of its own (revenueos-demo-s03, 127.0.0.1, data in memory):
+PostgreSQL on port 51809 and the workflow service Temporal on port 52487.
+Your local database is not touched. Nothing is sent to anyone. It takes 1 to 3 minutes.
+
+Setup (details in build/demo-s03/setup.log)
+  [ok] blank PostgreSQL started (first run downloads the image)
+  [ok] blank Temporal started (first run downloads the image)
+  [ok] relay and purge roles created (operator step, before the migration)
+  [ok] monitor role created (operator step, before the migration)
+  [ok] schema migrated from blank (owner role)
+  [ok] purge role may delete expired keys (operator step, after the migration)
+  [ok] roles and privileges equal the reviewed catalog (operator step, after the migration)
+  [ok] synthetic tenants seeded
+  [ok] read-only inspector role provisioned (used to count the rows)
+  [ok] API started on http://127.0.0.1:56795 (app role only)
+
+Step 1  A goal is worked on by itself
+  Shown:   somebody creates a goal, and the programs in the background do the rest.
+  Matters: nobody has to start or watch the work.
+  1.1  did:      create goal 1
+       expected: yes (HTTP 202), the goal is now "accepted"
+       actual:   yes (HTTP 202), the goal is now "accepted"
+       result:   PASS
+  1.2  did:      wait, and do nothing
+       expected: "planning", saved steps: 1, 2, 3
+       actual:   "planning", saved steps: 1, 2, 3
+       note:     the three steps are placeholders: each only saves that it ran. Real work comes with S04
+       result:   PASS
+  1.3  did:      read its event list, the history that everybody can look up later
+       expected: goal.created, goal.planning_started
+       actual:   goal.created, goal.planning_started
+       result:   PASS
+
+Step 2  The program that does the work is killed in the middle
+  Shown:   it dies right after step 1 was saved, before it could say so. A new one goes on where it stopped.
+  Matters: a crash loses nothing, and nothing is done twice.
+  2.1  did:      create goal 2; its worker is killed after it saved step 1
+       expected: the worker was killed; goal 2 is "planning", saved steps: 1
+       actual:   the worker was killed; goal 2 is "planning", saved steps: 1
+       result:   PASS
+  2.2  did:      wait 3 seconds: without a worker the goal stands still, and nothing is lost
+       expected: "planning", saved steps: 1
+       actual:   "planning", saved steps: 1
+       result:   PASS
+       (now a new worker starts; the workflow service first waits until 10 seconds have passed without an answer)
+  2.3  did:      start a new worker: steps 2 and 3 follow by themselves
+       expected: "planning", saved steps: 1, 2, 3
+       actual:   "planning", saved steps: 1, 2, 3
+       result:   PASS
+  2.4  did:      count how often step 1 was started, and how often it is saved
+       expected: step 1 was started 2 times and is saved 1 time
+       actual:   step 1 was started 2 times and is saved 1 time
+       note:     the second time the worker saw in the database that step 1 was done, and left it alone
+       result:   PASS
+  2.5  did:      count everything else of goal 2
+       expected: "planning started" events: 1
+                 workflows: 1
+       actual:   "planning started" events: 1
+                 workflows: 1
+       result:   PASS
+
+Step 3  A goal is paused in the middle of its work
+  Shown:   after the pause nothing more is saved. After the resume only the missing step follows.
+  Matters: you can stop the work at any moment, and later go on without starting again.
+  3.1  did:      create goal 3 (its steps are slow, 2 seconds each) and pause it while step 2 is running
+       expected: yes (HTTP 200), the goal is now "paused"
+       actual:   yes (HTTP 200), the goal is now "paused"
+       result:   PASS
+  3.2  did:      look at once: the step that was running was allowed to end
+       expected: "paused", saved steps: 1, 2
+       actual:   "paused", saved steps: 1, 2
+       result:   PASS
+  3.3  did:      wait 4 seconds, twice as long as a step takes: nothing was added
+       expected: "paused", saved steps: 1, 2
+       actual:   "paused", saved steps: 1, 2
+       result:   PASS
+  3.4  did:      resume goal 3
+       expected: yes (HTTP 200), the goal is now "planning"
+       actual:   yes (HTTP 200), the goal is now "planning"
+       result:   PASS
+  3.5  did:      wait: only step 3 was missing, and only step 3 follows
+       expected: "planning", saved steps: 1, 2, 3
+       actual:   "planning", saved steps: 1, 2, 3
+       result:   PASS
+  3.6  did:      read its event list
+       expected: goal.created, goal.planning_started, goal.paused, goal.resumed
+       actual:   goal.created, goal.planning_started, goal.paused, goal.resumed
+       result:   PASS
+
+Step 4  A goal is paused before its work has begun
+  Shown:   it waits, although all programs are running. After the resume it starts from the beginning.
+  Matters: a pause holds from the first moment, and it is never a dead end.
+  4.1  did:      create goal 4 and pause it before a worker can take it
+       expected: yes (HTTP 200), the goal is now "paused"
+       actual:   yes (HTTP 200), the goal is now "paused"
+       result:   PASS
+  4.2  did:      start the worker, and wait 3 seconds longer than it needs: nothing begins
+       expected: the work was about to begin and saw: paused
+                 "paused", saved steps: none
+       actual:   the work was about to begin and saw: paused
+                 "paused", saved steps: none
+       result:   PASS
+  4.3  did:      resume goal 4
+       expected: yes (HTTP 200), the goal is now "accepted"
+       actual:   yes (HTTP 200), the goal is now "accepted"
+       note:     it goes back to the status it had when it was paused (D-55)
+       result:   PASS
+  4.4  did:      wait: now the work is done
+       expected: "planning", saved steps: 1, 2, 3
+       actual:   "planning", saved steps: 1, 2, 3
+       result:   PASS
+  4.5  did:      read its event list
+       expected: goal.created, goal.paused, goal.resumed, goal.planning_started
+       actual:   goal.created, goal.paused, goal.resumed, goal.planning_started
+       result:   PASS
+
+Step 5  The deadline of a goal passes
+  Shown:   the goal is marked as failed by itself, with the reason.
+  Matters: a late goal is not forgotten, and you can see why it ended.
+  Please note: the API accepts no deadline under 5 minutes. To save you the wait, the demo itself moves the deadline of
+  goal 5 in its own throwaway database, to 10 seconds from now. Everything after that is the real program.
+  5.1  did:      create goal 5, move its deadline, and wait until it has passed
+       expected: "failed", saved steps: 1, 2, 3
+       actual:   "failed", saved steps: 1, 2, 3
+       result:   PASS
+  5.2  did:      read its event list
+       expected: goal.created, goal.planning_started, goal.failed
+       actual:   goal.created, goal.planning_started, goal.failed
+       result:   PASS
+  5.3  did:      read the reason
+       expected: deadline_passed
+       actual:   deadline_passed
+       result:   PASS
+
+Step 6  The final count
+  Shown:   all five goals together, and what the monitor says about them.
+  Matters: the monitor is the program that looks for goals that were forgotten or stand still. It should find none.
+  6.1  did:      count the goals by status
+       expected: planning: 4, failed: 1, completed: 0, others: 0
+       actual:   planning: 4, failed: 1, completed: 0, others: 0
+       note:     no goal shows "completed" in S03 (D-57): there is no real work yet that could be completed
+       result:   PASS
+  6.2  did:      count the events of all goals
+       expected: events: 15, delivered exactly once: 15
+       actual:   events: 15, delivered exactly once: 15
+       result:   PASS
+  6.3  did:      count the workflows; each goal has one of its own
+       expected: workflows: 5, goals with exactly one: 5
+       actual:   workflows: 5, goals with exactly one: 5
+       result:   PASS
+  6.4  did:      ask the monitor
+       expected: findings now: 0, exit code 0; findings or failed checks since the start of the demo: 0
+       actual:   findings now: 0, exit code 0; findings or failed checks since the start of the demo: 0
+       result:   PASS
+  6.5  did:      ask the four programs to stop
+       expected: all four stopped normally
+       actual:   all four stopped normally
+       result:   PASS
+
+Checks: 27 as expected, 0 different from expected.
+
+Safety checks after the demo steps
+  did:      run the operator check for stuck events (s02-operator.sh check-events, all tenants)
+  expected: 0 finding(s), exit code 0
+  actual:   0 finding(s), exit code 0
+  result:   PASS
+
+  [ok] superuser audit: no superuser session over the network, and none in the container outside the operator steps
+
+Clean-up: all programs stopped, throwaway stack revenueos-demo-s03 removed (its data was in memory only). Nothing of this demo is left running.
+DEMO RESULT: PASS (every check gave the expected result)

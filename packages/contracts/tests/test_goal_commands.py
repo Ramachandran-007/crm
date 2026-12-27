@@ -165,7 +165,8 @@ EVENT = "9d0c5a10-3b7e-4c61-8f20-5a1e6b7c8d04"
     ("cancel", "cancelled", EVENT, True), ("cancel", "cancelled", None, True),
     ("resume", "planning", EVENT, True), ("resume", "running", EVENT, True),
     ("resume", "running", None, False),  # resume never succeeds without a change
-    ("resume", "accepted", EVENT, False), ("resume", "paused", EVENT, False),
+    ("resume", "accepted", EVENT, True),  # D-55
+    ("resume", "accepted", None, False), ("resume", "awaiting_approval", EVENT, False), ("resume", "paused", EVENT, False),
     ("pause", "cancelled", EVENT, False), ("cancel", "paused", EVENT, False),
 ])
 def test_result_status_fits_the_command(command: str, status: str, event_id: str | None, ok: bool) -> None:
@@ -273,8 +274,7 @@ def test_neg36_stale_version_before_transition() -> None:
 
 
 RESUME_BY_STORED: dict[str | None, str] = {
-    "planning": "A", "running": "A",
-    "accepted": "interrupted_status_not_resumable",
+    "accepted": "A", "planning": "A", "running": "A",  # accepted: D-55
     "awaiting_approval": "interrupted_status_not_resumable",
     "blocked": "interrupted_status_not_resumable",
     **{s: "invalid_previous_state" for s in (
@@ -307,11 +307,12 @@ def test_can_transition_alone_would_let_a_corrupt_status_end_the_goal() -> None:
         assert decide("resume", "paused", interrupted_status=stored).outcome == "refused"
 
 
-def test_neg17_pause_then_resume_then_cancel_of_an_accepted_goal() -> None:
+def test_neg17_d55_a_goal_paused_while_accepted_goes_back_to_accepted_only() -> None:
     pause = decide("pause", "accepted", expected_row_version=1, row_version=1)
     assert (pause.interrupted_status, pause.row_version) == ("accepted", 2)
     state: dict[str, Any] = {"interrupted_status": pause.interrupted_status, "row_version": 2, "expected_row_version": 2}
-    assert decide("resume", "paused", **state).refusal_reason == "interrupted_status_not_resumable"
+    resume = decide("resume", "paused", **state)
+    assert (resume.outcome, resume.to_status, resume.row_version, resume.interrupted_status) == ("applied", "accepted", 3, None)
     cancel = decide("cancel", "paused", **state)
     assert (cancel.outcome, cancel.row_version) == ("applied", 3)
 
@@ -383,9 +384,9 @@ def test_decision_has_no_truth_value_and_is_consistent() -> None:
 def test_status_sets() -> None:
     assert {s.value for s in INTERRUPTED_GOAL_STATUSES} == {
         "accepted", "planning", "running", "awaiting_approval", "blocked"}
-    assert {s.value for s in RESUMABLE_INTERRUPTED_STATUSES} == {"planning", "running"}
+    assert {s.value for s in RESUMABLE_INTERRUPTED_STATUSES} == {"accepted", "planning", "running"}
     assert set(COMMAND_EVENT_TYPES) == set(GoalCommand)
-    assert set(COMMAND_EVENT_TYPES.values()) == set(EVENT_PAYLOADS) - {"goal.created"}
+    assert set(COMMAND_EVENT_TYPES.values()) == set(EVENT_PAYLOADS) - {"goal.created", "goal.planning_started", "goal.failed"}
 
 
 # ---- codes and check order (NEG-31 to NEG-36, M2) ----------------------------------------

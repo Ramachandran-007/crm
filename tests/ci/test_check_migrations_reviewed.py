@@ -6,6 +6,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -59,12 +60,17 @@ def scan(tmp_path: Path, files: dict[str, str]) -> tuple[int, list[str]]:
     return r.returncode, [line.split(": ", 1)[1] for line in r.stdout.splitlines() if line.startswith("FINDING ")]
 
 
-def scan_repository_copy(tmp_path: Path, text_0003: str) -> tuple[int, list[str]]:
-    """The scan's own code in a copy of the repository layout, where 0003 stands at its trusted path."""
+def scan_repository_copy(
+    tmp_path: Path, text_0003: str | None = None, change: Callable[[Path], object] = lambda _versions: None
+) -> tuple[int, list[str]]:
+    """The scan's own code in a copy of the repository layout, where 0003 stands at its trusted path. ``change`` may do
+    anything to the versions folder of the copy."""
     root = tmp_path / "repo"
     versions = root / VERSIONS.relative_to(REPO)
     shutil.copytree(VERSIONS, versions, ignore=shutil.ignore_patterns("__pycache__"))
-    (versions / M0003.name).write_text(text_0003)
+    if text_0003 is not None:
+        (versions / M0003.name).write_text(text_0003)
+    change(versions)
     (root / "tests/ci").mkdir(parents=True)
     script = shutil.copy(SCAN, root / "tests/ci" / SCAN.name)
     r = subprocess.run([sys.executable, "-I", str(script)], capture_output=True, text=True, timeout=60)
@@ -107,6 +113,53 @@ def test_0003_is_trusted_by_its_path_not_by_its_name(tmp_path: Path) -> None:
 def test_any_change_of_0003_is_refused(tmp_path: Path) -> None:
     """SR-96: also one that the lists accept, here a comment at the end."""
     assert scan_repository_copy(tmp_path, M0003.read_text() + "# x\n") == (1, [CHANGED_0003])
+
+
+REVIEWED = (
+    "0001_a07_tenant_tables_rls.py", "0002_goal_status_paused_budget.py", "0003_s02_events.py", "0004_s03_operations.py",
+)  # fmt: skip
+
+
+@pytest.mark.S03_SEC_03
+@pytest.mark.parametrize("name", REVIEWED)
+def test_one_changed_byte_of_a_reviewed_migration_is_found(tmp_path: Path, name: str) -> None:
+    def change(versions: Path) -> None:
+        raw = bytearray((versions / name).read_bytes())
+        raw[raw.index(b".")] = ord("!")  # the first full stop, in the docstring: the file still does the same
+        (versions / name).write_bytes(raw)
+
+    rc, found = scan_repository_copy(tmp_path, change=change)
+    assert rc == 1 and f"{name[:4]} IS NOT THE REVIEWED FILE (sha256)" in found, found
+
+
+@pytest.mark.S03_SEC_03
+@pytest.mark.parametrize("name", REVIEWED)
+def test_a_missing_reviewed_migration_is_found(tmp_path: Path, name: str) -> None:
+    rc, found = scan_repository_copy(tmp_path, change=lambda versions: (versions / name).unlink())
+    assert (rc, found) == (1, ["A REVIEWED MIGRATION IS MISSING"])
+
+
+HARMLESS = "def upgrade():\n    pass\n"
+UNREVIEWED: dict[str, Callable[[Path], object]] = {
+    "0005_new.py": lambda v: (v / "0005_new.py").write_text(HARMLESS),
+    "0002_copy.py": lambda v: shutil.copy(v / REVIEWED[1], v / "0002_copy.py"),
+    "notes.txt": lambda v: (v / "notes.txt").write_text("nothing\n"),
+    "0005_new.pyc": lambda v: (v / "0005_new.pyc").write_bytes(b"\0"),
+    "folder": lambda v: (v / "folder").mkdir(),
+    "0005_link.py": lambda v: (v / "0005_link.py").symlink_to("nowhere.py"),
+}
+
+
+@pytest.mark.S03_SEC_03
+@pytest.mark.parametrize("name", UNREVIEWED)
+def test_anything_else_in_the_versions_folder_is_found(tmp_path: Path, name: str) -> None:
+    rc, found = scan_repository_copy(tmp_path, change=UNREVIEWED[name])
+    assert (rc, found) == (1, ["NOT A REVIEWED MIGRATION (after its review, add its sha256 to REVIEWED_FILES)"])
+
+
+@pytest.mark.S03_SEC_03
+def test_python_s_own_cache_folder_is_no_finding(tmp_path: Path) -> None:
+    assert scan_repository_copy(tmp_path, change=lambda v: (v / "__pycache__").mkdir()) == (0, [])
 
 
 def test_compliant_new_table_is_accepted(tmp_path: Path) -> None:
@@ -154,6 +207,25 @@ BAD = {
 def test_each_widening_statement_is_found(tmp_path: Path, case: str) -> None:
     rc, found = scan(tmp_path, {"0004_bad.py": migration(BAD[case])})
     assert rc == 1 and found, case
+
+
+# S03-SEC-55: what 0004 must not be able to widen. Text only, as above.
+WIDER_0004 = {
+    "monitor reads the audit log": (
+        "CREATE POLICY audit_log_monitor ON audit_log FOR SELECT TO revenueos_monitor USING (true)", "POLICY NOT REVIEWED"),
+    "app updates operations": ("GRANT UPDATE ON goal_operations TO revenueos_app", "GRANT NOT REVIEWED"),
+    "monitor reads one column more": ("GRANT SELECT (original_intent) ON goals TO revenueos_monitor", "GRANT NOT REVIEWED"),
+    "monitor policy to public": (
+        "CREATE POLICY goals_monitor ON goals FOR SELECT TO PUBLIC USING (true)", "POLICY NOT REVIEWED"),
+}
+
+
+@pytest.mark.S03_SEC_55
+@pytest.mark.parametrize("case", WIDER_0004)
+def test_each_widening_of_0004_is_found(tmp_path: Path, case: str) -> None:
+    statement, finding = WIDER_0004[case]
+    rc, found = scan(tmp_path, {"0005_probe.py": migration(statement)})
+    assert rc == 1 and any(f.startswith(finding) for f in found), found
 
 
 @pytest.mark.parametrize(

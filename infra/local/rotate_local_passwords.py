@@ -9,9 +9,10 @@ What it does, in order (exit 0 only if every step passed):
      pinned image) -- or, for tests only, ``--disposable revenueos-rotatetest-*`` with a separate env
      file and the tmpfs gate override. Refuses in CI, on the gate project and on any other project.
   2. Finds STALE passwords in the env file: POSTGRES_SUPERUSER_PASSWORD, REVENUEOS_OWNER_PASSWORD,
-     REVENUEOS_APP_PASSWORD, REVENUEOS_INSPECTOR_PASSWORD, and the two S02 passwords
-     REVENUEOS_RELAY_PASSWORD and REVENUEOS_PURGE_PASSWORD. An env file from before S02 has no line
-     for these two; the tool then adds both lines with random values. Stale = a public placeholder form
+     REVENUEOS_APP_PASSWORD, REVENUEOS_INSPECTOR_PASSWORD, the two S02 passwords
+     REVENUEOS_RELAY_PASSWORD and REVENUEOS_PURGE_PASSWORD, and the S03 password
+     REVENUEOS_MONITOR_PASSWORD. An older env file has no line for some of the last three; the tool
+     then adds the missing lines with random values. Stale = a public placeholder form
      (``example-*``, ``*not-a-secret*``), shorter than 24 characters, or present anywhere in this
      repository's git history or working tree (``git grep -F -f`` over every commit; the value is
      passed in a mode-600 pattern file, never on a command line). ``--all`` rotates every one.
@@ -22,11 +23,11 @@ What it does, in order (exit 0 only if every step passed):
      container's Unix socket (Q-61 (ADR-Q2) operator path): ``docker compose exec -T -e ROT_* postgres``
      + ``psql`` (no ``-h``) + ``\\getenv``. Only SCRAM-SHA-256 verifiers computed here are sent, so
      no plaintext password reaches the server, its logs, ``pg_stat_activity``, or any argv. The
-     inspector, relay and purge roles are updated only if they exist (created by the Q-61 fixture
-     and by infra/local/s02-operator.sh, never here).
+     inspector, relay, purge and monitor roles are updated only if they exist (created by the Q-61
+     fixture and by infra/local/s02-operator.sh and s03-operator.sh, never here).
   5. Renames the pending file over the env file (atomic, mode 600).
   6. Verifies over TCP (127.0.0.1:<published port>) that the owner, app and (if present) inspector,
-     relay and purge roles log in with the new values and NOT with the replaced ones. Prints only ok/FAIL. The
+     relay, purge and monitor roles log in with the new values and NOT with the replaced ones. Prints only ok/FAIL. The
      superuser is never tried over TCP (A-13, S01-SEC-19); its stored verifier is compared instead.
 Idempotent: a re-run rotates nothing that is already fresh and re-converges the roles to the file.
 Never prints a password, a verifier or a DSN.
@@ -60,9 +61,11 @@ PGDATA = "/var/lib/postgresql/data"
 INSPECTOR_ROLE = "revenueos_qa_inspector"
 RELAY_ROLE = "revenueos_relay"
 PURGE_ROLE = "revenueos_purge"
-S02_PW_KEYS = ("REVENUEOS_RELAY_PASSWORD", "REVENUEOS_PURGE_PASSWORD")  # added if the env file has no line
+MONITOR_ROLE = "revenueos_monitor"
+# Added if the env file has no line for them (S02: relay and purge; S03: monitor).
+LATER_PW_KEYS = ("REVENUEOS_RELAY_PASSWORD", "REVENUEOS_PURGE_PASSWORD", "REVENUEOS_MONITOR_PASSWORD")
 PW_KEYS = ("POSTGRES_SUPERUSER_PASSWORD", "REVENUEOS_OWNER_PASSWORD", "REVENUEOS_APP_PASSWORD",
-           "REVENUEOS_INSPECTOR_PASSWORD", *S02_PW_KEYS)
+           "REVENUEOS_INSPECTOR_PASSWORD", *LATER_PW_KEYS)
 IDENT = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 # Accepted by run-with-env.sh (^[A-Za-z0-9._~-]{12,128}$) AND the Q-61 (ADR-Q2) fixture (^[A-Za-z0-9._-]{12,128}$).
 PW_OK = re.compile(r"^[A-Za-z0-9._-]{12,128}$")
@@ -113,7 +116,8 @@ def role_key_map(cfg: dict[str, str]) -> dict[str, str]:
             cfg["REVENUEOS_APP_USER"]: "REVENUEOS_APP_PASSWORD",
             INSPECTOR_ROLE: "REVENUEOS_INSPECTOR_PASSWORD",
             RELAY_ROLE: "REVENUEOS_RELAY_PASSWORD",
-            PURGE_ROLE: "REVENUEOS_PURGE_PASSWORD"}
+            PURGE_ROLE: "REVENUEOS_PURGE_PASSWORD",
+            MONITOR_ROLE: "REVENUEOS_MONITOR_PASSWORD"}
 
 
 def in_repository(value: str) -> bool:
@@ -177,7 +181,7 @@ def build_pending(env_text: str, cfg: dict[str, str], rotate_all: bool) -> tuple
                 raise Refused(f"{u['key']}: user is not one of the env file's roles; refusing to guess")
         out.append(line)
     present = parse_env(env_text)
-    out += [f"{key}={new[key]}" for key in S02_PW_KEYS if key not in present]
+    out += [f"{key}={new[key]}" for key in LATER_PW_KEYS if key not in present]
     text = "\n".join(out) + "\n"
     for key in rotated:  # no replaced value may survive anywhere in the new file
         if cfg[key] and cfg[key] in text:
@@ -271,28 +275,32 @@ psql -X -q -A -t -F '|' -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname 
 \getenv insp ROT_INSP_ROLE
 \getenv relay ROT_RELAY_ROLE
 \getenv purge ROT_PURGE_ROLE
+\getenv monitor ROT_MONITOR_ROLE
 \getenv su_v ROT_SU_V
 \getenv owner_v ROT_OWNER_V
 \getenv app_v ROT_APP_V
 \getenv insp_v ROT_INSP_V
 \getenv relay_v ROT_RELAY_V
 \getenv purge_v ROT_PURGE_V
+\getenv monitor_v ROT_MONITOR_V
 BEGIN;
 SELECT 1 / (count(*) = 3)::int FROM pg_roles WHERE rolname IN (:'su', :'owner', :'app') \g /dev/null
 ALTER ROLE :"su" PASSWORD :'su_v';
 ALTER ROLE :"owner" PASSWORD :'owner_v';
 ALTER ROLE :"app" PASSWORD :'app_v';
 SELECT format('ALTER ROLE %I PASSWORD %L', v.role, v.verifier)
-  FROM (VALUES (:'insp', :'insp_v'), (:'relay', :'relay_v'), (:'purge', :'purge_v')) AS v (role, verifier)
+  FROM (VALUES (:'insp', :'insp_v'), (:'relay', :'relay_v'), (:'purge', :'purge_v'),
+               (:'monitor', :'monitor_v')) AS v (role, verifier)
  WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = v.role) \gexec
 COMMIT;
 SELECT rolname,
        CASE rolname WHEN :'su' THEN 'superuser' WHEN :'owner' THEN 'owner' WHEN :'app' THEN 'app'
-                    WHEN :'relay' THEN 'relay' WHEN :'purge' THEN 'purge' ELSE 'inspector' END,
+                    WHEN :'relay' THEN 'relay' WHEN :'purge' THEN 'purge'
+                    WHEN :'monitor' THEN 'monitor' ELSE 'inspector' END,
        rolpassword = CASE rolname WHEN :'su' THEN :'su_v' WHEN :'owner' THEN :'owner_v'
                                   WHEN :'app' THEN :'app_v' WHEN :'relay' THEN :'relay_v'
-                                  WHEN :'purge' THEN :'purge_v' ELSE :'insp_v' END
-  FROM pg_authid WHERE rolname IN (:'su', :'owner', :'app', :'insp', :'relay', :'purge') ORDER BY 2;
+                                  WHEN :'purge' THEN :'purge_v' WHEN :'monitor' THEN :'monitor_v' ELSE :'insp_v' END
+  FROM pg_authid WHERE rolname IN (:'su', :'owner', :'app', :'insp', :'relay', :'purge', :'monitor') ORDER BY 2;
 SQL
 """
 
@@ -301,15 +309,17 @@ def apply_to_cluster(t: Target, cfg: dict[str, str]) -> dict[str, bool]:
     env = t.env()
     env.update(ROT_SU_ROLE=cfg["POSTGRES_SUPERUSER"], ROT_OWNER_ROLE=cfg["REVENUEOS_OWNER_USER"],
                ROT_APP_ROLE=cfg["REVENUEOS_APP_USER"], ROT_INSP_ROLE=INSPECTOR_ROLE,
-               ROT_RELAY_ROLE=RELAY_ROLE, ROT_PURGE_ROLE=PURGE_ROLE,
+               ROT_RELAY_ROLE=RELAY_ROLE, ROT_PURGE_ROLE=PURGE_ROLE, ROT_MONITOR_ROLE=MONITOR_ROLE,
                ROT_SU_V=scram_verifier(cfg["POSTGRES_SUPERUSER_PASSWORD"]),
                ROT_OWNER_V=scram_verifier(cfg["REVENUEOS_OWNER_PASSWORD"]),
                ROT_APP_V=scram_verifier(cfg["REVENUEOS_APP_PASSWORD"]),
                ROT_INSP_V=scram_verifier(cfg["REVENUEOS_INSPECTOR_PASSWORD"]),
                ROT_RELAY_V=scram_verifier(cfg["REVENUEOS_RELAY_PASSWORD"]),
-               ROT_PURGE_V=scram_verifier(cfg["REVENUEOS_PURGE_PASSWORD"]))
+               ROT_PURGE_V=scram_verifier(cfg["REVENUEOS_PURGE_PASSWORD"]),
+               ROT_MONITOR_V=scram_verifier(cfg["REVENUEOS_MONITOR_PASSWORD"]))
     names = ["ROT_SU_ROLE", "ROT_OWNER_ROLE", "ROT_APP_ROLE", "ROT_INSP_ROLE", "ROT_RELAY_ROLE", "ROT_PURGE_ROLE",
-             "ROT_SU_V", "ROT_OWNER_V", "ROT_APP_V", "ROT_INSP_V", "ROT_RELAY_V", "ROT_PURGE_V"]
+             "ROT_MONITOR_ROLE",
+             "ROT_SU_V", "ROT_OWNER_V", "ROT_APP_V", "ROT_INSP_V", "ROT_RELAY_V", "ROT_PURGE_V", "ROT_MONITOR_V"]
     cmd = [*t.compose, "exec", "-T"]
     for n in names:
         cmd += ["-e", n]  # name only: the value is taken from this process's environment, never argv
@@ -364,10 +374,10 @@ def main(argv: list[str] | None = None) -> int:
         check_env_file(env_file)
         env_text = env_file.read_text()
         cfg = parse_env(env_text)
-        for k in S02_PW_KEYS:
+        for k in LATER_PW_KEYS:
             cfg.setdefault(k, "")
         for k in ("REVENUEOS_ENV", "POSTGRES_SUPERUSER", "REVENUEOS_OWNER_USER", "REVENUEOS_APP_USER",
-                  "REVENUEOS_DB", "REVENUEOS_TEST_DB", *(k for k in PW_KEYS if k not in S02_PW_KEYS)):
+                  "REVENUEOS_DB", "REVENUEOS_TEST_DB", *(k for k in PW_KEYS if k not in LATER_PW_KEYS)):
             if not cfg.get(k):
                 raise Refused(f"{k} is not set in the env file")
         if cfg["REVENUEOS_ENV"] != "local":
@@ -376,7 +386,7 @@ def main(argv: list[str] | None = None) -> int:
             if not IDENT.fullmatch(cfg[k]):
                 raise Refused(f"{k} is not a safe identifier")
         if len(role_key_map(cfg)) != len(PW_KEYS):
-            raise Refused("superuser, owner, app, inspector, relay and purge must be six different roles")
+            raise Refused("superuser, owner, app, inspector, relay, purge and monitor must be seven different roles")
         port = target.verify(cfg)
 
         pending = env_file.with_name(env_file.name + ".rotate-pending")
@@ -398,7 +408,7 @@ def main(argv: list[str] | None = None) -> int:
         say("roles updated in one transaction over the container Unix socket (SCRAM verifiers only): "
             + ", ".join(f"{k}={'stored' if v else 'MISMATCH'}" for k, v in stored.items())
             + "".join(f"; {name} role absent (not provisioned), skipped"
-                      for name in ("inspector", "relay", "purge") if name not in stored))
+                      for name in ("inspector", "relay", "purge", "monitor") if name not in stored))
         os.replace(pending, env_file)
         os.chmod(env_file, 0o600)
         say(f"{env_file.name}: {len(rotated)} password(s) rotated, DSN lines re-derived, mode 600")
@@ -412,6 +422,8 @@ def main(argv: list[str] | None = None) -> int:
             checks.append(("relay", RELAY_ROLE, "REVENUEOS_RELAY_PASSWORD", new_cfg["REVENUEOS_DB"]))
         if "purge" in stored:
             checks.append(("purge", PURGE_ROLE, "REVENUEOS_PURGE_PASSWORD", new_cfg["REVENUEOS_DB"]))
+        if "monitor" in stored:
+            checks.append(("monitor", MONITOR_ROLE, "REVENUEOS_MONITOR_PASSWORD", new_cfg["REVENUEOS_DB"]))
         failed = [k for k, v in stored.items() if not v]
         for label, user, key, db in checks:
             res_new = tcp_login(port, user, new_cfg[key], db)

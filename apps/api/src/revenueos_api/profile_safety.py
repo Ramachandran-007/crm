@@ -8,9 +8,10 @@ every profile. Checks, in this order (the first failing one is reported):
    ``pilot``, ``production``. Unset or empty means ``production`` (§1.1 check 4, D-12, Q-64 (ADR-Q5)).
 2. ``inspector_url`` - ``REVENUEOS_INSPECTOR_DATABASE_URL`` is present (even empty) outside
    local/test (§1.1 check 1, D-06). Only its presence is checked; the API never connects with it.
-2a. ``relay_or_purge_url`` - ``REVENUEOS_RELAY_DATABASE_URL`` or ``REVENUEOS_PURGE_DATABASE_URL``
-   is present (even empty), in EVERY profile (S02_DB_RELAY_DESIGN.md §1.6, D-27): no process gets
-   a string it does not need. Only presence is checked; the value is never read.
+2a. ``relay_or_purge_url`` - ``REVENUEOS_RELAY_DATABASE_URL``, ``REVENUEOS_PURGE_DATABASE_URL`` or,
+   from S03, ``REVENUEOS_MONITOR_DATABASE_URL`` is present (even empty), in EVERY profile
+   (S02_DB_RELAY_DESIGN.md §1.6, D-27, D-53): no process gets a string it does not need. Only
+   presence is checked; the value is never read. The check keeps its S02 name.
 3. ``fault_inject`` - ``REVENUEOS_FAULT_INJECT`` is present (even empty) and the profile is not
    ``test``; or, in ``test``, names an unsupported fault point (§1.1 check 3, D-12).
 4. ``synthetic_key`` - outside local/test the loaded verification key's fingerprint equals the

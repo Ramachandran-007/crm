@@ -1,0 +1,186 @@
+# DRAFT — not evidence of a gate.
+import json as _j
+HEAD = """# S03 evidence map: rows, changed S02 rows, exit criteria (DRAFT)
+
+Scratch file, not a gate record. Nothing here says PASS for a row: that needs a run on the final commit.
+
+**Basis.** `docs/security/S03_SECURITY_TEST_LIST.md` v1.9 (59 rows, 9 deferred) against the tests in the working tree of 2026-12-26 (HEAD 2c8f747 plus QA's changes that are not committed). Each test was read against the text of its row. Test IDs come from `pytest --collect-only`; `check_rows.py` compares them with JUnit files.
+
+**Checked against (2026-12-26).** gate-fi base (190 passed) and s03 (93 passed), both from the run that started about 08:10 UTC on the uncommitted tree: every ID found and passed, except the new mutation test of row 04, which is younger than the run. gate-s01: the last full run (07:05 UTC, 2314 passed, 3 excluded) is older than the tests of `test_s03_replay.py` and `test_s03_histscan.py` and the new ones of `test_s03_source_checks.py` and `test_check_migrations_reviewed.py`. **All runs on the commit are still needed; `check_rows.py` must then exit 0.**
+
+**Runs.** `gate-s01`: `make gate-s01`, `build/gate-s01/s01-gate-junit.xml`. `gate-fi-base`: part 1, `make gate-fi-base`, `build/gate-fi/base/fi-junit.xml`. `gate-fi-s03`: part 2, `make gate-fi-s03`, `build/gate-fi/s03/fi-junit.xml`. `static`: the hosted job; its checks on the real tree have no test ID, only a log. `tests/ci` runs in `gate-s01` and again in `static`. Hosted `db-tests` also runs the suites of `packages/orchestrator` and `apps/workers`; since today's change of the Makefile each suite writes `build/test/<suite>-junit.xml` (section 7).
+
+**Words.** FULL: QA's tests cover every part of the row. PARTLY: a named part has no such test. "Small" means only a detail is missing. NO TEST: the proof is the output of a job, or missing. xN is the number of testcases. Per A-14 a test of the implementer does not count where the list asks for QA's; such tests are named as "implementer"."""
+def RESULT(c):
+    p = [r for r, v in sorted(ROWS.items()) if v[1].startswith("PARTLY")]; n = [r for r, v in sorted(ROWS.items()) if v[1].startswith("NO TEST")]
+    return f"\n**Result.** {len(ROWS)} rows due: {len(ROWS)-len(p)-len(n)} FULL, {len(p)} PARTLY ({', '.join(p)}), {len(n)} NO TEST ({', '.join(n)}). 9 DEFERRED. MUT: the reviewer's own run is missing for all 12 rows (section 2).\n"
+F, P, PS = "FULL", "PARTLY", "PARTLY (small)"
+IMPL = "`tests/ci/test_s03_source_checks.py` was written by the implementer of the checks (S03-T7b); its own header leaves it for QA to take over. Until QA has reviewed or taken it over, A-14 is not met. No test has the marker of this row."
+NEW04 = [f"sch:{n}" for n in ("test_without_the_membership_check_an_unsafe_monitor_role_is_accepted",) if f"{S['sch']}::{n}" in cases]
+ROWS = {
+"01": ("EXIT, MUT", F, ["sec:test_catalog_after_0004_is_exactly_the_reviewed_one", "sch:test_catalog_checks_name_each_change"], "QA's mutations are in the second test."),
+"02": ("EXIT", F, ["sec:test_app_role_adds_operations_and_changes_none"], "—"),
+"03": ("GATE group", F, ["sch:test_without_the_role_the_database_stays_at_0003", "sch:test_downgrade_refuses_to_lose_an_s03_fact", "sch:test_clean_downgrade_leaves_exactly_0003", "mig:test_the_repository_migrations_are_clean", "mig:test_one_changed_byte_of_a_reviewed_migration_is_found", "mig:test_a_missing_reviewed_migration_is_found", "mig:test_anything_else_in_the_versions_folder_is_found", "mig:test_python_s_own_cache_folder_is_no_finding"], "The check pins the bytes of all four migrations since today (section 8). Its 15 new self-tests were not written by QA; the reviewer or QA must look at them (A-14)."),
+"04": ("MUT", F if NEW04 else PS, ["sch:test_an_unsafe_monitor_role_is_refused"] + NEW04, "QA's mutation test: section 8." if NEW04 else "Expected results: all covered. The mutation of the row (membership check dropped) is in no test yet. QA has a patch (`s03_gate/patch/row04.patch`), run on an own stack: 15 passed."),
+"05": ("EXIT, MUT", F, ["sch:test_monitor_reads_only_its_columns_of_every_tenant", "sch:test_monitor_sees_rows_only_through_its_policy"], "—"),
+"06": ("EXIT", F, ["sch:test_monitor_writes_nothing", "sch:test_no_login_role_creates_a_large_object"], "—"),
+"07": ("EXIT", F, ["sch:test_the_monitor_policies_change_nothing_for_the_other_roles", "rls:test_rls_catalog", "rr:test_relay_cannot_read_business_data", "rr:test_published_rows_are_out_of_reach_and_publishing_cannot_be_backdated"], "The last three are the S01 and S02 rows that must still pass."),
+"08": ("GATE group", F, ["mon:test_the_monitor_holds_its_own_string_only"], "—"),
+"09": ("EXIT, MUT", F, ["kill:test_w1_w3_a_killed_activity_has_one_effect", "act:test_the_key_is_what_makes_a_second_run_harmless"], "QA's mutation test is new (section 8). Own run of the mutation (`ON CONFLICT` and the check removed) against the kill tests: `after_commit` 3 failed, `before_commit` 3 passed."),
+"10": ("EXIT, MUT", F, ["act:test_a_refused_operation_leaves_no_key"], "`fail_goal` with an old version on an overdue goal is new (section 8). QA's mutation (key kept) covers `start_planning` only."),
+"11": ("EXIT", F, ["act:test_no_activity_crosses_tenants"], "—"),
+"12": ("GATE group", F, ["act:test_a_workflow_id_that_does_not_match_does_nothing"], "—"),
+"13": ("EXIT", F, ["kill:test_a_late_attempt_finds_the_key", "kill:test_w6_a_committed_command_stops_the_next_effect"], "The answer `repeated` of the late attempt is lost in Temporal; a trigger that counts committed tries shows it instead."),
+"14": ("GATE group", F, ["act:test_a_suspended_tenants_goals_do_nothing", "act:test_a_suspension_before_the_transaction_stops_the_effect"], "\"Within the read period\" is not timed; the test only waits for it."),
+"15": ("GATE group", F, ["act:test_effects_only_from_their_own_state"], "—"),
+"16": ("GATE group", F, ["act:test_effects_only_from_their_own_state"], 'The old versions are new (section 8).'),
+"17": ("MUT", F, ["act:test_only_an_open_goal_fails_and_only_by_its_deadline", "act:test_seconds_left_is_rounded_up_on_database_time", "act:test_the_worker_hosts_clock_decides_nothing", "act:test_the_two_mutations_of_the_deadline_rule"], "Both mutations of the row are in the last test."),
+"18": ("EXIT", F, ["src:test_states_every_path_that_writes_a_status_is_one_of_three", "src:test_states_that_a_goal_can_reach", "act:test_a_goal_paused_before_its_plan_is_planned_after_the_resume", "kill:test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated"], "The scan of the code paths is new and QA's own (section 8)."),
+"19": ("GATE group", F, [*src_writer], 'The self-tests were written by the implementer (T7b); QA has taken them over and reviewed them (header of the file, 2026-12-26). On the real tree: `make scan-one-writer` in `static` (log only).'),
+"20": ("GATE group", F, ["act:test_only_an_open_goal_fails_and_only_by_its_deadline", "act:test_the_worker_hosts_clock_decides_nothing"], "The second test checks the event's time with a worker clock one day ahead since today (section 8)."),
+"21": ("GATE group", F, [*src_imports], 'The self-tests were written by the implementer (T7b); QA has taken them over and reviewed them (header of the file, 2026-12-26). On the real tree: `make scan-source` in `static` (log only).'),
+"22": ("GATE group", F, ["proc:test_the_content_of_a_signal_is_not_used", "proc:test_a_suspended_tenant_with_a_passed_deadline_makes_no_loop"], 'The 10 minutes are not waited for: the history shows one open timer of 3600 s and nothing else under way.'),
+"23": ("EXIT, MUT", F, ["rel:test_a_flooded_workflow_harms_only_itself", "rel:test_a_thousand_signals_lose_no_state", "rel:test_the_sorting_is_what_serves_the_others"], '"Continue as new happens" is asserted since today (section 8).'),
+"24": ("GATE", F, ["rep:test_every_history_replays", "rep:test_an_incompatible_change_fails_for_every_history_and_a_patched_one_passes", "rep:test_a_changed_history_does_not_replay", *src_hist], 'The self-tests `test_history_*` were taken over by QA (row 19). On the real tree: `make scan-source REQUIRE_BASE=1` in `static` (log only).'),
+"25": ("EXIT", F, ["kill:test_w10_technical_trouble_never_fails_a_goal"], "—"),
+"26": ("EXIT", F, ["kill:test_w6_a_committed_command_stops_the_next_effect"], "—"),
+"27": ("GATE group", F, ["kill:test_a_reset_repeats_no_effect"], "—"),
+"28": ("GATE group", F, ["kill:test_an_outside_stop_loses_no_goal"], "—"),
+"29": ("GATE group", F, ["proc:test_queries_change_nothing_and_there_is_no_update"], "—"),
+"30": ("EXIT, MUT", F, ["rel:test_exactly_the_live_consumer"], "—"),
+"31": ("MUT", F, ["rel:test_only_the_live_and_the_retired_consumer_count_for_the_version_before"], "—"),
+"32": ("EXIT", F, ["kill:test_w9_an_outage_quarantines_nothing", "rel:test_the_database_lost_during_a_delivery_costs_one_attempt", "rel:test_the_pause_grows_to_60_s_and_no_further"], '"Away before a claim" with unchanged attempts and the limit of 60 s are new (section 8).'),
+"33": ("EXIT, MUT", F, ["rel:test_an_outage_gives_the_batch_back", "rel:test_a_refusal_delays_one_event", "rel:test_already_started_is_success", "rel:test_the_sorting_is_what_serves_the_others"], '—'),
+"34": ("GATE group", F, ["rel:test_no_transaction_is_open_during_the_call", "rel:test_the_hard_limit_ends_the_call_after_4_s"], "—"),
+"35": ("EXIT", F, ["kill:test_w5_relay_killed_between_the_parts"], "—"),
+"36": ("GATE group", F, ["rel:test_an_event_after_the_end_of_its_workflow", "mon:test_a_goal_with_a_quarantined_event_is_not_started"], "—"),
+"37": ("EXIT", F, ["kill:test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated"], "—"),
+"38": ("GATE group", PS, ["s2p:test_relay_refuses_an_unsound_role_or_schema"], "The test is the permanent rule. The one-time probe was run twice on 2026-12-26, by QA with a control (08:35 UTC) and by me (08:02 UTC): the relay of `86fc247` at 0004 ends with exit 3 and `role differs from the catalog`, nothing changed; at 0003 it works. **Command and output (`s03_gate/row38/`) must still go into the S03 evidence log.**"),
+"39": ("EXIT", F, ["mon:test_every_finding_once_and_only_reads_and_starts", "mon:test_exit_codes"], "—"),
+"40": ("GATE group", F, ["kill:test_w4b_the_server_loses_everything", "kill:test_w12_the_monitor_dies_between_describe_and_start"], "—"),
+"41": ("EXIT, MUT", F, ["mon:test_a_foreign_workflow_under_a_goals_id"], "—"),
+"42": ("GATE group", F, ["mon:test_every_finding_once_and_only_reads_and_starts"], "—"),
+"43": ("GATE group", F, ["mon:test_every_finding_once_and_only_reads_and_starts"], "In place of the \"connection log\": images of the tables before and after, and the role that cannot write (row 06)."),
+"44": ("EXIT", F, ["proc:test_nothing_in_temporal_carries_authority", "kill:test_an_outside_stop_loses_no_goal"], "\"A terminated workflow is started again\" is in the second test."),
+"45": ("GATE group", F, ["proc:test_only_a_loopback_temporal_and_a_local_profile"], "—"),
+"46": ("GATE group", F, ["proc:test_every_process_holds_only_its_own_strings"], "—"),
+"47": ("EXIT", F, ["proc:test_no_content_reaches_a_history_or_a_log", "scan:test_the_recorded_histories_pass", "scan:test_the_scan_finds"], '**HISTSCAN had a fault until today: it never looked into a payload (section 8). Only runs after 07:39 UTC count for this row.**'),
+"48": ("GATE", F, ["proc:test_the_server_never_learns_the_name_of_this_computer", "scan:test_the_recorded_histories_pass", "scan:test_the_scan_finds", *src_hist], 'The check of the committed files: self-tests taken over by QA (row 19).'),
+"49": ("GATE group", F, ["proc:test_no_content_reaches_a_history_or_a_log"], "The keys of the log are checked to be inside the allowlist, not equal to it."),
+"50": ("GATE group", F, ["proc:test_only_the_grpc_port_is_published", "src:test_compose_ports_each_rule_can_fail"], 'No request is sent to the UI port; the published ports are read from Docker.'),
+"51": ("EXIT", F, ["proc:test_connections_of_the_four_processes", "s2p:test_no_egress_and_no_listener", "src:test_no_outbound_scans_the_source_of_every_member", "src:test_no_outbound_default_targets_name_every_member"], 'The self-tests for the new targets were taken over by QA (row 19).'),
+"52": ("GATE group", "NO TEST", [], "Proof is job output: `uv lock --check` and `make scan-pins` (`static`), `make scan-deps` (`dependency-audit`). Licences: review §6. The gate record must name the hosted run."),
+"53": ("EXIT", F, ["kill:test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated", "kill:test_w4_the_server_comes_back_with_its_data", "kill:test_w4b_the_server_loses_everything", "kill:test_w1_w3_a_killed_activity_has_one_effect", "kill:test_w2_a_new_workflow_worker_repeats_no_step", "kill:test_w5_relay_killed_between_the_parts", "kill:test_w9_an_outage_quarantines_nothing"], 'API and monitor are killed too, and the steps of all goals are counted, since today (section 8). The Temporal outage in this run is short; long ones are in row 32.'),
+"54": ("EXIT", F, ["kill:test_w2_a_new_workflow_worker_repeats_no_step"], "—"),
+"55": ("GATE", F, ["mig:test_each_widening_of_0004_is_found"], 'New (section 8). Checked before with a probe of my own: exit 1, all four named.'),
+"56": ("GATE group", F, [*src_imports], 'The self-tests were written by the implementer (T7b); QA has taken them over and reviewed them (header of the file, 2026-12-26). On the real tree: `make scan-source` in `static` (log only).'),
+"57": ("GATE group", "NO TEST", [], "Proof is job output: `make scan-secrets` (`secret-scan`), as in S02. The gate record must name the hosted run and say that no allowlist entry was added."),
+"65": ("EXIT, MUT", F, ["rel:test_twenty_refusals_do_not_quarantine_and_four_crashes_do", "rel:test_refusals_and_crashes_in_turn", "rel:test_plain_fail_would_quarantine_a_refused_event"], "The monitor's limit of 1 h is shortened here."),
+"67": ("EXIT", F, ["mon:test_a_workflow_that_stands_still_is_reported", "mon:test_an_input_that_cannot_be_decoded_is_reported"], "(b) runs with a shortened limit."),
+}
+MUT = """
+## 2. MUT rows
+
+List §7 rule 6: the reviewer runs each mutation on a throwaway stack before the S03 exit. `docs/evidence/S03_SECURITY_REVIEW.md` has no such run today.
+
+| Row | QA's own mutation in a test | Reviewer's run |
+|---|---|---|
+| 01 | yes (`test_catalog_checks_name_each_change`) | missing |
+| 04 | @M04@ | missing |
+| 05 | yes (`test_monitor_sees_rows_only_through_its_policy`) | missing |
+| 09 | yes, since today (`test_the_key_is_what_makes_a_second_run_harmless`) | missing |
+| 10 | yes, for `start_planning` only | missing |
+| 17 | yes, both | missing |
+| 23, 33 | yes, one test (`test_the_sorting_is_what_serves_the_others`) | missing |
+| 30 | yes | missing |
+| 31 | yes | missing |
+| 41 | yes | missing |
+| 65 | yes (`test_plain_fail_would_quarantine_a_refused_event`) | missing |
+"""
+DEFERRED = """
+## 3. Deferred rows (list §4.10)
+
+| Row | What | Due |
+|---|---|---|
+| 58 | Own role and string for the activity worker; the relay holds no app string | first non-local deployment |
+| 59 | Temporal with login, TLS, own namespace, one credential per process | S10 |
+| 60 | One delivery row per subscribed consumer | before a second consumer |
+| 61 | Heartbeat of the monitor; alerts leave the host | S10 |
+| 62 | The monitor's Temporal credential may only start `GoalWorkflow` | with row 59 |
+| 63 | Fairness of retries per tenant | before the pilot profile |
+| 64 | Heartbeat for long activities; cancel of external operations in flight | S04; S07 |
+| 66 | Audit of the Rust crates inside `temporalio` | first non-local deployment |
+| 68 | An activity refuses a goal with a quarantined event | S04, before the first real effect |
+"""
+_old = collections.defaultdict(list)
+for _l in re.search(r"^```jsonl\n(.*?)^```", Path("docs/evidence/s02_gate_0dd9632/ROWS.md").read_text(), re.S | re.M).group(1).splitlines():
+    _w, _r, _i = _j.loads(_l); _n = "id:" + _i.split("[")[0]
+    if _n not in _old[_w]: _old[_w].append(_n)
+S02 = {
+"01": (F, _old["01"] + ["sec:test_catalog_after_0004_is_exactly_the_reviewed_one"], "Widened by S03-SEC-01."),
+"30": (F, _old["30"], "Re-issued: 13 applied, 2 no change, 15 refused."),
+"31": (F, _old["31"], "Re-issued: a goal paused in `accepted` resumes; `awaiting_approval` and `blocked` stay refused; a supervisor gets 403."),
+"40": (F, _old["40"], "Re-issued: NEG-36 and the last case use a goal in `accepted`."),
+"44": (F, _old["44"], "Re-issued: `M-7` is applied."),
+**{n: (F, _old[n], "Runs with `workflow_starter`." + {"49": " Kill point `relay_kill_after_signal` is new.", "51": " Also S03-SEC-39."}.get(n, "")) for n in ("45", "46", "47", "48", "49", "50", "51", "52", "53")},
+"54": (F, _old["54"] + ["proc:test_no_content_reaches_a_history_or_a_log"], "Workers and monitor: S03-SEC-49."),
+"55": (F, _old["55"] + ["proc:test_connections_of_the_four_processes"], "Workers and monitor: S03-SEC-51."),
+"56": (F, _old["56"] + ["mig:test_each_widening_of_0004_is_found"], "Widened by S03-SEC-55."),
+"57": ("NO TEST", [], "Widened by S03-SEC-57: output of `make scan-secrets`."),
+}
+EXIT_TEXT = "Exact words: \"Kill workers mid-operation; no lost goal, repeated effects blocked\". Deliverable: \"Synthetic goal runs through durable workflow\". The mapping to W cases is design §12.1."
+EXIT = {
+"Kill workers mid-operation": (F, ["kill:test_w1_w3_a_killed_activity_has_one_effect", "kill:test_w2_a_new_workflow_worker_repeats_no_step", "kill:test_a_late_attempt_finds_the_key"], "W1, W2, W3: activity worker killed at three points of three operations; workflow worker killed."),
+"No lost goal": (F, ["kill:test_w4_the_server_comes_back_with_its_data", "kill:test_w4b_the_server_loses_everything", "kill:test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated", "kill:test_w9_an_outage_quarantines_nothing", "kill:test_an_outside_stop_loses_no_goal"], "W4, W4b, W8, W9, W11."),
+"Repeated effects blocked": (F, ["kill:test_w1_w3_a_killed_activity_has_one_effect", "kill:test_w4b_the_server_loses_everything", "kill:test_w5_relay_killed_between_the_parts", "kill:test_a_reset_repeats_no_effect"], "W1, W3, W4b, W5. The reviewer's mutation of row 09 is still due."),
+"Synthetic goal runs through durable workflow": (F, ["kill:test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated", "id:tests/ci/test_demo_s03.py"] if False else ["kill:test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated"], "`make demo-s03` on the final commit is needed too (review §22 has a run that ended with \"DEMO RESULT: PASS\")."),
+}
+TAIL = """
+## 6. Needed in the gate record besides the tests (list §7 rule 9 and others)
+
+- Monitor `--once` with exit 0 after the kill tests; `held_events.sql` with 0 rows; history file check; replay of all histories.
+- The reviewer's own run of the EXIT rows on the committed SHA, and of the 12 MUT rows.
+- The reviewer's approval of the floor for part `s03` and of every changed floor.
+- Output of the jobs for rows 52 and 57, `make scan-source` and `make scan-one-writer`; the probe of row 38.
+- That no time-skipping server was used, and which rulings of D-53 to D-60 were used. OD-1 to OD-11 are defaults, not rulings.
+
+## 7. Tests of the implementers (additional, not proof under A-14)
+
+JUnit: `build/test/<suite>-junit.xml` (uploaded by hosted `db-tests`), from the first run after today's change of the Makefile.
+
+| Suite | Rows it touches |
+|---|---|
+| `packages/orchestrator/tests/test_activities_db.py` | 10 to 17. `test_a_decision_on_an_old_version_is_refused` x2 asks an old version too |
+| `packages/orchestrator/tests/test_workflow_db.py`, `test_crash_db.py`, `test_failures_unit.py` | 09, 13, 22, 23, 25 to 29, 47, 54. `test_a_flood_of_signals_costs_one_read_a_second_and_continues_as_new` asserts it too, with a lowered limit of the server |
+| `packages/orchestrator/tests/test_replay.py` | 24, 48 |
+| `apps/workers/tests/test_relay_temporal_db.py`, `test_workers_unit.py`, `test_worker_processes_db.py` | 23, 30 to 36, 45, 46, 65 |
+| `apps/workers/tests/test_monitor_db.py` | 08, 36, 39 to 43, 67 |
+| `packages/persistence/tests/test_s03_monitor_db.py` | 01 to 07 |
+| `tests/contract/test_contracts_s03.py` (in gate-s01; written with the contract package, T1) | 18, 20, 47 |
+
+## 8. Found with the first version of this table (2026-12-26, 07:39 UTC), and its state
+
+"Probe": the test ran against a program with one thing changed. All probes ran on an own throwaway stack.
+
+| Row | What was missing | Shown by | State |
+|---|---|---|---|
+| 47, 48 | HISTSCAN never looked into a payload: repeated fields of protobuf have no `__iter__`. Fields and sizes were never checked | A changed history gave no finding | Closed by QA, with 12 tests |
+| 47 | Marker not in SQL parameters; a scan of nothing passed; histories lost with the server's volume were not scanned | Reading | Closed by QA |
+| 55 | No test at all | Reading | Closed by QA, 4 cases |
+| 10 | `fail_goal` with an old version | Probe without the version check for `goal.failed`: 11 passed | Closed by QA; the same probe now fails |
+| 16 | `start_planning` with an old version | Probe that accepts old versions: 11 passed | Closed by QA; the same probe now fails |
+| 20 | Event time never told apart from the worker's clock | Probe with the worker's clock: 21 passed | Closed by QA; the same probe now fails |
+| 23 | Continue as new did not happen: one run after 1000 signals | Probe that counts the runs | Closed by QA: 5000 signals, and two runs asserted |
+| 53 | API and monitor were not killed; attempts not counted with 50 goals | Reading | Closed by QA |
+| 32 | Attempts at a database outage before a claim; the limit of 60 s | Reading | Closed by QA |
+| 18 | No scan of the paths that write `status` | Reading | Closed by QA, 2 tests |
+| 09 | No mutation | Reading | Closed by QA, 1 test |
+| 19, 21, 24, 48, 56 | Self-tests of the implementer only | Header of the file | Taken over by QA |
+| 22 | 20 s instead of 10 minutes | Reading | Closed by QA |
+| 03 | 0002 not pinned | A changed copy: 0 findings | Closed: all four are pinned, 15 cases |
+| 04 | No mutation | Reading | @S04@ |
+| 38 | The probe of the relay of `86fc247` is not recorded | Search in `docs/` | Probe run, exit 3; **recording it is open** |
+"""
+
+TAIL = TAIL.replace("@S04@", "Closed by QA, 3 cases" if NEW04 else "**Open**: patch handed to QA")
+MUT = MUT.replace("@M04@", "yes (`test_without_the_membership_check_an_unsafe_monitor_role_is_accepted`)" if NEW04 else "**none** yet")

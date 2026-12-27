@@ -27,7 +27,9 @@ from revenueos_contracts import (
     GoalCreateV1,
     GoalEventPageV1,
     GoalReadV1,
+    GoalRef,
     IndustryPackManifestV1,
+    Snapshot,
     error_code_for_validation,
     parse_json_strict,
 )
@@ -101,6 +103,8 @@ EXAMPLE_MODELS: dict[str, type[BaseModel]] = {
     "goal_event_page": GoalEventPageV1,
     "audit_record": AuditRecordV1,
     "event": EventEnvelopeV1,
+    "goal_ref": GoalRef,
+    "goal_snapshot": Snapshot,
     "error": ErrorV1,
     "approval_request": ApprovalRequestV1,
     "approval_decision": ApprovalDecisionV1,
@@ -177,6 +181,8 @@ def test_examples_cover_required_cases() -> None:
                      "goal_command.valid.json", "goal_command.invalid.reason_not_allowed.json",
                      "goal_command_result.applied.json", "goal_command_result.no_change.json",
                      "event.goal_paused.json", "event.goal_resumed.json", "event.goal_cancelled.json",
+                     "goal_command_result.resumed_to_accepted.json", "goal_ref.json", "goal_snapshot.json",
+                     "event.goal_planning_started.json", "event.goal_failed.json",
                      "goal_event_page.json", "audit_record.applied.json", "audit_record.refused.json"):
         assert required in names
     for code in ErrorCode:
@@ -214,7 +220,7 @@ def test_committed_schemas_up_to_date() -> None:
 def test_export_writes_valid_json(tmp_path: Path) -> None:
     subprocess.run([sys.executable, str(SCRIPT), "--out", str(tmp_path)], check=True, capture_output=True)
     files = sorted(tmp_path.glob("*.json"))
-    assert len(files) == 16  # 9 in S01, 7 added by 0.4.0
+    assert len(files) == 23  # 9 in S01, 7 added by 0.4.0, 7 by 0.5.0
     goal = json.loads((tmp_path / "goal_create.v1.json").read_text(encoding="utf-8"))
     assert goal["additionalProperties"] is False
     assert "tenant_id" not in goal["properties"]

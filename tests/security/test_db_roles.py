@@ -26,7 +26,7 @@ from ._db import (
     set_tenant,
 )
 
-from ._s02 import APP, PINNED_GRANTS, PURGE, PURGE_DSN_ENV, RELAY, RELAY_DSN_ENV, live_grants, purge_connect
+from ._s02 import APP, MONITOR, PINNED_GRANTS, PURGE, PURGE_DSN_ENV, RELAY, RELAY_DSN_ENV, live_grants, purge_connect
 from ._s02 import relay_connect, role_problems, rolled_back
 
 pytestmark = [pytest.mark.security]
@@ -201,11 +201,11 @@ def test_app_role_cannot_ddl_or_escalate(app_conn, inspector, tenant_tables, ten
 
 
 # ---------------------------------------------------------------------------
-# S01-SEC-11, -12, -13 widened to the three runtime roles (S02_SECURITY_TEST_LIST section 5)
+# S01-SEC-11, -12, -13 widened to the runtime roles (S02_SECURITY_TEST_LIST section 5; S03 list, section 5)
 # ---------------------------------------------------------------------------
 @sec(11)
 @pytest.mark.needs_db
-@pytest.mark.parametrize("role", [APP, RELAY, PURGE])
+@pytest.mark.parametrize("role", [APP, RELAY, PURGE, MONITOR])
 def test_runtime_role_attributes_memberships_ownership(inspector, role) -> None:
     """S01-SEC-11 for every runtime role: attributes incl. NOINHERIT and the connection limit, member of
     nothing, nobody is a member of it, owner of nothing."""
@@ -214,14 +214,14 @@ def test_runtime_role_attributes_memberships_ownership(inspector, role) -> None:
 
 @sec(12)
 @pytest.mark.needs_db
-@pytest.mark.parametrize("role", [APP, RELAY, PURGE])
+@pytest.mark.parametrize("role", [APP, RELAY, PURGE, MONITOR])
 def test_runtime_role_grants_are_exactly_the_reviewed_set(inspector, role) -> None:
     """S01-SEC-12 widened: the full table AND column grant set. ``has_table_privilege`` ignores column
     grants. The app role's DELETE allowlist stays empty; no role holds TRUNCATE, TRIGGER or REFERENCES;
     nothing is granted to PUBLIC or to an unknown role."""
     live = live_grants(inspector)
     assert {g for g in live if g[0] == role} == {g for g in PINNED_GRANTS if g[0] == role}
-    assert {g[0] for g in live} == {APP, RELAY, PURGE}
+    assert {g[0] for g in live} == {APP, RELAY, PURGE, MONITOR}
     assert {g for g in live if g[3] in ("DELETE", "TRUNCATE", "TRIGGER", "REFERENCES")} == {(PURGE, "goal_requests", "*", "DELETE")}
     for right, sql_text in {
         "CREATE on schema public": "SELECT has_schema_privilege(%s, 'public', 'CREATE')",
@@ -239,7 +239,7 @@ def test_relay_and_purge_cannot_ddl_or_escalate(inspector, tenant_tables, tenant
     """S01-SEC-13 for the two S02 roles: DDL, TRUNCATE, policy and role changes are 42501 on every tenant
     table; the catalog is unchanged."""
     before = _catalog_snapshot(inspector)
-    others = {APP, RELAY, PURGE, "revenueos_owner", "revenueos_qa_inspector"} - {role}
+    others = {APP, RELAY, PURGE, MONITOR, "revenueos_owner", "revenueos_qa_inspector"} - {role}
     probes: list = ["CREATE TABLE sec_probe(x int)", "CREATE TEMP TABLE sec_probe(x int)",
                     "CREATE FUNCTION sec_probe() RETURNS int LANGUAGE sql AS 'select 1'", "CREATE ROLE sec_probe",
                     f"ALTER ROLE {role} BYPASSRLS", f"ALTER ROLE {role} CONNECTION LIMIT 50"]

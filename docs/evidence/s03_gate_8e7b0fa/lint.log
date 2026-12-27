@@ -1,0 +1,5 @@
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+.venv/bin/ruff --version
+.venv/bin/ruff check .
+ruff 0.17.7
+All checks passed!

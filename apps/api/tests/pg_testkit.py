@@ -6,8 +6,8 @@ owner INSIDE the tenant's context (FORCE RLS binds the owner too): the app role 
 ``audit_log``.
 
 Needs ``REVENUEOS_APP_DATABASE_URL`` and ``REVENUEOS_MIGRATION_DATABASE_URL`` for a database named
-``revenueos_test`` at schema 0003. **Use a throwaway database:** these tests leave audit rows and
-moved goals, and the 0003 downgrade refuses while they exist (S02_DB_RELAY_DESIGN.md §2.7).
+``revenueos_test`` at schema 0004. **Use a throwaway database:** these tests leave audit rows and
+moved goals, and a downgrade refuses while they exist (S02_DB_RELAY_DESIGN.md §2.7).
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ def missing_database() -> str | None:
     """Why the integration tests cannot run, or ``None``."""
     missing = [v for v in (APP_ENV, OWNER_ENV) if not os.environ.get(v)]
     if missing:
-        return f"BLOCKED: {', '.join(missing)} not set; needs a throwaway {TEST_DB} at schema 0003"
+        return f"BLOCKED: {', '.join(missing)} not set; needs a throwaway {TEST_DB} at schema 0004"
     return None
 
 
@@ -159,7 +159,7 @@ class Database:
 
     def fixture_goal(self, tenant: uuid.UUID, status: str, *, interrupted: str | None = None, version: int = 5,
                      entered: str = "1 day") -> uuid.UUID:
-        """A goal in a state the S02 product cannot reach. It has no events."""
+        """A goal in a state the API alone cannot reach. It has no events."""
         gid = new_id()
         self.run(
             tenant,

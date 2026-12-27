@@ -28,7 +28,7 @@ from revenueos_persistence.catalog import expected_policy_expr, rls_catalog_snap
 from revenueos_persistence.role_catalog import ROLE_BOUND_POLICIES, catalog_differences
 
 S01_TENANT_TABLES = {"tenants", "goals", "goal_requests", "outbox_events"}
-TENANT_TABLES = S01_TENANT_TABLES | {"domain_events", "consumer_inbox", "audit_log"}
+TENANT_TABLES = S01_TENANT_TABLES | {"domain_events", "consumer_inbox", "audit_log", "goal_operations"}
 
 pytestmark = pytest.mark.usefixtures("migrated")
 
@@ -64,7 +64,7 @@ def test_upgrade_downgrade_upgrade_cycle(owner_dsn: str, owner_engine: Engine) -
     assert _public_tables(owner_engine) == TENANT_TABLES | {"alembic_version"}
     cur = run_migrate("current", dsn=owner_dsn)
     assert cur.returncode == 0, cur.stderr
-    assert "0003_s02_events (head)" in cur.stdout
+    assert "0004 (head)" in cur.stdout
 
     down = run_migrate("downgrade", "base", dsn=owner_dsn)
     assert down.returncode == 0, down.stderr
@@ -77,7 +77,7 @@ def test_upgrade_downgrade_upgrade_cycle(owner_dsn: str, owner_engine: Engine) -
     assert up.returncode == 0, up.stderr
     assert _public_tables(owner_engine) == TENANT_TABLES | {"alembic_version"}
     with owner_engine.connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003_s02_events"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0004"
 
 
 def test_no_sequences_and_uuid_primary_keys(owner_engine: Engine) -> None:
@@ -98,9 +98,11 @@ def test_no_sequences_and_uuid_primary_keys(owner_engine: Engine) -> None:
             ),
             {"t": sorted(TENANT_TABLES)},
         ).all()
-    # consumer_inbox: one row per tenant, consumer name and event. Every other key is one uuid.
+    # consumer_inbox: one row per tenant, consumer name and event. goal_operations: one row per tenant,
+    # goal and operation key. Every other key is one uuid.
     inbox = [("consumer_inbox", "text"), ("consumer_inbox", "uuid"), ("consumer_inbox", "uuid")]
-    assert sorted(pk_types) == sorted([(t, "uuid") for t in TENANT_TABLES - {"consumer_inbox"}] + inbox)
+    operations = [("goal_operations", "text"), ("goal_operations", "uuid"), ("goal_operations", "uuid")]
+    assert sorted(pk_types) == sorted([(t, "uuid") for t in TENANT_TABLES - {"consumer_inbox", "goal_operations"}] + inbox + operations)
 
 
 def test_rls_catalog_is_compliant(owner_engine: Engine) -> None:
@@ -203,7 +205,7 @@ def test_0002_is_reversible_and_keeps_rls_and_grants(owner_dsn: str, owner_engin
     assert at_head[0] == [] and at_head[1] == EXPECTED_APP_PRIVS
     assert _status_values(owner_engine) == contract
 
-    # 0003 -> 0002: the S01 schema with the S01 grants, exactly.
+    # 0004 -> 0002: the S01 schema with the S01 grants, exactly.
     down = run_migrate("downgrade", "0002_paused_budget", dsn=owner_dsn)
     assert down.returncode == 0, down.stderr
     at_0002 = _rls_and_grants(owner_engine, S01_APP_PRIVS)
@@ -338,6 +340,7 @@ EXPECTED_APP_PRIVS = S01_APP_PRIVS | {
     "domain_events": {"SELECT", "INSERT"},
     "consumer_inbox": {"SELECT", "INSERT"},
     "audit_log": {"INSERT"},
+    "goal_operations": {"SELECT", "INSERT"},
 }
 
 
@@ -350,10 +353,10 @@ def test_app_role_privileges_are_narrow(owner_engine: Engine) -> None:
                 if c.execute(text("SELECT has_table_privilege('revenueos_app', :t, :p)"), {"t": table, "p": p}).scalar()
             }
             assert got == expected, table
-        for role in ("revenueos_app", "revenueos_relay", "revenueos_purge"):
+        for role in ("revenueos_app", "revenueos_relay", "revenueos_purge", "revenueos_monitor"):
             may_create = text("SELECT has_schema_privilege(:r, 'public', 'CREATE')")
             assert c.execute(may_create, {"r": role}).scalar() is False, role
-        # Every table and column grant of all three roles, every policy, the receipt constraints and
+        # Every table and column grant of all four roles, every policy, the receipt constraints and
         # the role attributes. Step B needs an operator and is undone by each downgrade: not here.
         assert catalog_differences(c, purge_granted=False) == []
 
@@ -433,14 +436,15 @@ PINNED = {
     "REVENUEOS_APP_DB_ROLE": "revenueos_app",
     "REVENUEOS_RELAY_DB_ROLE": "revenueos_relay",
     "REVENUEOS_PURGE_DB_ROLE": "revenueos_purge",
+    "REVENUEOS_MONITOR_DB_ROLE": "revenueos_monitor",
 }
 
 
 @pytest.mark.parametrize("var", PINNED)
 @pytest.mark.parametrize(
     "value",
-    ["revenueos_app", "revenueos_relay", "revenueos_purge", "revenueos_owner", "revenueos_app2", "Revenueos_app",
-     "no_such_role_x", "x; drop table goals"],
+    ["revenueos_app", "revenueos_relay", "revenueos_purge", "revenueos_monitor", "revenueos_owner", "revenueos_app2",
+     "Revenueos_app", "no_such_role_x", "x; drop table goals"],
 )  # fmt: skip
 def test_migrate_refuses_another_role_name_before_connecting(var: str, value: str) -> None:
     """SR-100: no setting can send a role's rights to another role, whether that role exists or not."""

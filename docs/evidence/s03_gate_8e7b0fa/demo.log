@@ -1,0 +1,2 @@
+demo: prerequisite missing: the gate stack (project revenueos-gate) already exists: another run is using it, or an earlier one left it up. Stop it with 'make gate-down', then run 'make demo' again
+make: *** [Makefile:376: demo] Error 2

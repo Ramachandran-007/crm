@@ -71,7 +71,7 @@ def test_purge_reads_nothing_and_touches_nothing_else(keys, purge, inspector, te
     """A WHERE, a RETURNING, any SELECT, and every write on any other table: 42501."""
     tenant = tenants.a if context == "tenant_a" else None
     before = inspector.table_counts()
-    tables = ("goals", "tenants", "outbox_events", "domain_events", "consumer_inbox", "audit_log", "alembic_version")
+    tables = ("goals", "tenants", "outbox_events", "domain_events", "consumer_inbox", "audit_log", "goal_operations", "alembic_version")
     probes = ["DELETE FROM goal_requests WHERE expires_at <= now()", "DELETE FROM goal_requests WHERE tenant_id IS NOT NULL",
               "DELETE FROM goal_requests RETURNING id", "SELECT 1 FROM goal_requests", "SELECT count(*) FROM goal_requests",
               "SELECT * FROM goal_requests", "UPDATE goal_requests SET response_status = 200", "TRUNCATE goal_requests",

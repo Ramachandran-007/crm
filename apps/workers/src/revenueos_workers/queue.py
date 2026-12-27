@@ -86,6 +86,12 @@ _ACKNOWLEDGE_SQL = _on_my_claim("published_at = now(), delivered_by = :consumer,
 _FAIL_SQL = _on_my_claim(
     "last_error_code = :code, next_attempt_at = now() + make_interval(secs => CAST(:wait_s AS double precision))"
 )
+# A refusal by the workflow service is counted, but never up to the limit that the sweep stops at. After the
+# next claim the event has at most 5 attempts, so four claims in a row that never end still reach 8 (SR-116).
+_REFUSE_SQL = _on_my_claim(
+    "attempts = LEAST(attempts, 4), last_error_code = :code,"
+    " next_attempt_at = now() + make_interval(secs => CAST(:wait_s AS double precision))"
+)
 _QUARANTINE_SQL = _on_my_claim("last_error_code = :code, quarantined_at = now(), quarantine_reason = :reason")
 _GIVE_BACK_SQL = _on_my_claim("attempts = attempts - 1")
 
@@ -159,11 +165,15 @@ class OutboxQueue:
     def fail(self, claim: Claim, code: str) -> bool:
         return self._update_mine(_FAIL_SQL, claim, code=code, wait_s=self._settings.backoff_seconds(claim.attempts))
 
+    def refuse(self, claim: Claim, code: str) -> bool:
+        """The event waits and is tried again for as long as it takes. It is never quarantined for this."""
+        return self._update_mine(_REFUSE_SQL, claim, code=code, wait_s=self._settings.refusal_wait(claim.attempts) / 1000)
+
     def quarantine(self, claim: Claim, reason: str, code: str) -> bool:
         return self._update_mine(_QUARANTINE_SQL, claim, reason=reason, code=code)
 
     def give_back(self, claim: Claim) -> bool:
-        """Undo a claim whose delivery never started (design 10.4)."""
+        """Undo a claim whose delivery never started, or found a service away (design 10.4, S03 design 2.4)."""
         return self._update_mine(_GIVE_BACK_SQL, claim)
 
     def sweep(self) -> list[Swept]:

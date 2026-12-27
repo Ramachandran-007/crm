@@ -17,11 +17,15 @@ from pydantic import TypeAdapter
 from revenueos_contracts import columns, events, goals, idempotency, lifecycle
 from revenueos_contracts._base import OpaqueId
 
+from revenueos_persistence import role_catalog
+
 PKG = Path(__file__).resolve().parents[1] / "src" / "revenueos_persistence"
 MIGRATIONS = PKG / "migrations"
 M0001 = MIGRATIONS / "versions" / "0001_a07_tenant_tables_rls.py"
 M0002 = MIGRATIONS / "versions" / "0002_goal_status_paused_budget.py"
 M0003 = MIGRATIONS / "versions" / "0003_s02_events.py"
+M0004 = MIGRATIONS / "versions" / "0004_s03_operations.py"
+S03_RULINGS = Path(__file__).resolve().parents[3] / "docs" / "decisions" / "S03-ratified.md"
 
 
 def _load(path: Path = M0001) -> ModuleType:
@@ -66,12 +70,39 @@ def test_0003_frozen_column_lists_match_contract() -> None:
     assert m.OPAQUE_ID_RE == TypeAdapter(OpaqueId).json_schema()["pattern"]
 
 
+def _ruled_monitor_columns() -> dict[str, set[str]]:
+    """The column lists of the owner's ruling (S03-ratified section 2, D-53), read from its text."""
+    (row,) = [line for line in S03_RULINGS.read_text().splitlines() if line.startswith("| `REVENUEOS_MONITOR_DATABASE_URL`")]
+    listed = row.split("on these columns only:", 1)[1].split(". ", 1)[0]
+    return {table: set(re.findall(r"`([a-z_]+)`", columns)) for table, columns in re.findall(r"`([a-z_]+)` \(([^)]*)\)", listed)}
+
+
+def test_monitor_columns_equal_the_ruling() -> None:
+    """The ruling, the catalog and migration 0004 name the same tables and columns, nothing more."""
+    ruled = _ruled_monitor_columns()
+    assert set(ruled) == {"outbox_events", "consumer_inbox", "goals", "tenants"} and sum(map(len, ruled.values())) == 18
+    assert {t: set(c) for t, c in role_catalog.MONITOR_COLUMNS.items()} == ruled
+    m = _load(M0004)
+    assert m.revision == "0004" and m.down_revision == "0003_s02_events"
+    frozen = {
+        "outbox_events": m.MONITOR_OUTBOX,
+        "consumer_inbox": m.MONITOR_INBOX,
+        "goals": m.MONITOR_GOALS,
+        "tenants": m.MONITOR_TENANTS,
+    }
+    assert {t: set(_names(c)) for t, c in frozen.items()} == ruled
+    assert {(g.table, g.privilege) for g in role_catalog.GRANTS if g.role == role_catalog.MONITOR_ROLE} == {
+        (t, "SELECT") for t in ruled
+    }
+
+
 def test_reviewed_migrations_stay_byte_identical() -> None:
     """0001 to 0003 are reviewed and applied: a change would never run where they are applied.
-    0003 is also pinned in tests/ci/check_migrations.py (SR-96)."""
+    0003 and 0004 are also pinned in tests/ci/check_migrations.py (SR-96)."""
     assert hashlib.sha256(M0001.read_bytes()).hexdigest() == "ec9997e534f8551d7adea805a5019b42191d850104bed440346bcb89991bbf83"
     assert hashlib.sha256(M0002.read_bytes()).hexdigest() == "eb8f7f8a24c7f81b05c9f03ff9ac09f7e0e244bc11dba547f5934ca8b81bb5d2"
     assert hashlib.sha256(M0003.read_bytes()).hexdigest() == "b6f9972d9df725296e880ccebe0c9c13e19accfa02e53ab171b0991b03df3d81"
+    assert hashlib.sha256(M0004.read_bytes()).hexdigest() == "d913569c526487dd15d6017676ed85c213906cec3fc3633e775300e52e791f3a"
 
 
 def test_s01_scope_matches_contract() -> None:
@@ -129,7 +160,7 @@ def _migration_files() -> list[Path]:
 
 def test_migration_text_hygiene_precheck() -> None:
     files = _migration_files()
-    assert M0001 in files and M0002 in files and M0003 in files
+    assert M0001 in files and M0002 in files and M0003 in files and M0004 in files
     for path in files:
         raw = path.read_text()
         for pat in _PASS1:

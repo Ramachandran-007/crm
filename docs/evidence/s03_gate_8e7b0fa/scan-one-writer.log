@@ -1,0 +1,3 @@
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+.venv/bin/python -I tests/ci/check_one_writer.py 
+one-writer: 78 file(s) scanned, 0 finding(s)

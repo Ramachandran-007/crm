@@ -1,0 +1,23 @@
+# DRAFT — not evidence of a gate.
+# First probe, by the author of ROWS.md, 08:02 UTC. ROW38.md is a second, later run by QA (08:35 UTC) with a control.
+# Local paths were replaced by <scratch> and <repo> after the run; nothing else was changed.
+"""Scratch probe for S03-SEC-38, not part of the repository."""
+import os, subprocess
+import pytest
+from security._proc import RUN_ENV
+from security._s03 import S03_ENV, Stage
+from security._scratch import TA
+pytestmark = [pytest.mark.requires_env(*S03_ENV, *RUN_ENV)]
+OLD = "<scratch>/old"
+def test_the_relay_of_86fc247(stage: Stage) -> None:
+    stage.goals_of(TA)
+    before = stage.image()
+    env = {"PATH": os.environ["PATH"], "HOME": "/root", "REVENUEOS_ENV": "test", "PYTHONDONTWRITEBYTECODE": "1",
+           "PYTHONPATH": ":".join(f"{OLD}/{p}/src" for p in ("apps/workers", "packages/persistence", "packages/contracts")),
+           "REVENUEOS_RELAY_DATABASE_URL": stage.dsn["relay"], "REVENUEOS_APP_DATABASE_URL": stage.dsn["app"]}
+    code = "import sys, revenueos_workers.cli as m, revenueos_persistence.role_catalog as c; print(m.__file__, c.__file__); sys.exit(m.relay_main(['--once']))"
+    r = subprocess.run(["<repo>/.venv/bin/python", "-c", code], env=env, capture_output=True, text=True, timeout=60)
+    print("PROBE38 rc", r.returncode, "| stdout:", r.stdout.strip()[:600], "| stderr:", r.stderr.strip()[:600])
+    print("PROBE38 alembic", stage.db.sql("SELECT version_num FROM alembic_version"))
+    assert stage.image() == before
+    assert r.returncode == 3

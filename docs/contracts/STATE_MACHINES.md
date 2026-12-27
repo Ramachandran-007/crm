@@ -18,6 +18,9 @@ ruled by owner Q-86 (Q-12) (contract 0.3.1) and amended by the fourth owner ruli
 > **S02 scope (contract 0.4.0):** the commands `pause`, `resume` and `cancel`, enforced with
 > expected-state and `row_version` checks. See [Goal commands](#goal-commands-contract-040).
 > `GOAL_TRANSITIONS` itself does not change.
+> **S03 scope (contract 0.5.0):** the goal workflow writes two states by itself, `planning` and
+> `failed`, and a goal that was paused in `accepted` can be resumed (D-55). See
+> [Transitions by the system](#transitions-by-the-system-contract-050).
 >
 > Contract 0.2.0 (D-10, D-02): `GoalAcceptedV1.status` is the literal `accepted`, and its `next`
 > is always `{"action": "poll", "href": "/v1/goals/<goal_id>"}`. No text claims that planning
@@ -27,16 +30,16 @@ ruled by owner Q-86 (Q-12) (contract 0.3.1) and amended by the fourth owner ruli
 ```mermaid
 stateDiagram-v2
     [*] --> accepted: POST /v1/goals committed (goal + outbox in one tx)
-    accepted --> planning: goal.created consumed
+    accepted --> planning: goal workflow started (system)
     accepted --> paused: human stop
     accepted --> blocked: policy / compliance block
-    accepted --> failed
+    accepted --> failed: deadline passed (system)
     accepted --> cancelled
 
     planning --> running: plan accepted (acyclic, bounded DAG)
     planning --> paused
     planning --> blocked: requires clarification / policy
-    planning --> failed
+    planning --> failed: deadline passed (system)
     planning --> cancelled
 
     running --> awaiting_approval: action needs approval
@@ -55,10 +58,11 @@ stateDiagram-v2
     awaiting_approval --> failed
     awaiting_approval --> cancelled
 
+    paused --> accepted: resume (was accepted, D-55)
     paused --> planning: resume (was planning)
     paused --> running: resume (was running)
     paused --> blocked
-    paused --> failed
+    paused --> failed: deadline passed (system)
     paused --> cancelled
 
     blocked --> planning: block cleared (was planning)
@@ -84,7 +88,7 @@ stateDiagram-v2
 | **planning** | – | – | ✔ | – | ✔ | ✔ | ✔ | – | ✔ | ✔ |
 | **running** | – | – | – | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | **awaiting_approval** | – | – | ✔ | – | ✔ | – | ✔ | – | ✔ | ✔ |
-| **paused** | – | ✔ | ✔ | – | – | – | ✔ | – | ✔ | ✔ |
+| **paused** | ✔ | ✔ | ✔ | – | – | – | ✔ | – | ✔ | ✔ |
 | **paused_budget** | – | ✔ | ✔ | – | – | – | – | – | – | ✔ |
 | **blocked** | – | ✔ | ✔ | – | ✔ | – | – | – | ✔ | ✔ |
 | **completed** | – | – | – | – | – | – | – | – | – | – |
@@ -120,13 +124,13 @@ Every refusal in the table is `409 invalid_transition`. The reason in brackets g
 
 | Stored interrupted status of a `paused` goal | `resume` |
 |---|---|
-| `planning`, `running` | applied, back to that status |
-| `accepted`, `awaiting_approval`, `blocked` | refused (`interrupted_status_not_resumable`, D-28) |
+| `accepted` (from 0.5.0, D-55), `planning`, `running` | applied, back to that status |
+| `awaiting_approval`, `blocked` | refused (`interrupted_status_not_resumable`, D-28) |
 | missing, unknown or any other value | refused (`invalid_previous_state`), with an alert |
 
 - **`can_transition` is not enough for a resume.** It also allows `paused → failed`, `cancelled` and
   `blocked`, so a corrupt stored status would end the goal. The target is checked against exactly
-  `planning` and `running`.
+  `accepted`, `planning` and `running`. It is read from the database. The request has no field for it.
 - **Stored interrupted status.** An applied pause stores the status it interrupted
   (`INTERRUPTED_GOAL_STATUSES`). An applied resume or cancel clears it. *No change* does not touch it.
 - **Alert.** If the stored status of a `paused` or `paused_budget` goal is missing or not legal, the
@@ -137,8 +141,28 @@ Every refusal in the table is `409 invalid_transition`. The reason in brackets g
   conditional `UPDATE` means another command won: `version_conflict`, never a retry loop.
 - An applied command raises `row_version` by one and writes one event (`COMMAND_EVENT_TYPES`) whose
   `aggregate_version` is the new `row_version`. *No change* and refused commands write no event.
-- **In S02 no resume can succeed through the product** (D-45): nothing writes `planning` or `running`
-  yet. The rule is tested with synthetic goals.
+- **In S02 no resume could succeed through the product** (D-45). From S03 on it can: for a goal that was
+  paused in `accepted` (D-55) or in `planning`.
+
+## Transitions by the system (contract 0.5.0)
+
+Rulings D-54 to D-57 (`docs/decisions/S03-ratified.md`); design in
+`docs/architecture/S03_WORKFLOW_DESIGN.md` §4 and §5. The goal workflow makes these transitions, with no
+command and no person:
+
+| Transition | Event | `reason_code` |
+|---|---|---|
+| `accepted → planning` | `goal.planning_started` | `workflow_started` |
+| `accepted`, `planning`, `paused` → `failed` | `goal.failed` | `deadline_passed`, judged on database time |
+
+- Both events need `actor_type = system`, `actor_id = goal-workflow` and a `causation_id`: the goal event
+  the decision was based on. No other event accepts `actor_type = system`: the system never creates,
+  pauses, resumes or cancels a goal.
+- `SystemReasonCode` is a closed list of its own. A command cannot carry one of its values, and a system
+  event cannot carry a `CommandReasonCode`.
+- Technical trouble never fails a goal, so there is no reason for it.
+- Nothing in S03 writes `running`, `completed`, `blocked`, `awaiting_approval` or `paused_budget`.
+- For a tenant that is not active, the workflow does nothing, also when the deadline has passed (D-54).
 
 ## `paused_budget` (Q-70 (Q-8), contract 0.3.0; exits Q-86 (Q-12), contract 0.3.1; amended §8.5, contract 0.3.2)
 

@@ -19,11 +19,16 @@ Scans EVERY file under each ``migrations`` directory below the given roots (defa
               and text (docs/architecture/S02_DB_RELAY_DESIGN.md section 1.4);
             * every GRANT must give no more than section 1.2 allows; a table-wide right where the
               design has a column list is a finding;
-            * the role-bound policies, and the two delivery receipt constraints, may be named only in
-              0003, known by its path, and dropped only in its downgrade. 0003 is pinned by sha256. CASCADE, disabled triggers and session_replication_role are findings,
-              because they remove or skip a constraint without naming it.
+            * the relay and purge policies, and the two delivery receipt constraints, may be named only in
+              0003, and the monitor policies (docs/decisions/S03-ratified.md section 2) only in 0004; each
+              file is known by its path, and drops them only in its downgrade. CASCADE, disabled
+              triggers and session_replication_role are findings, because they remove or skip a
+              constraint without naming it.
           A statement that is in the raw file but not in a readable SQL text (a comment, a name
           built at run time) is a finding too. Write such statements as literals.
+
+  Files: the repository's own versions folder holds exactly the reviewed migrations (REVIEWED_FILES), each
+          pinned by its sha256. A changed, an additional and a missing file are findings.
 
 The lists below are a second, independent copy of the design tables. The first is
 ``revenueos_persistence.role_catalog``, which a test compares with the live database. To widen
@@ -82,11 +87,22 @@ SKIP_DIRS = {"__pycache__"}
 # this repository, never to a file name (SR-96). The bytes are pinned too: a change to 0003 is a
 # finding even if the lists below were changed with it. The second pin is in
 # packages/persistence/tests/test_schema_contract.py.
-FILE_0003 = REPO / "packages/persistence/src/revenueos_persistence/migrations/versions/0003_s02_events.py"
-FROZEN_0003_SHA256 = "b6f9972d9df725296e880ccebe0c9c13e19accfa02e53ab171b0991b03df3d81"
+VERSIONS = REPO / "packages/persistence/src/revenueos_persistence/migrations/versions"
+FILE_0003 = VERSIONS / "0003_s02_events.py"
+# The same for 0004 and the monitor policies. A new text of 0004 needs a new review and a new pin, here
+# and in test_schema_contract.py.
+FILE_0004 = VERSIONS / "0004_s03_operations.py"
 # 0001 builds its four policies in a loop. The file is frozen, so its loop text is accepted for
 # exactly these bytes and for no other file.
 FROZEN_0001_SHA256 = "ec9997e534f8551d7adea805a5019b42191d850104bed440346bcb89991bbf83"
+# Everything that the versions folder may hold, byte for byte (S03-SEC-03). A new migration is a finding until it has
+# been reviewed and stands here.
+REVIEWED_FILES = {
+    "0001_a07_tenant_tables_rls.py": FROZEN_0001_SHA256,
+    "0002_goal_status_paused_budget.py": "eb8f7f8a24c7f81b05c9f03ff9ac09f7e0e244bc11dba547f5934ca8b81bb5d2",
+    FILE_0003.name: "b6f9972d9df725296e880ccebe0c9c13e19accfa02e53ab171b0991b03df3d81",
+    FILE_0004.name: "d913569c526487dd15d6017676ed85c213906cec3fc3633e775300e52e791f3a",
+}
 _D05 = "nullif(current_setting('app.tenant_id', true), '')::uuid"
 LOOP_POLICY_0001 = (
     "create policy {table}_tenant_isolation on {table} using ({key} = {tenant_expr}) with check ({key} = {tenant_expr})"
@@ -118,6 +134,20 @@ ROLE_POLICIES: dict[str, str] = {
         "using (expires_at <= now())"
     ),
 }
+# D-53: all rows of these four tables, for SELECT; the two restrictive policies take every write away.
+MONITOR_TABLES = ("outbox_events", "consumer_inbox", "goals", "tenants")
+MONITOR_POLICIES = {
+    text.format(t=t)
+    for t in MONITOR_TABLES
+    for text in (
+        "create policy {t}_monitor on {t} for select to revenueos_monitor using (true)",
+        "create policy {t}_monitor_limit on {t} as restrictive for all to revenueos_monitor using (true) with check (false)",
+        "create policy {t}_monitor_no_delete on {t} as restrictive for delete to revenueos_monitor using (false)",
+    )
+}
+MONITOR_POLICY_DROP = {
+    f"drop policy {t}_{name} on {t}" for t in MONITOR_TABLES for name in ("monitor", "monitor_limit", "monitor_no_delete")
+}
 _BACKFILL_TABLES = ("outbox_events", "domain_events")
 BACKFILL_CREATE = {
     f"create policy m0003_backfill on {t} for all to current_user using (true) with check (true)" for t in _BACKFILL_TABLES
@@ -140,7 +170,7 @@ _RELAY_READ = _RELAY_WRITE | frozenset(
     "id tenant_id aggregate_type aggregate_id aggregate_version occurred_at".split()
 )
 _GOAL_TRANSITION = frozenset("status row_version updated_at status_entered_at interrupted_status".split())
-_APP, _RELAY = "revenueos_app", "revenueos_relay"
+_APP, _RELAY, _MONITOR = "revenueos_app", "revenueos_relay", "revenueos_monitor"
 # (role, table, privilege) -> None for a table-wide right, else the columns it may name. The purge
 # role is absent on purpose: operator step B gives its one right, never a migration (D-37).
 GRANTABLE: dict[tuple[str, str, str], frozenset[str] | None] = {
@@ -160,6 +190,16 @@ GRANTABLE: dict[tuple[str, str, str], frozenset[str] | None] = {
     (_APP, "alembic_version", "select"): None,
     (_RELAY, "outbox_events", "select"): _RELAY_READ,
     (_RELAY, "outbox_events", "update"): _RELAY_WRITE,
+    # S03: one row per effect, never changed and never deleted by the app role
+    (_APP, "goal_operations", "select"): None,
+    (_APP, "goal_operations", "insert"): None,
+    # S03-ratified section 2, column for column
+    (_MONITOR, "outbox_events", "select"): frozenset(
+        "id tenant_id aggregate_id occurred_at published_at delivered_by quarantined_at".split()
+    ),
+    (_MONITOR, "consumer_inbox", "select"): frozenset("tenant_id consumer event_id".split()),
+    (_MONITOR, "goals", "select"): frozenset("id tenant_id status deadline created_at status_entered_at".split()),
+    (_MONITOR, "tenants", "select"): frozenset("id status".split()),
 }
 # S01 gave the app role a table-wide INSERT here; only 0001 and the 0003 downgrade may write that.
 S01_OUTBOX_INSERT = (_APP, "outbox_events", "insert")
@@ -253,7 +293,7 @@ def _statements(sql: Sql) -> Iterator[str]:
             yield flat
 
 
-def _policy_allowed(statement: str, function: str, is_0003: bool, frozen_0001: bool) -> bool:
+def _policy_allowed(statement: str, function: str, is_0003: bool, is_0004: bool, frozen_0001: bool) -> bool:
     if frozen_0001 and statement == LOOP_POLICY_0001:
         return True
     m = re.match(r"create policy ([a-z0-9_]+)_tenant_isolation on ([a-z0-9_]+) ", statement)
@@ -262,6 +302,8 @@ def _policy_allowed(statement: str, function: str, is_0003: bool, frozen_0001: b
         return statement == (
             f"create policy {m[1]}_tenant_isolation on {m[1]} using ({key} = {_D05}) with check ({key} = {_D05})"
         )
+    if is_0004:
+        return statement in {"upgrade": MONITOR_POLICIES, "downgrade": MONITOR_POLICY_DROP}.get(function, set())
     if is_0003 and function == "upgrade":
         return statement in BACKFILL_CREATE | BACKFILL_DROP or statement in ROLE_POLICIES.values()
     return is_0003 and function == "downgrade" and statement in ROLE_POLICY_DROP
@@ -298,9 +340,9 @@ def scan_reviewed(path: Path, raw: bytes) -> list[str]:
     text = raw.decode("utf-8", errors="replace")
     digest = hashlib.sha256(raw).hexdigest()
     frozen_0001 = digest == FROZEN_0001_SHA256
-    is_0003 = path.resolve() == FILE_0003
-    if is_0003 and digest != FROZEN_0003_SHA256:
-        hits.append("0003 IS NOT THE REVIEWED FILE (sha256)")
+    is_0003, is_0004 = path.resolve() == FILE_0003, path.resolve() == FILE_0004
+    if path.parent.resolve() == VERSIONS and digest != REVIEWED_FILES.get(path.name, digest):
+        hits.append(f"{path.name[:4]} IS NOT THE REVIEWED FILE (sha256)")
     if path.suffix == ".py":
         try:
             sqls = list(_python_sql(ast.parse(text)))
@@ -316,7 +358,7 @@ def scan_reviewed(path: Path, raw: bytes) -> list[str]:
         policies_read += len(_POLICY_SQUASHED.findall(_COLLAPSE.sub("", sql.text)))
         for st in _statements(sql):
             if _POLICY.search(st):
-                if not _policy_allowed(st, sql.function, is_0003, frozen_0001):
+                if not _policy_allowed(st, sql.function, is_0003, is_0004, frozen_0001):
                     hits.append(f"POLICY NOT REVIEWED: {st[:90]}")
                 elif "m0003_backfill" in st:
                     backfill[st.split()[0]] += 1
@@ -361,6 +403,15 @@ def find_migration_files(roots: list[Path], explicit_dirs: list[Path]) -> list[P
     return sorted(files)
 
 
+def versions_folder() -> Iterator[tuple[Path, str]]:
+    """What is there although nobody reviewed it, and what is not there. Links and folders count too."""
+    there = {p.name for p in VERSIONS.iterdir()} - SKIP_DIRS if VERSIONS.is_dir() else set()
+    for name in sorted(there - REVIEWED_FILES.keys()):
+        yield VERSIONS / name, "NOT A REVIEWED MIGRATION (after its review, add its sha256 to REVIEWED_FILES)"
+    for name in sorted(REVIEWED_FILES.keys() - there):
+        yield VERSIONS / name, "A REVIEWED MIGRATION IS MISSING"
+
+
 def scan_text(text: str) -> list[str]:
     hits = [name for name, rx in PASS1.items() if rx.search(text)]
     collapsed = _COLLAPSE.sub("", text)
@@ -379,6 +430,10 @@ def main(argv: list[str] | None = None) -> int:
         print("migration-safety-scan: NOTHING SCANNED (no migration files found); refusing to pass", file=sys.stderr)
         return 2
     findings = 0
+    if any(f.resolve().is_relative_to(VERSIONS.parent) for f in files):  # not for a folder of a test
+        for f, hit in versions_folder():
+            print(f"FINDING {f}: {hit}")
+            findings += 1
     for f in files:
         try:
             raw = f.read_bytes()

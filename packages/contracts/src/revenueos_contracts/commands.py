@@ -171,7 +171,7 @@ class GoalCommandResultV1(ContractModel):
     def _status_fits_command(self) -> GoalCommandResultV1:
         if self.command is GoalCommand.RESUME:
             if self.status not in RESUMABLE_INTERRUPTED_STATUSES or self.event_id is None:
-                raise ValueError("a resume always changes the goal to planning or running")
+                raise ValueError("a resume always changes the goal to accepted, planning or running")
         elif self.status is not _COMMAND_TARGET[self.command]:
             raise ValueError("status does not fit the command")
         return self
@@ -250,8 +250,9 @@ REFUSAL_ERROR_CODES: Mapping[CommandRefusalReason, ErrorCode] = MappingProxyType
 INTERRUPTED_GOAL_STATUSES: frozenset[GoalStatus] = frozenset(
     {S.ACCEPTED, S.PLANNING, S.RUNNING, S.AWAITING_APPROVAL, S.BLOCKED}
 )
-# The only statuses a paused goal can go back to (D-28).
-RESUMABLE_INTERRUPTED_STATUSES: frozenset[GoalStatus] = PAUSED_BUDGET_RESUMABLE_STATES
+# The only statuses a paused goal can go back to: D-28, and ``accepted`` since D-55 (0.5.0).
+# ``awaiting_approval`` and ``blocked`` stay refused.
+RESUMABLE_INTERRUPTED_STATUSES: frozenset[GoalStatus] = PAUSED_BUDGET_RESUMABLE_STATES | {S.ACCEPTED}
 
 _COMMAND_TARGET: Final[Mapping[GoalCommand, GoalStatus]] = MappingProxyType(
     {GoalCommand.PAUSE: S.PAUSED, GoalCommand.CANCEL: S.CANCELLED}
@@ -341,8 +342,9 @@ def decide_goal_command(
     - ``pause`` applies from the five statuses in ``INTERRUPTED_GOAL_STATUSES``
       and stores the one it interrupted.
     - ``resume`` applies only to a ``paused`` goal whose stored interrupted
-      status is exactly ``planning`` or ``running``. ``can_transition`` is not
-      enough here: it also allows ``paused -> failed | cancelled | blocked``, so
+      status is exactly ``accepted``, ``planning`` or ``running``, and goes back to
+      that one. The status comes from the database, never from the request (D-55).
+      ``can_transition`` is not enough here: it also allows ``paused -> failed | cancelled | blocked``, so
       a corrupt stored status would end the goal.
     - ``cancel`` applies from every status that is not closed, whatever is
       stored, so no goal is ever stuck.

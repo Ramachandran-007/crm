@@ -1,4 +1,4 @@
-# HTTP Status ↔ Error Code Mapping (contract v1, package 0.4.0)
+# HTTP Status ↔ Error Code Mapping (contract v1, package 0.5.0)
 
 Binding source: `docs/decisions/S01-ratified.md` D-01, D-03, D-08, D-09, D-14, D-21, and the later
 owner rulings in §8 / §8.2: **Q-70 (Q-8)** (spend caps, `spend_cap_reached`), **Q-71 (Q-9)** (error precedence,

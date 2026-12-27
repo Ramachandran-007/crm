@@ -16,7 +16,7 @@ Rules (S01_SECURITY_TEST_LIST §4.1, S01-SEC-04):
 
 Column knowledge comes from packages/persistence migration 0001_a07
 (tenants, goals, goal_requests, outbox_events) and 0003_s02_events (domain_events,
-consumer_inbox, audit_log; an outbox row needs its ledger row with the same id).
+consumer_inbox, audit_log) and 0004 (goal_operations; an outbox row needs its ledger row with the same id).
 """
 
 from __future__ import annotations
@@ -135,6 +135,11 @@ def _audit_log(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str)
     }
 
 
+def _goal_operations(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str) -> dict[str, Any]:
+    """The key of an effect that no workflow has: ``planning`` at a version far above every real one."""
+    return {"tenant_id": tenant_id, "goal_id": parents.get("goals", uuid.uuid4()), "operation_key": "planning:999999999"}
+
+
 FACTORIES: dict[str, Factory] = {
     "tenants": _tenants,
     "goals": _goals,
@@ -143,6 +148,7 @@ FACTORIES: dict[str, Factory] = {
     "domain_events": _domain_events,
     "consumer_inbox": _consumer_inbox,
     "audit_log": _audit_log,
+    "goal_operations": _goal_operations,
 }
 
 # Parents a positive-control row needs inserted first, in this order, in the same transaction.
@@ -154,6 +160,7 @@ PARENTS: dict[str, tuple[str, ...]] = {
     "domain_events": ("goals",),
     "consumer_inbox": ("goals", "domain_events"),
     "audit_log": (),
+    "goal_operations": ("goals",),
 }
 
 

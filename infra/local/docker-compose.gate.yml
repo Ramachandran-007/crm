@@ -42,3 +42,16 @@ services:
       - ./db/init:/docker-entrypoint-initdb.d:ro
     tmpfs:
       - /var/lib/postgresql/data:rw,size=1g,mode=0700
+
+  # Profile `workflow`: its data in memory too, so a gate run never opens the developer's revenueos_local_temporal.
+  # A test that needs the data after a stop (S03 kill tests) brings its own stack and volume.
+  temporal:
+    restart: "no"
+    ports: !override
+      - "127.0.0.1:${REVENUEOS_GATE_TEMPORAL_PORT:-57234}:7233"
+    volumes: !reset []
+    tmpfs:
+      - /home/temporal:rw,size=256m,uid=1000,gid=1000,mode=0700
+
+  # No web UI in a gate or CI run.
+  temporal-ui: !reset null

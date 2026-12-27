@@ -31,7 +31,7 @@ from pydantic import (
 
 from ._base import ContractModel, UtcDatetime
 from .commands import MAX_ROW_VERSION, CommandReasonCode
-from .events import ActorType, EventEnvelopeV1
+from .events import ActorType, EventEnvelopeV1, SystemReasonCode
 from .jcs import CanonicalJsonError, jcs_canonicalize, parse_json_strict
 from .lifecycle import GoalStatus
 
@@ -47,6 +47,7 @@ __all__ = [
     "GoalEventsQuery",
     "GoalEventsQueryV1",
     "GoalStatusChangeEventDataV1",
+    "GoalSystemChangeEventDataV1",
     "InvalidEventCursorError",
     "build_goal_event_page",
     "decode_event_cursor",
@@ -184,17 +185,27 @@ class GoalStatusChangeEventDataV1(ContractModel):
     reason_code: CommandReasonCode
 
 
+class GoalSystemChangeEventDataV1(ContractModel):
+    """The same fields for a change the system made (0.5.0), with its own reasons."""
+
+    from_status: GoalStatus
+    to_status: GoalStatus
+    reason_code: SystemReasonCode
+
+
+_EventData = GoalCreatedEventDataV1 | GoalStatusChangeEventDataV1 | GoalSystemChangeEventDataV1
+
 # event_type -> the payload fields a client may see. Total over ``EVENT_PAYLOADS``
 # (asserted by a package test): a new event type must decide what it shows.
-EVENT_PAGE_DATA: Mapping[str, type[GoalCreatedEventDataV1 | GoalStatusChangeEventDataV1]] = (
-    MappingProxyType(
-        {
-            "goal.created": GoalCreatedEventDataV1,
-            "goal.paused": GoalStatusChangeEventDataV1,
-            "goal.resumed": GoalStatusChangeEventDataV1,
-            "goal.cancelled": GoalStatusChangeEventDataV1,
-        }
-    )
+EVENT_PAGE_DATA: Mapping[str, type[_EventData]] = MappingProxyType(
+    {
+        "goal.created": GoalCreatedEventDataV1,
+        "goal.paused": GoalStatusChangeEventDataV1,
+        "goal.resumed": GoalStatusChangeEventDataV1,
+        "goal.cancelled": GoalStatusChangeEventDataV1,
+        "goal.planning_started": GoalSystemChangeEventDataV1,
+        "goal.failed": GoalSystemChangeEventDataV1,
+    }
 )
 
 
@@ -203,12 +214,19 @@ class GoalEventItemV1(ContractModel):
     correlation, causation or trace id, and no delivery state."""
 
     event_id: UUID
-    event_type: Literal["goal.created", "goal.paused", "goal.resumed", "goal.cancelled"]
+    event_type: Literal[
+        "goal.created",
+        "goal.paused",
+        "goal.resumed",
+        "goal.cancelled",
+        "goal.planning_started",
+        "goal.failed",
+    ]
     event_version: Annotated[StrictInt, Field(ge=1, le=1_000)]
     aggregate_version: Annotated[StrictInt, Field(ge=1)]
     occurred_at_utc: UtcDatetime
     actor_type: ActorType
-    data: GoalCreatedEventDataV1 | GoalStatusChangeEventDataV1
+    data: _EventData
 
     @model_validator(mode="after")
     def _data_fits_type(self) -> GoalEventItemV1:

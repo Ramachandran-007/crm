@@ -11,7 +11,7 @@
 #     S01-SEC-75). Update tag and digest together in one reviewed change, never the tag alone;
 #   * credentials come only from the env file; missing values fail closed (${VAR:?});
 #   * data lives in named volumes and survives `down`; nothing here runs `down -v`;
-#   * Temporal is opt-in via the `workflow` profile — S01 needs PostgreSQL only;
+#   * Temporal is opt-in: profile `workflow` (no web UI), or `workflow-ui` (with it; SR-118);
 #   * MinIO was REMOVED in ROS-001: its image could not be verified or digest-pinned and its
 #     licensing question is open (infra/local/README.md "Known gaps"). Re-add only with a verified
 #     `@sha256:` digest;
@@ -67,24 +67,18 @@ services:
       retries: 12
       start_period: 20s
 
-  temporal:
+  # Temporal dev server (S03): `server start-dev` of the Temporal CLI image, one process with SQLite. Local only; production
+  # uses Temporal Cloud or a reviewed self-hosted cluster (OPEN-04, ADR at S10). It has no login: every local process can
+  # use it, so its gRPC port is on loopback and nothing in it carries authority.
+  # The web UI answers for any Host header, so a web page could read it (DNS rebinding, SR-118). It is therefore off here;
+  # `temporal-ui` below is the same server with the UI, for a person who asks for it.
+  temporal: &temporal
     <<: *hardening
     profiles: ["workflow"]
-    # Temporal CLI image; `server start-dev` = single-process dev server with SQLite + Web UI.
-    # Local only. Production uses Temporal Cloud or a reviewed self-hosted cluster (OPEN-04, ADR at S10).
     image: mirror.gcr.io/temporalio/temporal:1.10.2@sha256:ab03d4a30532dab7c630599232e4c85b860e8bc874e0d3cb839855d7c373ac00
-    command:
-      - server
-      - start-dev
-      - --ip
-      - 0.0.0.0
-      - --db-filename
-      - /home/temporal/temporal.db
-      - --namespace
-      - default
+    command: [server, start-dev, --headless, --ip, 0.0.0.0, --db-filename, /home/temporal/temporal.db, --namespace, default]
     ports:
       - "127.0.0.1:${TEMPORAL_HOST_PORT:-57233}:7233"
-      - "127.0.0.1:${TEMPORAL_UI_HOST_PORT:-58233}:8233"
     volumes:
       # Image runs as non-root uid 1000 `temporal`; mounting its existing home dir lets Docker
       # copy that ownership into the fresh named volume (a new path would be root-owned -> SQLite fails).
@@ -96,6 +90,14 @@ services:
       retries: 12
       start_period: 15s
 
+  # Same image, data and gRPC port, so it cannot run beside `temporal`: the second one fails to start.
+  temporal-ui:
+    <<: *temporal
+    profiles: ["workflow-ui"]
+    command: [server, start-dev, --ip, 0.0.0.0, --db-filename, /home/temporal/temporal.db, --namespace, default]
+    ports:
+      - "127.0.0.1:${TEMPORAL_HOST_PORT:-57233}:7233"
+      - "127.0.0.1:${TEMPORAL_UI_HOST_PORT:-58233}:8233"
 
 volumes:
   revenueos_pgdata:

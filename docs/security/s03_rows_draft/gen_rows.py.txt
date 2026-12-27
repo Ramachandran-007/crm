@@ -1,0 +1,57 @@
+# DRAFT — not evidence of a gate.
+# Needs marks.jsonl (not kept): one JSON list [test ID, [marker names]] per line, from pytest --collect-only.
+"""Builds ROWS.md. Test IDs come from `pytest --collect-only` (marks.jsonl), never typed by hand; a name that does not exist stops it."""
+import collections, json, re
+from pathlib import Path
+H = Path(__file__).resolve().parent
+ids = [json.loads(l)[0] for l in (H/"marks.jsonl").read_text().splitlines()]
+cases = collections.defaultdict(list)
+for i in ids: cases[i.split("[")[0]].append(i)
+FI = "tests/failure_injection/"
+S = {"kill": FI+"test_s03_kill.py", "act": FI+"test_s03_activities.py", "mon": FI+"test_s03_monitor.py", "proc": FI+"test_s03_processes.py",
+     "rel": FI+"test_s03_relay.py", "sch": FI+"test_s03_schema.py", "s2p": FI+"test_s02_processes.py", "s2d": FI+"test_s02_relay_delivery.py",
+     "s2c": FI+"test_s02_relay_crash.py", "s2x": FI+"test_s02_scratch_cluster.py",
+     "sec": "tests/security/test_s03_schema.py", "scan": "tests/security/unit/test_s03_histscan.py", "src": "tests/ci/test_s03_source_checks.py",
+     "rep": "tests/ci/test_s03_replay.py", "mig": "tests/ci/test_check_migrations_reviewed.py", "ci": "tests/ci/test_ci_checks.py",
+     "tr": "tests/security/test_s02_transitions.py", "az": "tests/security/test_s02_authz.py", "rls": "tests/security/test_rls.py",
+     "rr": "tests/security/test_s02_relay_role.py", "aud": "tests/security/test_s02_audit.py", "prec": "tests/acceptance/test_s02_error_precedence.py",
+     "ct": "tests/contract/test_contracts_s03.py", "unit": "tests/security/unit/test_s02_units.py"}
+def run_of(f):
+    if f.startswith((FI, "tests/throwaway/")): return "gate-fi-s03" if re.search(r"test_s03_(kill|activities|monitor|processes|relay)\.py", f) else "gate-fi-base"
+    return "gate-s01"
+used = []
+def cell(where, names):
+    by = collections.defaultdict(list)
+    for n in names:
+        k, t = n.split(":", 1); only = None
+        if "[" in t: t, only = t[:-1].split("[", 1)
+        f = t if k == "id" else f"{S[k]}::{t}"
+        got = [c for c in cases[f] if only is None or c == f"{f}[{only}]"]
+        assert got, f"{where}: no test {f} [{only}]"
+        by[run_of(f)].append(f"`{f}{'['+only+']' if only else ''}` ×{len(got)}")
+        for g in got:
+            if [where, run_of(f), g] not in used: used.append([where, run_of(f), g])
+    return "<br>".join(f"**{r}:** " + "<br>".join(by[r]) for r in ("gate-s01", "gate-fi-base", "gate-fi-s03") if by[r]) or "none"
+src_imports = [f"src:{c.split('::')[1]}" for c in cases if c.startswith(S["src"]+"::test_imports_")]
+src_writer = [f"src:{c.split('::')[1]}" for c in cases if c.startswith(S["src"]+"::test_one_writer_")]
+src_hist = [f"src:{c.split('::')[1]}" for c in cases if c.startswith(S["src"]+"::test_history_")]
+exec((H/"rows_data.py").read_text())
+out = [HEAD]
+state = collections.Counter(v[1] for v in ROWS.values())
+out.append(RESULT(state))
+out.append("## 1. Rows S03-SEC-01 to -57, -65 and -67\n\n| Row | Level | Run and test IDs | Covered | What stays unproven, or note |\n|---|---|---|---|---|")
+for r, (lvl, cov, names, note) in sorted(ROWS.items()):
+    out.append(f"| {r} | {lvl} | {cell(r, names)} | {cov} | {note} |")
+out.append(MUT)
+out.append(DEFERRED)
+out.append("## 4. S02 rows changed for S03\n\nThe rows of list §5.1 are issued again for D-55; the others are widened by §5. Of the 502 S02 test IDs of `docs/evidence/s02_gate_0dd9632/ROWS.md`, all but two exist unchanged: `test_four_relays_during_writes[lease-20ms]` was replaced (review §18, §19), and `test_the_s02_gate_record_does_not_end_the_exclusion` was replaced by the D-58 cases (review §9).\n\n| S02 row | Run and test IDs | Covered | What stays unproven, or note |\n|---|---|---|---|")
+for r, (cov, names, note) in S02.items(): out.append(f"| {r} | {cell('S02-'+r, names)} | {cov} | {note} |")
+out.append("## 5. Blueprint S03 exit criteria (§16.2, sprint S03)\n\n"+EXIT_TEXT+"\n\n| Criterion | Run and test IDs | Covered | Note |\n|---|---|---|---|")
+for r, (cov, names, note) in EXIT.items(): out.append(f"| {r} | {cell('exit: '+r, names)} | {cov} | {note} |")
+out.append(TAIL)
+out.append("## Appendix: every testcase ID (read by `check_rows.py`)\n\nOne JSON list per line: where it is used, run, exact ID.\n\n```jsonl\n" + "\n".join(json.dumps(u, ensure_ascii=False) for u in used) + "\n```\n")
+(H/"ROWS.md").write_text("\n\n".join(out) if False else "\n".join(out))
+marked = {(i, m[-2:]) for i, ms in map(json.loads, (H/"marks.jsonl").read_text().splitlines()) for m in ms if m.startswith("S03_SEC")}
+have = {(i, w) for w, _, i in used}
+miss = sorted(m for m in marked if m not in have)
+print(state, len({u[2] for u in used}), "IDs; marked but not listed:", collections.Counter((w, i.split('[')[0]) for i, w in miss))

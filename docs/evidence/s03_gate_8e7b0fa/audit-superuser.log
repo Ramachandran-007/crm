@@ -1,0 +1,67 @@
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+test "gate" = gate || { echo "make: audit-superuser needs STACK=gate (connection logging is on only there)" >&2; exit 2; }
+mkdir -p build/test
+infra/local/run-with-env.sh --stack gate compose logs --no-color --no-log-prefix postgres > build/test/postgres-connections.log
+# SR-12: [local] superuser (operator) sessions are counted; outside container init they must fall in a
+# window recorded by `make inspector` (build/test/operator-windows-gate.txt), else the audit fails. SR-22: only windows recorded
+# for THIS container are used; a file recorded for another container is ignored (fail closed).
+audit_cid="$(infra/local/run-with-env.sh --stack gate compose ps -aq postgres)"
+opwin_args=()
+if [[ -f build/test/operator-windows-gate.txt ]]; then
+if [[ -n "$audit_cid" && "$(head -n 1 build/test/operator-windows-gate.txt)" == "# container $audit_cid" ]]; then
+opwin_args=(--operator-windows build/test/operator-windows-gate.txt)
+else
+echo "audit-superuser: build/test/operator-windows-gate.txt was recorded for another container; ignored (fail closed)"
+fi
+fi
+.venv/bin/python -I infra/local/audit_pg_connections.py build/test/postgres-connections.log --operator-app-names psql \
+  "${opwin_args[@]}"
+superuser-use-audit: operator window 's02-step-a' 2026-12-27T12:45:26.001000+00:00 .. 2026-12-27T12:45:26.719000+00:00
+superuser-use-audit: operator window 's03-before' 2026-12-27T12:45:26.858000+00:00 .. 2026-12-27T12:45:27.992000+00:00
+superuser-use-audit: operator window 's02-step-b' 2026-12-27T12:49:24.690000+00:00 .. 2026-12-27T12:49:25.014000+00:00
+superuser-use-audit: operator window 's03-after' 2026-12-27T12:49:25.131000+00:00 .. 2026-12-27T12:49:25.905000+00:00
+VIOLATION line 102: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:24.496 UTC is outside container init and every documented operator-step window
+VIOLATION line 103: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:24.496 UTC is outside container init and every documented operator-step window
+VIOLATION line 104: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:24.511 UTC is outside container init and every documented operator-step window
+VIOLATION line 106: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:24.648 UTC is outside container init and every documented operator-step window
+VIOLATION line 107: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:24.648 UTC is outside container init and every documented operator-step window
+VIOLATION line 108: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:24.654 UTC is outside container init and every documented operator-step window
+VIOLATION line 110: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:24.794 UTC is outside container init and every documented operator-step window
+VIOLATION line 111: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:24.794 UTC is outside container init and every documented operator-step window
+VIOLATION line 112: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:24.799 UTC is outside container init and every documented operator-step window
+VIOLATION line 114: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:25.378 UTC is outside container init and every documented operator-step window
+VIOLATION line 115: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:25.378 UTC is outside container init and every documented operator-step window
+VIOLATION line 116: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:25.383 UTC is outside container init and every documented operator-step window
+VIOLATION line 118: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:25.531 UTC is outside container init and every documented operator-step window
+VIOLATION line 119: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:25.531 UTC is outside container init and every documented operator-step window
+VIOLATION line 120: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:25.536 UTC is outside container init and every documented operator-step window
+VIOLATION line 122: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:25.688 UTC is outside container init and every documented operator-step window
+VIOLATION line 123: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:25.688 UTC is outside container init and every documented operator-step window
+VIOLATION line 124: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:25.697 UTC is outside container init and every documented operator-step window
+VIOLATION line 126: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:25.836 UTC is outside container init and every documented operator-step window
+VIOLATION line 127: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:25.836 UTC is outside container init and every documented operator-step window
+VIOLATION line 128: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:25.838 UTC is outside container init and every documented operator-step window
+VIOLATION line 130: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:25.974 UTC is outside container init and every documented operator-step window
+VIOLATION line 131: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:25.974 UTC is outside container init and every documented operator-step window
+VIOLATION line 132: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:25.976 UTC is outside container init and every documented operator-step window
+VIOLATION line 146: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:28.083 UTC is outside container init and every documented operator-step window
+VIOLATION line 147: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:28.083 UTC is outside container init and every documented operator-step window
+VIOLATION line 148: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:28.090 UTC is outside container init and every documented operator-step window
+VIOLATION line 151: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:28.716 UTC is outside container init and every documented operator-step window
+VIOLATION line 152: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:28.716 UTC is outside container init and every documented operator-step window
+VIOLATION line 153: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:28.725 UTC is outside container init and every documented operator-step window
+VIOLATION line 183: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:30.063 UTC is outside container init and every documented operator-step window
+VIOLATION line 184: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:30.063 UTC is outside container init and every documented operator-step window
+VIOLATION line 185: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:30.077 UTC is outside container init and every documented operator-step window
+VIOLATION line 187: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:30.103 UTC is outside container init and every documented operator-step window
+VIOLATION line 188: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:30.103 UTC is outside container init and every documented operator-step window
+VIOLATION line 189: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:30.105 UTC is outside container init and every documented operator-step window
+VIOLATION line 191: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:30.128 UTC is outside container init and every documented operator-step window
+VIOLATION line 192: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:30.128 UTC is outside container init and every documented operator-step window
+VIOLATION line 193: operator ([local]) session line of revenueos_local_superuser at 2026-12-27 12:43:30.131 UTC is outside container init and every documented operator-step window
+superuser-use-audit: 8139 log line(s) parsed, 2135 connection(s) received, 59 revenueos_app TCP session(s), 39 violation(s)
+superuser-use-audit: operator sessions ([local] superuser, Q-61 (ADR-Q2)): 14 (init 4, s02-step-a 7, s02-step-b 2, s03-before 1); init marker seen
+make: *** [Makefile:494: audit-superuser] Error 1

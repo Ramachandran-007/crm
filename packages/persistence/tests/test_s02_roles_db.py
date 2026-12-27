@@ -1,4 +1,4 @@
-"""Migration 0003, the operator steps and the two new roles, on a THROWAWAY PostgreSQL stack.
+"""Migration 0003, the S02 operator steps and the S02 roles, on a THROWAWAY PostgreSQL stack.
 
 Why an own stack: the purge grant and the roles need the operator (a superuser, §5.1(4)), some
 tests change policies or leave rows that block a downgrade, and the developer and gate databases
@@ -12,38 +12,36 @@ Mechanics only; the S02-SEC rows are QA's (D-07). Docker is required; without it
 
 from __future__ import annotations
 
-import os
-import secrets
-import shutil
-import socket
-import subprocess
 import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
 
-import psycopg
 import pytest
-from conftest import (
-    INSERT_GOAL,
-    INSERT_GOAL_REQUEST,
-    INSERT_LEDGER,
-    INSERT_OUTBOX,
-    event_row,
-    goal_request_row,
-    goal_row,
-    run_migrate,
-    seed_tenant,
+from conftest import INSERT_GOAL_REQUEST, INSERT_LEDGER, event_row, goal_request_row, seed_tenant
+from sqlalchemy import exc, text
+from stack_testkit import (
+    HEAD,
+    IMAGE,
+    INSPECTOR,
+    OPERATOR,
+    REPO,
+    ROLES,
+    S01_HEAD,
+    Stack,
+    add_goal,
+    add_inbox,
+    add_roles,
+    new_stack,
+    sqlstate,
 )
-from sqlalchemy import Connection, Engine, create_engine, exc, pool, text
 
 from revenueos_persistence import assert_db_role_safe, rls_catalog_problems, tenant_transaction
-from revenueos_persistence.dsn import to_sqlalchemy_url
 from revenueos_persistence.held_events import held_events
 from revenueos_persistence.role_catalog import (
+    MONITOR_ROLE,
     PURGE_ROLE,
     RECEIPT_CONSTRAINTS,
     RELAY_ROLE,
@@ -51,194 +49,22 @@ from revenueos_persistence.role_catalog import (
     role_differences,
 )
 
-REPO = Path(__file__).resolve().parents[3]
-LOCAL = REPO / "infra" / "local"
-OPERATOR = LOCAL / "s02-operator.sh"
-INSPECTOR = REPO / "tests" / "fixtures" / "create_inspector_role.sh"
-HEAD, S01_HEAD = "0003_s02_events", "0002_paused_budget"
-ROLES = {
-    "owner": "revenueos_owner",
-    "app": "revenueos_app",
-    "relay": RELAY_ROLE,
-    "purge": PURGE_ROLE,
-    "inspector": "revenueos_qa_inspector",
-}
-
-
-# Role -> variable that carries its password. Every value is generated in ``Stack.__init__``.
-PASSWORD_VARS = {
-    "bootstrap": "POSTGRES_SUPERUSER_PASSWORD",
-    "owner": "REVENUEOS_OWNER_PASSWORD",
-    "app": "REVENUEOS_APP_PASSWORD",
-    "relay": "REVENUEOS_RELAY_PASSWORD",
-    "purge": "REVENUEOS_PURGE_PASSWORD",
-    "inspector": "REVENUEOS_INSPECTOR_PASSWORD",
-}
-
-
-def clean_env() -> dict[str, str]:
-    """The caller's environment without this project's settings: under ``run-with-env.sh`` they name
-    another stack, and compose prefers the environment to its env file."""
-    return {k: v for k, v in os.environ.items() if not k.startswith(("REVENUEOS_", "COMPOSE_", "POSTGRES_"))}
-
-
-class Stack:
-    def __init__(self, work: Path) -> None:
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            self.port = int(s.getsockname()[1])
-        self.project = f"revenueos-s02test-{uuid.uuid4().hex[:10]}"
-        self.pw = {name: secrets.token_hex(16) for name in PASSWORD_VARS}
-        self.env_file = work / "stack.env"
-        lines = {
-            "REVENUEOS_ENV": "local",
-            "POSTGRES_HOST_PORT": "1",
-            "REVENUEOS_GATE_PG_PORT": str(self.port),
-            "POSTGRES_SUPERUSER": "s02test_bootstrap",
-            "REVENUEOS_OWNER_USER": ROLES["owner"],
-            "REVENUEOS_APP_USER": ROLES["app"],
-            "REVENUEOS_DB": "revenueos",
-            "REVENUEOS_TEST_DB": "revenueos_test",
-        }
-        lines |= self.passwords("bootstrap", "owner", "app")
-        self.env_file.touch(mode=0o600)
-        self.env_file.write_text("".join(f"{k}={v}\n" for k, v in lines.items()))
-        self.engines = {
-            name: create_engine(to_sqlalchemy_url(self.dsn(name)), poolclass=pool.NullPool) for name in ROLES
-        }
-
-    def passwords(self, *names: str) -> dict[str, str]:
-        return {PASSWORD_VARS[name]: self.pw[name] for name in names}
-
-    def dsn(self, name: str) -> str:
-        return f"postgresql://{ROLES[name]}:{self.pw[name]}@127.0.0.1:{self.port}/revenueos_test"
-
-    def compose(self, *args: str) -> subprocess.CompletedProcess[str]:
-        files = ["-f", str(LOCAL / "docker-compose.yml"), "-f", str(LOCAL / "docker-compose.gate.yml")]
-        return subprocess.run(
-            ["docker", "compose", "-p", self.project, *files, "--env-file", str(self.env_file), *args],
-            env=clean_env(), capture_output=True, text=True, timeout=300, check=False,
-        )  # fmt: skip
-
-    def script(self, path: Path, *args: str, **overrides: str | None) -> subprocess.CompletedProcess[str]:
-        env = clean_env()
-        values: dict[str, str | None] = {
-            "REVENUEOS_ENV": "test",
-            "COMPOSE_PROJECT_NAME": self.project,
-            "REVENUEOS_COMPOSE_FILE": str(LOCAL / "docker-compose.yml"),
-            "REVENUEOS_COMPOSE_ENV_FILE": str(self.env_file),
-            "REVENUEOS_DB": "revenueos",
-            "REVENUEOS_TEST_DB": "revenueos_test",
-            "REVENUEOS_OPERATOR_DB": "revenueos_test",
-            **self.passwords("relay", "purge", "inspector"),
-        }
-        env |= {k: v for k, v in (values | overrides).items() if v is not None}
-        return subprocess.run(
-            [str(path), *args], env=env, capture_output=True, text=True, timeout=120, check=False
-        )
-
-    def operator(self, step: str, **overrides: str | None) -> subprocess.CompletedProcess[str]:
-        r = self.script(OPERATOR, step, **overrides)
-        assert not any(p in r.stdout + r.stderr for p in self.pw.values()), "a password was printed"
-        return r
-
-    def as_operator(self, sql: str) -> str:
-        """SQL as the bootstrap superuser inside the container, over the Unix socket, in one transaction."""
-        psql = 'exec psql -X -q -A -t -v ON_ERROR_STOP=1 -1 -U "$POSTGRES_USER" -d revenueos_test -c "$1"'
-        r = self.compose("exec", "-T", "postgres", "bash", "-c", psql, "_", sql)
-        assert r.returncode == 0, r.stderr
-        return r.stdout
-
-    def migrate(self, *args: str) -> subprocess.CompletedProcess[str]:
-        return run_migrate(*args, dsn=self.dsn("owner"))
-
-    def version(self) -> str:
-        with self.engines["owner"].connect() as c:
-            return str(c.execute(text("SELECT version_num FROM alembic_version")).scalar_one())
-
-    def reset(self, revision: str) -> None:
-        """Blank database at ``revision``: the owner drops its own tables (a downgrade may refuse)."""
-        with self.engines["owner"].begin() as c:
-            for table in c.execute(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")).scalars().all():
-                c.execute(text(f'DROP TABLE "{table}" CASCADE'))
-        up = self.migrate("upgrade", revision)
-        assert up.returncode == 0, up.stderr
-
-    def ready(self) -> None:
-        """Blank database at head, step B done, inspector provisioned."""
-        self.reset("head")
-        for r in (self.operator("after-migration"), self.script(INSPECTOR)):
-            assert r.returncode == 0, r.stderr
-
 
 @pytest.fixture(scope="module")
 def bare_stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
-    """A cluster without the two S02 roles."""
-    if shutil.which("docker") is None:
-        pytest.fail("docker is required for the throwaway S02 stack")
-    stack = Stack(tmp_path_factory.mktemp("s02stack", numbered=True))
-    try:
-        up = stack.compose("up", "-d", "--wait", "--wait-timeout", "180", "postgres")
-        assert up.returncode == 0, up.stderr[-600:]
-        yield stack
-    finally:
-        for engine in stack.engines.values():
-            engine.dispose()
-        stack.compose("down", "--remove-orphans")
-        stack.env_file.unlink(missing_ok=True)
+    """A cluster without the relay, purge and monitor roles."""
+    yield from new_stack(tmp_path_factory.mktemp("s02stack", numbered=True))
 
 
 @pytest.fixture(scope="module")
 def stack(bare_stack: Stack) -> Stack:
-    with bare_stack.engines["owner"].connect() as c:
-        exists = c.execute(text("SELECT count(*) FROM pg_roles WHERE rolname = 'revenueos_relay'")).scalar()
-    if not exists:
-        r = bare_stack.operator("before-migration")
-        assert r.returncode == 0, r.stderr
-    return bare_stack
+    return add_roles(bare_stack)
 
 
 @pytest.fixture
 def ready(stack: Stack) -> Stack:
     stack.ready()
     return stack
-
-
-# ---- helpers -------------------------------------------------------------------------------
-
-
-def sqlstate(engine: Engine, sql: str, params: dict[str, Any] | None = None, tenant: uuid.UUID | None = None) -> str:
-    """Run one statement, roll back, return ``rowcount=N`` or the SQLSTATE."""
-    with engine.connect() as c:
-        try:
-            if tenant is not None:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tenant)})
-            return f"rowcount={c.execute(text(sql), params or {}).rowcount}"
-        except exc.DBAPIError as e:
-            assert isinstance(e.orig, psycopg.Error)
-            return str(e.orig.sqlstate)
-        finally:
-            c.rollback()
-
-
-def add_goal(stack: Stack, tenant: uuid.UUID, *, ledger: bool = True, **event: Any) -> tuple[uuid.UUID, uuid.UUID]:
-    """One goal with its key and its goal.created event, as the app role. Returns (goal, event)."""
-    goal = goal_row(tenant)
-    ev = event_row(tenant, goal["id"], **event)
-    with tenant_transaction(stack.engines["app"], tenant) as c:
-        c.execute(INSERT_GOAL_REQUEST, goal_request_row(tenant, goal["id"]))
-        c.execute(INSERT_GOAL, goal)
-        if ledger:
-            c.execute(INSERT_LEDGER, ev)
-        c.execute(INSERT_OUTBOX, ev)
-    return goal["id"], ev["id"]
-
-
-def add_inbox(c: Connection, tenant: uuid.UUID, event: uuid.UUID) -> None:
-    c.execute(
-        text("INSERT INTO consumer_inbox (tenant_id, consumer, event_id, outcome) VALUES (:t, 'delivery_probe', :e, 'applied')"),
-        {"t": tenant, "e": event},
-    )
 
 
 PUBLISH = "UPDATE outbox_events SET published_at = now(), delivered_by = :by WHERE id = :e"
@@ -271,6 +97,9 @@ def test_order_of_the_steps_on_a_blank_cluster(bare_stack: Stack) -> None:
     assert r.returncode == 2 and "target_role_missing" in r.stderr
     for _ in range(2):  # safe to repeat
         assert s.operator("before-migration").returncode == 0
+    r = s.migrate("upgrade", "head")
+    assert r.returncode == 2 and "'revenueos_monitor' refused: target_role_missing" in r.stderr
+    assert s.s03("before-migration").returncode == 0
     assert s.operator("after-migration").returncode == 1  # blank database
     s.reset(S01_HEAD)
     early = s.operator("after-migration")
@@ -322,19 +151,6 @@ MEMBERSHIPS = {
     "bypassrls, three steps": (ROLES["inspector"], 3, NO_OPTIONS, {BYPASS}),
     "harmless": (MIDDLE[0], 1, "", set()),
 }
-_IMAGE = """
-    SELECT (SELECT version_num FROM alembic_version),
-           (SELECT md5(string_agg(concat_ws('|', c.relname, c.relkind, c.relacl), ',' ORDER BY c.oid))
-              FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace),
-           (SELECT md5(string_agg(concat_ws('|', a.attrelid, a.attname, a.attacl), ',' ORDER BY a.attrelid, a.attnum))
-              FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid WHERE c.relnamespace = 'public'::regnamespace),
-           (SELECT md5(string_agg(p::text, ',' ORDER BY policyname)) FROM pg_policies p),
-           (SELECT md5(string_agg(concat_ws('|', oid, conname), ',' ORDER BY oid)) FROM pg_constraint),
-           (SELECT md5(string_agg(m::text, ',' ORDER BY oid)) FROM pg_auth_members m),
-           (SELECT md5(string_agg(r::text, ',' ORDER BY rolname)) FROM pg_roles r)
-"""
-
-
 @contextmanager
 def membership(stack: Stack, role: str, target: str, steps: int, options: str) -> Iterator[None]:
     chain = [role, *MIDDLE[: steps - 1], target]
@@ -361,14 +177,14 @@ def at_0002(with_middle_roles: Stack) -> Stack:
     return with_middle_roles
 
 
-@pytest.mark.parametrize("role", ["app", "relay", "purge"])
+@pytest.mark.parametrize("role", ["app", "relay", "purge", "monitor"])
 @pytest.mark.parametrize("case", MEMBERSHIPS)
 def test_migration_refuses_a_target_role_with_a_membership(at_0002: Stack, role: str, case: str) -> None:
     target, steps, options, reasons = MEMBERSHIPS[case]
     with membership(at_0002, ROLES[role], target, steps, options):
-        before = at_0002.as_operator(_IMAGE)
+        before = at_0002.as_operator(IMAGE)
         r = at_0002.migrate("upgrade", "head")
-        after = at_0002.as_operator(_IMAGE)
+        after = at_0002.as_operator(IMAGE)
     assert r.returncode == 2, r.stderr[-400:]
     assert r.stderr.startswith("migrate_refused:db_role")
     assert f"'{ROLES[role]}' refused: " in r.stderr
@@ -391,15 +207,15 @@ TARGET_FAULTS = {
 }
 
 
-@pytest.mark.parametrize("role", ["app", "relay", "purge"])
+@pytest.mark.parametrize("role", ["app", "relay", "purge", "monitor"])
 @pytest.mark.parametrize("fault", TARGET_FAULTS)
 def test_migration_refuses_what_the_start_check_refuses(at_0002: Stack, role: str, fault: str) -> None:
     give, take, reasons = TARGET_FAULTS[fault]
     at_0002.as_operator(give.format(r=ROLES[role]))
     try:
-        before = at_0002.as_operator(_IMAGE)
+        before = at_0002.as_operator(IMAGE)
         r = at_0002.migrate("upgrade", "head")
-        after = at_0002.as_operator(_IMAGE)
+        after = at_0002.as_operator(IMAGE)
     finally:
         at_0002.as_operator(take.format(r=ROLES[role]))
     assert r.returncode == 2, r.stderr[-400:]
@@ -443,9 +259,9 @@ def test_step_a_names_the_grant_to_remove_by_hand(with_middle_roles: Stack) -> N
         f"GRANT {group} TO {ROLES['app']} GRANTED BY {second}; ALTER ROLE {RELAY_ROLE} CONNECTION LIMIT 7;"
     )
     try:
-        before = s.as_operator(_IMAGE)
+        before = s.as_operator(IMAGE)
         r = s.operator("before-migration")
-        assert r.returncode == 1 and s.as_operator(_IMAGE) == before
+        assert r.returncode == 1 and s.as_operator(IMAGE) == before
         assert "has passed a membership on to another role" in r.stderr and "by hand" in r.stderr
         statements = [line.strip() for line in r.stderr.splitlines() if line.startswith("  REVOKE ")]
         assert statements == [
@@ -503,11 +319,11 @@ def test_inspector_script_fails_when_the_inspector_passed_a_membership_on(with_m
         f"ALTER ROLE {inspector} CONNECTION LIMIT 7 CREATEDB"
     )
     try:
-        before = s.as_operator(_IMAGE)
+        before = s.as_operator(IMAGE)
         r = s.script(INSPECTOR)
         assert r.returncode != 0 and "provisioned" not in r.stdout
         assert "dependent privileges exist" in r.stderr
-        assert s.as_operator(_IMAGE) == before
+        assert s.as_operator(IMAGE) == before
     finally:
         s.as_operator(f"REVOKE {group} FROM {inspector} CASCADE; ALTER ROLE {inspector} CONNECTION LIMIT -1 NOCREATEDB")
 
@@ -525,10 +341,10 @@ def test_a_membership_that_survives_the_revoke_is_a_failure(with_middle_roles: S
     copy.chmod(0o700)
     s.as_operator(f"GRANT {MIDDLE[0]} TO {role}")
     try:
-        before = s.as_operator(_IMAGE)
+        before = s.as_operator(IMAGE)
         r = s.script(copy, *(["before-migration"] if script == OPERATOR else []))
         assert r.returncode != 0 and "is still there" in r.stderr
-        assert s.as_operator(_IMAGE) == before
+        assert s.as_operator(IMAGE) == before
     finally:
         s.as_operator(f"REVOKE {MIDDLE[0]} FROM {role}")
 
@@ -558,9 +374,9 @@ def test_step_b_refuses_what_the_migration_refuses(with_middle_roles: Stack, fau
     s.reset("head")
     s.as_operator(give)
     try:
-        before = s.as_operator(_IMAGE)
+        before = s.as_operator(IMAGE)
         r = s.operator("after-migration")
-        assert s.as_operator(_IMAGE) == before
+        assert s.as_operator(IMAGE) == before
     finally:
         s.as_operator(take)
     assert r.returncode == 1 and "step B refused: revenueos_purge is" in r.stderr
@@ -667,7 +483,7 @@ def test_downgrade_takes_the_purge_right_away_first(ready: Stack) -> None:
     with ready.engines["owner"].connect() as c:
         grants = text(
             "SELECT count(*) FROM pg_class c CROSS JOIN LATERAL aclexplode(c.relacl) x JOIN pg_roles r ON r.oid = x.grantee"
-            " WHERE r.rolname IN ('revenueos_relay', 'revenueos_purge')"
+            " WHERE r.rolname IN ('revenueos_relay', 'revenueos_purge', 'revenueos_monitor')"
         )
         assert c.execute(grants).scalar() == 0
         assert rls_catalog_problems(c) == []
@@ -727,13 +543,13 @@ def test_step_b_refuses_a_changed_policy(ready: Stack) -> None:
 # ---- the roles, as themselves -----------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["app", "relay", "purge"])
+@pytest.mark.parametrize("name", ["app", "relay", "purge", "monitor"])
 def test_each_role_can_check_itself(ready: Stack, name: str) -> None:
     with ready.engines[name].connect() as c:
         assert_db_role_safe(c, migration_role="revenueos_owner")
         assert role_differences(c, ROLES[name]) == []
     with ready.engines["owner"].begin() as c:
-        c.execute(text(f"GRANT SELECT ON tenants TO {RELAY_ROLE}, {PURGE_ROLE}"))
+        c.execute(text(f"GRANT SELECT ON tenants TO {RELAY_ROLE}, {PURGE_ROLE}, {MONITOR_ROLE}"))
         c.execute(text("GRANT UPDATE ON tenants TO revenueos_app"))
         c.execute(text(_RECEIPT_FK))
     with ready.engines[name].connect() as c:

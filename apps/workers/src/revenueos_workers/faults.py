@@ -10,8 +10,8 @@ class Faults:
 
     point: str | None = None
 
-    def at(self, point: str, event_id: UUID | None = None) -> None:
-        """Called at each named point; ``event_id`` once an event is known."""
+    def at(self, point: str, subject: UUID | None = None) -> None:
+        """Called at each named point; ``subject`` is the event (relay) or the goal (activity, monitor), once known."""
 
     def loses_commit(self, event_id: UUID) -> bool:
         """True: the consumer reports success although its transaction is rolled back."""

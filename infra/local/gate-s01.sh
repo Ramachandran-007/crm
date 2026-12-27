@@ -92,20 +92,22 @@ compose down --remove-orphans >/dev/null 2>&1 || true   # tmpfs: data is discard
 compose up -d --wait --wait-timeout 180 postgres
 compose ps postgres
 
-# S02 operator step with its SR-12 window (container clock). $1 = label, $2 = step.
-s02_operator() {
+# An operator step with its SR-12 window (container clock). $1 = label, $2 = script (s02-operator, s03-operator), $3 = step.
+operator() {
   local t0; t0="$(container_now)"
-  $RUN --dsns s02-operator infra/local/s02-operator.sh "$2"
+  $RUN --dsns "$2" "infra/local/$2.sh" "$3"
   echo "$1 $t0 $(container_now)" >>"$OPWIN"
 }
 
 # ---- 2. migrate from blank (G1) -----------------------------------------------------------------
-step "2. S02 roles (step A), migrate from blank as the owner (migration URL only), step B"
-s02_operator s02-step-a before-migration
+step "2. S02 and S03 roles, migrate from blank as the owner (migration URL only), purge grant, role catalog"
+operator s02-step-a s02-operator before-migration
+operator s03-before s03-operator before-migration
 $RUN --dsns migration .venv/bin/revenueos-migrate downgrade base
 $RUN --dsns migration .venv/bin/revenueos-migrate upgrade head
 $RUN --dsns migration .venv/bin/revenueos-migrate current
-s02_operator s02-step-b after-migration
+operator s02-step-b s02-operator after-migration
+operator s03-after s03-operator after-migration
 
 # ---- 3. seed (G1) -------------------------------------------------------------------------------
 step "3. seed synthetic tenants (owner) -> $SEED_ENV"

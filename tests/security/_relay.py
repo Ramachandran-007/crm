@@ -30,19 +30,42 @@ from revenueos_e2e import Principals
 from ._proc import ApiProcess, key_file_var, public_pem, synthetic_public_key
 from ._s02 import PURGE_DSN_ENV, RELAY_DSN_ENV, Cast, applied, command_body
 from ._scratch import TA, TB, Database, Scratch
+from ._temporal import Temporal, workflow_id
 
 RELAY_ENV = ("REVENUEOS_RELAY_RUN_CMD", "REVENUEOS_PURGE_RUN_CMD", "REVENUEOS_S02_SCRATCH_CMD", "REVENUEOS_FI_PROJECT")
 APP_DSN_ENV = "REVENUEOS_APP_DATABASE_URL"
-CONSUMER = "delivery_probe"
+CONSUMER = "workflow_starter"  # S03 design section 2.2; it replaced the delivery_probe of S02
+TEMPORAL_ENV = "REVENUEOS_TEMPORAL_ADDRESS"
 MARKER = "sec-s02-marker-7f3a"
-# design section 10.6, copied by hand
+# S02 design section 10.6 and S03 design section 9, copied by hand
 LOG_KEYS = frozenset(
     "ts level logger msg event outcome event_id tenant_id attempts error_code alert check mode profile count total exc_type "
-    "sqlstate fault_inject batch per_tenant lease_ms max_attempts".split()
+    "sqlstate fault_inject batch per_tenant lease_ms max_attempts "
+    "component goal_id workflow_id activity finding wait_ms".split()
 )
 OUTCOMES = {"acknowledged", "failed", "quarantined_attempts_exhausted", "quarantined_rejected", "sweep_quarantined",
-            "lease_lost", "receipt_missing", "released"}
+            "lease_lost", "receipt_missing", "released", "refused"}
 KILLED = -signal.SIGKILL
+# sitecustomize.py for a process whose host clock is wrong; PostgreSQL keeps the right time
+CLOCK = """
+import datetime, time
+import psycopg, sqlalchemy  # first: their tables of types must know the real datetime
+_shift = {shift}
+_time, _time_ns, _datetime = time.time, time.time_ns, datetime.datetime
+time.time = lambda: _time() + _shift
+time.time_ns = lambda: _time_ns() + int(_shift) * 10**9
+class _AnyDatetime(type(_datetime)):  # a time from the database is still a datetime
+    def __instancecheck__(cls, value):
+        return isinstance(value, _datetime)
+class _Shifted(_datetime, metaclass=_AnyDatetime):
+    @classmethod
+    def now(cls, tz=None):
+        return _datetime.now(tz) + datetime.timedelta(seconds=_shift)
+    @classmethod
+    def utcnow(cls):
+        return _datetime.utcnow() + datetime.timedelta(seconds=_shift)
+datetime.datetime = _Shifted
+"""
 
 
 @dataclass
@@ -62,7 +85,7 @@ class Run:
         assert {r["outcome"] for r in self.of("delivery")} <= OUTCOMES, self.outcomes()
 
     def of(self, event: str) -> list[dict]:
-        return [r for r in self.records if r["event"] == event]
+        return [r for r in self.records if r.get("event") == event]  # a library line has no event
 
     def outcomes(self) -> Counter:
         return Counter(r["outcome"] for r in self.of("delivery"))
@@ -115,8 +138,9 @@ class Process:
 class Bench:
     """One scratch database with the processes that work on it."""
 
-    def __init__(self, scratch: Scratch, template: str) -> None:
+    def __init__(self, scratch: Scratch, template: str, temporal: Temporal) -> None:
         self.db: Database = scratch.new(template)
+        self.temporal, self.temporal_address = temporal, temporal.address
         self.dsn = {r: scratch.ok("dsn", r, self.db.name).strip() for r in ("app", "relay", "purge")}
         self.secrets = tuple(d.split("://", 1)[1].split("@", 1)[0].split(":", 1)[1] for d in self.dsn.values())
 
@@ -131,8 +155,11 @@ class Bench:
                 env[name] = str(value)
         return env
 
+    def relay_strings(self) -> dict[str, str]:
+        return {RELAY_DSN_ENV: self.dsn["relay"], APP_DSN_ENV: self.dsn["app"], TEMPORAL_ENV: self.temporal_address}
+
     def start_relay(self, *args: str, **extra: Any) -> Process:
-        env = self.environment({RELAY_DSN_ENV: self.dsn["relay"], APP_DSN_ENV: self.dsn["app"]}, extra)
+        env = self.environment(self.relay_strings(), extra)
         return Process([*shlex.split(os.environ["REVENUEOS_RELAY_RUN_CMD"]), *args], env, self.secrets)
 
     def relay(self, **extra: Any) -> Run:
@@ -141,7 +168,7 @@ class Bench:
     def changed_relay(self, change: str) -> Run:
         """``revenueos-relay --once`` from a copy of the command, after ``change`` (Python; ``c`` is the module ``cli``)."""
         program = f"import sys, revenueos_workers.cli as c\n{change}\nsys.exit(c.relay_main(['--once']))"
-        env = self.environment({RELAY_DSN_ENV: self.dsn["relay"], APP_DSN_ENV: self.dsn["app"]}, {})
+        env = self.environment(self.relay_strings(), {})
         return Process([sys.executable, "-c", program], env, self.secrets).finish()
 
     def start_purge(self, **extra: Any) -> Process:
@@ -214,12 +241,18 @@ class Bench:
                            "SELECT 'k', md5(string_agg(k::text, '|' ORDER BY tenant_id, k::text)) FROM goal_requests k UNION ALL "
                            "SELECT 't', md5(string_agg(t::text, '|' ORDER BY id)) FROM tenants t")
 
-    def delivered_exactly_once(self) -> None:
-        """Assertions for K1 to K8 (design section 4): all published with a receipt, one inbox row each and no other."""
+    def delivered_exactly_once(self, *, told: bool = True) -> None:
+        """Assertions for K1 to K8 (design section 4): all published with a receipt, one inbox row each and no other.
+        ``told=False``: the test wrote the receipts itself, so no consumer has told Temporal anything."""
         q = self.queue()
         assert q and all(e.published and e.receipt == CONSUMER and not e.claimed for e in q.values()), vars(next(
             (e for e in q.values() if not e.published), next(iter(q.values()))))
         assert self.inbox() == Counter({(e.tenant, CONSUMER, e.id): 1 for e in q.values()})
+        # the effect since S03: one workflow run per goal, told about each version at least once and about nothing else
+        versions: dict[str, set[int]] = {}
+        for e in q.values():
+            versions.setdefault(workflow_id(e.tenant, e.goal), set()).add(e.version)
+        assert not told or self.temporal.told(versions) == {i: (1, v) for i, v in versions.items()}
         wrong = self.db.sql(  # per goal, version N was processed before N + 1
             "SELECT a.id FROM outbox_events a JOIN outbox_events b ON b.aggregate_id = a.aggregate_id AND "
             "b.aggregate_version = a.aggregate_version + 1 JOIN consumer_inbox i ON i.event_id = a.id "

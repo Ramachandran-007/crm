@@ -1,7 +1,7 @@
 """The empty throwaway cluster of ``tests/fixtures/s02_scratch.sh``, as a Python object (QA-owned).
 
 Set-up, mutations and evidence are operator SQL inside the container. This process connects only as the app, relay,
-purge and inspector role, and only to a database named ``s02_*`` of that cluster.
+purge, monitor and inspector role, and only to a database named ``s02_*`` of that cluster.
 """
 
 from __future__ import annotations
@@ -21,19 +21,21 @@ from revenueos_testlib import checked_connect
 
 from ._rows import build_row
 
-S01, S02 = "0002_paused_budget", "0003_s02_events"
+S01, S02, S03 = "0002_paused_budget", "0003_s02_events", "0004"
+HEAD = S03
 TA, TB = uuid.UUID("5ec02000-0000-4000-8000-00000000000a"), uuid.UUID("5ec02000-0000-4000-8000-00000000000b")
+TS = uuid.UUID("5ec02000-0000-4000-8000-00000000000c")  # suspended; only where a test adds it
 
 
 class Scratch:
-    """The fixture script, one database at a time."""
+    """The fixture script, one database at a time. ``slot`` names a second cluster (the script accepts only ``w10``)."""
 
-    def __init__(self) -> None:
-        self.n = 0
+    def __init__(self, slot: str = "") -> None:
+        self.n, self.slot = 0, slot
 
     def call(self, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
         return subprocess.run([*shlex.split(os.environ["REVENUEOS_S02_SCRATCH_CMD"]), *args], input=stdin, text=True,
-                              capture_output=True, timeout=300)
+                              capture_output=True, timeout=300, env=os.environ | {"REVENUEOS_S02_SCRATCH_SLOT": self.slot})
 
     def ok(self, *args: str, stdin: str | None = None) -> str:
         p = self.call(*args, stdin=stdin)
@@ -50,6 +52,12 @@ class Scratch:
 class Database:
     def __init__(self, scratch: Scratch, name: str) -> None:
         self.scratch, self.name = scratch, name
+
+    def before_migration(self) -> None:
+        """Both operator steps that every migration needs since 0004: ``env.py`` checks all four roles at every revision."""
+        for step in ("step-a", "monitor-before"):
+            p = self.step(step)
+            assert p.returncode == 0, f"{step}: {p.stderr[-600:]}"
 
     def step(self, step: str) -> subprocess.CompletedProcess:
         return self.scratch.call(step, self.name)
@@ -95,6 +103,9 @@ class Database:
         for tenant in (TA, TB):
             self.insert("tenants", build_row("tenants", tenant))
 
+    def suspended_tenant(self) -> None:
+        self.insert("tenants", build_row("tenants", TS) | {"status": "suspended"})
+
     def goal(self, tenant: uuid.UUID, *, ledger: bool, key_age_days: int = 0) -> tuple[uuid.UUID, uuid.UUID]:
         """(goal id, event id); at 0002 (``ledger=False``) the S01 shape."""
         goal = build_row("goals", tenant)
@@ -117,21 +128,21 @@ class Database:
             "SELECT 'constraint', conname FROM pg_constraint WHERE conname LIKE 'm0003%'")
 
     def s02_objects(self) -> list[list[str]]:
-        """What must be gone at 0002: role-bound policies, any grant to the two roles, the receipt column, the tables."""
+        """What must be gone at 0002: role-bound policies, any grant to a role of S02 or S03, the receipt column, the tables."""
         return self.sql(
             "SELECT 'policy', policyname::text FROM pg_policies WHERE roles <> '{public}' UNION ALL "
             "SELECT 'grant', table_name || '.' || privilege_type FROM information_schema.table_privileges "
-            " WHERE grantee IN ('revenueos_relay', 'revenueos_purge') UNION ALL "
+            " WHERE grantee IN ('revenueos_relay', 'revenueos_purge', 'revenueos_monitor') UNION ALL "
             "SELECT 'column grant', table_name || '.' || column_name FROM information_schema.column_privileges "
-            " WHERE grantee IN ('revenueos_relay', 'revenueos_purge') UNION ALL "
+            " WHERE grantee IN ('revenueos_relay', 'revenueos_purge', 'revenueos_monitor') UNION ALL "
             "SELECT 'column', attname::text FROM pg_attribute WHERE attname = 'delivered_by' AND NOT attisdropped UNION ALL "
             "SELECT 'table', tablename::text FROM pg_tables WHERE schemaname = 'public' "
-            " AND tablename IN ('domain_events', 'consumer_inbox', 'audit_log')")
+            " AND tablename IN ('domain_events', 'consumer_inbox', 'audit_log', 'goal_operations')")
 
     # -- the two schemas ----------------------------------------------------------------------------
     def make_s01(self) -> "Database":
-        """Step A done, schema 0002, one accepted goal for each of two tenants."""
-        assert self.step("step-a").returncode == 0
+        """The roles exist, schema 0002, one accepted goal for each of two tenants."""
+        self.before_migration()
         p = self.migrate("upgrade", S01)
         assert p.returncode == 0, p.stderr[-600:]
         self.tenants()
@@ -139,14 +150,17 @@ class Database:
             self.goal(tenant, ledger=False)
         return self
 
-    def make_empty_s02(self) -> "Database":
-        """Schema 0003 with both operator steps and the two tenants, no goal and no event."""
-        assert self.step("step-a").returncode == 0
-        p = self.migrate("upgrade", S02)
-        assert p.returncode == 0, p.stderr[-600:]
-        b = self.step("step-b")
-        assert b.returncode == 0, b.stderr[-600:]
+    def make_empty_head(self) -> "Database":
+        """The newest schema with every operator step and the two tenants, no goal and no event."""
+        self.before_migration()
+        self.make_head()
         self.tenants()
+        return self
+
+    def make_head(self) -> "Database":
+        """The newest schema on top of ``make_s01`` or of a blank database; the operator compares it with the catalog."""
+        for p in (self.migrate("upgrade", HEAD), self.step("step-b"), self.step("monitor-after")):
+            assert p.returncode == 0, p.stderr[-600:]
         return self
 
     def make_s02(self) -> "Database":
@@ -159,9 +173,9 @@ class Database:
 
 
 @contextmanager
-def scratch_cluster() -> Iterator[Scratch]:
+def scratch_cluster(slot: str = "") -> Iterator[Scratch]:
     """Start the cluster empty and remove it, whatever happened in between."""
-    s = Scratch()
+    s = Scratch(slot)
     s.call("down")
     s.ok("up")
     try:

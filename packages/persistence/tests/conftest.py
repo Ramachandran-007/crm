@@ -12,9 +12,10 @@ point them at database ``revenueos_test``:
   (used only to run the migration command, seed tenants and read catalogs).
 * ``REVENUEOS_APP_DATABASE_URL``: ``revenueos_app`` on ``revenueos_test``.
 
-From migration 0003 on, the relay and purge roles must exist before anything migrates:
-operator step A, ``infra/local/s02-operator.sh before-migration``. It needs a superuser, so it
-runs once outside the test process; the migration command refuses without it.
+The relay, purge and monitor roles must exist before anything migrates: operator steps
+``infra/local/s02-operator.sh before-migration`` and ``infra/local/s03-operator.sh
+before-migration``. They need a superuser, so they run once outside the test process; the
+migration command refuses without them.
 
 Both must point at database ``revenueos_test`` (the suite downgrades the schema), so a
 URL aimed at the developer database ``revenueos`` is refused, not used.
@@ -126,7 +127,7 @@ def migrated(owner_dsn: str) -> Iterator[None]:
     """Blank -> head at session start; back to a blank head at session end."""
     down = run_migrate("downgrade", "base", dsn=owner_dsn)
     assert "target_role_missing" not in down.stderr, (
-        "run operator step A first (infra/local/s02-operator.sh before-migration): " + down.stderr
+        "run s02-operator.sh and s03-operator.sh before-migration first (infra/local): " + down.stderr
     )
     assert down.returncode == 0, down.stderr
     up = run_migrate("upgrade", "head", dsn=owner_dsn)

@@ -54,6 +54,9 @@
             },
             {
               "$ref": "#/$defs/GoalStatusChangeEventDataV1"
+            },
+            {
+              "$ref": "#/$defs/GoalSystemChangeEventDataV1"
             }
           ],
           "title": "Data"
@@ -68,7 +71,9 @@
             "goal.created",
             "goal.paused",
             "goal.resumed",
-            "goal.cancelled"
+            "goal.cancelled",
+            "goal.planning_started",
+            "goal.failed"
           ],
           "title": "Event Type",
           "type": "string"
@@ -133,6 +138,37 @@
       ],
       "title": "GoalStatusChangeEventDataV1",
       "type": "object"
+    },
+    "GoalSystemChangeEventDataV1": {
+      "additionalProperties": false,
+      "description": "The same fields for a change the system made (0.5.0), with its own reasons.",
+      "properties": {
+        "from_status": {
+          "$ref": "#/$defs/GoalStatus"
+        },
+        "reason_code": {
+          "$ref": "#/$defs/SystemReasonCode"
+        },
+        "to_status": {
+          "$ref": "#/$defs/GoalStatus"
+        }
+      },
+      "required": [
+        "from_status",
+        "to_status",
+        "reason_code"
+      ],
+      "title": "GoalSystemChangeEventDataV1",
+      "type": "object"
+    },
+    "SystemReasonCode": {
+      "description": "Why the system changed a goal. Closed list; never accepted in a command.",
+      "enum": [
+        "workflow_started",
+        "deadline_passed"
+      ],
+      "title": "SystemReasonCode",
+      "type": "string"
     }
   },
   "$id": "urn:revenueos:contracts:goal_event_page.v1",
@@ -173,5 +209,5 @@
   ],
   "title": "GoalEventPageV1",
   "type": "object",
-  "x-revenueos-contracts-version": "0.4.0"
+  "x-revenueos-contracts-version": "0.5.0"
 }

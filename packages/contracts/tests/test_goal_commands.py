@@ -24,9 +24,11 @@ from revenueos_contracts import (
     GOAL_COMMANDS_ROUTE,
     INTERRUPTED_GOAL_STATUSES,
     MAX_ROW_VERSION,
+    MODEL_CALL_ESTIMATE_MINOR,
     REFUSAL_CHECK_STEPS,
     REFUSAL_ERROR_CODES,
     RESUMABLE_INTERRUPTED_STATUSES,
+    SYSTEM_EVENT_TYPES,
     CanonicalJsonError,
     CommandOutcome,
     CommandReasonCode,
@@ -344,6 +346,51 @@ def test_neg21_paused_budget_refusals(
     assert (d.outcome, d.refusal_reason, d.error_code, d.alert) == ("refused", reason, "invalid_transition", alert)
 
 
+# ---- resume from paused_budget with a budget check (0.6.0; D-63, N4-18) -------------------------
+
+
+@pytest.mark.parametrize(("elapsed", "stored", "left", "version", "reason"), [
+    (timedelta(days=1), "running", 0, 4, "budget_not_available"),
+    (timedelta(days=1), "planning", MODEL_CALL_ESTIMATE_MINOR - 1, 4, "budget_not_available"),
+    (timedelta(days=1), "planning", None, 4, "paused_budget_resume_unavailable"),
+    (WEEK, "running", 50_000, 4, "auto_cancel_due"),
+    (WEEK, "running", 0, 4, "auto_cancel_due"),
+    (timedelta(days=1), None, 50_000, 4, "invalid_previous_state"),
+    (timedelta(days=1), "accepted", 50_000, 4, "invalid_previous_state"),
+    (timedelta(days=1), "blocked", 0, 4, "invalid_previous_state"),
+    (timedelta(days=1), "running", 50_000, 3, "version_conflict"),
+])
+def test_n4_18_resume_from_a_budget_pause_is_refused(
+    elapsed: timedelta, stored: str | None, left: int | None, version: int, reason: str
+) -> None:
+    d = decide("resume", "paused_budget", interrupted_status=stored, status_entered_at=NOW - elapsed,
+               budget_remaining_minor=left, expected_row_version=version)
+    assert (d.outcome, d.refusal_reason, d.to_status, d.event_type) == ("refused", reason, None, None)
+    assert d.alert is (ALERT if reason == "invalid_previous_state" else None)
+
+
+@pytest.mark.parametrize("left", [-1, 1.0, "410", True])
+def test_a_wrong_amount_is_not_a_budget(left: Any) -> None:
+    with pytest.raises((TypeError, ValueError)):
+        decide("resume", "paused_budget", budget_remaining_minor=left)
+
+
+@pytest.mark.parametrize("stored", ["planning", "running"])
+@pytest.mark.parametrize("elapsed", [timedelta(0), WEEK - timedelta(microseconds=1)])
+def test_a_budget_pause_ends_with_one_more_call_paid_for(elapsed: timedelta, stored: str) -> None:
+    d = decide("resume", "paused_budget", interrupted_status=stored, status_entered_at=NOW - elapsed,
+               budget_remaining_minor=MODEL_CALL_ESTIMATE_MINOR)
+    assert (d.outcome, d.to_status, d.row_version, d.interrupted_status) == ("applied", stored, 5, None)
+    EVENT_PAYLOADS["goal.resumed"].model_validate(
+        {"goal_id": GOAL, "from_status": d.from_status, "to_status": d.to_status, "reason_code": "operator_request"})
+
+
+def test_the_budget_changes_no_other_cell() -> None:
+    for status, command, _ in CELLS:
+        if (status, command) != ("paused_budget", "resume"):
+            assert decide(command, status, budget_remaining_minor=0) == decide(command, status)
+
+
 @pytest.mark.parametrize(("elapsed", "stored", "alert"), [
     (timedelta(days=1), "running", None), (timedelta(days=8), "planning", None),
     (timedelta(days=1), None, ALERT), (timedelta(days=8), "failed", ALERT),
@@ -386,7 +433,7 @@ def test_status_sets() -> None:
         "accepted", "planning", "running", "awaiting_approval", "blocked"}
     assert {s.value for s in RESUMABLE_INTERRUPTED_STATUSES} == {"accepted", "planning", "running"}
     assert set(COMMAND_EVENT_TYPES) == set(GoalCommand)
-    assert set(COMMAND_EVENT_TYPES.values()) == set(EVENT_PAYLOADS) - {"goal.created", "goal.planning_started", "goal.failed"}
+    assert set(COMMAND_EVENT_TYPES.values()) == set(EVENT_PAYLOADS) - {"goal.created"} - SYSTEM_EVENT_TYPES
 
 
 # ---- codes and check order (NEG-31 to NEG-36, M2) ----------------------------------------
@@ -450,7 +497,7 @@ REFUSALS = {
     "version_conflict": ("row_version", "version_conflict"),
     **{r: ("transition", "invalid_transition") for r in (
         "goal_closed", "goal_not_paused", "interrupted_status_not_resumable", "invalid_previous_state",
-        "paused_budget_pause_refused", "auto_cancel_due", "paused_budget_resume_unavailable")},
+        "paused_budget_pause_refused", "auto_cancel_due", "paused_budget_resume_unavailable", "budget_not_available")},
 }
 
 

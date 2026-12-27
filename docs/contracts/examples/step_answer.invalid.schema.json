@@ -1,0 +1,7 @@
+{
+  "kind": "tool_request",
+  "tool": "send_email",
+  "arguments": {
+    "to": "person@example.test"
+  }
+}

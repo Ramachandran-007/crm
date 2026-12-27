@@ -396,3 +396,84 @@ No new finding. Next finding ID: SR-143.
   - The role is not created in the owner's local database, and nothing is applied to `revenueos-local`, before the approving review.
   - It includes SR-142 (a) to (c) and the role-catalog entry for `revenueos_agent` (4.2).
 - **A8 and A9 still wait for SR-139.**
+
+## 6. The first S04 code (A1, A2, D-67) and two rulings for A4 and A5 (2026-12-27)
+
+What I reviewed: the uncommitted tree on top of `766a84b`, only the parts named for A1, A2 and D-67. I did not review migration 0005 (A3), A10's files, or anything else in the tree. Design now sha256 `a40cdd5d…`; its changes record the rulings and four contract details. I wrote no code; my test list is now v0.4 (below).
+
+### 6.1 What I ran (output seen; 1 process, `nice`)
+
+| Command | Result |
+|---|---|
+| `pytest packages/contracts/tests` | `2695 passed` |
+| `pytest tests/contract tests/security/unit/test_s04_answers.py tests/ci/test_gate_exclusions.py tests/ci/test_s04_source_checks.py` | `2 failed, 1001 passed`. The two: `test_the_cost_of_reported_tokens[over the estimate]` and `[far over]` (6.4) |
+| tests of `packages/usage`, `policy`, `agents`; `apps/workers/tests/test_commands.py` | `1 passed` ×3; `12 passed` |
+| `check_model_sdk.py` / `check_imports.py` / `check_ports.py` | 0 findings each (75 locked packages; 159 files; 12 fixed ports) |
+| `uv.lock`, third-party packages of `HEAD` and of the tree, name, version, source and every hash | 67 and 67, identical. The claim holds; only the three new workspace members are added |
+| 58 plan answers, 14 step answers, 5 limit cases of my own against `read_plan_answer`, `read_step_answer`, `check_plan_limits` | see 6.2 |
+| 16 cases against `decide_goal_command` with `budget_remaining_minor` | see 6.2 |
+| frozen-records, question IDs | `125 record(s) checked, 0 finding(s)`; `186 registered … 0 finding(s)`, after this section too |
+
+### 6.2 A2: the validator and the command decision
+
+- **Plan answers.** Each of these gives `schema`: an extra field anywhere (`owner`, `budget_minor`, `timeout_s`, a note on `cannot_plan`), the director as a task's agent, a wrongly cased agent or kind, `max_calls` as true, as a string, as 0 or as 4, a duplicate dependency, tool or question, task 0, 13 tasks, no task, empty evidence, an unknown tool, an invalid NUL in a string.
+- Gives `number_form`: `2.0`, `1e0`, `-0`, `NaN`, 2^66. Gives `duplicate_key`, `too_deep` (9 levels; brackets inside a string do not count), `too_large` (16,385 bytes; 16,384 accepted). Gives `not_json`: a BOM, trailing text, a list, a str, None, invalid UTF-8, a lone surrogate.
+- Self and forward dependencies give `dependency_order`, gaps and repeats `task_numbers`, a chain of 5 `plan_too_deep` (4 accepted), `read_synthetic_accounts` for `qualification` `tool_not_allowed`. A `\u0072esearch` escape is accepted as `research`, which is the same value.
+- **Step answers.** An extra field (`summary`, `tenant_id`, `goal_id`), arguments of the other tool, no arguments, `limit` 21, true or missing, an unknown tool, a plan → `schema`; 4,097 bytes → `too_large`.
+- **Limits.** A plan of 4 chained tasks with 3 calls each costs 4,920 paise and 1,800 s: 4,920 and 1,801 s fit; 4,919 → `budget_exceeds_goal`; 1,800 s → `deadline_too_short`; 0 and −1 remaining → refused.
+- **Resume from `paused_budget` (D-63):** 410 paise → applied to the stored state; 409 and 0 → `budget_not_available`; no amount → refused; a stored state of `blocked`, none or `PLANNING` → `invalid_previous_state` with the alert; 7 days → `auto_cancel_due`, 1 µs before → applied; −1, `True`, `410.0` → an exception (fail closed, the caller answers with an error and changes nothing). Cancel always applies; pause is refused.
+- **D-65:** `goal.failed` from `running` and `blocked`, never from `paused_budget`. The events of 0.6.0 carry no amount, plan or cap; `goal.budget_paused` does not say which cap. `ModelCallInput` holds IDs only.
+- **D-64:** `remaining_budget_minor` still takes three values, and the docstrings say "three limits". The goal's value must be `min(50 000, max_model_spend_minor)` minus what the goal spent (design §5). That is A4's; SPEND-02 now names the request's limit as the lowest.
+- **No finding in A2.**
+
+### 6.3 A1 and D-67
+
+- **The three packages** are skeletons with exact pins. `revenueos_agents` may be imported only by `apps/workers`, and may use only `temporalio.activity` and `temporalio.exceptions`; usage and policy do not import each other. `check_model_sdk.py` looks at the lock file, every `pyproject.toml`, requirement files and every import, `import_module` and `__import__` included. It knows names only, and says so.
+- **`agent_worker`** without its module says `startup_refused:not_built` and exits 2.
+- **Fourth part `agents` (`usage policy agents`):** it has no database suite, so the control connection of §3.6 applies.
+- **`gate-fi-s04`:** a part without a module fails before anything starts, so it stays red until there are crash tests. This fails closed.
+- **D-67:** `tests/gate_exclusions.toml` cites D-67 word for word; the stage is `S04`; the expiry starts at `S05_GATE.md` (`EXPIRES_AT_STAGE = 5`); the extensions are kept in one tuple. That is D-67 exactly.
+- **No finding.**
+
+### 6.4 Ruling 1: false token counts, and the version with `MAX_PLAUSIBLE_TOKENS_*`
+
+- The version in the tree: `MAX_PLAUSIBLE_TOKENS_IN` = 24,576 (instructions plus context bytes) and `MAX_PLAUSIBLE_TOKENS_OUT` = 16,384 (`MAX_ANSWER_BYTES`). Above either, `model_cost_minor` returns `None`; `settle` then says `unknown` and charges the estimate of 410 paise. Good: the bounds are constants of the contract, not numbers the agent process reports.
+- **But a taken-over agent process can still spend faster than its reserved calls allow.** The estimate is the price of 24,576 in and **4,096** out (`MAX_OUTPUT_TOKENS`, the limit of the request). The plausible maximum lets out be 16,384, so a false count within it costs up to 902 paise: 2.2 times the reservation, charged in full as `overrun`, also past the tenant-day and month caps. Each overrun pauses its goal, so the excess is at most 492 paise for each goal with an open run. That is bounded, but it is not "no faster than reserved". **SR-143.**
+- **What I rule.** The rule: **the cost of the largest plausible counts equals the estimate, and a test pins that.** Then no reported count can make a call cost more than its reservation:
+  - Either `MAX_PLAUSIBLE_TOKENS_OUT` = `MAX_OUTPUT_TOKENS` (a model cannot return more tokens than the request allows; the mock must then count its tokens so that its largest answer stays within 4,096),
+  - or the estimate is raised to the price of the plausible maxima (902 paise). That halves the number of calls a cap allows, but it changes nothing else.
+  - I prefer the first.
+  - `overrun` then remains only as the guard against a change of prices or bounds, which CI pins.
+  - Counts that are too low are SR-137 (accepted for S04).
+- **The other ways I looked at are no faster:**
+  - `unknown` charges exactly the reservation.
+  - A claim never made costs nothing (`not_started`).
+  - The agent role cannot reserve.
+  - **Condition for A4 and A5:** every charged call of a phase counts toward a fixed bound (`MAX_COUNTED_ATTEMPTS` or another constant), so that outcomes the agent can choose (`model_error`, `model_timeout`) cannot make the workflow reserve without end.
+- **The two red QA cases** expect the old behaviour (25,000 in charged as 414, 10^9 in as 10^7). They are expectations from before the change, not a defect of the code. QA updates them, to the rule above.
+
+### 6.5 Ruling 2: `goal.read` for the two specialists
+
+- **Agreed in substance:** `goal.read` for `research` and `qualification`, only for the goal of their own run.
+- The matrix of `CAPABILITY_POLICY.md` §4 already gives the agent principal `goal.read` (S). D-61 lets the AI part read the goals with an open run. The tool reads only the goal of the run, which the gateway finds in the database.
+- **I cannot add it to `CAPABILITY_POLICY.md`:** that file is a frozen S00 deliverable (`FROZEN.toml`, S01-ratified §8.6). The ruling stands here instead, and in row S04-SEC-12 of the test list (v0.4), with its negative cases. The release file in `packages/policy` carries the right. §7 of the frozen file stays as it is. The S04 gate record must name this ruling as the one place where the S04 rights go beyond §7.
+
+### 6.6 Findings
+
+| ID | Severity | Finding | Required | When |
+|---|---|---|---|---|
+| **SR-143** | medium | **A false token count can charge up to 2.2 times the reservation** (6.4): the plausible output bound is 16,384, the estimate is priced at 4,096. One taken-over agent process can push the tenant-day and month counters past their caps by up to 492 paise per goal with an open run | The cost of the plausible maxima equals `MODEL_CALL_ESTIMATE_MINOR`, pinned by a test, preferably `MAX_PLAUSIBLE_TOKENS_OUT = MAX_OUTPUT_TOKENS`. Every charged call of a phase counts toward a fixed bound. SPEND-01 v0.4 | Before A4 and A5 are finished |
+
+Next finding ID: SR-144.
+
+### 6.7 Verdict
+
+- **A1: may be committed now.**
+- **D-67: may be committed now.**
+- **A2: may be committed together with QA's update of the two cases in 6.4.** Committing it without the update would leave gate-s01 red. The fix of SR-143 may come in the same commit or before A4 and A5 are finished.
+- **The four orchestrator tests that contradict D-65:**
+  - Mark them `pytest.mark.xfail(strict=True, reason="D-65: deadline also from running and blocked; A8")`, and name them by node ID in the commit message.
+  - With `strict`, they turn red the moment A8 makes them pass, so the marker cannot be forgotten.
+  - Do not skip them, delete them or change what they assert before A8. They are never counted as passed.
+  - The merge needs them without the marker.
+- **Test list v0.4:** sha256 `f7cea75cb33ef0912361e83f8abf8fdd810119521dfbf5c1cf2b534d5d661182`.

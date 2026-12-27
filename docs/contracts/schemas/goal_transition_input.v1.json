@@ -2,7 +2,7 @@
   "$id": "urn:revenueos:contracts:goal_transition_input.v1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Input of ``start_planning`` and ``fail_goal``.",
+  "description": "Input of ``start_planning``, ``fail_goal`` and ``expire_budget_pause``.",
   "properties": {
     "goal_id": {
       "format": "uuid",
@@ -29,5 +29,5 @@
   ],
   "title": "GoalTransitionInput",
   "type": "object",
-  "x-revenueos-contracts-version": "0.5.0"
+  "x-revenueos-contracts-version": "0.6.0"
 }

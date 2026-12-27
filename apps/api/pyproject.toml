@@ -10,8 +10,9 @@ requires-python = ">=3.12"
 license = { text = "Proprietary" }
 # Exact pins only (A-11). Transitive pins live in uv.lock.
 dependencies = [
-    "revenueos-contracts==0.5.0",  # 0.5.0: system events, resume to accepted (S03-ratified D-55)
+    "revenueos-contracts==0.6.0",  # 0.6.0: plan answers, events and reasons of S04
     "revenueos-persistence==0.1.0",
+    "revenueos-usage==0.1.0",
     "fastapi==0.168.0",
     "starlette==1.10.0",
     "uvicorn==0.56.0",
@@ -39,6 +40,7 @@ revenueos-dev-token = "revenueos_api.dev.token_cli:main"
 # Root uv workspace members (ROS-001): resolved from packages/*, locked in the root uv.lock.
 revenueos-contracts = { workspace = true }
 revenueos-persistence = { workspace = true }
+revenueos-usage = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/revenueos_api"]

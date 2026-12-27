@@ -205,6 +205,10 @@ EVENT_PAGE_DATA: Mapping[str, type[_EventData]] = MappingProxyType(
         "goal.cancelled": GoalStatusChangeEventDataV1,
         "goal.planning_started": GoalSystemChangeEventDataV1,
         "goal.failed": GoalSystemChangeEventDataV1,
+        "goal.plan_accepted": GoalSystemChangeEventDataV1,
+        "goal.blocked": GoalSystemChangeEventDataV1,
+        "goal.budget_paused": GoalSystemChangeEventDataV1,
+        "goal.budget_expired": GoalSystemChangeEventDataV1,
     }
 )
 
@@ -221,6 +225,10 @@ class GoalEventItemV1(ContractModel):
         "goal.cancelled",
         "goal.planning_started",
         "goal.failed",
+        "goal.plan_accepted",
+        "goal.blocked",
+        "goal.budget_paused",
+        "goal.budget_expired",
     ]
     event_version: Annotated[StrictInt, Field(ge=1, le=1_000)]
     aggregate_version: Annotated[StrictInt, Field(ge=1)]

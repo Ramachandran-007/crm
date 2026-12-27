@@ -111,8 +111,8 @@ class CanonicalJsonError(ValueError):
 # ---- strict parsing -------------------------------------------------------------
 
 
-def _check_depth(text: str) -> None:
-    """Reject nesting deeper than MAX_JSON_DEPTH without recursion.
+def check_json_depth(text: str, limit: int = MAX_JSON_DEPTH) -> None:
+    """Reject nesting deeper than ``limit`` without recursion (module-internal, not exported).
 
     Runs before ``json.loads`` so that hostile input such as ``[[[[...`` can
     never reach the recursive decoder (no RecursionError / 5xx). Malformed
@@ -133,7 +133,7 @@ def _check_depth(text: str) -> None:
             in_string = True
         elif ch in "[{":
             depth += 1
-            if depth > MAX_JSON_DEPTH:
+            if depth > limit:
                 raise CanonicalJsonError(CanonicalJsonReason.TOO_DEEP)
         elif ch in "]}":
             depth -= 1
@@ -209,7 +209,7 @@ def parse_json_strict(raw: bytes) -> dict[str, Any]:
         text = data.decode("utf-8", errors="strict")
     except UnicodeDecodeError:
         raise CanonicalJsonError(CanonicalJsonReason.INVALID_UTF8) from None
-    _check_depth(text)
+    check_json_depth(text)
     try:
         value = json.loads(
             text,

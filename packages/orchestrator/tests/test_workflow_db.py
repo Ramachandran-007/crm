@@ -29,6 +29,7 @@ from revenueos_persistence import new_id, tenant_transaction
 
 ALL_KEYS = ["planning:1", "step:1", "step:2", "step:3"]
 STARTED = ["1:goal.created", "2:goal.planning_started"]
+D65 = pytest.mark.xfail(strict=True, reason="D-65: deadline also from running and blocked; A8")
 STEPS = ["read_goal", "start_planning", "read_goal", "synthetic_step", "synthetic_step", "synthetic_step"]
 
 
@@ -126,7 +127,8 @@ def test_a_suspended_tenant_gets_nothing_until_it_is_active_again(stack: Stack) 
     asyncio.run(main())
 
 
-@pytest.mark.parametrize("status", ("running", "awaiting_approval", "blocked", "paused_budget"))
+@pytest.mark.parametrize("status", (
+    pytest.param("running", marks=D65), "awaiting_approval", pytest.param("blocked", marks=D65), "paused_budget"))
 def test_a_state_of_a_later_stage_is_only_watched(stack: Stack, status: str) -> None:
     async def main() -> None:
         goal = stack.goal(deadline="-1 second")

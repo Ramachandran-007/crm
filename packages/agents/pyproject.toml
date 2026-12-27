@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "revenueos-agents"
+version = "0.1.0"
+description = "Revenue OS agents: the model port, the mock adapter with its scripts, prompts, context and the model call."
+requires-python = ">=3.12"
+license = { text = "Proprietary" }
+# Exact pins only (A-11). Transitive pins live in uv.lock. No model or HTTP library (D-62;
+# tests/ci/check_model_sdk.py). Only apps/workers imports this package.
+dependencies = [
+    "revenueos-contracts==0.6.0",
+    "revenueos-persistence==0.1.0",
+    # The same pin as packages/orchestrator. Only temporalio.activity and temporalio.exceptions (tests/ci/check_imports.py).
+    "temporalio==1.38.0",
+    "SQLAlchemy==2.1.10",
+    "psycopg[binary]==3.3.10",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0"]
+
+[tool.uv.sources]
+revenueos-contracts = { workspace = true }
+revenueos-persistence = { workspace = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/revenueos_agents"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+addopts = "-ra --strict-markers"

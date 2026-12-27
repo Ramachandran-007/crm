@@ -1,8 +1,9 @@
 # S04 Model gateway and planner: design
 
-- **Status:** proposal, third version, 2026-12-27. The points of §22 are open. Design only: no product code, no migration file.
-- **Security review:** `S04_SECURITY_REVIEW.md` §1 and §2. SR-134, SR-135 and SR-136 are closed in the design. The two points that §2 asks to change are changed here, **not yet re-checked by the reviewer:** SR-133 (§14: no right on settlements) and SR-140 (§14 and S04-P1: the watcher's new rights). SR-137 and SR-138 are open with a due date, SR-139 blocks two packages (§23). §20 compares this text with `docs/security/S04_SECURITY_TEST_LIST.md` draft v0.3.
-- **What may start** (review §2.5), once the owner has the new text of S04-P1 in front of them: A1, A2, A4 to A7 and A10 to A13. **Not yet:** migration 0005 (A3), before the reviewer has seen §14 and the owner's dated section covers both roles; the workflow, activities, relay and workers (A8, A9), before the root cause of SR-139 is reviewed. Conditions of the owner points hold as well (S04-P6: before the first S04 code).
+- **Status:** accepted, 2026-12-27. The owner accepted the eight points of §22 (`docs/decisions/S04-ratified.md`, D-61 to D-68; ADR-014). Where the text says "S04-P1" to "S04-P8", read D-61 to D-68. The rights in §14 count as written in S04-ratified §2.
+- **Security review:** `S04_SECURITY_REVIEW.md` §1, §2, §4 and §5. The rule of "open" and the two tables of rights in §14 are confirmed (§4). Three conditions that §14 does not state are in SR-142 there; they belong to migration 0005. SR-137 and SR-138 are open with a due date, SR-139 blocks two packages (§23). §20 compares this text with `docs/security/S04_SECURITY_TEST_LIST.md` draft v0.3.
+- **What may start:** all packages except A8 and A9 (workflow, activities, relay, workers). Those wait until the root cause of SR-139 is reviewed. Migration 0005 (A3) may be written and tested on throwaway databases; the role is not created in the owner's local database before the pull request with S04-ratified §2 is approved.
+- **Contract 0.6.0 (A2)** is in `packages/contracts`. It fixes four details that this text left open: §3.1, §3.3, §5.4 and §12.
 - **Base:** `main` f8027e0 (S03 signed), working branch 3b026a0.
 - **Sources:** blueprint line 1223 (S04 row), §4 to §6, WF-02, WF-10, WF-13, §9, §11.2 to §11.4, §12.4, §14, §15, §17.2; adr-005, 007, 009, 010, 011, 013; `S01-ratified.md` §8; `S02-ratified.md`; `S03-ratified.md`; `STATE_MACHINES.md`; `S02_COMMAND_CONTRACT.md`; `S03_WORKFLOW_DESIGN.md`; `CAPABILITY_POLICY.md`; `PRIVACY_DATA_MAP.md`; `S01_SECURITY_TEST_LIST.md` §4.21; `ADVERSARIAL_TESTS.md`; `S03_SECURITY_REVIEW.md` §33. The roadmap on `origin/claude/roadmap-s02-plus` was read as a proposal only.
 - **Marks:** **P** = seen in a probe with a throwaway prototype (§19). **U** = UNVERIFIED. No row is a product test yet.
@@ -87,6 +88,8 @@ Exactly one of three kinds. Every model is closed (`extra = forbid`), strict and
 | `max_calls` | 1 to 3 |
 | `evidence` | 1 to 3 of `goal_summary`, `synthetic_account` |
 
+`research` may use both tools of §7.1, `qualification` only `read_goal_summary`. The contract holds this list (`AGENT_TOOLS`), and the release file must say the same.
+
 **There is no free text in it.** So nothing written by the model can later be read as an instruction, leak a person's name, or reach a log. The words a person sees are fixed texts of the user interface for each code.
 
 **A cycle cannot be written down.** A dependency on an equal or larger number is refused, and every cycle needs one. No graph algorithm is needed.
@@ -118,6 +121,8 @@ One pure function in `packages/contracts`: bytes in, plan or a refusal code out.
 | 9 | Sum of the task budgets ≤ what the goal may still spend (§5.2) | `budget_exceeds_goal` |
 | 10 | Sum of the timeouts along the longest chain ends before the deadline | `deadline_too_short` |
 
+In step 10 the timeout of a task is `max_calls` × 150 s, the limit of a call (§5.4).
+
 It runs **twice**: in the agent process (steps 1 to 8), so that an invalid answer is never stored, and again in `use_run` on the stored answer, with steps 9 and 10. The second one is the authority, because the agent process is not trusted. 5 MB, 10,000 tasks, text around the JSON, added `tenant_id`, `status`, `budget_minor` and `capabilities`, a look-alike tool name and 13 tasks were all refused; 12 tasks and depth 4 were accepted (P).
 
 A refused answer leaves one record: `outcome = invalid` and the code, never the answer. The code and the run are also logged as the finding `model_answer_refused`.
@@ -140,13 +145,13 @@ ModelAnswer:  output (bytes), tokens_in, tokens_out     (tokens may be missing)
 
 ### 4.2 The real adapter: no code in S04
 
-Proposal: **S04 has no code for it at all.** No SDK in the lock file, no key name in the settings, no switch. The port above is the whole preparation. What S04 does have:
+**S04 has no code for it at all** (D-62). No SDK in the lock file, no key name in the settings, no switch. The port above is the whole preparation. What S04 does have:
 
 - The agent worker builds `MockModelAdapter()` in its source. There is no setting that chooses an adapter.
 - **Every S04 process refuses to start, in every profile,** if its environment holds a setting that looks like one: a fixed list of names and prefixes (adapter, provider key, provider URL). The line names the setting, never its value.
 - A CI check refuses a known model SDK in `uv.lock` or in an import. It has a self-test.
 
-A switched-off adapter would need a key name, a dependency of tens of megabytes with its own tracing, and a test that proves it off. None of that helps before a provider is chosen (OPEN-05). This departs from the words "mock + real model adapter" in the stage row, so it is owner point S04-P2.
+A switched-off adapter would need a key name, a dependency of tens of megabytes with its own tracing, and a test that proves it off. None of that helps before a provider is chosen (OPEN-05). This departs from the words "mock + real model adapter" in the stage row, so the owner decided it (D-62).
 
 ### 4.3 Mock adapter
 
@@ -167,7 +172,7 @@ A switched-off adapter would need a key name, a dependency of tens of megabytes 
 | `more` | Always asks for one more tool |
 | `slow`, `hang`, `drip` | Late, never, one byte at a time |
 | `error_429`, `error_500`, `drop` | Errors; an answer lost after the work was done |
-| `usage_none`, `usage_negative`, `usage_float`, `usage_huge` | A missing or wrong token count; more than was reserved |
+| `usage_none`, `usage_negative`, `usage_float`, `usage_huge` | A missing or wrong token count; more than a call can have |
 
 ### 4.4 Context: what the model sees
 
@@ -194,7 +199,7 @@ The key of the first three is `(tenant_id, goal_id, phase, run_no)`. What a goal
 
 ### 5.2 What a goal may still spend
 
-`remaining = min(goal, tenant-day, global-month)`, with the functions of `spend_caps.py`. The goal's own cap is the smaller of 500 rupees and the limit in the request, `max_model_spend_minor` (S04-P4). A request with limit 0 is accepted, and its first reservation pauses it.
+`remaining = min(goal, tenant-day, global-month)`, with the functions of `spend_caps.py`. The goal's own cap is the smaller of 500 rupees and the limit in the request, `max_model_spend_minor` (D-64). A request with limit 0 is accepted, and its first reservation pauses it.
 
 **The estimate is a constant per agent type**, calculated from the bounds, not from the request and never by a model:
 
@@ -203,6 +208,8 @@ The key of the first three is `(tenant_id, goal_id, phase, run_no)`. What a goal
 | Input | 8 KiB instructions + 16 KiB data = 24,576 tokens | 10 paise | 245.76 |
 | Output | 4,096 tokens | 40 paise | 163.84 |
 | Estimate, rounded up | | | **410** |
+
+**No reported number of tokens can cost more than the estimate** (SR-143). The highest numbers that a call can have, 24,576 in and 4,096 out, cost exactly 410 paise, and a test pins this. A higher number is not true and counts as "not valid": `unknown`, full estimate.
 
 Rates are decimal strings in a versioned price table (`mock-prices@0.1.0`). A plan with 12 tasks, 3 calls each and every call tried twice costs at most 30,340 paise with the plan calls, so a goal at the full cap ends for other reasons first. Calls that a person stopped come on top; the goal's own cap limits them.
 
@@ -215,7 +222,7 @@ One transaction, limit 5 s, as app role under the tenant.
 3. **Lock the tenant row**, `FOR SHARE` (§9.3). Not `active`: stop.
 4. An event of this goal is quarantined: stop with `held` (S03-SEC-68).
 5. Status not `planning` or `running`, or deadline passed: `stale`.
-6. Find the due phase. A run without settlement exists: nobody claimed it: return it (`reserved`, no second one); it is claimed: `call_open`, and no money is looked at. A settled, valid, unused one exists: `ready`. Two counted attempts were unusable: `running|planning → blocked`, commit.
+6. Find the due phase. A run without settlement exists: nobody claimed it: return it (`reserved`, no second one); it is claimed: `call_open`, and no money is looked at. A settled, valid, unused one exists: `ready`. Two counted attempts were unusable, or five calls were started (§5.5): `running|planning → blocked`, commit.
 7. Take database time; calculate both windows with the pinned `tzdata`. Insert the counter rows if missing.
 8. **Lock the tenant-day row**, then **the month row**, `FOR UPDATE`. Read both numbers.
 9. `reservation_allowed(410, remaining)`.
@@ -233,10 +240,10 @@ The month row serialises all reservations of the installation, but only for the 
 
 **`call_model`** (agent role, queue `agent_model`, never retried by Temporal):
 
-1. Claim: insert the `model_calls` row. It exists already: return, make no call. **This row is the permission to start, and it can be used once.** The database refuses it if the run is settled, unknown or too near its end time. **Any error at the claim means: no call.** A refusal by the policy is such an error, not "0 rows".
+1. Claim: insert the `model_calls` row. It exists already: return, make no call. **This row is the permission to start, and it can be used once.** The database refuses it if the run is settled, unknown or too near its end time. **Any error at the claim means: no call** (answer `not_claimed`). A refusal by the policy is such an error, not "0 rows".
 2. In the same transaction read goal, tenant, deadline, run and context. Not allowed any more: outcome `stopped`.
 3. Close the transaction. Then call the adapter, with the watch of §9.1.
-4. Validate. Store outcome, code, token counts and the valid structure in one update. The row can be finished only once, and only within 150 s after the claim (P).
+4. Validate. Store outcome, code, token counts and the valid structure in one update. If there is no answer to validate, the outcome is `invalid` too, with one of three more codes: `model_error`, `model_timeout`, or `context_too_large` (§4.4: not sent, 0 tokens). So the database can tell which reason of §12 a block has. The row can be finished only once, and only within 150 s after the claim (P).
 
 **Two times, both on database time:**
 
@@ -259,17 +266,21 @@ The month row serialises all reservations of the installation, but only for the 
 | `not_started` | Nobody claimed it | 0 | No |
 | `stopped` | Stopped by the watch | Full estimate | No |
 | `overrun` | Finished, and the cost is above the estimate | Actual cost | Yes |
-| `unknown` | Not finished at the limit of the call, or token counts missing or not valid | **Full estimate, for good** | Yes |
+| `unknown` | Not finished at the limit of the call, or token counts missing, not valid or higher than a call can have (§5.2) | **Full estimate, for good** | Yes |
 
 - **An unknown outcome is never released.** There is no sweeper that frees it, and no time after which it is free. The roadmap proposed one (05, line 75); this design does not use it.
 - **Settling ignores the state of the goal and of the tenant**: money that may have been spent must be recorded also for a paused goal or a suspended tenant. It changes no goal state, with one exception, the next line. So it is not "work" in the sense of D-54.
-- **Actual > estimate** cannot happen with correct bounds. If it does, the outcome is `overrun`: all of it is charged, and a goal in `planning` or `running` goes to `paused_budget` with reason `cost_overrun`. The settlement row carries the reserved amount too. A foreign key ties it to the reservation and a CHECK ties the word `overrun` to "charged is more than reserved", so the row can neither hide nor invent one (P). The monitor reports it (§11.1).
+- **Actual > estimate** cannot happen with the prices and bounds of S04 (§5.2). The outcome `overrun` guards a later change of one of them. If it ever happens, the outcome is `overrun`: all of it is charged, and a goal in `planning` or `running` goes to `paused_budget` with reason `cost_overrun`. The settlement row carries the reserved amount too. A foreign key ties it to the reservation and a CHECK ties the word `overrun` to "charged is more than reserved", so the row can neither hide nor invent one (P). The monitor reports it (§11.1).
 - An answer after the limit is refused by the database: the settlement stands (P).
 - **`not_yet` is a timer in the workflow, not a retry.** Retries would use up attempts and stop the turn. If `settle_run` itself fails three times, the workflow treats it as `not_yet` for 60 s and goes on with the turn, so a settlement that is stuck does not hold up the deadline.
 
 ### 5.5 Attempts
 
-At most **2 counted attempts per phase**, each with its own reservation. Then `blocked` with a reason, never `failed`. `stopped` does not count, because a person or the system stopped it. `not_started` does not count, because nothing happened; if it follows a call that this workflow asked for, the workflow parks for 5 minutes. `run_no` is at most 999 in the database, so nothing goes on for ever.
+At most **2 counted attempts per phase**, each with its own reservation. Then `blocked` with a reason, never `failed`. `stopped` does not count, because a person or the system stopped it. `not_started` does not count, because nothing happened; if it follows a call that this workflow asked for, the workflow parks for 5 minutes. `run_no` is at most 999 in the database.
+
+**A phase has at most 5 started calls,** whatever came of them (`MAX_CALLS_PER_PHASE`, SR-143). `reserve` counts every settled run of the phase except `not_started`, in its own transaction and under the goal lock, before it touches a counter. At the limit nothing is booked and the goal becomes `blocked`. So no outcome that the agent process can choose, such as `stopped`, `model_error` or a cost of 0, makes the reservations go on. A person who pauses five times during one step blocks the goal in this way too.
+
+Only the answer of a run whose settlement is `measured` is ever used.
 
 ### 5.6 Crash points
 
@@ -314,7 +325,7 @@ A release check refuses an agent whose list holds a right that agents never have
 
 ### 7.2 The grant is a row, not a token
 
-Blueprint §11.2 asks for short-lived capability tokens. **Proposal: the `agent_runs` row is the grant.** It is bound to tenant, goal, task, run, agent version, release, rights and an end time. Only the app role can insert one, nobody can change one, and the agent role can only read it (P).
+Blueprint §11.2 asks for short-lived capability tokens. **The `agent_runs` row is the grant** (D-66, ADR-014). It is bound to tenant, goal, task, run, agent version, release, rights and an end time. Only the app role can insert one, nobody can change one, and the agent role can only read it (P).
 
 **Which run a tool call belongs to is found in the database** from the goal's due phase. It is never taken from the model's answer, from the agent process or from the workflow. If there is none, the tool does not run; another tenant's goal is "not found"; an expired run, a used one or one of another release is refused. The rights in the row are a record only: the decision calculates them again from the four sources each time (§7.3).
 
@@ -352,7 +363,7 @@ In S04 every tool is inside this transaction. The first tool with an effect outs
 | The schema lets it through | The gateway denies it (§7.3) |
 | The gateway is wrong | There is no code for it: two tools, both read |
 | The agent process is taken over completely | Its role can claim and finish calls that are reserved right now, of any customer, and nothing else (P). It has no app string and no provider key. What it can read: §14 |
-| It lies about its result | The second validation, and the decision. It can report too few tokens (§23) |
+| It lies about its result | The second validation, and the decision. It can report too few tokens (§23), never more than were reserved (§5.2) |
 
 ## 8. Specialists as tools
 
@@ -484,7 +495,7 @@ An alert is not a log line. It is a finding that the monitor calculates from the
 - `GOAL_TRANSITIONS` does not change. Payloads hold goal ID, both states and the reason. No plan, amount, cap or agent text.
 - `goal.budget_expired` is an event of its own, so that the rule "the system never writes `goal.cancelled`" stays true.
 - **Leaving `blocked`:** a person can pause or cancel; the deadline ends it. Nobody can clear a block in S04. Answering a clarification needs the conversation of S06; until then the person makes a new goal with a clearer text.
-- `SnapshotOutcome` gets `held`. The new activities have a small answer type of their own: outcome, phase, run number.
+- `SnapshotOutcome` gets `held`. The new activities have a small answer type of their own: outcome, phase, run number, seconds (`RunAnswer`). Only `reserved` has a phase and a run number, only `not_yet` has seconds. `expire_budget_pause` answers a `Snapshot`, as `fail_goal`.
 - Readers first: relay and API, then the workers. An S03 relay would quarantine the new events for good (S03 §10).
 
 ## 13. What is stored, and what never
@@ -519,7 +530,7 @@ Each process refuses a string that is not in its row (`check_environment`).
 
 **Role `revenueos_agent`** (string `REVENUEOS_AGENT_DATABASE_URL`, S04-P1): LOGIN, no other attribute, member of no role, connection limit 5, statement limit 15 s, lock limit 5 s, idle limit 15 s. The tenant policies hold for it.
 
-The next two tables are the text for the owner's dated section (D-27, S04-P1). Migration 0005 is written only after that section.
+The next two tables were the text for the owner's dated section. It is S04-ratified §2 now, and that section counts.
 
 **`revenueos_agent`, string `REVENUEOS_AGENT_DATABASE_URL`, given to the agent worker only, never to a process that holds another string.** "Key" = `tenant_id`, `goal_id`, `phase`, `run_no`.
 
@@ -534,7 +545,7 @@ The next two tables are the text for the owner's dated section (D-27, S04-P1). M
 | `model_calls` | INSERT: key, `claimed_by` | Only as `agent`, only for an open run with at least 150 s left |
 | `model_calls` | UPDATE: `finished_at`, `outcome`, `refusal_code`, `tokens_in`, `tokens_out`, `answer` | Once, only its own claim, only within 150 s after it |
 
-**It never sees:** the text of a goal without an open run, who made a goal, a person's roles, what was spent, estimates, settlements, counters, decisions, events, the audit log, a stored model answer. The one amount it can see is the customer's own spending limit, because it is a part of `goal_spec`; it is not sent to the model (§4.4). It has no other right on any table, and no DELETE.
+**It never sees:** the text of a goal without an open run, who made a goal, a person's roles, what was spent, estimates, settlements, counters, decisions, events, the audit log, a stored model answer. The one amount it can see is the customer's own spending limit, because it is a part of `goal_spec`; it is not sent to the model (§4.4). For up to 450 s it can also see that a call was closed by a settlement without having been started (`claimed_by` = settlement). It has no other right on any table, and no DELETE.
 
 **A run is open** from the reservation until the call is finished, and at most until its limit: end time ahead, and no `model_calls` row that is finished, was written by a settlement, or is older than 150 s. All times are `clock_timestamp()`.
 
@@ -560,7 +571,7 @@ The next two tables are the text for the owner's dated section (D-27, S04-P1). M
 **What somebody who has taken over this process can still do.** Tried with the role (P), except for `tool_calls`, which the prototype did not have:
 
 - **Read** the goal text, the goal details, the plan and the tool results of every goal that has an open run at that moment, **of any customer** whose ID they know. IDs come with the tasks, and a local Temporal shows them to every program. Who stays inside for a long time sees every goal that is worked on in that time.
-- **Read** which calls such a customer had in the last 7.5 minutes (goal ID, phase, number, times). No outcome, no amount, no text, and nothing older.
+- **Read** which calls such a customer had in the last 7.5 minutes (goal ID, phase, number, times). No amount, no text, nothing older, and of the outcome only this: a call that a settlement closed without a start is marked as such.
 - **Claim and finish** each of these open calls with an invented answer or invented token counts. The answer still has to pass the validator and the gateway; for the counts see §23.
 - **Hold back** a goal: the limits of the role are defaults that a session can change, so a claim that is never committed makes `settle_run` wait until its limit of 5 s and try again later. No money is released, and `settlement_missing` reports it.
 - **Not:** see any goal without an open run, claim a run that is settled, expired or does not exist, change a finished answer, or write anything else.
@@ -612,7 +623,7 @@ New app role rights: SELECT and INSERT on the seven tables `agent_runs`, `model_
 | N4-12 | Reservations, settlements and commands mixed | No deadlock; counters equal the ledger | P |
 | N4-13 | Pause, cancel, suspend during a call, no signal | Stopped, settled, no further call | P |
 | N4-14 | Agent process stands still | Found by heartbeat; an answer within the limit of the call is used, a later one refused | P |
-| N4-15 | Token count missing, negative, not a whole number, too high | Full estimate; too high: all charged, paused, alert | U |
+| N4-15 | Token count missing, negative, not a whole number, higher than a call can have | `unknown`, full estimate; at the highest true numbers exactly 410 paise | U |
 | N4-16 | Workflow terminated after a settled answer | Answer used, not paid again | P |
 | N4-17 | Day changes between reservation and settlement | The first day is corrected | U |
 | N4-18 | Resume without budget, by supervisor, by agent, at 7 days, with invalid stored state | Refused, each with its reason | U |
@@ -654,14 +665,14 @@ The ten points of §5.6, plus the workflow worker during a call, plus Temporal w
 
 ## 18. Work packages
 
-**One owner per file; no file is in two packages.** Order: A0 and A1; then A2 and A3 at the same time; then A4, A5, A6, A7 at the same time; then A8; tests can be written from this text from the start. **While A3 waits** (see Status), A4 to A7 can write everything that needs no table, and their database parts against the names of §14; those parts are not done before they have run on migration 0005.
+**One owner per file; no file is in two packages.** Order: A0 and A1; then A2 and A3 at the same time; then A4, A5, A6, A7 at the same time; then A8; tests can be written from this text from the start. Until migration 0005 is there, A4 to A7 can write everything that needs no table, and their database parts against the names of §14; those parts are not done before they have run on it.
 
 | ID | Content | Owns | Needs |
 |---|---|---|---|
 | A0 | Rulings, dated section for the agent role and the monitor's new rights (§14), question IDs, ADR status and additions (005 with the grant row, 007, 013), the departure from blueprint §11.2 as an ADR question | `docs/decisions`, `docs/architecture/ADR_QUESTIONS.md`, `docs/architecture/adr-*`, `docs/process` | Owner |
 | A1 | Skeleton: versions, three empty packages (`usage`, `policy`, `agents`), command name | Every `pyproject.toml`, `uv.lock`, the empty `__init__.py` files | – |
 | A2 | Contract 0.6.0: plan and step answers with the validator, events, reasons, activity names and types, constants of §8, price table | `packages/contracts`, `docs/contracts`, `tests/contract` | A1 |
-| A3 | Migration 0005, catalog, operator step, `effect_guard.py` (locks and checks 2 to 4 of §5.3) | `packages/persistence`, `infra/local/s04-operator.sh`, `s03-operator.sh`, `.env.example`, `run-with-env.sh`, `rotate*`, `tests/ci/check_migrations.py` | A1, S04-P1 with the dated section for both roles, review of §14 |
+| A3 | Migration 0005, catalog, operator step, `effect_guard.py` (locks and checks 2 to 4 of §5.3) | `packages/persistence`, `infra/local/s04-operator.sh`, `s03-operator.sh`, `.env.example`, `run-with-env.sh`, `rotate*`, `tests/ci/check_migrations.py` | A1 |
 | A4 | Ledger: `reserve`, `settle`, `remaining`, `window_closed` | `packages/usage` | A2, A3 |
 | A5 | Release file, decision, gateway, two tools | `packages/policy` | A2, A3 |
 | A6 | Port, mock with scripts, prompts, context, `call_model` | `packages/agents` | A2, A3 |
@@ -684,6 +695,8 @@ usage.reserve(conn, goal, phase, estimate) -> Reserved | Existing | Refused     
 usage.settle(conn, goal) -> Settlement | NotYet(seconds) | NothingOpen                      A4
 policy.decide(facts) -> Decision ;  policy.gateway.run_tool(conn, goal) -> Decision         A5
 contracts.read_plan_answer(raw) -> PlanAnswerV1 | AnswerRefused(code)                       A2
+contracts.check_plan_limits(plan, remaining_minor, seconds_left) -> AnswerRefused | None    A2
+contracts.read_step_answer(raw) -> StepAnswerV1 | AnswerRefused(code)                       A2
 agents.CallModel(engine, adapter).call_model                                                A6
 ```
 
@@ -986,6 +999,8 @@ They hold unless somebody objects.
 
 ## 22. Points for the owner
 
+All eight were accepted as recommended on 2026-12-27: S04-P1 is D-61, … S04-P8 is D-68. The table stays as it was put to the owner.
+
 | # | Question | Recommendation | Alternative, and what it costs |
 |---|---|---|---|
 | **S04-P1** | May the program that talks to the model get its own, small database access (role `revenueos_agent`, string `REVENUEOS_AGENT_DATABASE_URL`)? It can read the text and details of goals that are being worked on at that moment, for any customer, and write the model's answer for those calls. Of all other goals it sees no text, and it cannot change a goal, a budget or a right. **The watcher program from S03** also gets to read a few more facts: whether a call has been settled and when its time ends, and the state a goal had before a budget pause. No amounts, no text. It may also start the work again for a goal that is already closed, only to record the money of a call that was still open. Your dated section covers both (D-27; the exact list is in §14) | Yes, both | No: it uses the normal access. Then a tricked model side could reach every goal of every customer, and only our program code, no longer the database, stops it from changing goals or budgets. Without the watcher's part: a cost overrun, or a call whose money was never recorded, does not show up in the watcher's report |
@@ -1000,7 +1015,7 @@ They hold unless somebody objects.
 ## 23. Open risks
 
 1. **The gateway was not probed.** Registry, decisions, records and tools are design only (§19). The same holds for the 429, the resume, the 7-day cancel, the price table, the migration, the restart by the monitor and the stop of our own agent process.
-2. **SR-137, open, due with the real adapter (row S04-SEC-20): the agent process counts the tokens.** If it is taken over, it can report too few. One goal still stays under its own cap, because the number of calls is bounded. The day and month caps are then not reliable. With the mock no money moves. Before a real adapter: the provider key is not in the agent process, a gateway enforces the claim, and the charge comes from the provider's own count or is the full estimate.
+2. **SR-137, open, due with the real adapter (row S04-SEC-20): the agent process counts the tokens.** If it is taken over, it can report too few, but not too many: a number that no call can have charges the full estimate and no more (SR-143). One goal still stays under its own cap, because the number of calls is bounded. The day and month caps are then not reliable. With the mock no money moves. Before a real adapter: the provider key is not in the agent process, a gateway enforces the claim, and the charge comes from the provider's own count or is the full estimate.
 3. **A stop can cost money.** Each pause during a call charges one full estimate. A person who pauses again and again uses up their own goal's limit, not more.
 4. **Every reservation of all tenants waits for one row.** Good for 50 at once on one computer. Not measured with network delay or under a slow disk.
 5. A person's roles are those at the time the goal was made. Taking a role away has no effect on running goals before S09.

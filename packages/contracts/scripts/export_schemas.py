@@ -15,8 +15,9 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 
 from revenueos_contracts import (
     ApprovalDecisionV1,
@@ -25,6 +26,9 @@ from revenueos_contracts import (
     ErrorV1,
     EventEnvelopeV1,
     GoalAcceptedV1,
+    GoalBlockedPayloadV1,
+    GoalBudgetExpiredPayloadV1,
+    GoalBudgetPausedPayloadV1,
     GoalCancelledPayloadV1,
     GoalCommandResultV1,
     GoalCommandV1,
@@ -33,6 +37,7 @@ from revenueos_contracts import (
     GoalEventPageV1,
     GoalFailedPayloadV1,
     GoalPausedPayloadV1,
+    GoalPlanAcceptedPayloadV1,
     GoalPlanningStartedPayloadV1,
     GoalReadV1,
     GoalRef,
@@ -40,7 +45,11 @@ from revenueos_contracts import (
     GoalTransitionInput,
     GoalWorkflowState,
     IndustryPackManifestV1,
+    ModelCallInput,
+    PlanAnswerV1,
+    RunAnswer,
     Snapshot,
+    StepAnswerV1,
     SyntheticStepInput,
     __version__,
 )
@@ -49,8 +58,9 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_OUT = REPO_ROOT / "docs" / "contracts" / "schemas"
 
 # file stem -> (model, JSON Schema mode). Requests use "validation" (what we
-# accept); server-produced bodies use "serialization" (what we emit).
-SCHEMAS: dict[str, tuple[type[BaseModel], str]] = {
+# accept); server-produced bodies use "serialization" (what we emit). An answer of a
+# model is a union of models.
+SCHEMAS: dict[str, tuple[Any, str]] = {
     "goal_create.v1": (GoalCreateV1, "validation"),
     "goal_accepted.v1": (GoalAcceptedV1, "serialization"),
     "goal_read.v1": (GoalReadV1, "serialization"),
@@ -62,6 +72,14 @@ SCHEMAS: dict[str, tuple[type[BaseModel], str]] = {
     "event_payload.goal_cancelled.v1": (GoalCancelledPayloadV1, "serialization"),
     "event_payload.goal_planning_started.v1": (GoalPlanningStartedPayloadV1, "serialization"),
     "event_payload.goal_failed.v1": (GoalFailedPayloadV1, "serialization"),
+    "event_payload.goal_plan_accepted.v1": (GoalPlanAcceptedPayloadV1, "serialization"),
+    "event_payload.goal_blocked.v1": (GoalBlockedPayloadV1, "serialization"),
+    "event_payload.goal_budget_paused.v1": (GoalBudgetPausedPayloadV1, "serialization"),
+    "event_payload.goal_budget_expired.v1": (GoalBudgetExpiredPayloadV1, "serialization"),
+    "plan_answer.v1": (PlanAnswerV1, "validation"),
+    "step_answer.v1": (StepAnswerV1, "validation"),
+    "model_call_input.v1": (ModelCallInput, "serialization"),
+    "run_answer.v1": (RunAnswer, "serialization"),
     "goal_ref.v1": (GoalRef, "serialization"),
     "goal_transition_input.v1": (GoalTransitionInput, "serialization"),
     "synthetic_step_input.v1": (SyntheticStepInput, "serialization"),
@@ -77,8 +95,9 @@ SCHEMAS: dict[str, tuple[type[BaseModel], str]] = {
 }
 
 
-def render(stem: str, model: type[BaseModel], mode: str) -> str:
-    schema = model.model_json_schema(mode=mode)  # type: ignore[arg-type]
+def render(stem: str, model: Any, mode: str) -> str:
+    is_model = isinstance(model, type) and issubclass(model, BaseModel)
+    schema = model.model_json_schema(mode=mode) if is_model else TypeAdapter(model).json_schema(mode=mode)  # type: ignore[arg-type]
     schema = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": f"urn:revenueos:contracts:{stem}",

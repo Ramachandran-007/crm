@@ -1,0 +1,119 @@
+{
+  "$defs": {
+    "FinishResult": {
+      "enum": [
+        "done",
+        "nothing_found",
+        "cannot_do"
+      ],
+      "title": "FinishResult",
+      "type": "string"
+    },
+    "FinishV1": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "finish",
+          "title": "Kind",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/FinishResult"
+        }
+      },
+      "required": [
+        "kind",
+        "result"
+      ],
+      "title": "FinishV1",
+      "type": "object"
+    },
+    "ReadGoalSummaryArgumentsV1": {
+      "additionalProperties": false,
+      "description": "None: the gateway finds the goal in the database.",
+      "properties": {},
+      "title": "ReadGoalSummaryArgumentsV1",
+      "type": "object"
+    },
+    "ReadGoalSummaryRequestV1": {
+      "additionalProperties": false,
+      "properties": {
+        "arguments": {
+          "$ref": "#/$defs/ReadGoalSummaryArgumentsV1"
+        },
+        "kind": {
+          "const": "tool_request",
+          "title": "Kind",
+          "type": "string"
+        },
+        "tool": {
+          "const": "read_goal_summary",
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "tool",
+        "arguments"
+      ],
+      "title": "ReadGoalSummaryRequestV1",
+      "type": "object"
+    },
+    "ReadSyntheticAccountsArgumentsV1": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "limit"
+      ],
+      "title": "ReadSyntheticAccountsArgumentsV1",
+      "type": "object"
+    },
+    "ReadSyntheticAccountsRequestV1": {
+      "additionalProperties": false,
+      "properties": {
+        "arguments": {
+          "$ref": "#/$defs/ReadSyntheticAccountsArgumentsV1"
+        },
+        "kind": {
+          "const": "tool_request",
+          "title": "Kind",
+          "type": "string"
+        },
+        "tool": {
+          "const": "read_synthetic_accounts",
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "tool",
+        "arguments"
+      ],
+      "title": "ReadSyntheticAccountsRequestV1",
+      "type": "object"
+    }
+  },
+  "$id": "urn:revenueos:contracts:step_answer.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/ReadGoalSummaryRequestV1"
+    },
+    {
+      "$ref": "#/$defs/ReadSyntheticAccountsRequestV1"
+    },
+    {
+      "$ref": "#/$defs/FinishV1"
+    }
+  ],
+  "x-revenueos-contracts-version": "0.6.0"
+}

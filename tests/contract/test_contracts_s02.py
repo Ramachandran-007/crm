@@ -1,5 +1,5 @@
 """CT-101..CT-108: contract tests for ``revenueos_contracts`` 0.4.0 (goal commands);
-CT-101 and CT-107 changed for 0.5.0 (S03-ratified D-55).
+CT-101 and CT-107 changed for 0.5.0 (S03-ratified D-55), CT-101 (version) for 0.6.0.
 
 Written with the package (ticket S02-T1) against docs/architecture/S02_COMMAND_CONTRACT.md and
 docs/architecture/S02_DB_RELAY_DESIGN.md §1.2. They use only the package root, like CT-001..CT-038.
@@ -38,7 +38,7 @@ COMMANDS = ["pause", "resume", "cancel"]
 
 def test_ct101_version_and_surface() -> None:
     """CT-101: the package says its version and exports the S02 names from its root."""
-    assert rc.__version__ == rc.CONTRACTS_VERSION == "0.5.0"
+    assert rc.__version__ == rc.CONTRACTS_VERSION == "0.6.0"
     for name in (
         "GoalCommandV1", "GoalCommandResultV1", "decide_goal_command", "COMMAND_CHECK_ORDER", "AuditRecordV1",
         "parse_event_for_consumer", "GoalEventPageV1", "encode_event_cursor", "decode_event_cursor",

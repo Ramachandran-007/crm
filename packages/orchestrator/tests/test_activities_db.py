@@ -29,6 +29,7 @@ from revenueos_persistence import new_id, tenant_transaction
 
 STEP, PLAN, FAIL = "synthetic_step", "start_planning", "fail_goal"
 EFFECTS = (STEP, PLAN, FAIL)
+D65 = pytest.mark.xfail(strict=True, reason="D-65: deadline also from running and blocked; A8")
 
 
 def run(
@@ -105,7 +106,7 @@ def test_planning_starts_only_from_accepted(stack: Stack, status: str) -> None:
     assert stack.image(goal) == before
 
 
-@pytest.mark.parametrize("status", GoalStatus)
+@pytest.mark.parametrize("status", [pytest.param(s, marks=D65) if s in ("running", "blocked") else s for s in GoalStatus])
 def test_the_deadline_fails_only_the_three_states_of_the_ruling(stack: Stack, status: str) -> None:
     """D-56. The other states that the transition table allows belong to later stages."""
     goal = in_state(stack, status, deadline="-1 second")

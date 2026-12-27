@@ -132,6 +132,8 @@ MARKERS = {
     **{f"S01_SEC_{n:02d}": f"S01_SECURITY_TEST_LIST row S01-SEC-{n:02d}" for n in range(1, 89)},
     **{f"S02_SEC_{n:02d}": f"S02_SECURITY_TEST_LIST row S02-SEC-{n:02d}" for n in range(1, 63)},
     **{f"S03_SEC_{n:02d}": f"S03_SECURITY_TEST_LIST row S03-SEC-{n:02d}" for n in range(1, 69)},
+    **{f"S04_SEC_{n:02d}": f"S04_SECURITY_TEST_LIST row S04-SEC-{n:02d}" for n in range(1, 20)},
+    **{f"S04_SPEND_{n:02d}": f"S04_SECURITY_TEST_LIST row S04-SPEND-{n:02d}" for n in range(1, 8)},
 }
 
 

@@ -73,7 +73,11 @@
             "goal.resumed",
             "goal.cancelled",
             "goal.planning_started",
-            "goal.failed"
+            "goal.failed",
+            "goal.plan_accepted",
+            "goal.blocked",
+            "goal.budget_paused",
+            "goal.budget_expired"
           ],
           "title": "Event Type",
           "type": "string"
@@ -165,7 +169,16 @@
       "description": "Why the system changed a goal. Closed list; never accepted in a command.",
       "enum": [
         "workflow_started",
-        "deadline_passed"
+        "deadline_passed",
+        "plan_accepted",
+        "clarification_needed",
+        "plan_not_usable",
+        "model_not_available",
+        "context_too_large",
+        "task_not_done",
+        "spend_cap_reached",
+        "cost_overrun",
+        "budget_pause_expired"
       ],
       "title": "SystemReasonCode",
       "type": "string"
@@ -209,5 +222,5 @@
   ],
   "title": "GoalEventPageV1",
   "type": "object",
-  "x-revenueos-contracts-version": "0.5.0"
+  "x-revenueos-contracts-version": "0.6.0"
 }

@@ -21,6 +21,9 @@ ruled by owner Q-86 (Q-12) (contract 0.3.1) and amended by the fourth owner ruli
 > **S03 scope (contract 0.5.0):** the goal workflow writes two states by itself, `planning` and
 > `failed`, and a goal that was paused in `accepted` can be resumed (D-55). See
 > [Transitions by the system](#transitions-by-the-system-contract-050).
+> **S04 scope (contract 0.6.0):** the goal workflow also writes `running`, `blocked`, `paused_budget` and
+> `cancelled` (the last one only after 7 days in `paused_budget`), and a person can resume from
+> `paused_budget`. `GOAL_TRANSITIONS` itself does not change, and nothing writes `completed`.
 >
 > Contract 0.2.0 (D-10, D-02): `GoalAcceptedV1.status` is the literal `accepted`, and its `next`
 > is always `{"action": "poll", "href": "/v1/goals/<goal_id>"}`. No text claims that planning
@@ -38,7 +41,7 @@ stateDiagram-v2
 
     planning --> running: plan accepted (acyclic, bounded DAG)
     planning --> paused
-    planning --> blocked: requires clarification / policy
+    planning --> blocked: needs a person (system)
     planning --> failed: deadline passed (system)
     planning --> cancelled
 
@@ -49,7 +52,7 @@ stateDiagram-v2
     running --> paused_budget: spend cap reached (Q-70 (Q-8))
     running --> blocked: policy / compliance block
     running --> completed: explicit success predicate met
-    running --> failed
+    running --> failed: deadline passed (system)
     running --> cancelled
 
     awaiting_approval --> running: approval decided
@@ -68,7 +71,7 @@ stateDiagram-v2
     blocked --> planning: block cleared (was planning)
     blocked --> running: block cleared (was running)
     blocked --> paused
-    blocked --> failed
+    blocked --> failed: deadline passed (system)
     blocked --> cancelled
 
     paused_budget --> planning: audited human resume (stored previous state planning; auto-cancel not yet due)
@@ -109,14 +112,14 @@ stored previous state, the actor and the database time.
 `POST /v1/goals/{goal_id}/commands`; rulings D-28, D-34, D-45, D-46 (`docs/decisions/S02-ratified.md`);
 design in `docs/architecture/S02_COMMAND_CONTRACT.md` §2. The decision is the pure function
 `decide_goal_command(command, expected_row_version=…, status=…, row_version=…, interrupted_status=…,
-status_entered_at=…, db_now=…) -> GoalCommandDecision`. The table assumes a current version. A **stale
+status_entered_at=…, db_now=…, budget_remaining_minor=…) -> GoalCommandDecision`. The table assumes a current version. A **stale
 version is refused with `version_conflict` in every cell**, the *no change* cells included.
 
 | Current status | `pause` | `resume` | `cancel` |
 |---|---|---|---|
 | `accepted`, `planning`, `running`, `awaiting_approval`, `blocked` | applied → `paused` | refused (`goal_not_paused`) | applied → `cancelled` |
 | `paused` | no change | by the stored interrupted status, below | applied → `cancelled` |
-| `paused_budget` | refused (`paused_budget_pause_refused`) | refused in S02 (`invalid_previous_state`, `auto_cancel_due` or `paused_budget_resume_unavailable`) | applied → `cancelled` |
+| `paused_budget` | refused (`paused_budget_pause_refused`) | back to the stored status, if budget is available (0.6.0, below); else refused | applied → `cancelled` |
 | `completed`, `failed` | refused (`goal_closed`) | refused (`goal_closed`) | refused (`goal_closed`) |
 | `cancelled` | refused (`goal_closed`) | refused (`goal_closed`) | no change |
 
@@ -127,6 +130,19 @@ Every refusal in the table is `409 invalid_transition`. The reason in brackets g
 | `accepted` (from 0.5.0, D-55), `planning`, `running` | applied, back to that status |
 | `awaiting_approval`, `blocked` | refused (`interrupted_status_not_resumable`, D-28) |
 | missing, unknown or any other value | refused (`invalid_previous_state`), with an alert |
+
+**Resume from `paused_budget`** (0.6.0; D-63, `S04_PLANNER_DESIGN.md` §11). The checks in this order, first
+failure wins:
+
+| Check | Refused with |
+|---|---|
+| The stored status is exactly `planning` or `running` | `invalid_previous_state`, with an alert |
+| Less than 7 × 24 h in `paused_budget`, on database time | `auto_cancel_due` |
+| The caller passed `budget_remaining_minor` | `paused_budget_resume_unavailable` (all resumes in S02 and S03) |
+| It covers one model call (`MODEL_CALL_ESTIMATE_MINOR`, 410 paise) | `budget_not_available` |
+
+`budget_remaining_minor` is `remaining_budget_minor(...)`, read in the deciding transaction. That the caller
+has the role `business_owner` is checked before, at the step `command_authorization` (403).
 
 - **`can_transition` is not enough for a resume.** It also allows `paused → failed`, `cancelled` and
   `blocked`, so a corrupt stored status would end the goal. The target is checked against exactly
@@ -153,11 +169,19 @@ command and no person:
 | Transition | Event | `reason_code` |
 |---|---|---|
 | `accepted → planning` | `goal.planning_started` | `workflow_started` |
-| `accepted`, `planning`, `paused` → `failed` | `goal.failed` | `deadline_passed`, judged on database time |
+| `accepted`, `planning`, `paused`, and from 0.6.0 `running`, `blocked` (D-65) → `failed` | `goal.failed` | `deadline_passed`, judged on database time |
+| `planning → running` (0.6.0) | `goal.plan_accepted` | `plan_accepted` |
+| `planning`, `running` → `blocked` (0.6.0) | `goal.blocked` | `clarification_needed`, `plan_not_usable`, `model_not_available`, `context_too_large`, `task_not_done` |
+| `planning`, `running` → `paused_budget` (0.6.0) | `goal.budget_paused` | `spend_cap_reached`, `cost_overrun` |
+| `paused_budget → cancelled` (0.6.0) | `goal.budget_expired` | `budget_pause_expired`, 7 × 24 h on database time |
 
-- Both events need `actor_type = system`, `actor_id = goal-workflow` and a `causation_id`: the goal event
+- All of these events need `actor_type = system`, `actor_id = goal-workflow` and a `causation_id`: the goal event
   the decision was based on. No other event accepts `actor_type = system`: the system never creates,
-  pauses, resumes or cancels a goal.
+  pauses or resumes a goal, and it never writes `goal.cancelled`. The end of a budget pause is an event of its own.
+- The payloads hold the goal ID, both states and the reason. They do not say which cap was reached, and hold
+  no plan, amount or word of a model.
+- Nobody can clear a block in S04. A person can pause or cancel the goal, and its deadline ends it.
+- `paused_budget` does not end at the deadline.
 - `SystemReasonCode` is a closed list of its own. A command cannot carry one of its values, and a system
   event cannot carry a `CommandReasonCode`.
 - Technical trouble never fails a goal, so there is no reason for it.

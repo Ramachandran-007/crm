@@ -2,10 +2,13 @@
   "$id": "urn:revenueos:contracts:event_payload.goal_resumed.v1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Payload of ``goal.resumed``.",
+  "description": "Payload of ``goal.resumed``. Always a person's command, also from ``paused_budget`` (0.6.0, D-63).",
   "properties": {
     "from_status": {
-      "const": "paused",
+      "enum": [
+        "paused",
+        "paused_budget"
+      ],
       "title": "From Status",
       "type": "string"
     },
@@ -40,5 +43,5 @@
   ],
   "title": "GoalResumedPayloadV1",
   "type": "object",
-  "x-revenueos-contracts-version": "0.5.0"
+  "x-revenueos-contracts-version": "0.6.0"
 }

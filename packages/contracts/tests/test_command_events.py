@@ -52,9 +52,10 @@ def e7() -> dict[str, Any]:
 # ---- registry and payloads ---------------------------------------------------------------
 
 
-def test_registry_has_exactly_the_six_goal_events() -> None:
+def test_registry_has_exactly_the_ten_goal_events() -> None:
     assert set(EVENT_PAYLOADS) == {
-        "goal.created", "goal.paused", "goal.resumed", "goal.cancelled", "goal.planning_started", "goal.failed"}
+        "goal.created", "goal.paused", "goal.resumed", "goal.cancelled", "goal.planning_started", "goal.failed",
+        "goal.plan_accepted", "goal.blocked", "goal.budget_paused", "goal.budget_expired"}  # 0.6.0
     assert dict(EVENT_AGGREGATE_TYPES) == dict.fromkeys(EVENT_PAYLOADS, "goal")
 
 
@@ -66,9 +67,21 @@ def test_payload_values_follow_the_state_table_and_the_reason_table(command: Goa
     assert values["reason_code"] == COMMAND_REASON_CODES[command]
     assert (values["from_status"], values["to_status"]) == {
         GoalCommand.PAUSE: (set(INTERRUPTED_GOAL_STATUSES), {GoalStatus.PAUSED}),
-        GoalCommand.RESUME: ({GoalStatus.PAUSED}, {GoalStatus.ACCEPTED, GoalStatus.PLANNING, GoalStatus.RUNNING}),
+        GoalCommand.RESUME: ({GoalStatus.PAUSED, GoalStatus.PAUSED_BUDGET}, {GoalStatus.ACCEPTED, GoalStatus.PLANNING, GoalStatus.RUNNING}),
         GoalCommand.CANCEL: (set(GoalStatus) - TERMINAL_GOAL_STATUSES, {GoalStatus.CANCELLED}),
     }[command]
+
+
+def test_a_budget_pause_does_not_resume_to_accepted() -> None:
+    """0.6.0 (D-63): only back to the phase that was interrupted; the static lists allow each value on its own."""
+    body = json.loads((EXAMPLES_DIR / "event.goal_resumed.json").read_text(encoding="utf-8"))
+    for target, fine in (("planning", True), ("running", True), ("accepted", False), ("blocked", False)):
+        event = {**body, "payload": {**body["payload"], "from_status": "paused_budget", "to_status": target}}
+        if fine:
+            EventEnvelopeV1.model_validate(event)
+            continue
+        with pytest.raises(ValidationError):
+            EventEnvelopeV1.model_validate(event)
 
 
 @pytest.mark.parametrize("name", ["event.goal_paused.json", "event.goal_resumed.json", "event.goal_cancelled.json"])

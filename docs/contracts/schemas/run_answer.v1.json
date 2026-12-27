@@ -1,0 +1,94 @@
+{
+  "$defs": {
+    "RunOutcome": {
+      "description": "What one of the activities in ``RUN_OUTCOMES`` found or did.",
+      "enum": [
+        "tenant_not_active",
+        "goal_not_found",
+        "stale",
+        "held",
+        "nothing_due",
+        "reserved",
+        "ready",
+        "call_open",
+        "paused_budget",
+        "blocked",
+        "valid",
+        "invalid",
+        "stopped",
+        "not_claimed",
+        "nothing_open",
+        "not_yet",
+        "measured",
+        "not_started",
+        "overrun",
+        "unknown",
+        "used",
+        "tool_due",
+        "refused",
+        "tool_done",
+        "tool_denied"
+      ],
+      "title": "RunOutcome",
+      "type": "string"
+    }
+  },
+  "$id": "urn:revenueos:contracts:run_answer.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Answer of the activities in ``RUN_OUTCOMES``.",
+  "properties": {
+    "outcome": {
+      "$ref": "#/$defs/RunOutcome"
+    },
+    "phase": {
+      "anyOf": [
+        {
+          "maxLength": 9,
+          "pattern": "^(plan|task:([1-9]|1[0-2]):[1-3])$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Phase"
+    },
+    "run_no": {
+      "anyOf": [
+        {
+          "maximum": 999,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run No"
+    },
+    "seconds": {
+      "anyOf": [
+        {
+          "maximum": 150,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Until the call can be settled",
+      "title": "Seconds"
+    }
+  },
+  "required": [
+    "outcome"
+  ],
+  "title": "RunAnswer",
+  "type": "object",
+  "x-revenueos-contracts-version": "0.6.0"
+}

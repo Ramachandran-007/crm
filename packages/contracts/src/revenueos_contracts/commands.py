@@ -34,6 +34,8 @@ from .lifecycle import (
     PausedBudgetExitReason,
     decide_paused_budget_exit,
 )
+from .prices import MODEL_CALL_ESTIMATE_MINOR
+from .spend_caps import reservation_allowed
 
 __all__ = [
     "COMMAND_EVENT_TYPES",
@@ -208,7 +210,8 @@ class CommandRefusalReason(StrEnum):
     INVALID_PREVIOUS_STATE = "invalid_previous_state"
     PAUSED_BUDGET_PAUSE_REFUSED = "paused_budget_pause_refused"
     AUTO_CANCEL_DUE = "auto_cancel_due"
-    PAUSED_BUDGET_RESUME_UNAVAILABLE = "paused_budget_resume_unavailable"
+    PAUSED_BUDGET_RESUME_UNAVAILABLE = "paused_budget_resume_unavailable"  # S02 and S03: no budget check
+    BUDGET_NOT_AVAILABLE = "budget_not_available"  # 0.6.0: less than one model call is left
 
 
 R = CommandRefusalReason
@@ -235,6 +238,7 @@ _REFUSALS: Final[Mapping[CommandRefusalReason, tuple[str, ErrorCode]]] = Mapping
         R.PAUSED_BUDGET_PAUSE_REFUSED: ("transition", ErrorCode.INVALID_TRANSITION),
         R.AUTO_CANCEL_DUE: ("transition", ErrorCode.INVALID_TRANSITION),
         R.PAUSED_BUDGET_RESUME_UNAVAILABLE: ("transition", ErrorCode.INVALID_TRANSITION),
+        R.BUDGET_NOT_AVAILABLE: ("transition", ErrorCode.INVALID_TRANSITION),
     }
 )
 REFUSAL_CHECK_STEPS: Mapping[CommandRefusalReason, str] = MappingProxyType(
@@ -329,6 +333,7 @@ def decide_goal_command(
     interrupted_status: GoalStatus | str | None,
     status_entered_at: datetime | None,
     db_now: datetime,
+    budget_remaining_minor: int | None = None,
 ) -> GoalCommandDecision:
     """Decide steps 10 (``row_version``) and 11 (``transition``) for one command.
 
@@ -348,8 +353,11 @@ def decide_goal_command(
       a corrupt stored status would end the goal.
     - ``cancel`` applies from every status that is not closed, whatever is
       stored, so no goal is ever stuck.
-    - ``paused_budget`` goes through ``decide_paused_budget_exit``. Its resume is
-      always refused until S04 can check the approver and the budget.
+    - ``paused_budget`` goes through ``decide_paused_budget_exit``. Its resume also needs
+      ``budget_remaining_minor`` (0.6.0, D-63): the lowest of the three limits, read in the
+      same transaction (``remaining_budget_minor``). Less than one model call is refused with
+      ``budget_not_available``. Without the argument the resume is always refused. That the
+      caller is a ``business_owner`` is step 6a and not checked here.
     - A missing or unknown stored status of a ``paused`` or ``paused_budget`` goal
       gives ``alert`` for every command, also when the version is stale.
 
@@ -412,7 +420,11 @@ def decide_goal_command(
             return refused(R.INVALID_PREVIOUS_STATE)
         if budget_reason is PausedBudgetExitReason.AUTO_CANCEL_DUE:
             return refused(R.AUTO_CANCEL_DUE)
-        return refused(R.PAUSED_BUDGET_RESUME_UNAVAILABLE)
+        if budget_reason is not PausedBudgetExitReason.HUMAN_RESUME or stored is None or budget_remaining_minor is None:
+            return refused(R.PAUSED_BUDGET_RESUME_UNAVAILABLE)
+        if not reservation_allowed(MODEL_CALL_ESTIMATE_MINOR, budget_remaining_minor):
+            return refused(R.BUDGET_NOT_AVAILABLE)
+        return applied(stored)
 
     if cmd is GoalCommand.CANCEL:
         return applied(S.CANCELLED)

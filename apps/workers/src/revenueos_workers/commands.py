@@ -1,4 +1,4 @@
-"""Entry points of the S03 processes. Each one runs ``main() -> int`` of its own module (design section 9).
+"""Entry points of the S03 and S04 processes. Each one runs ``main() -> int`` of its own module (design section 9).
 
 A module that does not exist yet gives one line and exit 2, like every other refusal (``cli.py``), not a stack trace.
 The imports are plain statements, so that the import checks see them.
@@ -29,6 +29,14 @@ def activity_worker() -> int:
         from .activity_worker import main  # type: ignore[import-not-found, import-untyped, unused-ignore]
     except ModuleNotFoundError as exc:
         return _not_built(exc, "revenueos-activity-worker", "activity_worker")
+    return int(main())
+
+
+def agent_worker() -> int:
+    try:
+        from .agent_worker import main  # type: ignore[import-not-found, import-untyped, unused-ignore]
+    except ModuleNotFoundError as exc:
+        return _not_built(exc, "revenueos-agent-worker", "agent_worker")
     return int(main())
 
 

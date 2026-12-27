@@ -1,0 +1,355 @@
+# S04 Security Review
+
+Independent security reviewer. I do not write implementation or test code (D-07). Each section is append-only once issued (S01-ratified §8.6). Finding IDs continue the SR- series from `S03_SECURITY_REVIEW.md` (last used: SR-132). IDs are never reused.
+
+## 1. S04 planner design, before the owner's decision list and before any code (2026-12-27)
+
+**Scope.**
+- `docs/architecture/S04_PLANNER_DESIGN.md`, uncommitted, 807 lines, sha256 `ced4cf4b23f6d79c88f767f7d8c760dc4dd0904fae4d3719752070eaec6e4d1c`, on branch `3b026a0`.
+- Read against `docs/security/S04_SECURITY_TEST_LIST.md`: draft v0.1 (sha256 `4b19c66ae5d1…`, written before I opened the design), its §10, and the ratified rulings. The list is raised to v0.2 with this section.
+- I ran no probe and started no container. Every **P** mark of the design is the author's prototype (§19), which differs from the design in the points its §19 names. In particular, the gateway, the registry and the decision records were never built.
+- One claim I checked against the code: the app role's UPDATE on `goals` is limited to `status, row_version, updated_at, status_entered_at, interrupted_status` (migration 0003, line 289). So the new column `goals.requested_roles` is not writable at run time unless 0005 grants it. 0005 must not (row 15 v0.2).
+
+**Verdict: approved for the owner's decision list once the three text changes of §1.4 are made. Code only after the design changes of §1.5.**
+- One finding is medium (SR-133), five are low (SR-134 to SR-138).
+- Nothing in the design does what list §10 refuses. The design is stricter than my list in three places: no free text in any model answer; the server sets owner, timeout and budget; tolerance 0 with the estimate as a constant.
+
+### 1.1 Findings
+
+| ID | Severity | Finding | Required change | When |
+|---|---|---|---|---|
+| **SR-133** | **medium** | **The agent role sees and claims more than the design says.** The tenant policies are keyed on a setting that the connecting process sets itself. So a process that holds `REVENUEOS_AGENT_DATABASE_URL` can read `original_intent` and `goal_spec` of every goal of every tenant, open or closed, one tenant at a time. It can also claim and finish any reserved, unclaimed run of any tenant, not only "a call it was given". §1 item 2, §7.5 ("its role can finish a call it was given, and nothing else") and owner point S04-P1 ("It can read a goal … nothing else") overstate the limit. The owner would decide on a wrong basis | (a) Add restrictive policies for `revenueos_agent` on `goals`, `agent_runs`, `goal_plans`, `tool_calls` and `model_calls`. The role sees and claims only rows of a goal that has an open run: reserved, not settled, end time after database time. (b) Correct §1 item 2, §7.5 and S04-P1 to what remains true: "it can read the goal text and goal details of goals that are being worked on right now, for any customer, and write the model's answer for those calls" | (a) before code; (b) before the owner decides |
+| **SR-134** | low | **A second workflow can settle a call that is still running** (design §23 item 7). The result is `unknown`: the full estimate is charged and an attempt is counted. Two such settlements block the goal. Without any attacker, the same happens after a workflow is terminated or reset during a call | `settle_run` settles an unfinished claim as `unknown` only when the claim is older than the start-to-close limit (150 s) on database time. Before that it answers "not yet", and the activity retries or parks. A finished claim and `not_started` are settled at once, as now. This removes both the attack and the accident | before code. If the author shows the rule breaks a kill case: an accepted residual until OPEN-04 (S10). Not an owner point |
+| **SR-135** | low | **"Alert" is not defined.** S01 §8.5 (Q-86 details) requires an alert when the stored state before `paused_budget` is invalid. The design says "sets the alert, as the contract says". For a cost overrun it says "one line with level ERROR is logged". A log line is telemetry, not a durable signal (ADR-010 decision 11) | Both conditions are found again from database state by the monitor and reported as findings: `budget_pause_state_invalid` and `cost_overrun` (columns the monitor may read, or a row it may count). The log line may stay in addition | before code |
+| **SR-136** | low | **The mock's test settings.** `REVENUEOS_MOCK_SCRIPT` is refused outside profile `test`. The setting that names the `MOCKLOG` file is not said to be refused. That file holds full prompts, including goal text | Both settings are startup refusals outside profile `test`. The `MOCKLOG` file is written with mode 0600 under the test's temporary directory, and is never copied into `docs/evidence/`. Row 01 v0.2 tests it | before code |
+| **SR-137** | low, accepted for S04 | **The agent process reports its own token counts** (ruling 6). What bounds the damage today: every call is reserved at the full estimate first; at most 2 counted attempts per phase; at most 12 tasks × 3 calls. So one goal can never make calls worth more than 30,340 paise, below its own cap of 50,000. Nothing bounds the tenant-day and month caps against a taken-over agent process: if it reports near zero, the counters stay low, and new goals are accepted and planned. With the mock no money moves | Accepted while only the mock exists. Before a real adapter (S04-SEC-20, widened in v0.2): the provider key is not in the agent process; the call goes through a gateway that enforces the claim; the charged amount comes from the provider's usage, as seen by that gateway, or is the full estimate | with the real adapter |
+| **SR-138** | low | **The data map does not know the eight new tables.** `tool_calls` and `model_calls` hold tool arguments, results and answer structures; `goals.requested_roles` is new. `PRIVACY_DATA_MAP.md` has no class, reader list or retention for them. "Retention: as long as their goal" does not say what happens when a goal is purged | Add the eight tables and the new column to the data map: class, roles that read, retention, and how they are deleted with their goal (or that nothing is deleted before a ruling) | before the S04 gate |
+
+Next finding ID: SR-139.
+
+### 1.2 Rulings on the eight points the author named
+
+1. **The grant as an insert-only row instead of a token: accepted.** Every property that blueprint §11.2 item 5 asks of a token holds for the row:
+   - bound to tenant, goal, task, run, agent version, release and rights;
+   - an end time, checked against database time;
+   - only deterministic code (the app role) can create one, and nobody can change one;
+   - the decision does not trust the row's rights list. It recomputes the intersection from the four sources each time (§7.3 step 5).
+
+   A signed token would add a key and a secret in transit, and nothing more. Conditions:
+   - SR-133 (a);
+   - the run a tool request is for is derived from the goal's due phase in the database, never taken from the agent side;
+   - row 12 is re-issued in v0.2, with "token" replaced by "grant row".
+
+   The words of §11.2 item 5 still differ from the design. Under the Q-153 default this goes to the owner: I fold it into S04-P6 (§1.4) and do not add a new point.
+2. **No way to change a cap in S04: enough under the Q-8 ruling.** "An audited owner action" is met by the owner's dated section plus a reviewed release. It is attributable, reviewed and frozen, and no login can impersonate it. It is the restrictive reading: no person at run time, the tenant's `business_owner` included, can raise a cap. The only lowering is the request's own limit (S04-P4). SPEND-07 is re-issued in v0.2:
+   - no route, command or role changes a cap;
+   - the cap constants equal the ratified values (₹500, ₹2,000, ₹25,000 in paise), checked by CI with a self-test;
+   - no agent holds `budget.change`.
+
+   Not an owner point.
+3. **The smaller points: each accepted, with the row text changed in v0.2.**
+   - **Settlement before the plan is stored:** accepted. Row 17 takes the crash points of design §5.6, so point 3 becomes "after settlement, before the plan is stored".
+   - **SEC-07, fields set by the server:** accepted. It is stricter than my row: a task that carries owner, timeout or budget is refused as an unknown field.
+   - **SEC-13(d) by fixture only:** accepted for S04. The test changes `goals.requested_roles` as the owner role on the test database. It proves that the decision reads the stored roles at `pre_dispatch`. The real revocation is SEC-034 (S09). No runtime role may write the column (row 15).
+   - **SEC-02 and SEC-05 clarifications:** accepted.
+     - `NOEFFECT` in row 02 leaves out the run, call and settlement rows of the paid call. The refused answer itself is never stored.
+     - The history scan allows exactly one search attribute, `TemporalChangeVersion`, with values matching `^s04-plan-[0-9]{1,4}$`, and the patch markers with the same names. Every other attribute, value or marker is still refused. This changes the S03 property behind SR-120 in this one point only.
+   - **Budget pause and automatic cancel without an `audit_log` row:** consistent with the record. §4.21 SPEND-05 asks for "an audit/outbox record", and S01 §8.5 asks for an alert, not an audit row. The event in the ledger (append-only, with a system actor) is that record. That also follows the default of the open question Q-179. The alert is SR-135. A person's resume leaves both an event and an audit row, as SPEND-04 requires.
+4. **Tool arguments and results in a table under row security: accepted.** A tenant table is not telemetry, so list §10 item 9 is not touched. Conditions:
+   - FORCE RLS with the tenant policy;
+   - `octet_length` limit of 4 KB in a CHECK;
+   - no reader beyond the app role and (under SR-133) the agent role for open runs; the monitor and the relay have no right;
+   - the data map entry (SR-138).
+
+   From the first tool that can return personal data (S05), the data map and the retention must be decided before that tool merges.
+5. **A second workflow settling a running call: a finding, SR-134 (low), with a small fix before code.** If the fix proves unworkable, it becomes an accepted residual until Temporal has a login (OPEN-04, S10). It never breaks a cap and never makes a second call.
+6. **Token counts from the agent process: SR-137.**
+   - **What bounds the damage:** the reservation at the full estimate before every call; the claim that can be used once; the fixed limits on calls per goal. Together they keep every goal under its own cap even if the counts are zero.
+   - **Not bounded:** the day and month caps, against a taken-over agent process.
+   - Accepted for the mock. The fix is a condition for the real adapter.
+7. **The role `revenueos_agent`: not minimal as written** (SR-133).
+   - The columns themselves are needed for the context and the watch: goal text, goal details, deadline, status, tenant status. `goal_spec` also carries `max_model_spend_minor`, `max_research_sources` and `currency`, which the model does not need. Inside JSON they cannot be cut by a column grant. I accept that, because none of them is personal or secret.
+   - What is too wide is the rows: every goal of every tenant, instead of the goals with an open run.
+   - The rest of the list is right: no `requested_by`, no counters, no audit, no events, one update of its own claim, connection and statement limits.
+   - D-27 applies: the dated section comes before migration 0005 (S04-P1).
+8. **The owner's list (§22): eight points, none moved out, none added.** Three texts change (§1.4).
+   - S04-P1 is not honest as written (SR-133).
+   - S04-P6 must name the one departure from the blueprint's words that it asks the owner to accept (the grant row).
+   - S04-P8: the author's correction to "4 required" is right (`S03_SECURITY_REVIEW.md` §33.5). The line should also say that the new `gate-fi-s04` job would be a fifth required check.
+   - S04-P2, -P3, -P4, -P5 and -P7 are complete and honest. In S04-P7, as a reviewer, I see no local fix for an edge check (S01-SEC-80 needs an edge component that does not exist locally). A ruling of the same form as D-58 is the realistic answer.
+   - The points I considered and left out: the cap change (ruling 2: within the ruling) and the audit row for system changes (already the open question Q-179).
+
+### 1.3 Check against list §10 ("refuse outright")
+
+| # | Design |
+|---|---|
+| 1 | No adapter code, no SDK, no key name, no switch (§4.2) |
+| 2 | Model output reaches no SQL, template, path or URL. The stored structure is closed and carries no authority (§3.1, §3.2) |
+| 3 | No agent can mint a grant, approve, change a cap, resume or cancel (§7.2, §11) |
+| 4 | Model calls only in the agent activity, outside transactions. Workflow results are codes and numbers only; one fixed patch name (ruling 3) |
+| 5 | Reservation under lock in one transaction; no clamping; constant estimate; an unknown outcome is never released; no auto-resume |
+| 6 | Every unreadable fact is a "no"; no fallback model |
+| 7 | Fixed release, no run-time registration, no MCP |
+| 8 | No BYPASSRLS, no SECURITY DEFINER; the month row has no tenant content. The size of the global spend can be inferred by a tenant that subtracts its own; the API shows no amount. `Retry-After` up to the month's end reveals that the global cap was reached: the ruling (Q-87) makes this unavoidable, and I accept it |
+| 9 | No prompt or answer text in logs, history or events. Tool data in a tenant table (ruling 4) |
+| 10 | No self-change: prompts are pinned by hash in a reviewed release |
+| 11 | Bounds are constants in code (§8, §9.2) |
+| 12 | No model in any permission, budget or transaction check |
+
+### 1.4 Before the owner decides (text only)
+
+1. **S04-P1**, as SR-133 (b).
+2. **S04-P6:** add "and that the right to use a tool is a stored database row, not a signed token as the blueprint's words say (§11.2 item 5); it has every property of the token".
+3. **S04-P8:** 4 required checks today; the new S04 job would be a fifth. **S04-P7:** the coordinator's recommendation.
+
+### 1.5 Before code (design changes, re-checked by me)
+
+- SR-133 (a): the restrictive policies for the agent role.
+- SR-134: the age rule in `settle_run`.
+- SR-135: the two durable alerts as monitor findings.
+- SR-136: the mock's test settings.
+- Rows 12, 15 and 17 as re-issued in v0.2. In particular, 0005 grants no runtime role UPDATE on `goals.requested_roles`, and `tenants.effect_lock` has no trigger and no other column grant.
+- A0 records the grant row as an addition to ADR-005, and the departure from the blueprint's words as an ADR question (`AGENTS.md`: a conflict with the master is recorded).
+
+### 1.6 May wait
+
+- SR-138 (before the S04 gate).
+- SR-137 (with the real adapter, row S04-SEC-20).
+- Design §23 items 4, 6, 8, 9 and 10: measurements and SDK checks, no security effect while everything is local.
+
+### 1.7 The list after this section
+
+`S04_SECURITY_TEST_LIST.md` v0.2 changes rows 01, 02, 05, 07, 10, 12, 13, 15, 17, SPEND-01, SPEND-03, SPEND-04, SPEND-07 and the deferred row 20, and answers its §8 items from the design and the rulings above. Still 26 active rows, 11 EXIT; only row 17 needs kills.
+
+## 2. Second design review: the changed design, the six named points, and the W9 failure on `main` (2026-12-27)
+
+**Scope.**
+- `docs/architecture/S04_PLANNER_DESIGN.md`, uncommitted, 946 lines, sha256 `a8157dd7f4e721d66507f38bff563d82c2919b45d70580c0f21d2a6cbe0cf85a`.
+- Read against §1 of this review and list v0.2. No probe, no container.
+- I read the hosted job log of the failed run with read-only `gh api` (point 8).
+
+**Verdict: SR-134, SR-135 and SR-136 are closed in the design. SR-133 stays open until one policy is narrowed (point 2). Two new findings: SR-139 (W9) and SR-140 (the monitor's new rights need the owner's dated section).**
+
+Code may start, except:
+- migration 0005 (package A3) waits for the narrowed policy (point 2) and for the owner's dated section on both roles (SR-140);
+- the workflow, the activities and the relay (packages A8 and A9) wait until I have reviewed the root cause of SR-139.
+
+The list goes to v0.3 (rows 10, 12, 15).
+
+### 2.1 Closed from §1
+
+- **SR-134:** `settle_run` answers `not_yet` until 150 s after the claim, on database time. A late answer is refused by the database. N4-27 and probe L show a restarted workflow settling from the call's own result.
+- **SR-135:** `cost_overrun` and `budget_pause_state_invalid` are monitor findings from database state (§11.1). A CHECK ties `overrun` to "charged > reserved".
+- **SR-136:** both mock settings are refused outside profile `test`, also when empty (§4.3, OD-22).
+- The §1.4 texts and the §1.5 items that concern the agent role's rows (open-run policies, `clock_timestamp()`) are in. So are A0's ADR addition and the `requested_roles` grant. That is what is left of §1.5, apart from point 2 below.
+
+### 2.2 Rulings on the six named points
+
+1. **`not_yet` as a workflow timer instead of an activity retry: accepted.**
+   - Retries would spend activity attempts and park the goal; a timer does neither.
+   - The timer's length comes from the database answer (at most 150 s), so it is a number in the history, as allowed.
+   - What keeps it safe is not the timer but `reserve_run`, which answers `call_open` while any run of the goal is unsettled. The fallback ("`settle_run` fails three times → `not_yet` for 60 s, the turn goes on") therefore cannot lead to a second call.
+   - Condition: `call_open` is decided in the reservation transaction, under the goal lock. Row 10 (d) covers it.
+2. **The agent role sees key columns of settled runs (row 15): not accepted as written.**
+   - The SELECT on `usage_settlements` is needed only so that the open-run rule can see "not settled". Its policy is the plain tenant policy. So a process that holds the agent string can list, for any tenant whose ID it knows, every goal that was ever planned, with its phases and call numbers, for all time.
+   - It sees no text and no amount. But it is a history of a tenant's activity that a model caller never needs.
+   - Required: either (a) a restrictive policy on `usage_settlements` for the agent role, `created_at > clock_timestamp() - 450 s`; or (b) no right on `usage_settlements`, with "open" defined by the end time alone. (b) is enough, because a settled run already has a `model_calls` row, so it can never be claimed.
+   - Before migration 0005 is written. Until then SR-133 stays open. Row 15 v0.3.
+3. **OD-21 (only the database stops a call; Temporal's cancel does not): accepted.**
+   - A Temporal cancellation comes from terminate, reset or a late heartbeat. None of them carries authority (S03-SEC-44), and in S04 none means "stop spending": the money is already reserved, and the result would be lost.
+   - Pause, cancel, suspension and the deadline are committed in the database, and the watch sees them within about 5 s.
+   - Every call is still bounded by our own 120 s timer and by the database limit of 150 s.
+   - Conditions, tested in row 10 (e): an orderly stop of our own process stores `stopped` (marked U in the design); the cancellation is noted as a code, never acted on.
+4. **The monitor starting a workflow for a closed goal, only to settle an open call (OD-20): accepted in substance, but it needs the owner's dated section (SR-140).**
+   - In substance it is safe. The monitor itself still writes nothing. The started workflow only settles, and ends when no call is open. Settling never releases money. D-59 still wins: no start for a goal with a quarantined event, so that run stays charged at the estimate and is reported again. That is the safe direction.
+   - But owner-approved `S03-ratified.md` §2 (D-27) lists the monitor's columns exactly. The design adds `goals.interrupted_status`, the key, `outcome` and `created_at` of `usage_settlements`, and the key and `expires_at` of `agent_runs`.
+   - D-53 grants "start a missing workflow" for forgotten or stuck goals. A closed goal is a reading beyond that.
+   - Both belong in the same dated section as the agent role. Row 10 (f) v0.3.
+5. **A tool request that expires with its run after 450 s and is then paid again: accepted.**
+   - The grant is short-lived on purpose. A step after a long pause is decided again under the state of that moment, which is the safe direction.
+   - The cost is one estimate per pause longer than 7.5 minutes. It is caused by a person, bounded by the goal's own cap and by `run_no` ≤ 999, and not counted as an attempt, so it can never block the goal.
+   - The old tool request must never run. Row 12 v0.3.
+6. **The texts of §22: one is misleading, S04-P1, by omission (SR-140).** It asks for the agent role only. It does not say that the watcher program, whose exact rights the owner approved in S03, gets more columns and may start work again for a closed goal. Proposed addition to S04-P1:
+
+   > "The watcher program from S03 also gets to read a few more facts: whether a call has been settled and when its time ends, and the state a goal had before a budget pause. No amounts, no text. It may also start the work again for a goal that is already closed, only to record the money of a call that was still open. Your dated section covers both."
+
+   The other seven are accurate:
+   - P2 to P5 as in §1.
+   - P6 now names the grant row.
+   - P7 states the compensating control and the edge that does not exist.
+   - P8 states 4 of 8 and the new job.
+
+### 2.3 Residuals I accept, as the design states them
+
+- **§23 item 7:** without a Temporal login, a local program can settle a reserved call before it is claimed (`not_started`, nothing charged, no attempt), and so hold a goal back. It cannot charge, end or repeat a running call any more. Accepted until OPEN-04 (S10).
+- **§23 item 13 and §14:** a taken-over agent process can hold a claim open, because its role's time limits can be changed by the session itself, and hold back single goals. No money is released, and `settlement_missing` reports it. Accepted, as part of the agent-takeover case of SR-133.
+- **§23 item 12:** a lost agent process delays its goal by up to 150 s. This is the price of SR-134.
+
+### 2.4 Findings
+
+| ID | Severity | Finding | Required | When |
+|---|---|---|---|---|
+| **SR-139** | **medium**, until the root cause is known | **The S03 gate failed on `main` `f8027e0`.** The push run 52127071821, job "S03 gate", failed in `test_w9_an_outage_quarantines_nothing[frozen]` (W9, row S03-SEC-32): `AssertionError: not within 120 s: every goal in planning with three steps`; `1 failed, 92 passed in 1445.44s`, against 1296 to 1326 s in the green runs. The safety assertions of the same test passed before it: no event quarantined, and ordered backoff pauses. Only the time to recover after a frozen Temporal failed. The same tree was green on `fcff033` and `5e86174`. An EXIT row of a signed gate is not reliably green, and the property it guards is "no goal is lost". A green re-run does not close this | The root cause, with the evidence: which goals were not planned, their states, the workflow and activity histories, the monitor's view, the timings. If it is a product defect: the fix and a regression test, before any S04 change to the workflow, activities or relay. If it is the test or the runner: a change that keeps the property; a longer bound only with the measured reason and my approval. The S03 job green again on `main` | **Before** S04 code in packages A8 and A9, and before the SR-131/CI-split change is merged (it changes the same gate stack) |
+| **SR-140** | **medium** | **The monitor's new rights change an owner-approved section without saying so.** `S03-ratified.md` §2 (D-27) lists the monitor's columns exactly. The design adds columns and a new reason to start workflows (point 4). S04-P1 asks only about the agent role | The text of point 6 in S04-P1. The dated section covers both roles. Migration 0005 is written only after it | The S04-P1 text **now, before it reaches the owner**; the dated section before migration 0005 |
+
+Next finding ID: SR-141.
+
+### 2.5 What must be true before S04 code starts
+
+- **Any package:** the S04-P1 text of point 6 is in what the owner sees.
+- **Migration 0005 (A3):** point 2 is changed in the design; the owner's dated section covers the agent role and the monitor's new rights (SR-140).
+- **Workflow, activities, relay and workers (A8, A9):** SR-139's root cause is reviewed by me, and any product fix is in.
+- **The other packages** (A1, A2, A4 to A7, A10 to A13) may start now, against the design of sha256 `a8157dd7f4e7…` with point 2 applied.
+
+## 3. The SR-131 change and the CI split, uncommitted on `claude/loving-feynman-dqvv4d` (2026-12-27)
+
+What I reviewed: the working tree, 33 changed and 5 new files (the S04_* documents are not part of it). That is the CI agent's files plus the coordinator's two one-line edits. I wrote no code and no test.
+
+### 3.1 What I ran (output seen; 1 process, `nice`)
+
+| Command | Result |
+|---|---|
+| `pytest tests/ci/test_check_ports.py tests/ci/test_ci_test_parts.py tests/ci/test_gate_report.py tests/ci/test_gate_exclusions.py` | `318 passed in 22.56s` |
+| `pytest tests/ci` | `1211 passed in 108.54s` |
+| `check_ports.py` | `9 fixed port(s), 353 other file(s), this machine: 32768 to 60999, 0 finding(s)`, exit 0 |
+| `check_compose_ports.py` | `6 configurations, 3 with a Temporal server, 0 finding(s)` |
+| gate-s01 collection (`pytest tests --ignore=tests/failure_injection --ignore=tests/throwaway --collect-only`) | `2460 tests collected`; the two new modules `94 tests collected` |
+| `S01_REQUIRED_MODULES`, `S01_MIN_PASSED` imported | `61 2457` (HEAD: 59 modules) |
+| 10 mutations of `check_ports.py` input, on a copy in my scratch directory | see 3.2 |
+| `check_frozen_records.py`, `check_question_ids.py` | exit 0, 0 findings, after this section too |
+
+**BLOCKED, not PASS:** gate-s01, gate-fi-base, gate-a07, W4 and the database suites. The gate scripts use the fixed project name `revenueos-gate`, which is the shared gate stack that I must not touch, and another agent is reproducing SR-139 on this machine. Alternative: the collection count above, and the hosted run of the pushed commit (3.6).
+
+### 3.2 `check_ports.py`
+
+- **What it catches** (mutation, then findings): a fixed port of 55441 in `test-ports.sh` gives 3. A `pg_port = 55441` in a test module gives 1. A URL with 55441 in `apps/` gives 2. Port 0 returned by a function gives 1. A `python3 -c` in a shell script that binds port 0 gives 1.
+- **What slips through (0 findings each):**
+  - (a) `57233` (a port of the developer's stack) or `40001` (an SQLSTATE) as a published port in `tests/fixtures/fi/docker-compose.fi.yml`. The exemptions `LOCAL_STACK` and `NO_PORTS` hold in every file, also in the files where "every number counts".
+  - (b) Port 0 handed on by `yield` or through `os.environ`. Only `return` is looked at.
+  - (c) `PG_SERVER = 55441` in a module under `tests/` outside `tests/fixtures/`, with no port word on the line or the line before.
+  - No self-test covers (a) or (b).
+- **Judgement.** The script says it is a guard against habit, not proof. A miss costs availability: a stack that cannot start fails closed, as SR-131 says. So this is SR-141 (low), not a blocker.
+- **The machine check** reads `ip_local_port_range`, also on the hosted runner (`make scan-source` in job `static`). Good.
+
+### 3.3 `free_test_port.py` and the race
+
+- The port is tested with `bind` on 127.0.0.1, then closed, then used by another process. That is a time-of-check to time-of-use gap, and it cannot be closed without passing the socket itself.
+- What makes it acceptable:
+  - The draw is from 20000 to 24999. No system takes outgoing ports there (32768 to 60999 here; 49152 to 65535 on macOS and Windows). So in the gap only another listener can take the port. On this machine that means another test drawing at random from 5000 ports.
+  - A taken port gives a bind error, and the stack fails closed.
+  - The ports of the developer's stack and the gate are outside the range, so a draw cannot hit them.
+- `bind` without `SO_REUSEADDR` also refuses a port in TIME_WAIT, and one that a listener on 0.0.0.0 holds. Good.
+- The four places that took port 0 before now use it: `rotation_selftest.py`, `tests/security/_proc.py`, `tests/perf/baseline.py` and the FI fixture.
+- No finding.
+
+### 3.4 `run-with-env.sh`: 55433 read as 25433
+
+- Only for `--stack gate`: `OLD_GATE_PG_PORT` (55433) becomes `GATE_PG_PORT` (25433), and the variable is exported before `docker compose --env-file` is called. Compose prefers the shell variable to the env file, so what is published and what the URLs say are the same port.
+- The dev port 55432 is not mapped, so an `.env` cannot be steered from the gate stack to the developer's stack. `rotate_local_passwords.py` now refuses 25433 instead of 55433 for a disposable project, and still checks the port that is really published.
+- No finding.
+- **Operational note, not a finding:** after this change, `make … STACK=gate` on this machine recreates the shared project `revenueos-gate` on 25433. Coordinate this with the agent reproducing SR-139 before anyone runs it here.
+
+### 3.5 Pins
+
+- **gate-s01 floor 2361 to 2457.** The difference, 96, is the two new modules (70 + 24 = 94, matching the collection count) plus 2 new tests in `test_s03_source_checks.py`. That equals 2460 collected minus 3 exclusions. **Modules 59 to 61:** the two new modules are required. The floor rises by exactly the new tests. Nothing is lowered, and gate-fi's pins are unchanged.
+- I did not see a gate-s01 run with 2457 passed (3.1, BLOCKED). The hosted run must show it.
+
+### 3.6 `ci.yml`
+
+- **Aggregate job `db-tests`.**
+  - Its name is unchanged.
+  - `needs: [db-tests-part]` with `if: ${{ always() }}`, and its one step runs `test "$PARTS" = success` on `needs.db-tests-part.result`. For a matrix job, that result is `success` only if every part succeeded.
+  - A failed, cancelled or skipped part, or a cancelled run, makes the job red. `always()` keeps the job from being skipped, which GitHub would count as passed.
+  - `test_ci_test_parts.py` runs the real step with `success`, `failure`, `cancelled`, `skipped` and empty, and pins `fail-fast: false` and that there is no `continue-on-error` anywhere.
+  - Good.
+- **The audit per part.**
+  - Each part has its own runner, its own blank gate stack, and `make audit-superuser` over that stack's whole log, with `if: !cancelled()`, so the audit runs after a red suite too.
+  - For the two parts without `persistence`/`api`, the stack would see no connection at all, and the audit would refuse with exit 2 ("positive control: no app TCP session").
+  - The control is one connection as the **app** role at the end of `make test`. It cannot hide a superuser session, because the audit reports any such session regardless of other lines. It does not make a log with logging off pass, because its line would be missing. It shows that logging was on until the end.
+  - The workers' and orchestrator's own throwaway clusters were not audited before either. So nothing is lost, and the audit is **not weakened**.
+- **No suite lost or run twice.** `ALL_SUITES` holds the same six suites as before. The three parts (`contracts persistence api`, `workers`, `orchestrator qa`) partition them, and the test checks this against the Makefile. It also runs the real recipe with stand-ins for every part and checks:
+  - the order of calls;
+  - the migration steps only with persistence/api;
+  - a red suite turns its part red and the other suites still run;
+  - an unknown or empty `SUITES` is refused before anything runs.
+  - `make test` without `SUITES` runs exactly what it ran before.
+- **The coordinator's two edits.**
+  - `A07_RLS_DESIGN.md:223` changes the port 55433 to 25433.
+  - `S01_SECURITY_TEST_LIST.md:213` changes the jobs of S01-SEC-19 from `db-tests` to `db-tests-part`. That is accurate: the audit now runs there.
+  - The frozen-records guard reports 0 findings, so neither line lies in a frozen record.
+
+### 3.7 Findings
+
+| ID | Severity | Finding | Required | When |
+|---|---|---|---|---|
+| **SR-141** | low | **`check_ports.py` lets three kinds of fixed or handed-on port through** (3.2): (a) the exemptions for the developer's ports and for SQLSTATE numbers hold in test fixtures too; (b) port 0 handed on by `yield` or the environment; (c) a bare number in a test module without a port word near it. (a) and (b) have no self-test | Exemptions only where they belong (the developer's compose file, `.env.example`, README; SQLSTATEs not on a published-port line). `yield`, assignment to `os.environ` or to an attribute treated like `return`. A self-test for each. (c) may stay, written down as a limit | Before the S04 gate; it does not block this commit |
+
+Next finding ID: SR-142.
+
+### 3.8 Verdict
+
+- **Commit and push to `claude/loving-feynman-dqvv4d` now: yes.**
+- **Merge waits for:**
+  - SR-139 (§2.4);
+  - a hosted run of the pushed commit, with all three parts and `db-tests` green and gate-s01 showing at least 2457 passed in 61 modules;
+  - nothing else from me.
+- SR-131 (S03 review) closes with that green run.
+
+## 4. Design §14 and probe N: the rule of "open" and the two tables of rights (2026-12-27)
+
+What I reviewed: `docs/architecture/S04_PLANNER_DESIGN.md`, sha256 `e7f2b960510389f075d15bf63e07ad4d0eb95efc0974f1b7483952d3880cc8d9`, §14 and §19 N. I did not repeat the probe.
+
+### 4.1 The rule of "open": confirmed
+
+- The design applies variant (b): no right on `usage_settlements`; probe N case 0 shows `f|f` and permission denied.
+- It adds a stricter rule: the run is open only while its end time is ahead, and there is no `model_calls` row that is finished, written by a settlement, or older than 150 s. That is stricter than the end time alone, which I allowed. N cases 1, 3 and 8 show the difference: with the end time alone, a settled run's goal text stays readable; with the rule, nothing is readable.
+- A settled run can never be claimed, for three reasons:
+  - `settle_run` writes the `model_calls` row in the settlement's transaction;
+  - the foreign key `settlement_has_a_call` refuses a settlement without one (N case 7);
+  - the primary key refuses a second row, also under REPEATABLE READ (N case 5).
+- **Confirmed.** S04-P1 can keep its sentence without "and for some minutes afterwards".
+- **REPEATABLE READ** lets a session that has already taken a snapshot keep reading until the end time. It shows only rows committed while the run was open, which that session could read then anyway. Not a weakness.
+
+### 4.2 Agent role, column by column (the text of the dated section)
+
+| Table | Columns | Judgement |
+|---|---|---|
+| `agent_runs` | key, `agent`, `agent_version`, `model_id`, `prompt_revision`, `release_hash`, `expires_at` | Right. No reserved amount or estimate |
+| `goals` | `id`, `tenant_id`, `status`, `deadline`, `goal_type`, `goal_spec`, `original_intent` | Right. No creator, no `requested_roles`. `goal_spec` carries the customer's own limit, which §14 states. `original_intent` is free text from a person; it belongs in SR-138's data map |
+| `tenants` | `id`, `status` | Right. No `effect_lock` |
+| `goal_plans` | `tenant_id`, `goal_id`, `plan_no`, `plan` | Right. Read only; plans are stored by `use_run` in the app role |
+| `tool_calls` | key, `tool`, `arguments`, `result` | Accepted for goals with an open run. **Not probed** (the prototype had no such table). `result` goes into SR-138's data map |
+| `model_calls` SELECT | key, `claimed_by`, `started_at`, `finished_at` | Needed: the policy on `agent_runs` reads these columns as the agent. But `claimed_by` = settlement tells that a call was settled without a claim (`not_started`), so "No outcome" in §14 is not quite true (SR-142 b) |
+| `model_calls` INSERT | key, `claimed_by` | Right. `started_at` is not in the list, so it takes its default and the agent cannot extend its 150 s |
+| `model_calls` UPDATE | `finished_at`, `outcome`, `refusal_code`, `tokens_in`, `tokens_out`, `answer` | Accepted, with a condition. The agent chooses the value of `finished_at`, and "finished" and "once" depend on it (SR-142 a). Token counts as in SR-137 |
+
+- "It never sees" and "no other right, no DELETE" match the table.
+- **Not in the text:** EXECUTE on functions, TEMP on the database, large objects and the like. The role catalog (`role_catalog.py`, which already pins every right of each role and of PUBLIC) must get the agent role with the same equality test as the monitor. That makes "no other right" testable.
+
+### 4.3 Watcher, column by column
+
+| Table | New columns | Judgement |
+|---|---|---|
+| `goals` | `interrupted_status` | Right, for `budget_pause_state_invalid`; a status, not text |
+| `usage_settlements` | key, `outcome`, `created_at` | Right, for `cost_overrun` (outcome `overrun`) and `settlement_missing`. No amount |
+| `agent_runs` | key, `expires_at` | Right, for `settlement_missing` |
+
+- `budget_pause_overdue` needs no new column.
+- N case 10 shows the monitor refused on `model_calls`, `goal_plans`, `used_minor`, `original_intent`, and on INSERT, UPDATE and DELETE.
+- The new reason to start work (settle-only workflow for a closed goal 15 min after the end time; none with a quarantined event) is in the text.
+- **SR-140's content is complete.**
+
+### 4.4 Findings
+
+| ID | Severity | Finding | Required | When |
+|---|---|---|---|---|
+| **SR-142** | low | **Three conditions of the rule of "open" that §14 does not state.** (a) The UPDATE right on `finished_at` lets the agent choose its value. "Once" and "finished" hold only if the policy pins them. (b) `model_calls` is readable for 450 s after `started_at`, a constant separate from the end time. If the end time is ever longer than this window, a settled row becomes invisible while the end time is ahead, and the settled goal is readable again. Also, "No outcome" in §14 is not quite true, because `claimed_by` = settlement tells the outcome `not_started`. (c) The shorter column lists of §14 and the row policy of `tool_calls` were not probed (§19 N, last line) | (a) UPDATE `USING finished_at IS NULL AND claimed_by = 'agent' AND started_at > clock_timestamp() - 150 s`, `WITH CHECK finished_at IS NOT NULL AND finished_at BETWEEN started_at AND clock_timestamp() AND outcome IS NOT NULL`; negative tests for a second update, `finished_at` NULL or in the future, and an update after 150 s. (b) A test that the window is at least the end time minus the reservation (or the window derived from the run's `expires_at`). §14 to say "whether a call was claimed or closed by a settlement; no other outcome". (c) Rows of S04-SEC-15 (EXIT), column by column per table, including `tool_calls`, and the role catalog entry (4.2) | (b) wording in the text the owner signs; the rest in migration 0005 and its tests |
+
+Next finding ID: SR-143.
+
+### 4.5 Status
+
+- **SR-133** closes when the owner's dated section is signed with the agent table of §14, its wording corrected as in SR-142 (b).
+- **SR-140** closes when the owner's dated section is signed with the watcher table and the new start reason of §14.
+- The owner's answer decides; an agent's report does not close either.
+- **Migration 0005 (A3)** may be written after that section, with SR-142 (a) to (c) in it and its tests.

@@ -547,3 +547,19 @@ The design is a proposal. The owner has not answered its §16 points; none of th
 **Next free ID.** As of 2026-12-25 (S03 design): next free ID is **Q-180**. (This supersedes the notes above, which are left as written.)
 
 **Status of the S03 owner questions, 2026-12-26:** decided by the owner in `docs/decisions/S03-ratified.md`: Q-175 (D-53), Q-161 (D-54), Q-140 for a pause in `accepted` (D-55; for a pause in `awaiting_approval` it stays open and refused), Q-176 (D-56), Q-177 (D-57), Q-173 for S03 (D-58), Q-160 for S03 (D-59), Q-142 (D-60). Q-178 and Q-179 stay orchestrator defaults, and Q-172 stays as orchestrator default OD-6. The rows above are left as written.
+
+## Questions registered 2026-12-27 (S04 design), permanent IDs
+
+| ID | Source | Question | Status | Who |
+|---|---|---|---|---|
+| Q-180 | `S04_PLANNER_DESIGN.md` §14, §22 S04-P1 | May the process that talks to the model get its own database role and string, and may the monitor read a few more columns and start a workflow for a closed goal, only to settle an open call? | Decided: D-61. | OWN |
+| Q-181 | `S04_PLANNER_DESIGN.md` §22 S04-P2; blueprint line 1223 | Does S04 contain code for a real model adapter? | Decided: D-62, no. | OWN |
+| Q-182 | `S04_PLANNER_DESIGN.md` §22 S04-P3; ADR-011 open question; Q-86 | Who is the authorised approver who may resume a goal from `paused_budget`, and how many are needed? | Decided: D-63. | OWN |
+| Q-183 | `S04_PLANNER_DESIGN.md` §22 S04-P4; Q-85 | Is the request's `max_model_spend_minor` a further upper limit beside the three caps? | Decided: D-64. | OWN |
+| Q-184 | `S04_PLANNER_DESIGN.md` §22 S04-P5; D-56 | Does the deadline also end goals in `running` and `blocked`? | Decided: D-65. | OWN |
+| Q-185 | `S04_PLANNER_DESIGN.md` §22 S04-P6; blueprint §11.2 item 5; Q-01 | Are ADR-005, 007, 010 and 011 accepted, and may the grant be a database row instead of a token? | Decided: D-66. | OWN |
+| Q-186 | `S04_PLANNER_DESIGN.md` §22 S04-P8; SR-132 | Do all hosted jobs become required checks for `main`? | Decided: D-68, before the S04 merge. | OWN |
+
+Q-173 for S04 is decided by D-67. All decisions: `docs/decisions/S04-ratified.md`, 2026-12-27.
+
+**Next free ID.** As of 2026-12-27 (S04 design): next free ID is **Q-187**. (This supersedes the notes above, which are left as written.)

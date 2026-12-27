@@ -353,3 +353,46 @@ Next finding ID: SR-143.
 - **SR-140** closes when the owner's dated section is signed with the watcher table and the new start reason of §14.
 - The owner's answer decides; an agent's report does not close either.
 - **Migration 0005 (A3)** may be written after that section, with SR-142 (a) to (c) in it and its tests.
+
+## 5. The S04 decision record, ADR-014, the status lines of ADR-010 and ADR-011, and Q-180 to Q-186 (2026-12-27)
+
+What I reviewed (uncommitted):
+
+| File | sha256 |
+|---|---|
+| `docs/decisions/S04-ratified.md` | `3d777d00c8505a7517052e3dfe9c260e1eb48f9daa5a2d8b255bd7a4d506b2de` |
+| `docs/architecture/adr-014-planner-details-s04.md` | `fdd5c18dfb3951363e7feda438d348d48f3ab5f7785f3deb82f7857cf8f5f6e5` |
+
+I also read the diffs of `adr-010`, `adr-011` and `ADR_QUESTIONS.md`, against the design of sha256 `e7f2b960…`, §14 and §22. Both guards: frozen-records `123 record(s) checked, 0 finding(s)`; question IDs `186 registered, highest Q-186, … 0 finding(s)`.
+
+### 5.1 §2 against design §14, column by column
+
+- **Agent role.** All eight rows match §14 exactly: tables, rights, columns and rows. The rule of "open" is word for word the same. "Member of no role, and no role a member of it" is stricter than §14, which is good.
+- **SR-142 (b) wording:** the agent can see, "for up to 450 s, that a call was closed by a settlement without having been started". That is the wording I asked for.
+- **Takeover:** the takeover sentence states the residual of §14 and §4.1.
+- **Watcher.** The three added columns match §14. The new start reason, with no start for a quarantined event, matches too.
+- **One difference:** §2.1 leaves out the role's statement, lock and idle limits (15 s, 5 s, 15 s). These are defaults that a session can change, not rights, so §14 still governs them. No correction needed. Adding them in one line would make the section complete.
+
+### 5.2 Is anything attributed to the owner that they did not say?
+
+- **Wording.** The column "What the owner was asked" follows the texts of §22 (P1 with my addition, P2 to P8) closely. The record says plainly that the owner was not shown the column "Rule for the work" or the tables of §2, and that §2 is in force only with the owner's approving review. That matches S03-ratified §2.
+- **D-61.** Its words "with their plan, tool results and the customer's spending limit" go beyond §22 P1. The record says they come from a later note to the owner. I cannot see the chat, so I take this from the record.
+- **ADR-014 overstates my role.** Its line "Deciders" names the security reviewer. I review and decide nothing (D-07). **Correction:** move me to a line "Reviewed by: Security reviewer (`S04_SECURITY_REVIEW.md` §1 to §5)".
+- **ADR status lines.** ADR-010 and ADR-011 change their status line from "Proposed" to "Accepted (D-66 …)". They are not frozen records (guard 0 findings), and D-66 says exactly this. ADR-005 and ADR-007 stay as they are, because they are frozen. ADR-014 records their acceptance instead. Correct.
+- **Questions.** Q-180 to Q-186 each point to their ruling. Q-173 is extended by D-67. The next free ID is Q-187.
+
+### 5.3 SR-133 and SR-140
+
+- **SR-133 (agent role scope): closed, in effect with the owner's approving review of the pull request that carries §2.** The text is the scope I required. Its remaining conditions are SR-142 (a) and (c), which belong in migration 0005 and its tests.
+- **SR-140 (monitor's new rights without the owner's section): closed, with the same effect date.** The owner was asked with the corrected P1, and §2.2 lists the columns and the start reason.
+
+No new finding. Next finding ID: SR-143.
+
+### 5.4 Verdict
+
+- **Corrections before commit:** ADR-014 "Deciders" (5.2). Optionally, the role's time limits in §2.1.
+- **Migration 0005 (A3) may now be written.** Conditions:
+  - It is tested only on throwaway databases.
+  - The role is not created in the owner's local database, and nothing is applied to `revenueos-local`, before the approving review.
+  - It includes SR-142 (a) to (c) and the role-catalog entry for `revenueos_agent` (4.2).
+- **A8 and A9 still wait for SR-139.**

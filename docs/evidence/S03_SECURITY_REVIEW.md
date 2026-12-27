@@ -2128,3 +2128,58 @@ The sentence about the documents is true: `git diff 8e7b0fa 5e86174` changes onl
 - This review needs no further commit before the owner's approval. Before the merge, the conditions of `S03_GATE.md` §9 still apply: all 8 jobs green on the last commit, SR-115 checked on the next test merge commit, and SR-127.
 
 Next finding ID: SR-132.
+
+## 33. The owner's signature, the merge, SR-115 and SR-127, and what is due for S04 (2026-12-27)
+
+**1. Signature: verified against GitHub (read-only `gh api`).**
+- Review `6522009090` on pull request 3 is `APPROVED`, by `Ramachandran-007` (`OWNER`). It was given on commit `fcff0337d2b3` at 2026-12-27T15:02:39Z, with an empty body, so it is APPROVED and asks for no changes.
+- The hosted run 52121096215 on `fcff033` (`pull_request`, attempt 1) passed all 8 jobs, 14:14:07 to 14:39:53, before the approval.
+- `fcff033` is exactly the commit (2) that §32.4 approved in advance. Compared with `4dd17a0` it changes only `FROZEN.toml`. Its values match `4dd17a0`: the review is `d6a40f40f9dc…` with 156140 bytes, and the two closed directories hold 24 and 12 records, one per file. `4dd17a0` itself changes only `S03_GATE.md` (`c04b59b07e7c…`), the hosted folder and this review (`d6a40f40f9dc…`).
+
+**2. The merge:**
+- Pull request 3 was merged at 15:03:04Z as `f8027e08796a`. It is a true merge commit: its parents are `219cacafb1f3` and `fcff0337d2b3`, it is GitHub-verified (`valid`), and its tree equals that of `fcff033`. `main` now points to it.
+- Its author address is a GitHub `users.noreply` address and its committer is GitHub's no-reply address (addresses not printed). Every other commit added to `main` uses the Anthropic no-reply address.
+- The hosted run of the push to `main` was still running when I checked. Its result is recorded with the S04 work.
+
+**3. `S03_GATE.md`** (sha256 `4ebc2b28421c06e0dbaa20d12ee887a8f7b84656eaaf6eb24884af7b25f64cbe`).
+- The diff against `fcff033` changes line 3 to `SIGNED` and appends §12 (25 lines). Nothing else changed.
+- §12 agrees with GitHub, with one limit: the "test merge commit" of SR-115 can no longer be read, because GitHub removed `refs/pull/3/merge` after the merge. I verified the address on the merge commit itself, which is what goes into `main`.
+
+**`README.md`** (`3900319b685b…`): S03 is signed off on 2026-12-27, S04 has not started, and the links are right.
+
+**4. SR-115: closed as far as it can be.**
+- New merge commits on `main` carry no-reply addresses (point 2).
+- The address in the older merge commit `219caca` stays in the public history (it is not a no-reply address). That is a residual: `main` is not rewritten, as the owner ruled.
+
+**5. SR-127: closed.**
+- `protect-main` is active, has no bypass actors, and was updated at 14:59:27Z. It requires 4 checks from GitHub Actions (integration 15368): G1-G3, static, G4 (failure injection) and the S03 gate. Both crash-test jobs are now among them.
+- **SR-132 (low, new, owner's setting):**
+  - The other four jobs are still not required: secret-scan, dependency audit, all suites and A-07. Rows 52 and 57 rest on the first two.
+  - `strict` is false, so a pull request need not be up to date with `main` before its merge.
+  - Compensating control: the merge rule of `S03_GATE.md` §9 (all 8 jobs green on the last commit) is applied by the orchestrator, and was applied for this merge.
+  - Due: before the merge of S04 (require all 8 jobs, or record the owner's ruling).
+
+**6. Owner conditions of the SR-54/SR-63 kind: none.** The approval has no text. The signature also puts into force the monitor role of `S03-ratified.md` section 2 (D-27).
+
+**7. Due before S04 work, or in the first S04 change:**
+- **SR-131:** move the fixed stack ports below 32768, or reserve them. In the first S04 change.
+- **The "all suites" job** took 26 of its 30 minutes on `fcff033` (20 on `5e86174`). A timeout reads red, never green. Raise the limit or split the job in the first S04 change, before it starts to block merges.
+- **D-58:** the exclusion of S01-SEC-80 (3 upload-size tests) ends with S03. The S04 gate record must not use it: fix the 3 tests or get a new owner ruling.
+- **S03-SEC-64:** heartbeat for long activities. Due in S04 (the cancelling of external operations in progress is due in S07).
+- **S03-SEC-68:** no work starts on a goal with a quarantined event. Due in S04, before the first real effect.
+- **SR-122:** the tenant's status is read without a lock. Due in S04, before the first real effect.
+- **SR-132:** before the merge of S04.
+- **The three scan recommendations of §26.2:** not findings. Due when the history scan changes, at the latest in S10.
+- **Not security items, but still open:** the owner's teach-back and own demo run (§10). The learning exit criterion stays incomplete until they are done.
+- **Later, unchanged:** SR-124, the rest of SR-103, SR-102 and S03-SEC-63 before the pilot profile; SR-75, SR-83, S03-SEC-58 and -66 at the first non-local deployment; SR-82; S03-SEC-59, -61 and -62 in S10; S03-SEC-60 before a second consumer.
+
+**8. The two commits after this section: approved in advance, as described.**
+- (1) `S03_GATE.md` (`4ebc2b28421c…`), `README.md` (`3900319b685b…`) and this file.
+- (2) `FROZEN.toml` only:
+  - `S03_GATE.md` as a signed gate, frozen, in the same form as `S02_GATE.md`, with its commit and sha256 taken from commit (1);
+  - the prefix of this review up to the end of this section, with the values from commit (1).
+
+  Conditions: commit (2) changes no other file, and `check_frozen_records.py` reports 0 findings on it.
+- This review needs no further commit before S04 work starts.
+
+Next finding ID: SR-133.

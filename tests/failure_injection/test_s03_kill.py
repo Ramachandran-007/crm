@@ -19,7 +19,7 @@ import httpx
 import pytest
 
 from security._proc import RUN_ENV
-from security._relay import KILLED
+from security._relay import KILLED, Run
 from security._s02 import Commands, applied, command_body
 from security._s03 import (
     ACTIVITY, CLEAN, FAULT, FINDINGS, MONITOR, MONITOR_LIMIT, OPEN, PARK, READ_INTERVAL, REFUSAL_WAIT, RELAY, S03_ENV, STEPS, TC, WORKFLOW,
@@ -429,9 +429,15 @@ def test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated(stage: Stage) -> None:
     assert sum(run.rc == KILLED for _, run in stage.runs) >= len(kills) + 20
     assert _steps_ran_once(stage, lost) >= 60
     settle(1)
-    for limits in ({}, {MONITOR_LIMIT: 1000}):  # with the short limit every goal is old enough to be missed
-        stage.once(MONITOR, rc=CLEAN, **limits)
-    assert stage.db.scratch.call("check-events", stage.db.name).returncode == 0  # the operator's own look at held events
+    # List section 7 rule 9: the output itself is evidence, so it is printed (``-rA`` puts it into the log of the gate). ``Run``
+    # refuses a text with a password, a connection string, a token or the marker; ``once`` returns one, the operator's is checked here.
+    for label, limits in (("default limits", {}), ("limit 1 s", {MONITOR_LIMIT: 1000})):  # 1 s: every goal is old enough to be missed
+        run = stage.once(MONITOR, rc=CLEAN, **limits)
+        print(f"== monitor --once ({label}): exit code {run.rc}, stdout:\n{run.stdout.rstrip()}")
+    held = stage.db.scratch.call("check-events", stage.db.name)
+    assert held.returncode == 0  # the operator's own look at held events
+    Run(held.returncode, "", held.stdout + held.stderr, stage.secrets)
+    print(f"== s02-operator.sh check-events: exit code {held.returncode}, stdout:\n{held.stdout.rstrip()}")
 
 
 # ---------------------------------------------------------------------------

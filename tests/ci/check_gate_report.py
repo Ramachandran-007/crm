@@ -107,12 +107,12 @@ EXCLUDED_ID_RE = re.compile(r"^EXCLUDED (tests/\S+)$")
 #    Then from 1758 to 1794: 27 self-testcases of the gate record names (SR-108; ``test_gate_exclusions.py`` 88 -> 115)
 #    and the 9 of the new module ``test_demo_s02.py`` (SR-114). Counted by collection (1797 - 3 exclusions).
 #    Then from 1794 to 1797: 3 testcases of SR-125 (``test_demo_s02.py`` 9 -> 12).
-#    S03: from 1797 to 2360. New modules: ``test_s03_source_checks.py`` 441, ``test_demo_s03.py`` 24,
+#    S03: from 1797 to 2361. New modules: ``test_s03_source_checks.py`` 441, ``test_demo_s03.py`` 24,
 #    ``test_contracts_s03.py`` 12, ``test_s03_histscan.py`` 12, ``test_s03_replay.py`` 3 and ``test_s03_schema.py`` 2.
 #    More testcases: ``test_gate_exclusions.py`` 115 -> 134 (D-58), ``test_demo_s02.py`` 12 -> 24 (the demo's own
-#    Temporal), ``test_gate_report.py`` 73 -> 89 (pending tests, the two parts of gate-fi), ``test_db_roles.py``
+#    Temporal), ``test_gate_report.py`` 73 -> 90 (pending tests, the two parts of gate-fi), ``test_db_roles.py``
 #    12 -> 14, ``test_s02_app_role.py`` 44 -> 45, ``test_check_migrations_reviewed.py`` 36 -> 55.
-#    Counted by collection (2363 - 3 exclusions).
+#    Counted by collection (2364 - 3 exclusions).
 # 3. Compensating testcases: S01_COMPENSATING_CASES pins, per test reference, the exact number of PASSED
 #    testcases the Q-98 (SRQ-1) compensating control (S01-SEC-79) must have in the run (SR-36). The
 #    references parsed from every exclusion's ``compensating_control`` must EQUAL the map's keys (an
@@ -181,7 +181,7 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/security/unit/test_s03_histscan.py",
     "tests/security/unit/test_token_clock.py",
 )
-S01_MIN_PASSED = 2360
+S01_MIN_PASSED = 2361
 _EP = "tests/acceptance/test_error_precedence.py"
 S01_COMPENSATING_CASES: dict[str, int] = {
     "tests/security/test_input_limits.py::test_limit_counts_bytes_read": 1,
@@ -495,8 +495,9 @@ def _check_fi_floor(res: Result, cases: list[Case], part: str) -> None:
     for m in sorted({nid.split("::", 1)[0] for nid in ids} - set(pinned)):
         res.fail(f"floor: module {m} is not in part {part} of FI_PARTS (a new module is added there in review)")
     for m in fi_modules_on_disk():
-        if not any(m in p for p in FI_PARTS.values()):
-            res.fail(f"module {m} is in no part of FI_PARTS, so no gate runs it")
+        if (parts := sum(m in p for p in FI_PARTS.values())) != 1:
+            res.fail(f"module {m} is in no part of FI_PARTS, so no gate runs it" if parts == 0 else
+                     f"module {m} is in more than one part of FI_PARTS, so its testcases would count {parts} times")
     if res.passed < floor:
         res.fail(f"floor: {res.passed} passed < FI_MIN_PASSED {floor} (tests disappeared since the "
                  "reviewed run; lower the floor only in review)")

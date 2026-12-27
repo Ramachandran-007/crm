@@ -97,7 +97,7 @@ def _log(summary: str, listed: list[str] | None = None, count: int | None = None
 # 6 to test_gate_exclusions.py (1721) and SR-106 adds 34 there (1755);
 # S02-T14 adds 3 to test_s02_units.py (1758); SR-108 adds 27 to test_gate_exclusions.py and SR-114 the module
 # test_demo_s02.py with 9 (1794); SR-125 adds 3 there (1797 in 53 modules);
-# S03 adds 563, with six modules (see the derivation in check_gate_report.py): now 2360 in 59 modules. The SEC-79
+# S03 adds 564, with six modules (see the derivation in check_gate_report.py): now 2361 in 59 modules. The SEC-79
 # compensating testcases carry their real node ids (14 = all 10 of test_input_limits.py + the 4 named
 # test_error_precedence.py cases); every other testcase gets a synthetic name in its real module.
 REAL_SHAPE: dict[str, int] = {
@@ -116,7 +116,7 @@ REAL_SHAPE: dict[str, int] = {
     "tests/ci/test_demo_s02.py": 24,  # 9 until SR-125; 12 until the demo had its own Temporal (S03)
     "tests/ci/test_demo_s03.py": 24,
     "tests/ci/test_gate_exclusions.py": 134,  # 48 until D-52; 54 until SR-106; 88 until SR-108; 115 until D-58
-    "tests/ci/test_gate_report.py": 89,  # 27 at b3a77b9; 52 after SR-30 (§12.3 R3); 65 after SR-35/36; 73 after SR-105; 79 with S03
+    "tests/ci/test_gate_report.py": 90,  # 27 at b3a77b9; 52 after SR-30 (§12.3 R3); 65 after SR-35/36; 73 after SR-105; 79 with S03
     "tests/ci/test_p18_ci_profile.py": 12,
     "tests/ci/test_records_guard.py": 53,
     "tests/ci/test_s03_replay.py": 3,
@@ -646,6 +646,13 @@ def test_fi_a_module_in_no_part_fails_both(tmp_path: Path, monkeypatch, part: st
     good = FI_GOOD if part == "base" else FI_S03_GOOD
     assert _fi_out(tmp_path, good, f"{len(good)} passed", part) == (
         1, [f"check-gate-report: FAIL: module {new} is in no part of FI_PARTS, so no gate runs it"])
+
+
+def test_fi_a_module_in_both_parts_fails(tmp_path: Path, monkeypatch) -> None:
+    twice = "tests/failure_injection/test_db_outage.py"
+    monkeypatch.setitem(cgr.FI_PARTS, "s03", cgr.FI_PARTS["s03"] | {twice: cgr.FI_PARTS["base"][twice]})
+    assert _fi_out(tmp_path, FI_GOOD, f"{F} passed") == (
+        1, [f"check-gate-report: FAIL: module {twice} is in more than one part of FI_PARTS, so its testcases would count 2 times"])
 
 
 def test_fi_each_part_has_one_hosted_job_and_one_target() -> None:

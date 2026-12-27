@@ -1923,3 +1923,60 @@ Next finding ID: SR-131.
 - The recommendations of §26.2 (a) to (c) and the residuals of §26.1 also stay open.
 
 Next finding ID: SR-131.
+
+## 29. The both-parts fix, floor 2361, the printed outputs of W8 to W11, and 261975e (2026-12-27)
+
+**1. Commit 261975e (the draft folder): confirmed.**
+- `docs/security/s03_rows_draft/` holds 8 files, and each one carries the line "DRAFT — not evidence of a gate".
+- The scripts end in `.txt`.
+- It contains no local paths and no credential patterns.
+- It has no entry in `FROZEN.toml`, and no gate record cites it.
+- `ROW38.md` describes the 08:35 run. The 08:02 output is kept apart as `probe38_first_run`.
+- I also confirmed two other commits:
+  - 63ada48: tree b4005f5839e1 plus this file at b244f6ae892d;
+  - 0c2036e: only the pinned prefix in `FROZEN.toml`.
+
+**2. The §26.2 condition: closed.**
+- Files: `check_gate_report.py` 2e395af4e127 and `test_gate_report.py` 2531aeae693d.
+- `_check_fi_floor` now refuses every module on disk that is not in exactly one part, with a separate message for "in
+  no part" and "in more than one part".
+- The new test `test_fi_a_module_in_both_parts_fails` adds a base module to part s03 through `monkeypatch.setitem`,
+  which is undone after the test.
+- My runs:
+  - `test_gate_report.py`: 90 passed.
+  - In a copy of the tree with the old rule (`== 0`) put back, the new test is the only red one. The no-part tests stay
+    green.
+- The arithmetic holds: `test_gate_report.py` goes from 89 to 90 testcases, and gate-s01 from 2360 to 2361.
+
+**3. Floor gate-s01: 2361 in 59 modules approved.** The approval rests on the coordinator's run `mk/k1-s01.log`:
+- the run is on commit 261975e plus the two files above;
+- "2361 passed, 1 warning, 3 excluded";
+- the audit gives 10096 connections and 0 violations;
+- `check-gate-report [s01]: OK … floor: 2361 >= 2361 passed, 59 required modules each passed`;
+- RESULT: PASS (12:12:46Z).
+
+`test_s03_kill.py` is not in gate-s01, so its change below leaves this run valid.
+
+**4. `test_s03_kill.py` 74362b35aaea (was b3d33ddb4be9): accepted.**
+- **The change:** at the end of `test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated`, the test now prints the exit
+  code and stdout of both `monitor --once` runs and of `s02-operator.sh check-events` (list §7 rule 9). With `-rA`,
+  the output goes into the gate log.
+- **Unchanged:** the assertions and the testcase count are the same. `once(…, rc=CLEAN)` still asserts the exit code,
+  and so does the assertion on check-events.
+- **No secret can be printed:**
+  - The monitor output is a `Run`. It is refused if it holds any password of the stage, a `postgresql://` or
+    `postgres://` string, a bearer token or the marker. The monitor's own password is in `stage.secrets`.
+  - The operator's stdout and stderr go through the same check before the print, and only stdout is printed.
+  - The operator holds only the relay and purge passwords, which the stage knows. It reaches PostgreSQL by the Unix
+    socket inside the container, so no superuser password is in its environment.
+  - Its output is fixed text: counts, plus event, tenant and age per held event. That is synthetic IDs only.
+- **Not run by me;** QA reports 1 passed in 134 s. It runs on the commit under test.
+
+**5. The commit for the S03 gate is approved** as exactly HEAD 261975e plus these three files plus this review file,
+with this section as its last.
+
+**Still open for the S03 gate:**
+- my own independent run on that commit: gate-s01, gate-a07, gate-fi (both parts) and the secret scan;
+- the gate record, with the open points I drafted (SR-115, SR-127 and the accepted residuals).
+
+Next finding ID: SR-131.

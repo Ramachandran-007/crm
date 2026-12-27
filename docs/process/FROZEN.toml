@@ -100,9 +100,9 @@ ruling = "S01-ratified §8.6: review sections already issued; header of the file
 [[record]]
 path = "docs/evidence/S03_SECURITY_REVIEW.md"
 mode = "append_only"
-commit = "63ada48"
-bytes = 138178
-sha256 = "b244f6ae892d20120f5a48fbc490bb8b125a2c7673c8bf86cfa4bcc88acaf27a"
+commit = "2bba128"
+bytes = 141698
+sha256 = "879e3b74cc02e339a3d70105b0664f7ccb0cf078aeaeb03a445d666da674bdd6"
 ruling = "S01-ratified §8.6: review sections already issued; header of the file"
 
 # ---- Test plan ----

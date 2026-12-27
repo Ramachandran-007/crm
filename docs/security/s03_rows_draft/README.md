@@ -2,6 +2,8 @@
 
 # S03: draft of the row table, and where the work stopped
 
+**Superseded on 2026-12-27** by `docs/evidence/s03_gate_8e7b0fa/ROWS.md` and `docs/evidence/S03_GATE.md`. The list of open points below is the state of 2026-12-26.
+
 Kept on 2026-12-26 because the work was paused by the owner before the S03 gate. The scripts end in `.txt` so that no tool runs or collects them.
 
 - `ROWS.md`: which tests cover which row. Compared with the joint run of 2026-12-26 on the content of commit `63ada48` (except the review file): 771 test IDs, 0 problems. Its text is older than that run: the reviewer's 12 mutation runs are done since (`docs/evidence/S03_SECURITY_REVIEW.md` section 27), and the test list is at v1.11.

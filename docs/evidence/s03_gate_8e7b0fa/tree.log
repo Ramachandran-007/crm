@@ -1,0 +1,32 @@
+commit 8e7b0fa2150596494c85ae11b7c3264edd80a25b
+status lines before: 0
+Sun Dec 27 12:14:27 UTC 2026
+12:14:27 lint rc 0
+12:14:28 typecheck rc 0
+12:14:40 scan rc 0
+12:14:42 scan-source rc 0
+12:14:42 scan-one-writer rc 0
+12:21:24 gate-s01 rc 0
+12:43:17 gate-fi rc 2
+12:43:43 gate-a07 rc 0
+12:43:43 demo rc 2
+12:44:12 demo-s02 rc 0
+12:45:24 demo-s03 rc 0
+12:45:25 up rc 0
+13:04:18 test rc 2
+13:04:19 audit-superuser rc 2
+13:04:19 gate-down rc 0
+status lines after: 0
+commit 8e7b0fa2150596494c85ae11b7c3264edd80a25b
+Sun Dec 27 13:04:19 UTC 2026
+second runs, same commit 8e7b0fa2150596494c85ae11b7c3264edd80a25b, status lines 0
+13:04:40 demo-2 rc 0
+13:16:20 gate-fi-base-2 rc 0
+status lines at the end: 0, Sun Dec 27 13:16:20 UTC 2026
+test again on a blank gate database, same commit 8e7b0fa2150596494c85ae11b7c3264edd80a25b, status lines 0
+13:16:23 gate-down-2 rc 0
+13:16:29 up-2 rc 0
+13:34:21 test-2 rc 0
+13:34:21 audit-superuser-2 rc 0
+13:34:22 gate-down-3 rc 0
+status lines at the very end: 0, Sun Dec 27 13:34:22 UTC 2026

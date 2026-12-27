@@ -1,0 +1,27 @@
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+test "gate" = gate || { echo "make: audit-superuser needs STACK=gate (connection logging is on only there)" >&2; exit 2; }
+mkdir -p build/test
+infra/local/run-with-env.sh --stack gate compose logs --no-color --no-log-prefix postgres > build/test/postgres-connections.log
+# SR-12: [local] superuser (operator) sessions are counted; outside container init they must fall in a
+# window recorded by `make inspector` (build/test/operator-windows-gate.txt), else the audit fails. SR-22: only windows recorded
+# for THIS container are used; a file recorded for another container is ignored (fail closed).
+audit_cid="$(infra/local/run-with-env.sh --stack gate compose ps -aq postgres)"
+opwin_args=()
+if [[ -f build/test/operator-windows-gate.txt ]]; then
+if [[ -n "$audit_cid" && "$(head -n 1 build/test/operator-windows-gate.txt)" == "# container $audit_cid" ]]; then
+opwin_args=(--operator-windows build/test/operator-windows-gate.txt)
+else
+echo "audit-superuser: build/test/operator-windows-gate.txt was recorded for another container; ignored (fail closed)"
+fi
+fi
+.venv/bin/python -I infra/local/audit_pg_connections.py build/test/postgres-connections.log --operator-app-names psql \
+  "${opwin_args[@]}"
+superuser-use-audit: operator window 's02-step-a' 2026-12-27T13:16:30.008000+00:00 .. 2026-12-27T13:16:30.678000+00:00
+superuser-use-audit: operator window 's03-before' 2026-12-27T13:16:30.803000+00:00 .. 2026-12-27T13:16:31.806000+00:00
+superuser-use-audit: operator window 's02-step-b' 2026-12-27T13:20:42.574000+00:00 .. 2026-12-27T13:20:42.854000+00:00
+superuser-use-audit: operator window 's03-after' 2026-12-27T13:20:42.967000+00:00 .. 2026-12-27T13:20:43.593000+00:00
+superuser-use-audit: 7586 log line(s) parsed, 2026 connection(s) received, 170 revenueos_app TCP session(s), 0 violation(s)
+superuser-use-audit: operator sessions ([local] superuser, Q-61 (ADR-Q2)): 14 (init 4, s02-step-a 7, s02-step-b 2, s03-before 1); init marker seen

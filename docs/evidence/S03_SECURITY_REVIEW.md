@@ -1980,3 +1980,118 @@ with this section as its last.
 - the gate record, with the open points I drafted (SR-115, SR-127 and the accepted residuals).
 
 Next finding ID: SR-131.
+
+## 30. Independent gate run on `8e7b0fa`, the two missing mutations, the coordinator's first runs, and SR-131 (2026-12-27)
+
+**1. The commits under test.**
+- 2bba128 is 261975e plus exactly the four approved files: `check_gate_report.py` 2e395af4e127,
+  `test_gate_report.py` 2531aeae693d, `test_s03_kill.py` 74362b35aaea and this file at 879e3b74cc02.
+- 8e7b0fa changes only the `FROZEN.toml` prefix of this file: commit 2bba128, 141698 bytes, sha256 879e3b74….
+- Tree of 8e7b0fa: 1fe5076b2fc7.
+
+**2. My own run: all PASS.**
+- **Set-up.**
+  - I made my own clone of 8e7b0fa2150596494c85ae11b7c3264edd80a25b and ran `make bootstrap` there, offline (`UV_OFFLINE=1`).
+  - It had its own `infra/local/.env`, with fresh random passwords (`token_hex(24)`) and free random ports, mode 600, shredded after the run.
+  - The pinned gitleaks 8.30.1 binary was copied from the main checkout; the hashes are equal.
+- **Changes in the clone, nothing else.**
+  - `run-with-env.sh`: the gate project is `revenueos-gate-s03rv`, and the local project is `revenueos-local-s03rv`, so no step could reach the owner's stack.
+  - `gate-fi.sh`, set after gate-s01 had run its own test of that script:
+    - the projects are `revenueos-fi-s03rv` and `revenueos-fi-s03rv-k`;
+    - part s03 got free random ports in place of 55442/58103/58104, and part base got them through the environment.
+  - Afterwards `gate-fi.sh` was restored by `git checkout`.
+- **Order:** gate-s01, gate-down, gate-a07, gate-down, gate-fi (both parts, side by side), scan-secrets, then the mutations.
+
+  | Gate | Result |
+  |---|---|
+  | gate-s01 | PASS. Commit 8e7b0fa: 2361 passed, 3 EXCLUDED, 0 failed, 0 errors, 0 skipped. Compensating control: 4 tests, 5 testcases. Floor 2361 ≥ 2361 in 59 modules. Audit: 10110 connections, 0 violations |
+  | gate-a07 | PASS: 14 passed. Audit: 605 connections, 0 violations |
+  | gate-fi base | PASS: 193 passed, floor 193 ≥ 193 with 9 pinned modules |
+  | gate-fi s03 | PASS: 93 passed, floor 93 ≥ 93 with 5 pinned modules. "RESULT: PASS (both parts)" |
+  | `make scan-secrets` | PASS (working tree clean; history: no finding outside the 12 baselined fingerprints) |
+
+- **Clean-up.** Both of my gate stacks, both FI stacks and the mutation stack are down: 0 containers and 0 volumes with `s03rv` in the name. The clone is removed.
+
+**3. The EXIT rows, re-run by me on the committed SHA (list §7 rule 9).**
+- The 27 EXIT rows are 01, 02, 05, 06, 07, 09, 10, 11, 13, 18, 23, 25, 26, 30, 32, 33, 35, 37, 39, 41, 44, 47, 51, 53, 54, 65 and 67.
+- Their tests ran inside my three runs above.
+- The draft check `docs/security/s03_rows_draft/check_rows.py.txt` ran against my three JUnit files: "771 testcase IDs and 191 table entries checked, 0 problem(s)".
+  - So every testcase the row table names for a row is in my run, once, and passed.
+  - The row table is still a draft. No EXIT row is among the rows that are not FULL (03, 04, 38, 52, 57).
+- **The other points of rule 9, from my run:**
+  - **Monitor after the kill tests.** At the end of `test_w8_w11…`, `monitor --once` ran twice, with the default limits and with a 1 s limit. Both ended with exit code 0 and logged `"count":0,"total":44`.
+  - **Held events.** `s02-operator.sh check-events` gave "0 finding(s) in database s02_t27 (limit 3600 s, all tenants)".
+    - Note: that check refuses a limit under 2880 s, so it cannot see events from a test that lasted minutes.
+    - The evidence that nothing is held is the test's own `stage.delivered()` wait before it: every event is published.
+    - The operator check is the second, coarser look. It is not a finding.
+  - **History files.** The history-file self-tests of `test_s03_source_checks.py` passed: 77 cases named `test_histor…`.
+  - **Replay.** `test_s03_replay.py` replayed all history files: 3 passed.
+  - **Time-skipping server.** It was not used. No `WorkflowEnvironment` and no `start_time_skipping` occurs in `apps/`, `packages/` or `tests/`, and the S03 tests use the pinned dev server.
+
+**4. The two mutations missing from §27: done, and both red.**
+- I ran them in my clone on project `revenueos-fi-s03rv-m`.
+- Unmutated first: the catalog test, and both row 17 tests, passed.
+
+| Row | Mutation | Red, with the reason |
+|---|---|---|
+| 01 | `DROP POLICY goals_monitor_limit ON goals` (the restrictive policy that makes the monitor SELECT-only) | `test_catalog_after_0004_is_exactly_the_reviewed_one`: "missing policy: ('goals', 'goals_monitor_limit', 'RESTRICTIVE', 'revenueos_monitor', 'ALL', 'true', 'false')" |
+| 01 | `DROP POLICY goals_monitor_no_delete ON goals` | the same test: "missing policy: ('goals', 'goals_monitor_no_delete', 'RESTRICTIVE', …, 'DELETE', 'false', None)". Each policy was created again, and the test is green again |
+| 17 | `seconds_left` on the worker's clock: `now()` in the query replaced by a parameter that holds the worker's own `datetime.now(utc)`, in both the read and the locked read | `test_the_worker_hosts_clock_decides_nothing` (workers one day ahead): "not within 60 s: every goal in planning with three steps", because the goal due in an hour was taken as overdue. `test_only_an_open_goal_fails…` stays green, because it does not shift the clock |
+
+- `activities.py` was restored and checked by hash.
+- With §27, every mutation that the list names in a MUT row has been run by me and turns its row red (rule 6).
+
+**5. The coordinator's first runs on 8e7b0fa, and the repeats.**
+- **(a) gate-fi.** The first run (`gate_out/gate-fi.log`) ended with rc 2.
+  - Part s03 passed: 93, checker OK.
+  - Part base ran no test. At 12:21:35 the faulty API could not bind 127.0.0.1:58102 ("address already in use"), so `fi_stack.sh up` exited 2 before pytest.
+  - **Ruling:** the repeat of part base alone (`gate_out/gate-fi-base-2.log`) counts beside the s03 result of the first run. The two parts are separate by design: separate stacks, separate hosted jobs, and a separate check with its own pinned floor. The first base run ran no testcase, so nothing failed and nothing is being hidden. The conditions, all met:
+    - same commit 8e7b0fa;
+    - a clean tree;
+    - the whole part through `make gate-fi-base`, with checker OK: "193 passed … 9 modules", RESULT: PASS at 13:16:20Z;
+    - the first log kept in the evidence, and the record saying so.
+  - My own run (§30.2) has both parts green in one run.
+- **(b) `make demo`.** It refused at first because gate-a07 had left the gate stack up. `gate_out/demo-2.log`: "DEMO RESULT: PASS".
+- **(c) `make test STACK=gate`.** The first run ended with rc 2. The coordinator's reading is confirmed:
+  - All persistence errors are `m0004_down_no_operation` on `goal_operations`: the downgrade correctly refuses a database that has operation rows, which the database gate-a07 had left up does.
+  - All 39 audit lines (`gate_out/audit-superuser.log`) lie between 12:43:24.496 and 12:43:30.131. That is gate-a07's steps 3 to 6, its own operator steps, which gate-a07's own audit counted with 0 violations. They are outside the windows of `make test`.
+  - So both are a fault of the run order, not of the commit. The repeat on a blank database (`gate_out/test-2.log`): "make test: all suites passed". The suites gave contracts 2074, persistence 484, api 1155, workers 322 and orchestrator 125 passed; the QA suite in dev mode gave 1482 passed and 1168 skipped. The audit (`audit-superuser-2.log`) gave 2026 connections and 0 violations.
+
+**6. SR-131 (low, new): the fixed local ports lie in the range of outgoing ports.**
+- **What.** Several fixed default ports lie inside Linux's range for outgoing connections (`ip_local_port_range` 32768 to 60999 on this machine):
+  - FI: 55441/58101/58102 and 55442/58103/58104;
+  - gate: 55433 and 58000;
+  - Temporal: 57233.
+- **Effect.** Any outgoing connection can take one of these ports for a while, and the stack then cannot start. It fails closed: `server_start_failed`, the gate FAILs, and a gate never PASSes falsely. So the effect is on availability and repeat runs, not on security.
+- **Same risk on my stack.** Its ports were chosen by binding port 0, from the same range. It saw no bind error. A bind error there would have been the same thing and would have been repeated.
+- **Fix (as proposed):** move the defaults below 32768, or reserve them (`net.ipv4.ip_local_reserved_ports`; this machine reserves 48270 to 48279 only). This applies to the hosted runner too.
+- **Due:** in the first S04 change. A fix now would only change the test stack and would force a new commit under test.
+
+**7. Verdict for the S03 gate (the security reviewer's part).**
+- My independent run on 8e7b0fa is green: gate-s01, gate-a07, gate-fi with both parts, and the secret scan.
+- Every named mutation of the MUT rows is red. The EXIT rows are re-run.
+- The coordinator's runs, with the repeats of 5 (a) to (c), match their claims.
+- Open points for the gate record, as I sent them, plus SR-131:
+  - SR-115 and SR-127 (owner actions);
+  - the residuals SR-122, SR-124, the rest of SR-103, SR-102, SR-75, SR-83 and SR-82;
+  - the §26.1 and §26.2 notes;
+  - the 9 deferred rows;
+  - row 38 (until the record holds its probe), and rows 52 and 57 (the record names the hosted runs).
+- None of them blocks the gate.
+
+Next finding ID: SR-132.
+
+## 31. The S03 gate record and the commit set (2026-12-27)
+
+**1. `docs/evidence/S03_GATE.md`, sha256 `13cbe71461251709c7f6d5fe009b06aba005c3e5f81e3eed3c41c248ab4524f0`, 175 lines.** I read it in full against the logs and against my checks in §30.
+- My three wordings are in, word for word: §6 "Several rows had no test, or a test that did not prove the row", with the 12 rows and `ROWS.md` §8; §10 the owner's quote from `S02_GATE.md` §12, marked as the orchestrator's reading and not the owner's ruling; §10 "on the Docker daemon that their terminal reaches". "Three tests were too weak" is gone.
+- I kept no byte copy of the earlier version, so I did not diff it. Instead I checked the whole text again. The numbers, hashes and file names agree with the logs and with what I checked before: G1 to G6, §2.1 (including `59362c21d55c…`), the `check_rows` line, the three JUnit hashes, the §8 hashes, the §7 open points (they include SR-131) and the §9 conditions.
+- Row 38: the record now holds its probe (`row38-probe.md`, on 8e7b0fa, listed in `SHA256SUMS`). That closes the condition I put on row 38 in §30 point 7. Rows 52 and 57 still wait for the hosted runs (§11).
+
+**2. `docs/evidence/s03_gate_8e7b0fa/`:** 24 files. `sha256sum -c SHA256SUMS` passes for all 23 entries (every file except `SHA256SUMS` itself). The logs equal the originals except for the two differences the record names in §2.1: the renamed `fi-base-repeat.log`, and line 114 of `gate-fi.log`.
+
+**3. READMEs:** `README.md` `f6d1d7575420…` and `docs/security/s03_rows_draft/README.md` `ab27444923d6…`. Both match the versions I checked before.
+
+**4. Commit set: approved.** It is `S03_GATE.md`, the evidence folder, the two READMEs and this file, followed by the FROZEN prefix commit. This file grows by appending only; the frozen-records guard and the question-ID guard both report 0 findings. This approval does not cover the later §11 appendix (the hosted runs). I review that when I am sent its content.
+
+Next finding ID: SR-132.

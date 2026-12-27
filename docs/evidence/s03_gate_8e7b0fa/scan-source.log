@@ -1,0 +1,10 @@
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+.venv/bin/python -I tests/ci/check_imports.py
+.venv/bin/python -I tests/ci/check_history_files.py --require-base
+.venv/bin/python -I tests/ci/check_compose_ports.py
+import-check: 142 file(s), 1 workflow module(s), 1 workflow class(es), 0 finding(s)
+history-files: compared with the base 219cacafb1f3
+history-files: 8 file(s), 0 finding(s)
+compose-ports: 6 configurations, 3 with a Temporal server, 0 finding(s)

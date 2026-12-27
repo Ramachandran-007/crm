@@ -1,0 +1,19 @@
+Excerpt of the first 'make test STACK=gate' on 8e7b0fa (12:45 to 13:04 UTC), which FAILED. The full log has 25195 lines, sha256 e2a5535ab26d97ccb5d4a1a30a58408cbd7300a50c080607db7ef62ac779a11f; it is not kept here because of its size.
+
+== summary of every suite
+== test: packages/contracts
+2074 passed in 9.44s
+== test: packages/persistence (revenueos_test on the gate stack; downgrades/upgrades it)
+342 passed, 142 errors in 225.91s (0:03:45)
+== test: apps/api (with database tests)
+1155 passed, 1 warning in 49.53s
+== test: apps/workers
+322 passed, 3 warnings in 441.44s (0:07:21)
+== test: packages/orchestrator
+125 passed in 282.14s (0:04:42)
+== test: QA suite tests/ (dev mode: unavailable implementation is skipped)
+================ 1482 passed, 1168 skipped in 116.21s (0:01:56) ================
+make test: FAILED suites: persistence
+
+== the error, 142 times
+    142 E         psycopg.errors.CheckViolation: check constraint "m0004_down_no_operation" of relation "goal_operations" is violated by some row

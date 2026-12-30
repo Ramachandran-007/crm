@@ -895,3 +895,239 @@ The two readers of S04 require `measured` and `valid`:
   - the monitor gets no new right;
   - there is no new outcome.
 - The owner's wish to tell lost calls from false counts apart is an open question, not needed for S04. Its ID is written only once it is in the mapping table of `ADR_QUESTIONS.md`.
+
+## 11. A correction to §6 on `xfail`; A5 `packages/policy` (2026-12-30)
+
+### 11.1 `xfail`: test list rule 7.1 holds
+
+- §6 asked for `pytest.mark.xfail(strict=True)` on the four orchestrator tests that contradict D-65. That contradicts my own test list: S04 rule 7.1 ("`xfail` is forbidden"), as in S01 to S03 (SR-07, S01-SEC-87 (e)). QA is right. **Rule 7.1 holds; that part of §6 is withdrawn.**
+- **The two marks left in `packages/orchestrator/tests/test_workflow_db.py`:**
+  - they may stay only until the A8 commit;
+  - strict means an xpass fails, and they never count as passed;
+  - the A8 commit removes both and asserts D-65 in their place.
+- **No commit that adds an `xfail` anywhere is released.** A behaviour that is not built yet gets no test mark. Its test comes with the code, or the item is BLOCKED.
+
+### 11.2 What I reviewed (uncommitted; sha256)
+
+| File | sha256 |
+|---|---|
+| `decision.py` | `56b21999…305d` |
+| `gateway.py` | `8a833d57…c121` |
+| `release.py` | `7ffc4efe…5891` |
+| `tools.py` | `9775da0c…91cb` |
+| `__init__.py` | `7a2cfa08…d5c3` |
+| `release.json` | `1468fe1d…1e13` |
+| `synthetic_accounts.json` | `d49b45b3…055d` (equals `data_sha256` in the release) |
+
+I measured them against design §7.3, §7.4, §14 and §18 (design sha256 `1c5e57ea…30d`) and my ruling 2 of §6.
+
+| Command (output seen) | Result |
+|---|---|
+| `pytest packages/policy/tests/test_decision.py test_release.py test_tools.py` (one core) | `181 passed in 0.41s` |
+
+**Not run by me yet:** `test_gateway_db.py` and QA's `test_s04_policy.py`. Both need a database, and QA's S03 run asked for no load. They are owed before release (11.6).
+
+### 11.3 What holds
+
+- **`decide`:**
+  - pure; its check order is that of §7.3;
+  - every missing fact or wrong type is a deny;
+  - the right is recalculated from its four sources each time, and `agent_runs.rights` is only a record;
+  - an unknown role gives nothing, and `agent` takes everything (D-47);
+  - a goal from before S04 gets only what both creating roles share;
+  - the last call of a task cannot be a tool;
+  - the arguments are checked by `StrictInt` models, so `5.0` or `"5"` is refused.
+- **Release:**
+  - the file's hash is checked;
+  - each tool's data hash is checked against the file it reads;
+  - the prompts are checked against their released hashes;
+  - R0 only.
+  - Rights: research has `goal.read` and `evidence.read`; qualification has `goal.read`; the Director has `goal.read` and no tool. That matches ruling 2 of §6.
+- **Gateway:**
+  - the caller names only the goal;
+  - it uses the latest run in the order of the work, and only `measured` + `valid` + claimed by the agent (8.6);
+  - its locks are those of the effect guard: the goal, the tenant `FOR SHARE`, and the quarantine fact;
+  - the second decision is recorded before the read;
+  - an allow that differs from the first one in tool or argument hash becomes a deny;
+  - the tools take no ID and read only the locked goal or the fixed file;
+  - the result is limited to `MAX_TOOL_RESULT_BYTES`;
+  - no text of a model goes into a record: only the released tool name, the tier and the hash.
+
+### 11.4 The author's six choices
+
+- **(a)** A request for a goal that is not `running` gets no record. **Accepted.** Nothing was decided. `run_tool` needs an allowed record, so nothing can be dispatched from it.
+- **(b)** `run_tool` without an allowed first decision answers `nothing_due` without a record. **Accepted**, for the same reason.
+- **(c)** A refusal uses up the run. **Accepted** (restrictive).
+  - The three uncounted reasons (`run_not_valid`, `release_changed`, `goal_not_active`) cannot be produced by the content of an answer.
+  - A slow call that lets its run expire still started a call, so it counts towards `MAX_CALLS_PER_PHASE` (§9.3). The bound holds whatever the reason.
+- **(d)** Only `measured` answers can be used. **Accepted** (8.6).
+- **(e)** A plan is usable after its run expired; a tool request is not. **Accepted.**
+  - An allowed plan permits no tool; each call is decided again under the locks.
+  - An expired tool request is `spent`, and the step is asked again.
+- **(f)** Each agent has exactly the rights its tools need. **Accepted.**
+
+### 11.5 The re-read of a stored step answer (corrected before commit)
+
+- **My first reading was of an older `gateway.py`.** It was changed at 17:33 UTC on 2026-12-27, after condition 8.4 (3). I wrongly took that older reading to be the hash in 11.2.
+- **The file at `8a833d57…c121` meets design §7.4:**
+  - `_asked` reads every `tool_request` again with `read_step_answer(jcs_canonicalize(value))`;
+  - an answer the contract refuses keeps only its tool name and loses its arguments, so `decide` can only deny it;
+  - the deny is on record with the released name, or with none.
+- **`test_gateway_db.py` (`5de5f405…1a1e`) has the cases:**
+  - free text alone (stored up to the column limit) is not used;
+  - a request with a remark is `bad_arguments`;
+  - a request above the program's limit (`MAX_STEP_ANSWER_BYTES`) is `bad_arguments`;
+  - a remark in the arguments is `bad_arguments`.
+- **Nothing of my first 11.5 remains as a condition.**
+- **The coordinator's two points:**
+  1. **A refused `tool_request` whose `tool` is not a readable string** goes on to `decide`. There it is `unknown_tool`, and the record's tool and tier are empty. The step is used up and counted. **Accepted.** This is a deny on record that holds no model text, and it is stricter than `nothing_due`. I withdraw my wish for `nothing_due` here.
+  2. **The gateway and `runs.py` agreeing:** no such test is needed for A5. Both use the same rule: `kind == "tool_request"` on the strictly parsed value. **For the A8 review:** `runs.asks_for_tool` calls `.get` on the parsed value. For a stored JSON array that raises `AttributeError`, not `ValueError`. The gateway checks `isinstance(value, dict)` first.
+
+### 11.6 Verdict
+
+- **A5 is released for the joint commit** with 0005, A4 and A10 once I have seen `test_gateway_db.py` and QA's `test_s04_policy.py` green in my own run, after QA's S03 run. That is the only remaining condition.
+- The release covers exactly the sha256 of 11.2, with `gateway.py` at `8a833d57…c121`, and `tests/test_gateway_db.py` at `5de5f405…1a1e`.
+
+No new finding. Next finding ID: SR-148.
+
+## 12. The joint commit: 0005, A4 and the A10 additions, read again on their present sha256 (2026-12-30)
+
+Each file was compared with the sha256 I had read before. Where it had changed, I read it again.
+
+### 12.1 What I ran (output seen; one core, `nice`; QA's S03 run asked for no load)
+
+| Command | Result |
+|---|---|
+| `check_one_writer.py` | `97 file(s) scanned, 0 finding(s)`, exit 0 |
+| `pytest tests/ci/test_s03_source_checks.py -k one_writer` | `183 passed, 316 deselected` |
+| `pytest tests/ci/test_s04_source_checks.py tests/ci/test_gate_report.py` | `258 passed` |
+| `check_spend_caps.py` | `3 caps, 103 file(s), 0 finding(s)` |
+| `pytest tests --ignore=tests/failure_injection --ignore=tests/throwaway --collect-only` | `3367 tests collected`, 65 modules. Minus the 3 exclusions that is 3364 = `S01_MIN_PASSED`; there is no slack |
+
+**Not yet run by me (they need a database):**
+- the live catalog of 0005 at `71f35f51…`;
+- `test_s04_agent_db.py`;
+- `packages/usage/tests` including `test_ledger_zones_db.py`;
+- the tzdata test in `test_schema_contract.py`;
+- `check_migrations.py` on this sha.
+
+They are owed after QA's S03 run (12.5).
+
+### 12.2 Migration 0005 at `71f35f51…` (against my reviewed `88385dad…`)
+
+- **The diff holds only this:**
+  - the header comment;
+  - four column-list constants;
+  - the four grants `INSERT (<list>)` instead of table-level INSERT, on `usage_settlements`, `goal_plans`, `tool_calls` and `policy_decisions`.
+- **Each list is every column of its table except `created_at`** (I compared them with the four `CREATE TABLE` statements). Nothing else changed.
+- **SR-145 is fixed in the file.** It closes once the live catalog shows it (12.5).
+
+### 12.3 A4 `ledger.py` at `2cad9312…` (SR-146 (a) and (b)) and `__init__.py` at `bdf70059…`
+
+- **`reserve`:**
+  - adding and locking the day, and adding the month, run in a savepoint;
+  - only a violation of `spend_days_one_zone` or `spend_months_one_zone` becomes `Refused(LimitKind.WINDOW_CONFLICT)`; every other violation is raised;
+  - a rollback to the savepoint releases the row locks taken in it, so no counter stays locked and nothing is booked;
+  - the month row is locked after the savepoint;
+  - one `ERROR` line, `event=spend_window_conflict`, with `tenant_id` and `goal_id` only.
+  - SR-146 (a) is met.
+- **`remaining` and `window_closed`:**
+  - they read the counter by the expression of the live index (a test compares the two);
+  - a row with another `window_start` raises `SpendWindowConflictError`;
+  - in the API (`_spend_check`) every exception becomes 503 and names no limit, so the API fails closed and never answers 202.
+  - SR-146 (b) is met.
+- **`test_ledger_zones_db.py` (`d3869aa5…`) covers 8.5 (c):**
+  - near and far zones for day and month;
+  - the first zone holds the month at every hour;
+  - the accepted case at a month's start;
+  - `settle` in the rows of its run;
+  - the refusal holds no counter;
+  - any other violation raises.
+- **The tzdata test** reads every zone of the pinned tzdata from 2026 to 2037 against the day index's border.
+- **For A8, not for this commit:**
+  - `WINDOW_CONFLICT` is not a money limit. The caller pauses the goal to `paused_budget`, as the test models. That is restrictive and the money is safe; a resume then gets 503 until the zone is fixed.
+  - But the reason the goal and its event carry must not tell the customer that their budget is used up. Either the event's reason distinguishes it, or the operator's log line is the only signal and the A9 monitor reads it.
+  - No committed code calls the ledger yet, so this binds A8 and A9.
+- **Not repeated:** the author's deliberate faults on `reserve` and the reads, after this change. Required before the commit, because the change is in exactly that code.
+
+### 12.4 The A10 additions
+
+- **`check_one_writer.py` (`5ad82c7b…`), self-tests in `test_s03_source_checks.py` (`ca094795…`):**
+  - my two corrections of 9.7 are in: no crash on text without a write, and `tenants` writes are findings outside `seed.py` and the migrations;
+  - `ON CONFLICT DO NOTHING` is a verb of its own, allowed only for `packages/usage` on `spend_*` and on the settlement claim on `model_calls`, and for `goal_operations` in the orchestrator;
+  - every negative case I named is a self-test;
+  - the map is checked against the tables of migration 0005;
+  - `packages/agents` claims with a plain INSERT, so no exception is needed.
+  - **Released.**
+- **`check_spend_caps.py` (`db4ad43a…`), tests in `test_s04_source_checks.py` (`b2bf1310…`):**
+  - a settings field in lower case, other capitals, a keyword argument, an alias and `setattr` are findings.
+  - **SR-144 is closed.**
+- **`infra/local/s04-operator.sh` (`56373711…`):**
+  - it refuses `before-migration` on `revenueos-local` or on any container that uses `revenueos_local_pgdata`, unless the owner's `REVENUEOS_S04_AGENT_APPROVED=yes` is set for that one command;
+  - `run-with-env.sh` parses `.env` by allowlist and never sources it, so the file cannot carry that word;
+  - a test checks that no program of the repository sets it (the stubbed test of the script itself aside);
+  - the Makefile (`bdab91f2…`) creates the roles only on the disposable gate stack and stops on the local one.
+  - **Released.**
+- **Floors (`check_gate_report.py` `1d2e8727…`, `test_gate_report.py` `7385e756…`):** 3364 in 65 modules, equal to the collection in 12.1. **Released.**
+
+### 12.5 Verdict for the joint commit (0005, A4, A5, A10)
+
+**Not yet released.** It is released when all of the following hold, on exactly the sha256 of 11.2, 11.6 and this section:
+1. My own runs, after QA's S03 run, are green:
+   - the live catalog of 0005: the app role's INSERT on the four tables without `created_at`, everything else as in 8.2;
+   - `test_s04_agent_db.py`;
+   - `check_migrations.py`;
+   - `packages/usage/tests`;
+   - the tzdata test;
+   - `packages/policy/tests/test_gateway_db.py`;
+   - QA's `test_s04_policy.py`.
+2. The A4 author has repeated the deliberate faults on `reserve` and the reads, and reports them by number.
+
+SR-145 and SR-146 close with item 1.
+
+No new finding. Next finding ID: SR-148.
+
+## 13. Release: the SR-139 commit (W9 worker start, the D-65 test, pins) (2026-12-30)
+
+### 13.1 What is committed, and why
+
+These eight files, on `5d563fe`, exactly as in the worktree `scratchpad/sr139`:
+
+| File | sha256 | Why |
+|---|---|---|
+| `apps/workers/src/revenueos_workers/temporal_client.py` | `545e9ca394465bec1c52e9a09888a404da2c349c6b4dff6abfc17ce97beef8ee` | The fix of §10.4: a worker waits out an outage at its first check instead of exiting |
+| `apps/workers/tests/test_workers_unit.py` | `5ec4105b9663b6177b177f4c8de260eab9297c1a9647bbf4d5e69fc3f9ab0d5c` | The texts that count as "away", and the SDK pin (condition 1) |
+| `apps/workers/tests/test_worker_processes_db.py` | `23807e9101a9709012eac8a926205e4617a206819726197fe65c36cc19c04777` | A stop while the first check waits; a refused first check; the corrected stop race |
+| `tests/failure_injection/test_s03_kill.py` | `de63cf72a8d748a38ef6053f96fd623f8b5f420d1c319eac478f6c82b815b1d1` | W9: an outage while each worker starts |
+| `tests/security/_s03.py` | `99ca2933685c899ce8f803023ba0dca9dd5f59fcc9a955ea10b99217298a1100` | The facts printed when a goal is not planned (exit codes, states, pollers; secrets masked) |
+| `tests/failure_injection/test_s03_activities.py` | `5ddf66537134ba760e0096120b5dd524de0dbadfb7e8aca2ea0fbebd8b2cd768` | D-65 as ruled in 10.5: `running` and `blocked` added to the states the deadline ends, before and after it. All other checks unchanged; no `xfail` |
+| `tests/ci/check_gate_report.py` | `17f7d607eea15a4673316589165755617b0de0f53ea288d00d74c18c2845ce92` | Pins: `test_s03_kill.py` 27 → 29, part s03 93 → 95, FI total 286 → 288 |
+| `tests/ci/test_gate_report.py` | `8ac46482c7cc2a6d94f07ac58147f095ab519e2f745939ebfe8269abfe591833` | The same pins written out, and the "95 passed" strings |
+
+### 13.2 What I checked (output seen)
+
+- **Files:**
+  - the five patch files are byte-identical to `5d563fe` + the three patches, which I applied myself;
+  - the D-65 change is exactly the 3+2 lines quoted in 13.1;
+  - the pin diff only raises the counts, by exactly the two new tests;
+  - the hashes in 13.1 were read on disk.
+- **My own runs in the worktree, whose virtual environments import from it:**
+  - `pytest apps/workers/tests/test_workers_unit.py`: `142 passed`;
+  - `pytest tests/ci/test_gate_report.py`: `90 passed`.
+- **QA's runs** (`a73fd577252721a8c`; I read the logs and JUnit):
+  - `apps/workers/tests`: `340 passed in 460.76s`.
+  - Part s03: `95 passed in 1576.16s`; JUnit shows 95 tests, 0 failures, 0 errors, 0 skipped. Per module: 12, 29, 8, 16, 30, equal to the pins.
+  - In it: W9 `frozen`, `killed` and `database`; both `test_w9_an_outage_while_a_worker_starts`; and `test_only_an_open_goal_fails_and_only_by_its_deadline`. All passed.
+  - `check_gate_report.py fi --part s03`: OK.
+- **Conditions 1 to 4 of §10.4 are met:**
+  1. the SDK pin;
+  2. the final tests fail on the old product (`final_on_old.log`, 2 failed);
+  3. the F was the D-65 test, now adapted, and part s03 is green;
+  4. the pins are in the same commit.
+- **Not run by me:** gate-s01, part base, and `tests/ci` as a whole. QA's ruff, mypy and `tests/ci` runs are the coordinator's precondition for the commit.
+
+### 13.3 Release
+
+- **Released: exactly this commit.** It holds the eight files of 13.1 with those sha256, on `5d563fe`, and nothing else, once `tests/ci`, ruff and mypy are clean in it.
+- **SR-139 stays open** until the hosted S03 gate is green on this commit. A push to the branch starts no hosted run, so one must be started for it (10.6).
+- **A8 and A9:** with this commit "any product fix is in" (§2). Each may then be committed after my review of it.

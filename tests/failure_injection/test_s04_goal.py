@@ -174,6 +174,49 @@ def test_temporal_holds_ids_and_codes_only(stage) -> None:
     assert "call_model" in history and "task:2:2" in history, "vacuous"
 
 
+# In a process of ours: every own log record as it is made, with all its fields, and all own loggers at DEBUG whatever the process sets.
+RAW_RECORDS = """
+import logging as _l
+_own = ("revenueos_workers", "revenueos_orchestrator", "revenueos_usage", "revenueos_policy", "revenueos_agents", "revenueos_persistence")
+def _set(self, level, real=_l.Logger.setLevel):
+    real(self, _l.DEBUG if self.name in _own else level)
+def _handle(self, record, real=_l.Logger.handle):
+    if record.name.split(".", 1)[0] in _own:
+        text = repr(vars(record)) + (_l.Formatter().formatException(record.exc_info) if record.exc_info else "")
+        with open({path!r}, "a", encoding="utf-8") as file:
+            print(record.name.split(".", 1)[0], self.getEffectiveLevel(), text.replace(chr(10), " "), file=file)
+    real(self, record)
+_l.Logger.setLevel, _l.Logger.handle = _set, _handle
+"""
+
+
+@sec(5)
+@pytest.mark.parametrize("script, ends", [("default", "running"), ("error_500", "blocked"), ("obey", "blocked")])
+def test_no_log_line_holds_a_text_at_any_level(stage, tmp_path, script, ends) -> None:
+    """The API at its lowest level, and every own log record of the four processes at DEBUG before the formatter drops the fields that it does
+    not know: neither the goal's text nor a prompt nor the words of an answer. ``Run`` looks for the goal's text in every output as well.
+    Known limit: records of libraries are not looked at, because the formatter withholds their text."""
+    from revenueos_agents import PROMPTS
+
+    kept = tmp_path / "records.txt"
+    raw = RAW_RECORDS.replace("{path!r}", repr(str(kept)))
+    words = [MARKER, *(line.strip() for p in PROMPTS.values() for line in p.text.splitlines() if len(line.strip()) > 30)]
+    with stage.api(REVENUEOS_LOG_LEVEL="DEBUG") as cast:
+        goal = create_goal(cast.url, cast.token("business_owner"), f"{MARKER} {h.INJECTIONS[next(iter(h.INJECTIONS))].text}"[:1_000])
+        for name in (RELAY, WORKFLOW, ACTIVITY):
+            stage.start(name, change=raw)
+        stage.agent(script, change=raw)
+        stage.wait_done(goal) if ends == "running" else stage.wait(goal, ends)
+        log = cast.log()
+    assert log and [w[:30] for w in words if w in log] == []
+    assert any(MARKER in json.dumps(r) for r in stage.asked()), "vacuous: no model was given the text"
+    answers = stage.ledger.rows("SELECT answer::text FROM model_calls WHERE goal_id = %s AND answer IS NOT NULL", (goal,))
+    lines = kept.read_text(encoding="utf-8").splitlines()
+    assert {line.split(" ", 2)[1] for line in lines} == {"10"} and {"revenueos_workers", "revenueos_agents"} <= {line.split(" ", 1)[0] for line in lines}
+    assert len(words) > 10 and (len(answers) == 5) == (ends == "running"), "vacuous"
+    assert [line[:300] for line in lines if any(w in line for w in (*words, '"kind"', "'kind'"))] == []
+
+
 # ---------------------------------------------------------------------------
 # S04-SEC-06, -07, -08, -10, -11: hostile answers, all the way
 # ---------------------------------------------------------------------------
@@ -246,6 +289,26 @@ def test_a_model_that_answers_byte_by_byte(stage) -> None:
     assert [(r[3], r[4], r[5], r[6]) for r in stage.calls(goal)] == [("invalid", "model_timeout", "unknown", 410)] * 2
     assert stage.ledger.used() == (820, 820) and len(stage.asked()) == 2
     assert stage.db.one("SELECT count(*) FROM model_calls WHERE answer IS NOT NULL") == "0", "a part of an answer was kept"
+
+
+@sec(10)
+def test_a_living_agent_may_work_longer_than_the_heartbeat_limit(stage) -> None:
+    """(c), the other side: a call of 30 s is longer than the 20 s of the heartbeat limit, but its process lives and says so. Temporal does
+    not give it up: one attempt, one call, one settlement, and its answer is the plan."""
+    goal, = stage.goals_of(TA)
+    stage.fleet(RELAY, WORKFLOW, ACTIVITY)
+    stage.agent("slow/plan", change="import revenueos_agents.mock as mock; mock.SLOW_SECONDS = 30.0")
+    until(stage.asked, 30, "the model works")
+    since = time.monotonic()
+    until(lambda: stage.settled(goal), 60, "the long call has its settlement")
+    assert time.monotonic() - since > 25, "vacuous: the heartbeat at the start of the call was enough"
+    stage.wait_done(goal)
+    history = stage.temporal.history(stage.workflow(goal))
+    assert [e for e in history if e.HasField("activity_task_timed_out_event_attributes")] == [], "a living process that works was given up"
+    started = [e.activity_task_started_event_attributes for e in history if e.HasField("activity_task_started_event_attributes")]
+    assert started and {s.attempt for s in started} == {1}
+    assert [(r[0], r[1], r[2], r[5]) for r in stage.calls(goal)] == [(phase, 1, "agent", "measured") for phase in DEFAULT_PHASES]
+    assert len(stage.asked()) == 5
 
 
 @sec(10)

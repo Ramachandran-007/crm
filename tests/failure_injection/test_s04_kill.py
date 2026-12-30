@@ -14,7 +14,7 @@ import pytest
 
 from security._relay import KILLED
 from security._s02 import applied, command_body
-from security._s03 import ACTIVITY, CLEAN, FAULT, MONITOR, MONITOR_LIMIT, PARK, READ_INTERVAL, RELAY, WORKFLOW, settle
+from security._s03 import ACTIVITY, CLEAN, FAULT, MONITOR, MONITOR_LIMIT, PARK, READ_INTERVAL, RELAY, WORKFLOW, settle, work
 from security._s04_stage import AGENT, S04_ENV, AgentStage
 from security._scratch import TA, TB
 from security._temporal import until
@@ -56,6 +56,9 @@ def _nothing_is_lost(stage: AgentStage, goals: list[str]) -> None:
         assert Counter(stage.events(goal))["goal.plan_accepted"] == 1, goal
         done = [r[0] for r in stage.calls(goal) if r[5] == "measured"]
         assert sorted(done) == ["plan", "task:1:1", "task:1:2", "task:2:1", "task:2:2"], (goal, done)
+        # The number at the end of a key is that of the run, or the version: a lost call or a pause changes it, but not the steps.
+        keys = [k.rsplit(":", 1)[0] for k in stage.ops(goal)]
+        assert Counter(keys) == Counter(k.rsplit(":", 1)[0] for k in work()), (goal, keys)
     until(stage.delivered, 20, "every event is delivered")
     assert stage.once(MONITOR).rc == CLEAN
 

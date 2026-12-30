@@ -543,7 +543,7 @@ def _fi_out(tmp_path: Path, cases, summary: str, part: str = "base") -> tuple[in
 
 # The REAL shape of the fi gate run (SR-105): PASSED testcases per module, from the JUnit of the reviewed run
 # (S02_SECURITY_REVIEW §21.1: `129 passed`) plus the 24 testcases of S02-T14 (153);
-# S03 adds 40 (193), and a second part with 95; S04 adds 4 and 6 to these (197, 101), and a third part with 295. Written out here as well, so a change of the pinned map alone fails.
+# S03 adds 40 (193), and a second part with 95; S04 adds 4 and 6 to these (197, 101), and a third part with 301. Written out here as well, so a change of the pinned map alone fails.
 FI_S03_SHAPE: dict[str, int] = {
     "tests/failure_injection/test_s03_activities.py": 12,
     "tests/failure_injection/test_s03_kill.py": 35,
@@ -553,13 +553,13 @@ FI_S03_SHAPE: dict[str, int] = {
 }
 FI_S04_SHAPE: dict[str, int] = {
     "tests/failure_injection/test_s04_budget.py": 18,
-    "tests/failure_injection/test_s04_call.py": 21,
+    "tests/failure_injection/test_s04_call.py": 22,
     "tests/failure_injection/test_s04_gateway.py": 28,
-    "tests/failure_injection/test_s04_goal.py": 24,
+    "tests/failure_injection/test_s04_goal.py": 28,
     "tests/failure_injection/test_s04_kill.py": 19,
     "tests/failure_injection/test_s04_money.py": 55,
     "tests/failure_injection/test_s04_monitor.py": 6,
-    "tests/failure_injection/test_s04_plan_cost.py": 35,
+    "tests/failure_injection/test_s04_plan_cost.py": 36,
     "tests/failure_injection/test_s04_processes.py": 15,
     "tests/failure_injection/test_s04_schema.py": 74,
 }
@@ -586,7 +586,7 @@ def test_fi_real_shape_is_the_reviewed_run_and_every_module_is_pinned() -> None:
     assert cgr.FI_PARTS == {"base": FI_REAL_SHAPE, "s03": FI_S03_SHAPE, "s04": FI_S04_SHAPE}
     assert sum(FI_REAL_SHAPE.values()) == cgr.FI_MIN_PASSED["base"] == F == 197
     assert sum(FI_S03_SHAPE.values()) == cgr.FI_MIN_PASSED["s03"] == 101
-    assert sum(FI_S04_SHAPE.values()) == cgr.FI_MIN_PASSED["s04"] == 295
+    assert sum(FI_S04_SHAPE.values()) == cgr.FI_MIN_PASSED["s04"] == 301
     assert sorted([*FI_REAL_SHAPE, *FI_S03_SHAPE, *FI_S04_SHAPE]) == FI_MODULES  # exactly the modules on disk, each in one part
     assert {m.rsplit("/", 1)[0] for m in FI_REAL_SHAPE} == set(cgr.S01_IGNORED_DIRS)  # what gate-s01 leaves to gate-fi
 

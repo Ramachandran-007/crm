@@ -12,10 +12,12 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Iterator
 from functools import partial
+from itertools import pairwise
 
 import pytest
 from psycopg.types.json import Jsonb
@@ -316,6 +318,39 @@ def test_every_transaction_is_read_committed(caller) -> None:
     assert len(seen["app"]) >= 2 and len(seen["agent"]) >= 2 and {*seen["app"], *seen["agent"]} == {"read committed"}, seen
 
 
+@sec(5)
+def test_no_log_record_holds_the_prompt_or_the_answer(caller, caplog) -> None:
+    """The log records themselves at every level, before the formatter drops the fields that it does not know: a good answer, a refused one, an
+    error that repeats the request, a call that takes too long, a second claim that the database refuses, and an answer that it does not store (the
+    driver's error repeats the answer). Known limit: only our own loggers. The formatter withholds the text of every library record."""
+    canary = f"QA-CANARY-{uuid.uuid4().hex}"
+
+    async def fails(request):
+        raise RuntimeError(f"provider: {request.data} {request.instructions}")
+
+    async def waits(_request):
+        await asyncio.sleep(3_600)
+
+    models = [says(h.GOOD_PLAN), says(f'{{"kind":"{canary}"}}'.encode()), Model(fails), Model(waits)]
+    *keys, last = caller.reserved(len(models) + 1, text=canary)
+    own = ("revenueos_agents", "revenueos_orchestrator", "revenueos_persistence", "revenueos_policy", "revenueos_usage", "revenueos_workers")
+    for name in own:
+        caplog.set_level(logging.DEBUG, logger=name)
+    got = [caller.call(key, model, call_seconds=2) for key, model in zip(keys, models, strict=True)] + [caller.call(keys[0], models[0])]
+    assert got == [{"outcome": o} for o in ("valid", "invalid", "invalid", "invalid", "not_claimed")]
+    caller.db.sql("ALTER TABLE model_calls ADD CONSTRAINT qa_no_answer CHECK (answer IS NULL) NOT VALID")
+    assert not isinstance(caller.call(last, models[0]), dict)
+    error = caplog.records[-1]
+    assert (error.levelname, error.exc_type, error.sqlstate) == ("ERROR", "IntegrityError", "23514"), "vacuous: not the refusal of the answer"
+    request = models[0].requests[0]
+    assert canary in request.data and len(models[0].requests) == 2, "vacuous"
+    words = [canary, '"kind"', *(line.strip() for line in request.instructions.splitlines() if len(line.strip()) > 30)]
+    records = [r for r in caplog.records if r.name.split(".", 1)[0] in own]
+    assert len(words) > 3 and len(records) > len(got), "vacuous"
+    said = [repr(vars(r)) + (logging.Formatter().formatException(r.exc_info) if r.exc_info else "") for r in records]
+    assert [(r.name, r.getMessage()[:40]) for r, text in zip(records, said, strict=True) if any(w in text for w in words)] == []
+
+
 @sec(10)
 def test_our_own_timer_ends_a_silent_model(caller) -> None:
     """S04-SEC-10 (b), section 9.2: the timer around the adapter, not the adapter's own; the heartbeats go on meanwhile."""
@@ -395,7 +430,7 @@ def test_an_answer_after_the_limit_is_not_stored(caller) -> None:
 @sec(10)
 def test_only_an_orderly_stop_ends_a_call_from_outside(caller, monkeypatch) -> None:
     """S04-SEC-10 (e), N4-37: a cancellation from Temporal (terminate, reset, late heartbeat) changes neither the call nor its result.
-    Only the stop of our own process stores ``stopped``."""
+    Only the stop of our own process stores ``stopped``. The heartbeats go on while the model works, also after such a cancellation."""
     from temporalio.testing import ActivityEnvironment
 
     environments, beats = [], []
@@ -409,13 +444,19 @@ def test_only_an_orderly_stop_ends_a_call_from_outside(caller, monkeypatch) -> N
     monkeypatch.setattr(ActivityEnvironment, "__init__", keep)
     for how, want in (("cancel", "valid"), ("worker_shutdown", "stopped")):
         key, = caller.reserved()
+        during: list[int] = []
 
-        async def answer(_request, how=how):
-            await asyncio.sleep(0.5)
+        async def answer(_request, how=how, during=during):
+            during.append(len(beats))  # the heartbeat at the start of the call came before this, the one after the answer comes later
+            await asyncio.sleep(2.5)
+            during.append(len(beats))
             getattr(environments[-1], how)()
-            await asyncio.sleep(1.5)
+            await asyncio.sleep(2.5)
+            during.append(len(beats))
             return _product("ModelAnswer")(h.GOOD_PLAN, 1, 1)
 
         assert caller.call(key, Model(answer), heartbeat_seconds=0.3) == {"outcome": want}, how
         assert caller.row(key)[2] == want, how
-    assert len(beats) >= 4 and set(beats) == {()}, "heartbeats carry no content"
+        assert len(during) == (3 if how == "cancel" else 2), (how, during)  # the stop ends the model, the cancellation does not
+        assert all(after - before > 4 for before, after in pairwise(during)), f"{how}: heartbeats while the model worked: {during}"
+    assert set(beats) == {()}, "heartbeats carry no content"

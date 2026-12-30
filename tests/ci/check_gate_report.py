@@ -255,6 +255,8 @@ S01_COMPENSATING_CASES: dict[str, int] = {
 # test_s04_goal.py 20 -> 24 (a slow drip, a silent process, the first rows of a day and a month, a plan step done again),
 # test_s04_money.py 54 -> 55 (the last second of the seven days) and test_s04_gateway.py 21 -> 28 (a change after the decision, for both
 # tools). So s04 is 295; together 593 (collected).
+# Then test_s04_goal.py 24 -> 28 (a call that takes longer than the heartbeat limit, and three with the log records at every level),
+# test_s04_call.py 21 -> 22 (the same for one call) and test_s04_plan_cost.py 35 -> 36 (a plan that is looked at again), so s04 is 301; together 599 (collected).
 #
 # Not detected: one testcase replaced by another in the same module. That stays with the review (as SR-40).
 # The gate runs in three parts, each on a throwaway stack of its own and as a hosted job of its own: ``base``, ``s03``
@@ -281,18 +283,18 @@ FI_PARTS: dict[str, dict[str, int]] = {
     },
     "s04": {
         "tests/failure_injection/test_s04_budget.py": 18,
-        "tests/failure_injection/test_s04_call.py": 21,
+        "tests/failure_injection/test_s04_call.py": 22,
         "tests/failure_injection/test_s04_gateway.py": 28,
-        "tests/failure_injection/test_s04_goal.py": 24,
+        "tests/failure_injection/test_s04_goal.py": 28,
         "tests/failure_injection/test_s04_kill.py": 19,
         "tests/failure_injection/test_s04_money.py": 55,
         "tests/failure_injection/test_s04_monitor.py": 6,
-        "tests/failure_injection/test_s04_plan_cost.py": 35,
+        "tests/failure_injection/test_s04_plan_cost.py": 36,
         "tests/failure_injection/test_s04_processes.py": 15,
         "tests/failure_injection/test_s04_schema.py": 74,
     },
 }
-FI_MIN_PASSED: dict[str, int] = {"base": 197, "s03": 101, "s04": 295}  # together 593
+FI_MIN_PASSED: dict[str, int] = {"base": 197, "s03": 101, "s04": 301}  # together 599
 
 # A test node named in an exclusion's ``compensating_control`` (SR-30): ``tests/<path>.py::name`` (a class
 # path ``::Class::name`` and a ``[param]`` suffix are allowed), a bare module ``tests/<path>.py`` (all of

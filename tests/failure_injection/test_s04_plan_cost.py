@@ -130,6 +130,31 @@ def test_the_plan_must_fit_into_the_lowest_limit(ledger, caplog, lowest, kind, l
             assert ledger.ask(name, goal) == STALE, "a late activity moved a paused goal"
 
 
+@sec(9)
+@sec(17)
+def test_a_plan_that_is_looked_at_again_stops_at_its_key(ledger, monkeypatch) -> None:
+    """The second guard on its own, not the only one: the product stops earlier, because ``next_step`` finds the answer used and the goal in
+    ``running``. The plan is stored together with the key of its answer. If the same step were ever judged due again, that key refuses it before
+    anything else is written. To get that far, the operator puts the goal back to ``planning`` and the test repeats the first judgement."""
+    from revenueos_orchestrator import activities
+
+    judged, real = [], activities.next_step
+    monkeypatch.setattr(activities, "next_step", lambda *args: judged.append(real(*args)) or judged[-1])
+    goal = ledger.goal()
+    ledger.answered(goal, PLAN)
+    judged.clear()
+    assert ledger.ask("use_run", goal) == USED and len(judged) == 1
+    everything = "SELECT operation_key FROM goal_operations WHERE goal_id = %s ORDER BY 1"
+    keys = [k for (k,) in ledger.rows(everything, (goal,))]
+    assert [k for k in keys if not k.startswith("planning:")] == ["plan_accepted:2", "used:plan:1"], keys
+    ledger.set_goal(goal, status="planning")
+    monkeypatch.setattr(activities, "next_step", lambda *_: judged[0])
+    with ledger.no_effect(), pytest.raises(RuntimeError, match="^an answer cannot be used twice$"):
+        ledger.ask("use_run", goal)
+    assert ledger.plans(goal) == 1 and [k for (k,) in ledger.rows(everything, (goal,))] == keys
+    ledger.set_goal(goal, status="running")
+
+
 # ---------------------------------------------------------------------------
 # A person resumes
 # ---------------------------------------------------------------------------

@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import shutil
 import stat
+import tempfile
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -88,8 +89,17 @@ def test_a_provider_setting_is_refused_in_every_profile(stage, sink, process) ->
             _refused(stage, sink, name, process=process, value=VALUE, REVENUEOS_ENV=profile, **clean, **{name: VALUE})
 
 
+@pytest.fixture
+def outside() -> Iterator[Path]:
+    """A folder of this test that is not below the temporary folder, wherever the checkout lies. The process gets no TMPDIR, so its own is /tmp."""
+    with tempfile.TemporaryDirectory(prefix="qa-outside-", dir="/var/tmp") as name:
+        folder = Path(name).resolve(strict=True)
+        assert not {Path("/tmp").resolve(), Path(tempfile.gettempdir()).resolve()} & set(folder.parents), "vacuous: this is a temporary folder"
+        yield folder
+
+
 @sec(1)
-def test_the_settings_of_the_mock_are_for_the_profile_test_only(stage, sink, tmp_path) -> None:
+def test_the_settings_of_the_mock_are_for_the_profile_test_only(stage, sink, tmp_path, outside) -> None:
     folder = tmp_path / "record"
     folder.mkdir()
     there, link = folder / "there.jsonl", folder / "link.jsonl"
@@ -99,9 +109,10 @@ def test_the_settings_of_the_mock_are_for_the_profile_test_only(stage, sink, tmp
     _refused(stage, sink, REQUEST_LOG, REVENUEOS_ENV="local", **{REQUEST_LOG: folder / "new.jsonl"})
     for script in ("", VALUE, "default/other", "DEFAULT"):
         _refused(stage, sink, SCRIPT, value=script or None, **{SCRIPT: script})
-    for path in (there, link, "relative.jsonl", folder / "no" / "folder.jsonl", Path(__file__).with_name("record.jsonl"), ""):
+    for path in (there, link, "relative.jsonl", folder / "no" / "folder.jsonl", outside / "record.jsonl", ""):
         _refused(stage, sink, REQUEST_LOG, **{REQUEST_LOG: path})
     assert sorted(p.name for p in folder.iterdir()) == ["link.jsonl", "there.jsonl"], "a refused start left a file"
+    assert list(outside.iterdir()) == [], "a refused start left a file"
 
 
 @sec(1)

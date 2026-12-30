@@ -9,11 +9,11 @@ from __future__ import annotations
 import os
 import shlex
 import subprocess
+import threading
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
-from unittest import mock
 
 from psycopg import sql
 
@@ -27,6 +27,32 @@ TA, TB = uuid.UUID("5ec02000-0000-4000-8000-00000000000a"), uuid.UUID("5ec02000-
 TS = uuid.UUID("5ec02000-0000-4000-8000-00000000000c")  # suspended; only where a test adds it
 
 
+_IDENTITY = threading.Lock()
+
+
+@contextmanager
+def _expects(database: str) -> Iterator[None]:
+    """The identity check reads the expected database from the environment, which all threads share, and W10 has a thread of its own. So one
+    connection is checked at a time, and only this one name changes (``mock.patch.dict`` empties the whole environment for a moment).
+    The lock is not re-entrant: nothing inside may use ``Scratch.call`` or ``_environment``."""
+    with _IDENTITY:
+        before = os.environ.get("REVENUEOS_TEST_DB")
+        os.environ["REVENUEOS_TEST_DB"] = database
+        try:
+            yield
+        finally:
+            if before is None:
+                del os.environ["REVENUEOS_TEST_DB"]
+            else:
+                os.environ["REVENUEOS_TEST_DB"] = before
+
+
+def _environment() -> dict[str, str]:
+    """A copy for a child process, made while nobody is in ``_expects``: a child never gets the name of a scratch database from there."""
+    with _IDENTITY:
+        return dict(os.environ)
+
+
 class Scratch:
     """The fixture script, one database at a time. ``slot`` names a second cluster (the script accepts only ``w10``)."""
 
@@ -35,7 +61,7 @@ class Scratch:
 
     def call(self, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
         return subprocess.run([*shlex.split(os.environ["REVENUEOS_S02_SCRATCH_CMD"]), *args], input=stdin, text=True,
-                              capture_output=True, timeout=300, env=os.environ | {"REVENUEOS_S02_SCRATCH_SLOT": self.slot})
+                              capture_output=True, timeout=300, env=_environment() | {"REVENUEOS_S02_SCRATCH_SLOT": self.slot})
 
     def ok(self, *args: str, stdin: str | None = None) -> str:
         p = self.call(*args, stdin=stdin)
@@ -83,7 +109,7 @@ class Database:
     def connect(self, role: str):
         """Identity-checked as everywhere (A-13), except that the expected database is this scratch database."""
         dsn = self.scratch.ok("dsn", role, self.name).strip()
-        with mock.patch.dict(os.environ, {"REVENUEOS_TEST_DB": self.name}):
+        with _expects(self.name):
             return checked_connect(dsn, kind="inspector" if role == "inspector" else "app", autocommit=True)
 
     def query(self, statement: str, params=()):

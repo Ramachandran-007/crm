@@ -331,6 +331,11 @@ test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), ap
 	$(need_docker)
 	$(own_folder)
 	$(need_postgres)
+	# The persistence suite migrates the test DB. Without it the API's database tests need one that is already migrated.
+	if [[ $(STACK) = gate ]] && wanted api && ! wanted persistence; then
+	  at="$$($(RUN) --db test --profile test --dsns migration $(VENV)/revenueos-migrate current 2>/dev/null)" || at=""
+	  [[ "$$at" == *"(head)"* ]] || { echo "make test: STOPPED, nothing was run: the test database of the gate stack is not at the newest migration. First run 'make migrate STACK=gate DB=test', or add persistence to SUITES" >&2; exit 2; }
+	fi
 	mkdir -p $(ART)
 	$(opwin_bind)
 	# The migrations need the relay, purge, monitor and agent roles before they run; the persistence suite migrates the test DB.

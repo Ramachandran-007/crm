@@ -563,3 +563,11 @@ The design is a proposal. The owner has not answered its §16 points; none of th
 Q-173 for S04 is decided by D-67. All decisions: `docs/decisions/S04-ratified.md`, 2026-12-27.
 
 **Next free ID.** As of 2026-12-27 (S04 design): next free ID is **Q-187**. (This supersedes the notes above, which are left as written.)
+
+## Question registered 2026-12-30 (S04 build), permanent ID
+
+| ID | Source | Question | Status | Who |
+|---|---|---|---|---|
+| Q-187 | `S04_PLANNER_DESIGN.md` §5.4; `S04_SECURITY_REVIEW.md` §10.8 | A call that was lost and a call with impossible token counts both end as `unknown` with the full estimate charged, and the monitor counts them together. Should the settlement and the monitor tell the two apart? | Open. Orchestrator default for S04: no; both are charged in full and both raise the same finding. To be answered before the first real model provider. | ORC |
+
+**Next free ID.** As of 2026-12-30 (S04 build): next free ID is **Q-188**. (This supersedes the notes above, which are left as written.)

@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -42,6 +43,13 @@ class Counters:
         with self.engine.connect() as c:
             now: datetime = c.execute(text("SELECT clock_timestamp()")).scalar_one()
         return now.astimezone(UTC)
+
+    def away_from_midnight(self) -> None:
+        """The tests work out a day or month and then act in it: near an end of the day in one of their zones, wait for the next day."""
+        now = self.now()
+        left = min((window_reset_utc(now, tz, "day") - now).total_seconds() for tz in (IST, "America/New_York"))
+        if left < 30:
+            time.sleep(left + 1)
 
     def day(self, tenant: uuid.UUID, used: int, *, start: datetime | None = None, tz: str = IST) -> None:
         w = {"t": tenant, "w": start or window_start_utc(self.now(), tz, "day"), "u": used}
@@ -81,6 +89,7 @@ class Counters:
 @pytest.fixture
 def counters(api: Api) -> Iterator[Counters]:
     c = Counters(api)
+    c.away_from_midnight()
     c.no_months()
     try:
         yield c
@@ -103,18 +112,23 @@ def new(api: Api, tok: str, k: str | None = None, **kw: Any) -> Any:
     return api.post("/v1/goals", tok, goal_body(), k or key(), **kw)
 
 
-def closed(api: Api, counters: Counters, tok: str, period: str, tz: str = IST) -> dict[str, Any]:
-    """429 with exactly the seconds, rounded up, to the end of the window; the clock is the database's."""
+def closed(api: Api, counters: Counters, tok: str, period: str, tz: str = IST, *, both: bool = False) -> dict[str, Any]:
+    """429 with exactly the seconds, rounded up, to the end of the window; the clock is the database's.
+
+    ``both``: the caller has closed the day and the month. On the last day of a month they end at the same instant, and then the
+    answer names the day.
+    """
     before = counters.now()
     r = new(api, tok)
     after = counters.now()
     data = err(r, 429, "spend_cap_reached")
+    same_end = window_reset_utc(before, tz, "day") == window_reset_utc(before, tz, "month")
     most, least = ((window_reset_utc(before, tz, period) - t).total_seconds() for t in (before, after))
     assert re.fullmatch(r"[1-9][0-9]*", r.headers["retry-after"])
     assert least <= int(r.headers["retry-after"]) < most + 1
     record = api.logs.of_request(data["request_id"])
     assert (record["reason"], record["limit_kind"]) == (
-        "spend_cap_reached", "tenant_day" if period == "day" else "global_month")
+        "spend_cap_reached", "tenant_day" if period == "day" or both and same_end else "global_month")
     return data
 
 
@@ -147,7 +161,7 @@ def test_both_closed_gives_the_later_end_and_the_same_answer(api: Api, counters:
     counters.day(tenant, DAY_CAP)
     day = new(api, own)
     counters.month(MONTH_CAP)
-    data = closed(api, counters, own, "month")
+    data = closed(api, counters, own, "month", both=True)
     assert {**day.json(), "request_id": ""} == {**data, "request_id": ""}
     assert "tenant" not in day.text and "month" not in json.dumps(data)
 
@@ -240,7 +254,7 @@ def test_only_the_window_of_now_counts(api: Api, counters: Counters, tenant: uui
     counters.day(tenant, DAY_CAP, start=day)
     closed(api, counters, own, "day")
     counters.month(MONTH_CAP, start=month)
-    closed(api, counters, own, "month")
+    closed(api, counters, own, "month", both=True)
 
 
 def test_the_configured_zone_is_used(api: Api, counters: Counters, tenant: uuid.UUID, own: str) -> None:

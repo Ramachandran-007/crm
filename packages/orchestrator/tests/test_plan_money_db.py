@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 from agent_testkit import ACCOUNTS, age, call, plan, task
-from orchestrator_testkit import NoFaults, Stack, run_activity
+from orchestrator_testkit import NoFaults, Stack, not_at_midnight, run_activity
 from sqlalchemy import Engine, event, text
 from test_model_activities_db import ELSEWHERE, PLAN, RUNS, ask, counters, last, planning, runs
 
@@ -43,11 +43,16 @@ PAUSED = ("paused_budget", "budget_not_available", "planning")
 
 @pytest.fixture(autouse=True)
 def _month_as_before(stack: Stack) -> Iterator[None]:
-    """All tests of the session share the row of the month."""
-    before = _month(stack)
+    """All tests of the session share the row of the month. The bookings of the test go too, so the month is not the sum of the
+    ledger afterwards; no test of this package compares them."""
+    sql = "SELECT window_start, used_minor FROM spend_months"
+    with stack.app.connect() as c:
+        before = {r.window_start: r.used_minor for r in c.execute(text(sql))}
     yield
     with stack.app.begin() as c:
-        c.execute(text("UPDATE spend_months SET used_minor = :u"), {"u": before})
+        for month in c.execute(text(sql)).all():
+            c.execute(text("UPDATE spend_months SET used_minor = :u WHERE window_start = :w"),
+                      {"u": before.get(month.window_start, 0), "w": month.window_start})  # fmt: skip
 
 
 def _month(stack: Stack) -> int:
@@ -66,6 +71,7 @@ def leave(stack: Stack, goal: GoalRef, which: str, paise: int) -> None:
         "tenant_day": ("day", "spend_days", SPEND_CAP_PER_TENANT_DAY_MINOR),
         "global_month": ("month", "spend_months", SPEND_CAP_GLOBAL_MONTH_MINOR),
     }[which]
+    not_at_midnight()
     start = f"date_trunc('{unit}', now() AT TIME ZONE '{SPEND_WINDOW_TZ}') AT TIME ZONE '{SPEND_WINDOW_TZ}'"
     key, value = ("tenant_id, ", ":t, ") if which == "tenant_day" else ("", "")
     with tenant_transaction(stack.app, goal.tenant_id) as c:
@@ -320,7 +326,8 @@ def test_the_money_of_another_goal_is_seen(stack: Stack, which: str) -> None:
     answers: list[str] = []
     use = threading.Thread(target=lambda: answers.append(ask(stack, "use_run", goal)))
     with tenant_transaction(stack.app, goal.tenant_id) as c:
-        c.execute(text(f"UPDATE {table} SET used_minor = used_minor + 1"))
+        now = f"window_start = (SELECT max(window_start) FROM {table})"
+        assert c.execute(text(f"UPDATE {table} SET used_minor = used_minor + 1 WHERE {now}")).rowcount == 1
         use.start()
         use.join(1)
         assert use.is_alive()

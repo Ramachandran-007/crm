@@ -364,11 +364,12 @@ def test_run_tool_without_a_request_runs_nothing(stage) -> None:
 # S04-SEC-13: the state changes between the decision and the effect
 # ---------------------------------------------------------------------------
 @sec(13)
+@pytest.mark.parametrize("tool", [ACCOUNTS, SUMMARY], ids=["accounts", "summary"])
 @pytest.mark.parametrize("change", ["paused", "cancelled", "suspended", "role-removed", "paused_budget", "quarantined", "overdue"])
-def test_a_change_after_the_decision_stops_the_tool(stage, change) -> None:
+def test_a_change_after_the_decision_stops_the_tool(stage, change, tool) -> None:
     """N4-09: allowed, then changed and committed, then executed: the tool does not run, one ``pre_dispatch`` deny is recorded, and nothing
     else is written."""
-    goal = stage.tool_due(requested_roles=["business_owner"])
+    goal = stage.tool_due(tool, requested_roles=["business_owner"])
     if change == "suspended":
         stage.db.sql(f"UPDATE tenants SET status = 'suspended' WHERE id = '{TA}';")
     elif change == "role-removed":

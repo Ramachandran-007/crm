@@ -1,12 +1,12 @@
-# Revenue OS: S04 Security Test List (acceptance criteria), draft v0.4
+# Revenue OS: S04 Security Test List (acceptance criteria), v1.0
 
 | Field | Value |
 |---|---|
 | Document | `docs/security/S04_SECURITY_TEST_LIST.md` |
-| Version | **Draft v0.4**, 2026-12-27. Not issued. v0.1 (sha256 `4b19c66ae5d1…`) was written before any S04 design or product code was read (D-07). v0.2 to v0.4 change the rows named in the changelog after the reviews (`docs/evidence/S04_SECURITY_REVIEW.md` §1, §2 and §6) of `docs/architecture/S04_PLANNER_DESIGN.md` sha256 `ced4cf4b23f6…` and `a8157dd7f4e7…` |
+| Version | **v1.0**, 2026-12-30, issued. It is draft v0.4 with the changes of the changelog entry v1.0 (D-67). v0.1 (sha256 `4b19c66ae5d1…`) was written before any S04 design or product code was read (D-07). v0.2 to v0.4 change the rows named in the changelog after the reviews (`docs/evidence/S04_SECURITY_REVIEW.md` §1, §2 and §6) of `docs/architecture/S04_PLANNER_DESIGN.md` sha256 `ced4cf4b23f6…` and `a8157dd7f4e7…` |
 | Author | Security Reviewer (D-07). The author writes and later verifies this list. The author writes **no** implementation or test code |
 | Implementer of these tests | The QA agent, under `tests/security/`, `tests/ci/` and `tests/failure_injection/`. The S04 feature implementers do not write or change these tests. A row implemented only by an implementer's own test (`apps/*/tests/**`, `packages/*/tests/**`) is **not** evidence for it (A-14) |
-| Status of this document | **Specification, draft.** No row has a test. No row may be reported PASS without its command, the commit SHA and the raw output in `docs/evidence/S04_GATE.md` |
+| Status of this document | **Specification, issued.** The Status column is the state of the specification at v0.4, before the tests were written; whether a row has a test and passes is stated in `docs/evidence/S04_GATE.md`. No row may be reported PASS without its command, the commit SHA and the raw output there |
 | Requirements used | Blueprint §6 (agent runtime), WF-02, WF-10, WF-13, §11.2–§11.4, §14, §16.2 (S04 row), §17.2. `S01_SECURITY_TEST_LIST.md` §4.21 (S04-SPEND-01 … -07). `ADVERSARIAL_TESTS.md` SEC-027, SEC-037 … SEC-040, SEC-043, SEC-044. `S01-ratified.md` §8 (Q-70, Q-85 … Q-87), §8.5 (Q-86 details, SR-17, Q-95, tzdata, SRQ-1). `S03-ratified.md` D-53 … D-58. ADR-007, ADR-009, ADR-010 and ADR-011 (their "S04" and "before S04" conditions). `THREAT_MODEL.md` §4.3, B4, B8, B12, §7. `CAPABILITY_POLICY.md` §3, §7, §8. Carried over: S03-SEC-64 (S04 part), S03-SEC-68, SR-122, SR-131, SR-132, D-58 |
 | Fixed for S04 | Only the mock model adapter runs. No provider call, no paid spend, no external effect, synthetic data only (`AGENTS.md`; ADR-007 item 2; ADR-009 mode **disabled** for S01–S06) |
 
@@ -95,7 +95,7 @@ The SPEND rows keep their IDs and their expected results (`S01_SECURITY_TEST_LIS
 
 | ID | Attack or failure | Expected result | Layer | False pass | Mutation that must turn it red | Proves | Status |
 |---|---|---|---|---|---|---|---|
-| **S04-SEC-18** GATE MUT | The upload-size exclusion outlives its ruling | For a stage-4 gate name the gate check refuses any entry in the exclusion file. The three tests run and pass, or the S04 gate is red, unless the owner rules again (D-58) | CI with self-test | The check reads the stage from a variable that the gate never sets | Leave the stage-3 end in the check | D-58; S03 list §7 rule 2 | DEPENDS (owner: §8 item 9) |
+| **S04-SEC-18** GATE MUT | The upload-size exclusion outlives its ruling | From v1.0 (D-67): the exclusion file is valid for S01 to S04 only. A gate record of S05 or G5, or of any later stage, in `docs/evidence` in any spelling makes the gate check refuse every entry of the file, and the three tests must then run and pass. The gate records of S01 to S04 do not end it. The file's own ruling and stage must name D-67 | CI with self-test | The check reads the stage from a variable that the gate never sets; only one spelling of the record is tested | Move the end to S06 or later; move it back to S04 (the stage-4 end of v0.4) | D-58, D-67; S03 list §7 rule 2 | TO IMPLEMENT (owner ruling D-67 given) |
 | **S04-SEC-19** GATE MUT | A fixed local port in the kernel's range for outgoing connections | The port check refuses a fixed host port from 32768 to 60999 in any compose file and gate script, unless the port is in `ip_local_reserved_ports` for that run. The gate stacks use ports below 32768 | CI with self-test | Only the compose files are scanned, not the gate scripts | Allow 55441 again | SR-131 | TO IMPLEMENT |
 
 ### 4.8 Deferred (not S04 rows)
@@ -164,7 +164,7 @@ The S01 A-07 gate, the S02 GATE rows and the S03 GATE and EXIT rows keep running
 ## 7. Pass, fail, gate, floor and ID rules
 
 1. **When a row passes.** As S03 rule 1. A skip, a missing hook or an unavailable tool is BLOCKED, never PASS. `xfail` is forbidden. In gate mode a BLOCKED test fails.
-2. **The S01 exclusion ends.** From `docs/evidence/S04_GATE.md` on, the exclusion of the three upload-size tests is invalid (D-58) unless the owner rules again (row 18).
+2. **The S01 exclusion ends.** The owner ruled again (D-67, S04-ratified §1): the exclusion of the three upload-size tests stays valid for S04, and ends with the gate record of S05 (or G5) or any later one. The S04 gate record does not end it. The system's own size limit is still tested in every gate (row 18).
 3. **DEPENDS rows.** As S03 rule 3.
 4. **GATE scope.** As in S03, for the headings above.
 5. **Weakened results.** These need a ruling and the reviewer's approval.
@@ -196,7 +196,7 @@ From v0.2: items 2, 5, 6, 7, 11 and 12 are taken as the design's defaults (OD-1 
 | 6 | WF-13 says "notify owner". No message may be sent. | A durable event and audit record, shown by the API. Nothing leaves the machine | SPEND-02, -04 |
 | 7 | What happens to the goal after an invalid plan: how many re-plans, and which state? | At most 2 model attempts, each reserved; then `blocked` with a reason code. Never `failed` (D-56). Q-164 (resume from a pause in `blocked`) keeps its default | 07, 10 |
 | 8 | ADR-007, ADR-010 and ADR-011 are Proposed. Q-01 requires blueprint ADR-014 (repo ADR-010) to be accepted before S04. Before S04 code, or before the S04 gate? | **Before the first S04 code that calls the model port** (the restrictive reading of "before S04") | 05 and all of 4.1 |
-| 9 | D-58: the three upload-size tests are an edge check (S01-SEC-80, N5). Is a fix possible locally, or does the owner rule again? | Gate red until one of the two happens | 18 |
+| 9 | D-58: the three upload-size tests are an edge check (S01-SEC-80, N5). Is a fix possible locally, or does the owner rule again? | Answered by the owner: D-67 (S04-ratified §1) keeps the exclusion until the S05 gate record | 18 |
 | 10 | SR-132: require all hosted jobs on `main`, or does the owner rule that four are enough? | Due before the S04 merge; the §9 rule of `S03_GATE.md` applies until then | §7 rule 9 |
 | 11 | Size of the direct-injection corpus in S04 | 25 variants. The 100+ of §11.4 apply to indirect injection (S05) | 11 |
 | 12 | Gate time: the "all suites" job took 26 of its 30 minutes on `fcff033` | Not a security row. Fix it with SR-131 in the first S04 change, before the new rows are added | — |
@@ -257,4 +257,10 @@ First draft, written from the requirements only, without reading the S04 design.
 - Row 12: `goal.read` for the two specialists, only for the goal of their own run (ruling 2).
 - SPEND-01: a reported count can never charge more than the reservation (SR-143).
 - SPEND-02: the request's own limit as the lowest (D-64).
+- No row was weakened. Still 26 active rows, 11 EXIT; only row 17 needs kills.
+
+### v1.0 (2026-12-30): issued (`S04_SECURITY_REVIEW.md` §46)
+- Issued without a change to any expected result, except for the owner's ruling D-67.
+- Row 18, §7 rule 2 and §8 item 9: the exclusion of the three upload-size tests ends with the gate record of S05 or later, not of S04 (D-67). The mutation of row 18 is now "the end moved to S06 or back to S04".
+- The Status column keeps the state of v0.4. The state of each row is in `docs/evidence/S04_GATE.md`.
 - No row was weakened. Still 26 active rows, 11 EXIT; only row 17 needs kills.

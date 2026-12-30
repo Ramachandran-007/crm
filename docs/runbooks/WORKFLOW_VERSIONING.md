@@ -4,7 +4,7 @@
 
 **Why this matters.** A goal's workflow can stay open until the goal's deadline, for months. When a worker restarts, it repeats the workflow's code against the recorded list of what already happened, the *history*. If the new code would have done something else, the workflow stops. It is not lost and it does not fail, but it stands still until the code fits again.
 
-**UNVERIFIED** marks a command that nobody has run in exactly this form yet, because it needs work that is not finished (T4, T6) or the local stack with migration 0004.
+**UNVERIFIED** marks a step that nobody has tried yet. The other commands of sections 5 and 6 were run on 2026-12-30, on a throwaway copy of the local stack.
 
 ## 1. Does my change need `workflow.patched`?
 
@@ -40,7 +40,7 @@ else:
 
 A history file is `packages/orchestrator/tests/histories/<contract version>/<case>.json`. It comes from a real run with made-up data on a throwaway stack.
 
-**Record (UNVERIFIED).** It writes only cases that have no file yet:
+**Record.** It writes only cases that have no file yet:
 
 ```bash
 .venv/bin/python packages/orchestrator/tests/record_histories.py
@@ -84,13 +84,13 @@ When that is decided, these steps are needed, each in its own change:
 
 ## 5. A wrong version is running
 
-**How it looks:** a goal does not move although both workers run, and the last line of `tctl workflow show -w <ID>` stays `WorkflowTaskScheduled`. The monitor reports `workflow_task_failing` when the code fails again and again (from the third attempt on), and `workflow_not_running` when no worker has taken the work for more than five minutes (`MONITOR_FINDINGS.md`, section 3). Goals and events are safe.
+**How it looks:** a goal does not move although both workers run, and the last line of `tctl workflow show -w <ID>` stays `WorkflowTaskFailed` (the code does not fit) or `WorkflowTaskScheduled` (no worker takes the work). The monitor reports `workflow_task_failing` when the code fails again and again (from the third attempt on), and `workflow_not_running` when no worker has taken the work for more than five minutes (`MONITOR_FINDINGS.md`, section 3). Goals and events are safe.
 
 **Do this first: go forward.**
 
-1. Stop the workers: Ctrl-C in the terminal of `make worker` (UNVERIFIED).
+1. Stop the workers: Ctrl-C in the terminal of `make worker`.
 2. Correct the code. The replay test must pass.
-3. Start again: `make worker` (UNVERIFIED). The stuck workflows go on by themselves. In our trial this took less than 15 seconds.
+3. Start again: `make worker`. The stuck workflows go on by themselves. In our trial this took less than 15 seconds.
 
 ## 6. Going back
 
@@ -98,7 +98,7 @@ Going back to older code is the last choice. Take the first row that fits.
 
 | What is wrong | Steps |
 |---|---|
-| **You want everything to stand still** | 1. Ctrl-C in the terminal of `make worker` (UNVERIFIED). That is all. The API goes on, and goals and events wait in PostgreSQL. 2. `make worker` starts again where it stopped |
+| **You want everything to stand still** | 1. Ctrl-C in the terminal of `make worker`. That is all. The API goes on, and goals and events wait in PostgreSQL. 2. `make worker` starts again where it stopped |
 | **The workers** | Section 5 first. If the code cannot be corrected, see "Workers: last resort" below |
 | **The relay** | **Never run the S02 relay on a database with migration 0004.** It does not know the new events and would block them for good. It cannot start by accident: it stops with exit 3 and `role differs from the catalog` (tried with the relay of commit `86fc247`). Do not work around this. Correct the present relay instead |
 | **Migration 0004** | See "Migration 0004" below. Normally the answer is: it stays |
@@ -107,15 +107,19 @@ Going back to older code is the last choice. Take the first row that fits.
 
 Old code must not meet a history that newer code has written. So the open workflows are ended, and the monitor starts them again from PostgreSQL. No step is done twice, because each step has its key in the database.
 
-1. Stop everything: Ctrl-C in the terminal of `make worker` (UNVERIFIED).
-2. Get the older worker code. It must still fit migration 0004, so it can never be code from S02.
+1. Stop everything: Ctrl-C in the terminal of `make worker`.
+2. Get the older worker code (UNVERIFIED: tried only with the present code). It must still fit migration 0004, so it can never be code from S02.
 3. End all open goal workflows, and see that none is left. Temporal needs a few seconds for this:
    ```bash
    tctl workflow terminate --query "ExecutionStatus = 'Running' AND WorkflowType = 'GoalWorkflow'" --reason rollback --yes
    tctl workflow list --query "ExecutionStatus = 'Running'"
    ```
-4. Start again: `make worker` (UNVERIFIED). The monitor starts the workflow of every open goal that is older than 5 minutes; a younger one follows when it is 5 minutes old, or with its next event.
-5. Ask `monitor_once` (UNVERIFIED) until it ends with exit 0.
+4. Start again: `make worker`. The monitor starts the workflow of every open goal that is older than 5 minutes; a younger one follows when it is 5 minutes old, or with its next event.
+5. **Wait until the youngest open goal is 5 minutes old.** Before that, `monitor_once` can end with exit 0 although no workflow runs, because it does not look at younger goals. Then ask `monitor_once` until it ends with exit 0, and see that the workflows are there again:
+   ```bash
+   monitor_once; echo "exit $?"
+   tctl workflow list --query "ExecutionStatus = 'Running'"
+   ```
 
 ### Migration 0004
 
@@ -123,8 +127,8 @@ If the database is already at 0005 (S04), first go back to 0004 as in `docs/runb
 
 Migration 0004 can be taken back only while no S03 work is in the database. If one step was done or one new kind of event was written, the command refuses and changes nothing. **Do not delete rows to make it work.** Then 0004 stays, and you go forward.
 
-1. Stop everything: the API, and Ctrl-C in the terminal of `make worker` (UNVERIFIED).
-2. Run (UNVERIFIED on the local stack; the step itself is tested on throwaway stacks):
+1. Stop everything: the API, and Ctrl-C in the terminal of `make worker`.
+2. Run:
    ```bash
    infra/local/run-with-env.sh --stack local check-folder && infra/local/run-with-env.sh --stack local --db dev --dsns migration .venv/bin/revenueos-migrate downgrade 0003
    infra/local/run-with-env.sh --stack local --db dev --dsns migration .venv/bin/revenueos-migrate current

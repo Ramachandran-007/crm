@@ -244,6 +244,7 @@ def test_a_commit_that_was_sent_before_the_end_settles_correctly(
     if first and first[0][4] == "not_started":  # the claim was lost: no question, no charge. The workflow asks again after 5 minutes
         assert first == [("plan", 1, "settlement", None, "not_started")]
         assert quiet.rows("SELECT charged_minor AS n FROM usage_settlements WHERE goal_id = :g", g=goal)[0].n == 0
+        assert quiet.rows("SELECT coalesce(sum(used_minor), 0) AS n FROM spend_days WHERE tenant_id = :t", t=tenant)[0].n == 0
         return
     with tenant_transaction(quiet.engines["owner"], tenant) as c:  # no wait for the 150 s of a call that nobody finishes
         c.exec_driver_sql("UPDATE model_calls SET started_at = started_at - interval '150 seconds' WHERE finished_at IS NULL")

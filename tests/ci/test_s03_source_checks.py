@@ -725,7 +725,7 @@ def test_history_a_patch_of_a_turn_needs_its_line_in_the_code(repo: Path, line: 
     text = S04_CODE[f"{ORCH}/goal_workflow.py"].replace('"s04-plan-"', '"other-"').replace('f"{PATCH}{self._turns}"', line)
     _tree(repo, {f"{ORCH}/goal_workflow.py": text, f"{HISTORIES}/0.6.0/new.json": _history(**_with_patches("s04-plan-1"))})
     code, out = _histories(repo)
-    assert code != 0, out
+    assert code == 1 and out.count("FINDING") == 1 and f"FINDING {HISTORIES}/0.6.0/new.json: " in out and "(SR-120)" in out, out
 
 
 @pytest.mark.S04_SEC_05
@@ -905,7 +905,7 @@ exec "$@"
 """
 STUB_COMMAND = """#!/usr/bin/env bash
 name="$(basename "$0")"
-trap 'echo "$name" >>stopped; exit 0' TERM
+trap 'trap "" TERM; echo "$name" >>stopped; exit 0' TERM  # ``stop_all`` can run twice
 echo "$name $STUB_DSNS $REVENUEOS_TEMPORAL_ADDRESS" >>started
 echo $$ >>pids
 for _ in $(seq 1 300); do [[ ! -e "die-$name" ]] || exit 7; sleep 0.1; done
@@ -972,7 +972,10 @@ def test_a_stand_in_that_does_not_know_a_command_ends(tmp_path: Path) -> None:
     assert r.returncode == 64 and "does not know: something-new" in r.stderr
     with pytest.raises(subprocess.TimeoutExpired):
         _run_make(["bash", "-c", "sleep 60 & echo $! >child; wait"], tmp_path, {"PATH": os.environ["PATH"]}, 1)
-    assert not _alive([(tmp_path / "child").read_text().strip()]), "a child outlived the timeout"
+    child, deadline = [(tmp_path / "child").read_text().strip()], time.monotonic() + 5  # killed, but it may take a moment to be gone
+    while _alive(child) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not _alive(child), "a child outlived the timeout"
 
 
 @pytest.mark.parametrize("end", ["asked", "one-dies", "make-killed"])
@@ -1116,14 +1119,14 @@ def test_gate_stack_runs_the_operator_steps_in_order(tmp_path: Path) -> None:
     assert steps == [s for s in IN_ORDER if "upgrade" not in s], out + "\n".join(calls)
 
 
-@pytest.mark.parametrize("script", ["gate-a07.sh", "gate-s01.sh", "demo-s01.sh", "demo-s02.sh", "demo-s03.sh"])
+@pytest.mark.parametrize("script", ["gate-a07.sh", "gate-s01.sh", "demo-s01.sh", "demo-s02.sh", "demo-s03.sh", "demo-s04.sh"])
 def test_disposable_stacks_run_the_operator_steps_in_order(script: str) -> None:
     text = (REPO / "infra" / "local" / script).read_text(encoding="utf-8")
     code = " ".join(line for line in text.replace("\\\n", " ").splitlines() if not line.lstrip().startswith("#"))
     code = re.sub(r"(s0[234]-operator) (before|after)-", r"\1.sh \2-", code)
     places = [code.find(step) for step in IN_ORDER]
     assert -1 not in places and places == sorted(places), dict(zip(IN_ORDER, places, strict=True))
-    if script not in ("demo-s02.sh", "demo-s03.sh"):  # these have a project of their own
+    if script not in ("demo-s02.sh", "demo-s03.sh", "demo-s04.sh"):  # these have a project of their own
         assert "--stack gate" in code and "--stack local" not in code
 
 

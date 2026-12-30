@@ -138,8 +138,8 @@ jobs:
 
   # `make test` in four parts beside each other, each on a machine and a gate stack of its own, with its own audit of that
   # stack's whole connection log. tests/ci/test_ci_test_parts.py: every suite of the Makefile is in exactly one part.
-  # Measured on 5e86174: persistence 331 s, api 33 s, workers 430 s, orchestrator 285 s, qa 103 s, contracts 4 s.
-  # The three packages of S04 have a part of their own, so that their database tests do not lengthen another one.
+  # Measured on hosted machines (0cc604e, 1e0df8d): workers 1613 s, orchestrator 1482 s, persistence 772 s, agents 185 s,
+  # qa 169 s, usage 142 s, api 72 s, policy 26 s, contracts 7 s. So the two longest have a part each.
   db-tests-part:
     name: suites (${{ matrix.part }}) + superuser-use audit
     runs-on: ubuntu-24.04
@@ -153,9 +153,9 @@ jobs:
           - part: workers
             suites: workers
           - part: orchestrator
-            suites: orchestrator qa
+            suites: orchestrator
           - part: agents
-            suites: usage policy agents
+            suites: usage policy agents qa
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -304,7 +304,7 @@ jobs:
   gate-fi-s03:
     name: S03 gate (kill tests W1-W12, outage and monitor rows on the throwaway stack)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       REVENUEOS_ENV: test
     steps:

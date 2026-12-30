@@ -15,9 +15,11 @@ import json
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Iterator
+from functools import partial
 
 import pytest
 from psycopg.types.json import Jsonb
+from sqlalchemy import event
 
 from security import _s04_hostile as h
 from security._rows import build_row
@@ -290,6 +292,30 @@ def test_an_error_is_stored_and_not_tried_again(caller) -> None:
         assert row[2:4] == ("invalid", "model_error") and row[6] is None and len(model.requests) == 1, (error, row)
 
 
+@sec(16)
+def test_every_transaction_is_read_committed(caller) -> None:
+    """The ledger looks again after a refused first row of a day (SR-151), and sees the row of the other one only in READ COMMITTED. Asked in
+    the transactions of the product itself, just before each commit, on the two engines as the workers make them."""
+    from revenueos_workers.db import agent_engine
+
+    caller.agent = agent_engine(caller.dsn("agent"), "qa-s04-agent-2", 5)
+    caller._engines.append(caller.agent)
+    seen: dict[str, list[str]] = {"app": [], "agent": []}
+
+    def ask_on_commit(name: str, conn) -> None:
+        with conn.connection.cursor() as cursor:
+            cursor.execute("SHOW transaction_isolation")
+            seen[name].append(cursor.fetchone()[0])
+
+    for name in seen:
+        event.listen(getattr(caller, name), "commit", partial(ask_on_commit, name))
+    goal = caller.goal()
+    assert caller.ask("reserve_run", goal)["outcome"] == "reserved" and caller.ask("settle_run", goal) == {"outcome": "not_started"}
+    key, = caller.reserved()
+    assert caller.call(key, says(h.GOOD_PLAN)) == {"outcome": "valid"}
+    assert len(seen["app"]) >= 2 and len(seen["agent"]) >= 2 and {*seen["app"], *seen["agent"]} == {"read committed"}, seen
+
+
 @sec(10)
 def test_our_own_timer_ends_a_silent_model(caller) -> None:
     """S04-SEC-10 (b), section 9.2: the timer around the adapter, not the adapter's own; the heartbeats go on meanwhile."""
@@ -298,6 +324,18 @@ def test_our_own_timer_ends_a_silent_model(caller) -> None:
     began = time.monotonic()
     assert caller.call(key, model, call_seconds=2, heartbeat_seconds=0.3) == {"outcome": "invalid"}
     assert 1.5 < time.monotonic() - began < 6 and model.ended == ["cancelled"]
+    assert caller.row(key)[2:] == ("invalid", "model_timeout", None, None, None)
+
+    async def drip(_request):
+        got.append(time.monotonic())
+        while True:  # a byte now and then: the timer counts from the start of the call, not from the last byte
+            await asyncio.sleep(0.2)
+            got.append(time.monotonic())
+
+    got: list[float] = []
+    key, model = caller.reserved()[0], Model(drip)
+    assert caller.call(key, model, call_seconds=2, heartbeat_seconds=0.3) == {"outcome": "invalid"}
+    assert len(got) >= 5 and 1.5 < got[-1] - got[0] < 6 and model.ended == ["cancelled"]
     assert caller.row(key)[2:] == ("invalid", "model_timeout", None, None, None)
     for longer in ({"call_seconds": 121}, {"heartbeat_seconds": 6}, {"call_seconds": 0}):
         with pytest.raises(ValueError):

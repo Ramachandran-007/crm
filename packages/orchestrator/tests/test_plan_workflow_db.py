@@ -216,7 +216,11 @@ def test_a_run_that_nobody_claims_costs_nothing_and_is_no_loop(stack: Stack, why
                 await handle.signal(GOAL_CHANGED_SIGNAL, 2)
                 await until(lambda: finished(stack, goal), 60)
             assert not (await state(handle)).parked
-        assert calls(stack, goal)[1] == ("plan", 2) and stack.rows(goal, "SELECT used_minor FROM spend_days WHERE tenant_id = :t")
+        assert calls(stack, goal)[1] == ("plan", 2)
+        charged = [r.charged_minor for r in stack.rows(goal, """SELECT s.charged_minor FROM usage_settlements s
+            JOIN agent_runs r USING (tenant_id, goal_id, phase, run_no) WHERE s.goal_id = :g ORDER BY r.created_at""")]  # fmt: skip
+        ((used,),) = stack.rows(goal, "SELECT sum(used_minor) FROM spend_days WHERE tenant_id = :t")
+        assert len(charged) == 6 and charged[0] == 0 and used == sum(charged) > 0  # the estimate of the first run is given back
         assert problems((await handle.fetch_history()).to_json()) == []
 
     asyncio.run(main())

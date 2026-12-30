@@ -114,7 +114,8 @@ def _log(summary: str, listed: list[str] | None = None, count: int | None = None
 # the histories and patch names of S04 add 84: 3448 in 65 modules;
 # the module test_demo_s04.py adds 29: 3477 in 66 modules; who may run a step on the local stack adds 11: 3488;
 # the module test_local_stack_guard.py adds 108 and the make-worker tests 2: 3598 in 67 modules;
-# the module test_upgrade_local.py adds 25: now 3623 in 68 modules. The SEC-79
+# the module test_upgrade_local.py adds 25: 3623 in 68 modules; the parts of the database suites, 0005 and two source
+# checks add 13: 3636 in 68 modules; the module test_scratch_identity.py adds 3: now 3639 in 69 modules. The SEC-79
 # compensating testcases carry their real node ids (14 = all 10 of test_input_limits.py + the 4 named
 # test_error_precedence.py cases); every other testcase gets a synthetic name in its real module.
 REAL_SHAPE: dict[str, int] = {
@@ -127,10 +128,10 @@ REAL_SHAPE: dict[str, int] = {
     "tests/acceptance/test_number_rule.py": 41,
     "tests/acceptance/test_s02_error_precedence.py": 4,
     "tests/acceptance/test_validation.py": 42,
-    "tests/ci/test_check_migrations_reviewed.py": 55,
+    "tests/ci/test_check_migrations_reviewed.py": 58,
     "tests/ci/test_check_ports.py": 154,
     "tests/ci/test_ci_checks.py": 43,
-    "tests/ci/test_ci_test_parts.py": 28,
+    "tests/ci/test_ci_test_parts.py": 36,
     "tests/ci/test_fi_stack_refusals.py": 236,
     "tests/ci/test_demo_s02.py": 24,  # 9 until SR-125; 12 until the demo had its own Temporal (S03)
     "tests/ci/test_demo_s03.py": 24,
@@ -141,8 +142,8 @@ REAL_SHAPE: dict[str, int] = {
     "tests/ci/test_p18_ci_profile.py": 12,
     "tests/ci/test_records_guard.py": 53,
     "tests/ci/test_s03_replay.py": 3,
-    "tests/ci/test_s03_source_checks.py": 584,
-    "tests/ci/test_s04_source_checks.py": 164,
+    "tests/ci/test_s03_source_checks.py": 585,
+    "tests/ci/test_s04_source_checks.py": 165,
     "tests/ci/test_upgrade_local.py": 25,
     "tests/contract/test_contracts_s01.py": 232,
     "tests/contract/test_contracts_s02.py": 37,
@@ -185,6 +186,7 @@ REAL_SHAPE: dict[str, int] = {
     "tests/security/unit/test_s03_histscan.py": 24,
     "tests/security/unit/test_s04_answers.py": 399,
     "tests/security/unit/test_s04_policy.py": 151,
+    "tests/security/unit/test_scratch_identity.py": 3,
     "tests/security/unit/test_token_clock.py": 16,
 }
 _EP, _IL = "tests/acceptance/test_error_precedence.py", "tests/security/test_input_limits.py"
@@ -311,7 +313,7 @@ def _without(cases, drop: set[str], pad_module: str | None = None):
 
 def test_real_shape_is_the_reviewed_run_and_the_floor_is_defined_once() -> None:
     assert sum(REAL_SHAPE.values()) == cgr.S01_MIN_PASSED  # C1 / SR-35: the floor IS the reviewed count
-    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 68
+    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 69
     assert len(SEC79_ALL) == len(set(SEC79_ALL)) == 14 and len(SEC79_MODULE_REST) + 1 == REAL_SHAPE[_IL]
     refs = cgr.parse_node_refs(EXCL.entries[0].compensating_control)
     assert refs == [f"{_IL}::test_limit_counts_bytes_read", f"{_EP}::test_row1b_413_streaming",
@@ -541,7 +543,7 @@ def _fi_out(tmp_path: Path, cases, summary: str, part: str = "base") -> tuple[in
 
 # The REAL shape of the fi gate run (SR-105): PASSED testcases per module, from the JUnit of the reviewed run
 # (S02_SECURITY_REVIEW §21.1: `129 passed`) plus the 24 testcases of S02-T14 (153);
-# S03 adds 40 (193), and a second part with 95; S04 adds 4 and 6 to these (197, 101), and a third part with 240. Written out here as well, so a change of the pinned map alone fails.
+# S03 adds 40 (193), and a second part with 95; S04 adds 4 and 6 to these (197, 101), and a third part with 295. Written out here as well, so a change of the pinned map alone fails.
 FI_S03_SHAPE: dict[str, int] = {
     "tests/failure_injection/test_s03_activities.py": 12,
     "tests/failure_injection/test_s03_kill.py": 35,
@@ -550,12 +552,15 @@ FI_S03_SHAPE: dict[str, int] = {
     "tests/failure_injection/test_s03_relay.py": 30,
 }
 FI_S04_SHAPE: dict[str, int] = {
-    "tests/failure_injection/test_s04_budget.py": 16,
-    "tests/failure_injection/test_s04_call.py": 20,
-    "tests/failure_injection/test_s04_gateway.py": 21,
-    "tests/failure_injection/test_s04_goal.py": 20,
-    "tests/failure_injection/test_s04_money.py": 54,
+    "tests/failure_injection/test_s04_budget.py": 18,
+    "tests/failure_injection/test_s04_call.py": 21,
+    "tests/failure_injection/test_s04_gateway.py": 28,
+    "tests/failure_injection/test_s04_goal.py": 24,
+    "tests/failure_injection/test_s04_kill.py": 19,
+    "tests/failure_injection/test_s04_money.py": 55,
+    "tests/failure_injection/test_s04_monitor.py": 6,
     "tests/failure_injection/test_s04_plan_cost.py": 35,
+    "tests/failure_injection/test_s04_processes.py": 15,
     "tests/failure_injection/test_s04_schema.py": 74,
 }
 FI_REAL_SHAPE: dict[str, int] = {
@@ -581,7 +586,7 @@ def test_fi_real_shape_is_the_reviewed_run_and_every_module_is_pinned() -> None:
     assert cgr.FI_PARTS == {"base": FI_REAL_SHAPE, "s03": FI_S03_SHAPE, "s04": FI_S04_SHAPE}
     assert sum(FI_REAL_SHAPE.values()) == cgr.FI_MIN_PASSED["base"] == F == 197
     assert sum(FI_S03_SHAPE.values()) == cgr.FI_MIN_PASSED["s03"] == 101
-    assert sum(FI_S04_SHAPE.values()) == cgr.FI_MIN_PASSED["s04"] == 240
+    assert sum(FI_S04_SHAPE.values()) == cgr.FI_MIN_PASSED["s04"] == 295
     assert sorted([*FI_REAL_SHAPE, *FI_S03_SHAPE, *FI_S04_SHAPE]) == FI_MODULES  # exactly the modules on disk, each in one part
     assert {m.rsplit("/", 1)[0] for m in FI_REAL_SHAPE} == set(cgr.S01_IGNORED_DIRS)  # what gate-s01 leaves to gate-fi
 

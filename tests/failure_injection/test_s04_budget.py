@@ -84,6 +84,9 @@ def _logged(cast, response: httpx.Response) -> dict:
 def test_less_than_one_call_left_and_no_new_goal(bench, ledger, window) -> None:
     """N4-19: 410 paise left: accepted. 409: 429 with the end of that window, or of the later one, and nothing is written."""
     names = ("day", "month") if window == "both" else (window,)
+    day_ends, month_ends = ledger.rows(f"SELECT {DAY.format('now()')} + interval '1 day', "
+                                       "(date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata') + interval '1 month') AT TIME ZONE 'Asia/Kolkata'")[0]
+    named = "tenant_day" if window == "day" or (window == "both" and day_ends == month_ends) else "global_month"  # equal: the last day of a month
     with bench.api() as cast:
         ledger.leave(**dict.fromkeys(names, 410))
         assert _post(cast).status_code == 202
@@ -93,7 +96,7 @@ def test_less_than_one_call_left_and_no_new_goal(bench, ledger, window) -> None:
             _closed(refused, max(_until(ledger, n) for n in names))
         record = _logged(cast, refused)
         assert record["reason"] == "spend_cap_reached", "the hook of the tests writes forced_spend_cap_reached"
-        assert record["limit_kind"] == ("tenant_day" if window == "day" else "global_month")
+        assert record["limit_kind"] == named
         other = _post(cast, TB)
         assert other.status_code == (202 if window == "day" else 429), "the day belongs to one tenant, the month to all"
         ledger.leave(**dict.fromkeys(names, 0))
@@ -150,6 +153,7 @@ GRANT USAGE ON SCHEMA qa_clock TO PUBLIC;
 @spend(3)
 @pytest.mark.parametrize("window, end", [("day", datetime(2027, 3, 10, 18, 30, tzinfo=UTC)), ("month", datetime(2027, 2, 28, 18, 30, tzinfo=UTC)),
                                          ("month", datetime(2027, 12, 31, 18, 30, tzinfo=UTC))], ids=["midnight", "end of February", "new year"])
+@spend(6)
 def test_the_door_opens_when_the_window_ends(bench, ledger, window, end) -> None:
     """N4-17, Q-87: a real change of the window in Asia/Kolkata (18:30 UTC) while the API runs. The database of this test is 15 seconds before it."""
     day, month = end - timedelta(days=1), datetime(end.year, end.month, 1, tzinfo=UTC) - timedelta(hours=5, minutes=30)
@@ -172,6 +176,23 @@ def test_the_door_opens_when_the_window_ends(bench, ledger, window, end) -> None
 
 
 @spend(3)
+@pytest.mark.parametrize("today, named", [(datetime(2027, 12, 31, 6, tzinfo=UTC), "tenant_day"), (datetime(2027, 12, 30, 6, tzinfo=UTC), "global_month")],
+                         ids=["last day of a month", "the day before"])
+@spend(6)
+def test_which_window_is_named_when_both_are_closed(bench, ledger, today, named) -> None:
+    """The one that ends later. On the last day of a month in Kolkata both end at the same instant, and then it is the day."""
+    day, new_year = today.replace(hour=18, minute=30) - timedelta(days=1), datetime(2027, 12, 31, 18, 30, tzinfo=UTC)
+    ledger.db.sql(f"INSERT INTO spend_days VALUES ('{TA}', '{day}', 200000); INSERT INTO spend_months VALUES ('2027-11-30 18:30+00', 2500000);")
+    set_at = time.monotonic()
+    ledger.db.sql(_CLOCK.format(shift=(today - datetime.now(UTC)).total_seconds()))
+    ledger.db.sql(f'ALTER DATABASE "{ledger.db.name}" SET search_path = qa_clock, pg_catalog, public;')
+    with bench.api() as cast:
+        refused = _post(cast)
+        _closed(refused, round((new_year - today).total_seconds() - (time.monotonic() - set_at)))
+        assert _logged(cast, refused)["limit_kind"] == named
+
+
+@spend(3)
 def test_the_place_of_the_429_in_the_order_of_checks(bench, ledger) -> None:
     """Q-71: after 401 and 403, before the body is read; also for the replay of a goal that was accepted before."""
     with bench.api() as cast:
@@ -183,9 +204,11 @@ def test_the_place_of_the_429_in_the_order_of_checks(bench, ledger) -> None:
             assert_one_error(_post(cast, TA, "platform_sre"), 403, "forbidden")
             assert_one_error(_post(cast, TA, "agent"), 403, "forbidden")
             _closed(_post(cast, body={"not": "a goal"}), _until(ledger, "day"))
+            _closed(Api(cast.url, cast.token("business_owner", tenant=str(TA))).post_goal({}, new_key(), raw=b"{"), _until(ledger, "day"))
             _closed(_post(cast, body=body, key=key), _until(ledger, "day"))
         ledger.leave(day=410)
         assert _post(cast, body=body, key=key).status_code == 202
+        assert_one_error(Api(cast.url, cast.token("business_owner", tenant=str(TA))).post_goal({}, new_key(), raw=b"{"), 422, "validation_failed")
 
 
 @spend(3)

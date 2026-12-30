@@ -70,6 +70,7 @@ class AgentStage(Stage):
         self.ledger = Ledger(self.db)
         self._folder = tempfile.TemporaryDirectory(prefix="qa-mock-")
         self._logs: list[Path] = []
+        self.moved = 0  # by ``calls_are_lost``
         self.by_the_operator: set[str] = set()  # entries of ``PROBLEMS`` that the test itself has made with SQL
 
     # -- processes ----------------------------------------------------------------------------------
@@ -122,10 +123,13 @@ class AgentStage(Stage):
 
     def calls_are_lost(self, *goals: str) -> None:
         """The agent worker was killed. The 150 s in which its call could still answer are over at once: the operator moves the times of
-        each goal with an open call. Without one nothing changes."""
+        each goal with a lost call, and ``moved`` counts them. Lost is, in the database: ``model_calls.claimed_by`` is ``agent``, its ``outcome``
+        and so its ``answer`` are empty, and ``usage_settlements`` has no row. A call that is answered and not settled yet is not lost: moved
+        often enough, its tool request would be older than 450 s, and by section 7.2 the step would rightly be asked and paid again."""
         for goal in goals:
-            if any(r[2] == "agent" and r[5] is None for r in self.calls(goal)):
+            if any(claimed_by == "agent" and outcome is None and settled is None for _, _, claimed_by, outcome, _, settled, _ in self.calls(goal)):
                 self.ledger.move(uuid.UUID(goal), 151)
+                self.moved += 1
 
     def settled(self, goal: str) -> bool:
         calls = self.calls(goal)

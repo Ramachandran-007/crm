@@ -80,11 +80,12 @@ echo "$name ${STUB_DSNS:-}" >>calls
 [[ "$name" != "${STUB_RED:-}" ]]
 """
 PYTHON = '#!/bin/sh\necho "connect $STUB_DSNS" >>calls\n[ "${STUB_RED:-}" != connect ]\n'
+MIGRATE = '#!/bin/sh\necho "migrate $* $STUB_DSNS" >>calls\necho "$STUB_AT"\n[ "$STUB_AT" != error ]\n'
 
 
 def _make_test(root: Path, *args: str, **env: str) -> tuple[int, str, list[str]]:
     files = {"run": RUN, "venv/python": PYTHON, "venv/pytest": PYTEST, "tests/.venv/bin/pytest": PYTEST, "bin/docker": "#!/bin/sh\n",
-             "infra/local/.env": "", "apps/api/tests/test_a.py": "", "packages/orchestrator/tests/test_a.py": ""}
+             "venv/revenueos-migrate": MIGRATE, "infra/local/.env": "", "apps/api/tests/test_a.py": "", "packages/orchestrator/tests/test_a.py": ""}
     for name, text in files.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text, encoding="utf-8")
@@ -122,6 +123,22 @@ def test_one_red_suite_makes_its_part_red_and_the_others_still_run(tmp_path: Pat
     code, out, calls = _make_test(tmp_path, f"SUITES={suites}", STUB_RED=red)
     assert code != 0 and "FAILED suites: " in out and "passed:" not in out.splitlines()[-1], out
     assert [c.split()[0] for c in calls if c.split()[0] in SUITES] == suites.split()
+
+
+@pytest.mark.parametrize("at", ["", "0004", "error"], ids=["blank", "older", "error"])
+@pytest.mark.parametrize("suites", ["api", "contracts api workers"])
+def test_the_api_suite_alone_needs_a_migrated_database(tmp_path: Path, suites: str, at: str) -> None:
+    """One line and a stop, not one error for each database test."""
+    code, out, calls = _make_test(tmp_path, f"SUITES={suites}", STUB_AT=at)
+    assert code == 2 and calls == ["migrate current migration"] and not (tmp_path / "build").exists(), out
+    said = [line for line in out.splitlines() if line.startswith("make test: STOPPED, nothing was run: ")]  # make shows the recipe too
+    assert len(said) == 1 and "'make migrate STACK=gate DB=test'" in said[0], out
+
+
+@pytest.mark.parametrize(("suites", "at"), [("api", "0005 (head)"), ("persistence api", "")], ids=["migrated", "with persistence"])
+def test_the_api_suite_runs_on_a_migrated_database(tmp_path: Path, suites: str, at: str) -> None:
+    code, out, calls = _make_test(tmp_path, f"SUITES={suites}", STUB_AT=at)
+    assert code == 0 and calls[-1] == "api app,migration" and ("migrate current migration" in calls) is bool(at), out
 
 
 @pytest.mark.parametrize("suites", ["worker", "contracts wokers", "*", "", " "])

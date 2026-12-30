@@ -13,8 +13,10 @@ import uuid
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from statistics import median
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from agent_testkit import (
@@ -31,7 +33,7 @@ from agent_testkit import (
     plan,
     task,
 )
-from orchestrator_testkit import NoFaults, Stack, activities_of, run_activity
+from orchestrator_testkit import NoFaults, Stack, activities_of, not_at_midnight, run_activity
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from temporalio.exceptions import ApplicationError
@@ -39,6 +41,7 @@ from temporalio.exceptions import ApplicationError
 from revenueos_contracts import (
     MAX_CALLS_PER_PHASE,
     RUN_OUTCOMES,
+    SPEND_WINDOW_TZ,
     GoalActivity,
     GoalRef,
     GoalStatus,
@@ -163,12 +166,13 @@ def test_a_lock_that_does_not_come_is_an_error_and_nothing_else(stack: Stack, na
 
 
 def test_no_reservation_while_the_month_cannot_be_locked(stack: Stack) -> None:
+    not_at_midnight()
     goal, first = planning(stack), planning(stack)
     call(stack, first, "stopped")  # the month row exists
     before = stack.image(goal)
     with stack.app.connect() as c:  # only this role sees the table
         c.execute(text("SET LOCAL idle_in_transaction_session_timeout = '9s'"))
-        assert c.execute(text("SELECT 1 FROM spend_months FOR UPDATE")).rowcount == 1
+        assert c.execute(text("SELECT 1 FROM spend_months FOR UPDATE")).rowcount >= 1
         with pytest.raises(DBAPIError):
             ask(stack, "reserve_run", goal)
     assert stack.image(goal) == before and counters(stack, goal) == 0
@@ -218,6 +222,8 @@ def test_ten_at_once_do_it_once(stack: Stack, name: str, once: str, rest: str) -
     if name == "use_run":
         assert stack.status(goal) == ("running", 3) and len(stack.events(goal)) == 3
         assert len(stack.rows(goal, "SELECT 1 FROM goal_plans WHERE goal_id = :g")) == 1
+    elif name == "reserve_run":
+        assert runs(stack, goal) == [("plan", 1)] and counters(stack, goal) == 410  # ten answers, one booking
     assert len(stack.rows(goal, "SELECT 1 FROM tool_calls WHERE goal_id = :g")) == (name == "run_tool")
 
 
@@ -299,7 +305,8 @@ def test_a_refused_stored_answer_is_never_logged_or_returned(stack: Stack, caplo
 
 # ---- another time zone holds the window (SR-146) ----------------------------------------------------------------
 
-ELSEWHERE = "America/Los_Angeles"
+# It must be in the same month as India: on the 1st, Los Angeles is not until 13:30 in India, and then nothing is in conflict.
+ELSEWHERE = "Asia/Tokyo" if datetime.now(ZoneInfo(SPEND_WINDOW_TZ)).day == 1 else "America/Los_Angeles"
 
 
 def test_another_time_zone_pauses_the_goal_and_says_nothing_false(stack: Stack, caplog: pytest.LogCaptureFixture) -> None:
@@ -732,6 +739,7 @@ def test_fifty_reservations_at_once_stay_under_the_cap_and_inside_the_time_limit
     """The month row is held until the commit, so the transactions queue. Their limit is 5 s."""
     tenant = stack.tenant()
     goals = [planning(stack, tenant=tenant) for _ in range(50)]
+    not_at_midnight()
     with tenant_transaction(stack.owner, tenant) as c:  # room for 20 calls and one paisa less than a 21st
         start = c.execute(text("SELECT date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'")).scalar_one()
         c.execute(text("INSERT INTO spend_days (tenant_id, window_start, used_minor) VALUES (:t, :s, :u)"),

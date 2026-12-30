@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = [pytest.mark.ci_check]
+pytestmark = [pytest.mark.ci_check, pytest.mark.S04_SEC_19]
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]

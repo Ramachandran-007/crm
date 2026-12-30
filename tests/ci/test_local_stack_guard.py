@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = [pytest.mark.ci_check, pytest.mark.security]
+
 REPO = Path(__file__).resolve().parents[2]
 LOCAL = Path("infra/local")
 DOCKER = """#!/usr/bin/env bash
@@ -40,8 +42,7 @@ class Copy:
         self.here = self.root / LOCAL
         self.here.mkdir(parents=True)
         for name in ("run-with-env.sh", "stack-folder.sh", "s02-operator.sh", "rotate-local-passwords.sh", "rotate_local_passwords.py",
-                     "test-ports.sh",
-                     "docker-compose.yml", "docker-compose.gate.yml"):
+                     "test-ports.sh", "docker-compose.yml", "docker-compose.gate.yml"):
             shutil.copy(REPO / LOCAL / name, self.here / name)
         shutil.copy(REPO / LOCAL / ".env.example", self.here / ".env")
         shutil.copy(REPO / "Makefile", self.root / "Makefile")

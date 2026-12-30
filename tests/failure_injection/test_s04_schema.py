@@ -507,6 +507,7 @@ def _windows(now: datetime, zone: str) -> tuple[datetime, datetime]:
 
 @sec(16)
 @spend(7)
+@pytest.mark.S04_SPEND_06
 def test_two_time_zones_do_not_double_a_cap(scratch, staged) -> None:
     """Two processes with different REVENUEOS_SPEND_WINDOW_TZ: the second reservation at the same moment is refused by the database, for
     each pair of zones, except where one of them is in the next month already, which has a cap of its own."""
@@ -535,6 +536,7 @@ def test_two_time_zones_do_not_double_a_cap(scratch, staged) -> None:
 
 
 @spend(7)
+@pytest.mark.S04_SPEND_06
 def test_no_zone_gets_two_days_with_one_key(scratch, staged) -> None:
     """The other side of the rule: in every zone, each day and each month of two years, changes of the clock included, has a key of its
     own. The expression is read from the live index."""

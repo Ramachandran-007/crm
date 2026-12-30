@@ -56,6 +56,35 @@ def test_holds_only_what_is_allowed(path: Path) -> None:
     assert problems(path.read_text(encoding="utf-8")) == []
 
 
+def _payload(value: Any) -> dict[str, Any]:
+    raw = value if isinstance(value, bytes) else json.dumps(value).encode()
+    return {"metadata": {"encoding": "anNvbi9wbGFpbg=="}, "data": base64.b64encode(raw).decode()}
+
+
+@pytest.mark.parametrize(("node", "found"), [
+    ({"failure": {"message": "activity_failed", "stackTrace": "File x, line 1"}}, ["a stack trace"]),
+    ({"failure": {"message": "synthetic text"}}, ["a failure with a text of its own"]),
+    ({"lastFailure": {"message": "synthetic text"}}, ["a failure with a text of its own"]),
+    ({"failure": {"message": "activity_failed", "cause": {"message": ""}}}, ["a failure with a cause"]),
+    ({"input": {"payloads": [_payload({"phase": "two words"})]}}, ["a payload with a text"]),
+    ({"input": {"payloads": [_payload({"phase": "x" * 65})]}}, ["a payload with a text"]),
+    ({"result": _payload({"outcome": "used", "amount": 5})}, ["payload fields ['amount']"]),
+    ({"result": _payload("used")}, ["a payload that is neither an object nor a number"]),
+    ({"result": _payload(["used"])}, ["a payload that is neither an object nor a number"]),
+    ({"result": _payload(b" " * 1_024 + b"1")}, ["a payload of more than 1 KB"]),
+    ({"details": _payload({"id": "another-patch", "deprecated": False})}, ["payload fields ['deprecated', 'id']"]),
+    ({"details": _payload({"id": "s04-plan-1", "deprecated": True})}, ["payload fields ['deprecated', 'id']"]),
+    ({"searchAttributes": _payload(["s04-plan-1", "another-patch"])}, ["a payload that is neither an object nor a number"]),
+    ({"failure": {"message": "synthetic text", "cause": {"stackTrace": "x"}}},
+     ["a failure with a cause", "a failure with a text of its own", "a stack trace"]),
+])  # fmt: skip
+def test_the_rules_find_what_is_not_allowed(node: dict[str, Any], found: list[str]) -> None:
+    allowed = [{"failure": {"message": "activity_failed", "stackTrace": ""}}, {"result": _payload({"outcome": "used", "run_no": 1})},
+               {"result": _payload(3)}, {"details": _payload({"id": "s04-plan-1", "deprecated": False})}]  # fmt: skip
+    assert problems(json.dumps({"events": allowed})) == []
+    assert problems(json.dumps({"events": [*allowed, {"attributes": node}]})) == found
+
+
 def test_the_cases_are_what_they_say() -> None:
     def events(case: str) -> list[str]:
         return [e["eventType"].removeprefix("EVENT_TYPE_") for e in json.loads((ROOT / "0.5.0" / f"{case}.json").read_text())["events"]]

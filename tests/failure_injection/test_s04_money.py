@@ -8,11 +8,15 @@ Expected results: S04_PLANNER_DESIGN.md sections 5, 6, 9.3, 9.4, 10 and 11, S01 
 
 from __future__ import annotations
 
+import sys
 import threading
+import time
+import types
 import uuid
 from collections import Counter
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -97,8 +101,8 @@ def test_the_lowest_of_three_limits_decides(ledger, lowest, left) -> None:
         assert answer == PAUSED and ledger.used() == before and ledger.runs(goal) == []
         assert ledger.state(goal) == ("paused_budget", 3, "planning")
         assert ledger.last_event(goal) == ("goal.budget_paused", 3, "planning", "paused_budget", "budget_not_available", "system")
-        payload = ledger.one("SELECT payload::text FROM domain_events WHERE aggregate_id = %s AND aggregate_version = 3", (goal,))
-        assert not any(word in payload for word in ("day", "month", "410", "409", "minor", "cap_name", "limit_kind")), payload
+        payload = ledger.one("SELECT payload FROM domain_events WHERE aggregate_id = %s AND aggregate_version = 3", (goal,))
+        assert payload == {"goal_id": str(goal), "from_status": "planning", "to_status": "paused_budget", "reason_code": "budget_not_available"}
         with ledger.no_effect():
             assert ledger.ask("reserve_run", goal) == {"outcome": "stale"}, "a paused goal reserves nothing"
 
@@ -490,19 +494,55 @@ def test_seven_days_on_database_time(ledger, monkeypatch) -> None:
         assert ledger.ask("expire_budget_pause", due, row_version=2)["outcome"] in ("repeated", "stale")
 
 
-def _clock_a_year_ahead(monkeypatch) -> None:
-    """``time.time`` is what ``datetime.now`` does not use, so both are changed in the modules of the product."""
-    import datetime as real
-    import sys
+@spend(5)
+def test_the_last_second_of_the_seven_days(ledger) -> None:
+    """Q-86 to the second: 1 s before 7 x 24 h the goal is still paused, and at 7 x 24 h it is cancelled. ``now()`` of this database stands still
+    at the chosen moment, for the statements that are sent to it; the machine's clock is the same as ever."""
+    entered = datetime(2027, 3, 1, 12, 0, tzinfo=UTC)
+    goal = ledger.goal()
+    ledger.set_goal(goal, status="paused_budget", interrupted_status="planning", status_entered_at=entered)
+    ledger.db.sql(f'CREATE SCHEMA qa_clock; GRANT USAGE ON SCHEMA qa_clock TO PUBLIC; ALTER DATABASE "{ledger.db.name}" '
+                  "SET search_path = qa_clock, pg_catalog, public;")
+    assert ledger.rows("SELECT rolname FROM pg_roles WHERE rolname LIKE 'revenueos_%%' AND NOT rolsuper AND has_schema_privilege(oid, 'qa_clock', 'CREATE')"
+                       ) == [], "a role of the product could set this clock"
 
-    class Ahead(real.datetime):
+    def at(moment: datetime) -> str:
+        ledger.db.sql(f"CREATE OR REPLACE FUNCTION qa_clock.now() RETURNS timestamptz LANGUAGE sql STABLE AS $$ SELECT '{moment}'::timestamptz $$;")
+        ledger.app.dispose()
+        return ledger.ask("expire_budget_pause", goal, row_version=2)["outcome"]
+
+    end = entered + timedelta(days=7)
+    with ledger.no_effect():
+        assert at(end - timedelta(seconds=1)) == "stale"
+        assert at(end - timedelta(microseconds=1)) == "stale"
+    assert at(end) == "applied" and ledger.state(goal)[:2] == ("cancelled", 3)
+    assert ledger.last_event(goal) == ("goal.budget_expired", 3, "paused_budget", "cancelled", "budget_pause_expired", "system")
+
+
+def _clock_a_year_ahead(monkeypatch) -> None:
+    """``time.time`` is what ``datetime.now`` does not use, so all of them are changed: the module ``time`` for everybody, and ``datetime`` in
+    every module of the product and for whoever imports it from now on."""
+    real, real_datetime, seconds, ns = sys.modules["datetime"], datetime, time.time, time.time_ns
+
+    class AnyDatetime(type):
+        def __instancecheck__(cls, value):  # the product also asks whether a value of the database is a datetime
+            return isinstance(value, real_datetime)
+
+    class Ahead(real_datetime, metaclass=AnyDatetime):
         @classmethod
         def now(cls, tz=None):
-            return super().now(tz) + real.timedelta(days=365)
+            return real_datetime.now(tz) + timedelta(days=365)
 
+    ahead = types.ModuleType("datetime")
+    vars(ahead).update({k: v for k, v in vars(real).items() if k != "datetime"}, datetime=Ahead)
+    changed = {id(real): ahead, id(real_datetime): Ahead}
     for name, module in list(sys.modules.items()):
-        if name.split(".")[0] in ("revenueos_orchestrator", "revenueos_usage", "revenueos_persistence") and hasattr(module, "datetime"):
-            monkeypatch.setattr(module, "datetime", Ahead)
+        if name.startswith("revenueos_") and id(getattr(module, "datetime", None)) in changed:
+            monkeypatch.setattr(module, "datetime", changed[id(module.datetime)])
+    monkeypatch.setitem(sys.modules, "datetime", ahead)
+    monkeypatch.setattr(time, "time", lambda: seconds() + 365 * 86_400)
+    monkeypatch.setattr(time, "time_ns", lambda: ns() + 365 * 86_400 * 10**9)
+    assert __import__("datetime").datetime.now(UTC) - real_datetime.now(UTC) > timedelta(days=364), "vacuous: the clock is the same"
 
 
 # ---------------------------------------------------------------------------

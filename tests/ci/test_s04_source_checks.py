@@ -61,6 +61,7 @@ REFUSED = [
 
 
 @pytest.mark.parametrize("path,line", ALLOWED)
+@pytest.mark.S04_SEC_03
 def test_imports_where_a_package_belongs_pass(tmp_path: Path, path: str, line: str) -> None:
     _tree(tmp_path, WORKFLOW | {path: line + "\n"})
     code, out = _check("imports", tmp_path)
@@ -68,12 +69,14 @@ def test_imports_where_a_package_belongs_pass(tmp_path: Path, path: str, line: s
 
 
 @pytest.mark.parametrize("path,line", REFUSED)
+@pytest.mark.S04_SEC_03
 def test_imports_out_of_place_fail(tmp_path: Path, path: str, line: str) -> None:
     _tree(tmp_path, WORKFLOW | {path: line + "\n"})
     code, out = _check("imports", tmp_path)
     assert code == 1 and f"FINDING {path}:" in out and "may be imported only in" in out, out
 
 
+@pytest.mark.S04_SEC_03
 def test_the_members_that_may_import_a_package_are_those_that_declare_it() -> None:
     text = (HERE / "check_imports.py").read_text(encoding="utf-8")
     rules = dict(re.findall(r'(?m)^    "revenueos_(usage|policy|agents)": \((.+)\),$', text))
@@ -97,6 +100,7 @@ CLEAN = {"uv.lock": LOCK.format("sqlalchemy"), "apps/api/src/a/x.py": "import sq
      ("packages/agents/pyproject.toml", '[project]\nname = "openai"\ndescription = "openai"\ndependencies = ["togetherness==1"]'),
      ("tests/requirements-test.txt", "# openai==1\npytest==9.2.0"), (".venv/lib/openai/x.py", "import openai")],
 )
+@pytest.mark.S04_SEC_01
 def test_model_sdk_what_is_no_library_of_a_provider_passes(tmp_path: Path, path: str, text: str) -> None:
     _tree(tmp_path, CLEAN | {path: text + "\n"})
     code, out = _check("model_sdk", tmp_path)
@@ -104,6 +108,7 @@ def test_model_sdk_what_is_no_library_of_a_provider_passes(tmp_path: Path, path:
 
 
 @pytest.mark.parametrize("name", ["openai", "openai-agents", "anthropic", "google-genai", "mistralai", "langchain_openai", "LiteLLM", "llama.index"])
+@pytest.mark.S04_SEC_01
 def test_model_sdk_in_the_lock_file_fails(tmp_path: Path, name: str) -> None:
     _tree(tmp_path, CLEAN | {"uv.lock": CLEAN["uv.lock"] + LOCK.format(name)})
     code, out = _check("model_sdk", tmp_path)
@@ -118,6 +123,7 @@ def test_model_sdk_in_the_lock_file_fails(tmp_path: Path, name: str) -> None:
      ("pyproject.toml", '[tool.uv]\n\n\nconstraint-dependencies = ["groq<2"]'),
      ("tests/requirements-test.txt", "pytest\n\n\ncohere==5")],
 )
+@pytest.mark.S04_SEC_01
 def test_model_sdk_as_a_requirement_fails(tmp_path: Path, path: str, text: str) -> None:
     _tree(tmp_path, CLEAN | {path: text + "\n"})
     code, out = _check("model_sdk", tmp_path)
@@ -132,6 +138,7 @@ def test_model_sdk_as_a_requirement_fails(tmp_path: Path, path: str, text: str) 
      "import importlib\nimportlib.import_module('openai')", "__import__('ollama')", "from temporalio.contrib import openai_agents",
      "import temporalio.contrib.openai_agents"],
 )
+@pytest.mark.S04_SEC_01
 def test_model_sdk_as_an_import_fails(tmp_path: Path, path: str, line: str) -> None:
     _tree(tmp_path, CLEAN | {path: line + "\n"})
     code, out = _check("model_sdk", tmp_path)
@@ -142,6 +149,7 @@ def test_model_sdk_as_an_import_fails(tmp_path: Path, path: str, line: str) -> N
     "files", [{"uv.lock": ""}, {"apps/api/src/a/x.py": "x = ("}, {"uv.lock": "["}, {"pyproject.toml": "["}, None],
     ids=["no-package", "bad-python", "bad-lock", "bad-pyproject", "no-files"],
 )
+@pytest.mark.S04_SEC_01
 def test_model_sdk_nothing_to_look_at_is_no_pass(tmp_path: Path, files: dict[str, str] | None) -> None:
     _tree(tmp_path, {} if files is None else CLEAN | files)
     assert _check("model_sdk", tmp_path)[0] == 2
@@ -158,6 +166,7 @@ def _caps(root: Path, files: dict[str, str]) -> tuple[int, str]:
     return _check("spend_caps", root)
 
 
+@pytest.mark.S04_SPEND_07
 def test_caps_the_real_module_and_honest_use_pass(tmp_path: Path) -> None:
     init = "packages/contracts/src/revenueos_contracts/__init__.py"
     code, out = _caps(tmp_path, {
@@ -177,6 +186,7 @@ def test_caps_the_real_module_and_honest_use_pass(tmp_path: Path) -> None:
     ("SPEND_CAP_PER_GOAL_MINOR: Final = 50_000", "if True:\n    SPEND_CAP_PER_GOAL_MINOR: Final = 50_000"),
     ("GOAL_MINOR: Final = 50_000", "GOAL_MINOR: Final = 50_000; SPEND_CAP_PER_GOAL_MINOR = 9"),
 ])
+@pytest.mark.S04_SPEND_07
 def test_caps_another_value_fails(tmp_path: Path, old: str, new: str) -> None:
     assert CAPS_TEXT.count(old) == 1, "the module has changed: update this case"
     code, out = _caps(tmp_path, {CAPS: CAPS_TEXT.replace(old, new)})
@@ -188,6 +198,7 @@ def test_caps_another_value_fails(tmp_path: Path, old: str, new: str) -> None:
     "SPEND_CAP_GLOBAL_MONTH_MINOR = 9", "del SPEND_CAP_GLOBAL_MONTH_MINOR", "globals()['SPEND_CAP_PER_GOAL_MINOR'] = 9",
     "spend_cap_per_goal_minor = 9",
 ])
+@pytest.mark.S04_SPEND_07
 def test_caps_set_a_second_time_in_their_module_fails(tmp_path: Path, line: str) -> None:
     code, out = _caps(tmp_path, {CAPS: f"{CAPS_TEXT}\n{line}\n"})
     assert code == 1 and f"FINDING {CAPS}:" in out, out
@@ -204,20 +215,31 @@ def test_caps_set_a_second_time_in_their_module_fails(tmp_path: Path, line: str)
     "spend_caps.__dict__.update(SPEND_CAP_PER_GOAL_MINOR=1)", "f(spend_cap_per_goal_minor=1)", "x = Field(alias='spend_cap_per_goal_minor')",
     "setattr(caps, 'spend_cap_x', 9)",
 ])
+@pytest.mark.S04_SPEND_07
 def test_caps_changed_elsewhere_fails(tmp_path: Path, path: str, line: str) -> None:
     code, out = _caps(tmp_path, {path: line + "\n"})
     assert code == 1 and f"FINDING {path}:" in out, out
 
 
 @pytest.mark.parametrize("route", ["/v1/spend-caps", "/v1/tenants/{tenant_id}/budget", "/v1/caps/{name}", "/v1/spending"])
+@pytest.mark.S04_SPEND_07
 def test_caps_a_route_about_them_fails(tmp_path: Path, route: str) -> None:
     code, out = _caps(tmp_path, {SRC[0]: f'app.put("{route}")(f)\n'})
     assert code == 1 and f"FINDING {SRC[0]}:1: a path of the API" in out, out
 
 
+@pytest.mark.S04_SPEND_07
 def test_caps_nothing_to_look_at_is_no_pass(tmp_path: Path) -> None:
     assert _check("spend_caps", tmp_path)[0] == 2
     assert _caps(tmp_path, {SRC[0]: "x = ("})[0] == 2
+
+
+@pytest.mark.S04_SEC_05
+def test_no_tracing_library_is_installed_that_could_send_anything() -> None:
+    """Q-13. FastAPI brings ``opentelemetry-api``: names without a function, unless an SDK is installed as well. None is, and no exporter."""
+    names = {p["name"] for p in tomllib.loads((REPO / "uv.lock").read_text(encoding="utf-8"))["package"]}
+    assert {n for n in names if "telemetry" in n or "tracing" in n or "otel" in n} == {"opentelemetry-api"}
+    assert not names & {"ddtrace", "langsmith", "langfuse", "logfire", "sentry-sdk", "newrelic", "traceloop-sdk", "arize-phoenix", "jaeger-client"}
 
 
 def test_the_checks_run_in_the_hosted_job() -> None:

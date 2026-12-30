@@ -118,6 +118,7 @@ def _summary(out: str) -> str:
 # ---------------------------------------------------------------------------
 # The repository file
 # ---------------------------------------------------------------------------
+@pytest.mark.S04_SEC_18
 def test_repository_file_lists_exactly_the_three_n5_ids() -> None:
     """The committed file is valid and names exactly the three N5 parametrisations, each with the
     ruling reference, the compensating control (S01-SEC-79, 64 KiB) and the expiry."""
@@ -131,6 +132,7 @@ def test_repository_file_lists_exactly_the_three_n5_ids() -> None:
         assert e.expires == "first non-local deployment or G5, whichever comes first"
 
 
+@pytest.mark.S04_SEC_18
 def test_the_quoted_ruling_is_the_one_in_the_decision_record() -> None:
     """D-67: the file quotes the rule. The quote is the "Rule for the work" cell of the ratified record, word for word."""
     header = " ".join(ln.removeprefix("#").strip() for ln in EXCL_FILE.read_text().splitlines() if ln.startswith("#"))
@@ -366,6 +368,7 @@ def test_duplicate_entry_fails_the_run(tmp_path: Path) -> None:
         "s10-gate-record", "s5-lower-case-gate-record", "unreadable-gate-record", "infra-non-local-dir",
     ],
 )
+@pytest.mark.S04_SEC_18
 def test_non_local_or_expired_invalidates_the_file(tmp_path: Path, env: dict, files: dict, why: str) -> None:
     """A non-local profile, a non-loopback target, or any expiry marker makes the exclusion file INVALID:
     the run fails (exit 4) and N5 is never reported EXCLUDED."""
@@ -374,6 +377,7 @@ def test_non_local_or_expired_invalidates_the_file(tmp_path: Path, env: dict, fi
     assert why in out and "INVALID" in out and "EXCLUDED: 3" not in out, out[-3000:]
 
 
+@pytest.mark.S04_SEC_18
 def test_the_s04_gate_record_does_not_end_the_exclusion(tmp_path: Path) -> None:
     """D-67: the exclusion is valid until the S05 gate record, so with the gate records of S01 to S04 and nothing else the
     three ids are still EXCLUDED (never passed). Same layout as ``s05-gate-record`` above, which fails."""
@@ -404,6 +408,7 @@ def _evidence_problems(tmp_path: Path, *names: str) -> list[str]:
         *((n, "is not plain ASCII") for n in ("\uff33\uff10\uff14_GATE.md", "\u040504_GATE.md")),
     ],
 )
+@pytest.mark.S04_SEC_18
 def test_sr106_gate_record_in_any_spelling_ends_the_exclusion(tmp_path: Path, name: str, why: str) -> None:
     """SR-106: any case, any number of digits; a gate record whose stage cannot be read is refused (fail closed). The S01
     to S04 records beside it do not hide it, and it is the only problem reported."""
@@ -470,6 +475,7 @@ def test_sr108_harmless_names_do_not_end_the_exclusion(tmp_path: Path, name: str
     assert _evidence_problems(tmp_path, "S01_GATE.md", "S02_GATE.md", name) == []
 
 
+@pytest.mark.S04_SEC_18
 def test_sr106_records_up_to_s04_and_other_files_do_not_end_the_exclusion(tmp_path: Path) -> None:
     """Negative control: S00 to S04 in every spelling, G gates before G5, and names that only contain the letters."""
     assert _evidence_problems(
@@ -492,6 +498,7 @@ def test_module_outside_the_run_is_inactive(tmp_path: Path) -> None:
     assert "EXCLUDED: 0" in out and out.count("inactive (module not part of this run)") == 3
 
 
+@pytest.mark.S04_SEC_18
 def test_missing_module_fails_the_run(tmp_path: Path) -> None:
     """An entry whose module file does not exist fails the run (a typo cannot make it silently inactive).
     Control: ``test_module_outside_the_run_is_inactive`` (same layout, module present) exits 0."""

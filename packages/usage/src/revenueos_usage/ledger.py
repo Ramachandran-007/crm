@@ -281,7 +281,9 @@ _LOCK_DAY_SQL: Final = text(
 )
 _LOCK_MONTH_SQL: Final = text("SELECT used_minor FROM spend_months WHERE window_start = :month_start FOR UPDATE")
 # The conflict target is the primary key and nothing else. A process with another time zone would start the same day at another
-# instant: the second unique index of these tables must then refuse the row, not be passed over.
+# instant: the second unique index of these tables must then refuse the row, not be passed over. But that index can refuse a row
+# of our own zone too: ON CONFLICT looks at the primary key first and inserts after that, and another transaction can add the
+# same row in between (SR-151). So a refusal alone says nothing about zones: ``_lock_used`` looks at what is there.
 _ADD_DAY_SQL: Final = text(
     "INSERT INTO spend_days (tenant_id, window_start) VALUES (:tenant_id, :day_start)"
     " ON CONFLICT (tenant_id, window_start) DO NOTHING"
@@ -385,16 +387,31 @@ def _lock_used(conn: Connection, windows: dict[str, Any]) -> tuple[int, int] | N
 
     The day is finished before the month is touched: adding a row locks it too. The savepoint ends before the wait for the
     month, so it costs no time under that lock.
+
+    After a refusal by one of the two indexes everything is undone and the rows are read. PostgreSQL refuses only for a row
+    that is committed, and in READ COMMITTED the next statement sees it. Another start: another zone. Our own start, or no row
+    any more: once more from the beginning. Nobody deletes a counter, so each index can refuse for our own zone only once. The
+    second time is an error, never a pause: the caller rolls back and is tried again.
     """
-    try:
-        with conn.begin_nested():
-            conn.execute(_ADD_DAY_SQL, windows)
-            day = conn.execute(_LOCK_DAY_SQL, windows).scalar_one()
-            conn.execute(_ADD_MONTH_SQL, windows)
-    except IntegrityError as e:
-        if getattr(getattr(e.orig, "diag", None), "constraint_name", None) not in _ONE_ZONE_INDEXES:
-            raise
-        return None
+    refused: set[str] = set()
+    while True:
+        try:
+            with conn.begin_nested():
+                if refused:
+                    _read_used(conn, windows)
+                conn.execute(_ADD_DAY_SQL, windows)
+                day = conn.execute(_LOCK_DAY_SQL, windows).scalar_one()
+                conn.execute(_ADD_MONTH_SQL, windows)
+            break
+        except SpendWindowConflictError:
+            return None
+        except IntegrityError as e:
+            index = getattr(getattr(e.orig, "diag", None), "constraint_name", None)
+            if index not in _ONE_ZONE_INDEXES:
+                raise
+            if index in refused:
+                raise LedgerError("a counter of this window cannot be added") from e
+            refused.add(index)
     return day, conn.execute(_LOCK_MONTH_SQL, windows).scalar_one()
 
 

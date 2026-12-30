@@ -13,13 +13,16 @@ import os
 import secrets
 import subprocess
 import sys
+import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Engine, create_engine, pool, text
 from temporalio.client import Client, WorkflowHandle, WorkflowHistory
@@ -75,6 +78,15 @@ RUNTIME = Runtime(telemetry=TelemetryConfig(logging=None), worker_heartbeat_inte
 def clean_env() -> dict[str, str]:
     """The caller's environment without this project's settings, which may name another stack."""
     return {k: v for k, v in os.environ.items() if not k.startswith(("REVENUEOS_", "COMPOSE_", "POSTGRES_"))}
+
+
+def not_at_midnight() -> None:
+    """The day and the month of the budget end at midnight in India. For a test that sets a counter and then acts on it: if less than
+    a minute is left, wait for the new day."""
+    now = datetime.now(ZoneInfo(SPEND_WINDOW_TZ))
+    left = 86_400 - (now.hour * 3_600 + now.minute * 60 + now.second)
+    if left < 60:
+        time.sleep(left + 1)
 
 
 class NoFaults:

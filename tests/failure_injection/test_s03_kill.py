@@ -235,7 +235,40 @@ def test_w6_a_committed_command_stops_the_next_effect(stage: AgentStage, command
             applied(cast.own.send(goal, command_body("resume", 4)), status="running", version=5)
             stage.wait_planned(goal, timeout=40)
             assert stage.ops(goal) == work()
+            paid = [(r[1], r[5]) for r in stage.calls(goal) if r[0] == "task:1:1"]
+            assert paid == [(1, "measured"), (2, "measured")], "the answer of the refused tool is spent, so the step is asked and paid again"
+            assert _refused_by_a_change(stage) == [[goal, "task:1:1", "1", "goal_not_active"]]
+            _answers_used_once(stage, {})
+            # The control: had the refused run been used all the same, or were there no record of the refusal, it would be seen.
+            run = f"goal_id = '{goal}' AND phase = 'task:1:1'"
+            for wrong, said in (
+                (f"INSERT INTO goal_operations (tenant_id, goal_id, operation_key) VALUES ('{TA}', '{goal}', 'used:task:1:1:1')", "used all the same"),
+                ("INSERT INTO tool_calls (tenant_id, goal_id, phase, run_no, tool, arguments, result) "
+                 f"SELECT tenant_id, goal_id, phase, 1, tool, arguments, result FROM tool_calls WHERE {run}", "used all the same"),
+                (f"DELETE FROM policy_decisions WHERE {run} AND run_no = 1 AND decision_phase = 'pre_dispatch'", "paid or done twice"),
+            ):
+                with pytest.raises(AssertionError, match=said):
+                    _answers_used_once(_Changed(stage, wrong), {})
+            _answers_used_once(stage, {})
     stage.consistent()
+
+
+# The product writes no line for an attempt that finds nothing to do, so this copy of the process says when the held one has left its transaction.
+SAYS_WHEN_THE_HELD_ONE_ENDS = """
+import contextlib, time
+from revenueos_orchestrator.activities import GoalActivities
+real = GoalActivities._transaction
+@contextlib.contextmanager
+def timed(self, name, goal):
+    began = time.monotonic()
+    try:
+        with real(self, name, goal) as opened:
+            yield opened
+    finally:
+        if time.monotonic() - began > 11:  # it slept 12 s; no other attempt may take longer than 10
+            print('{"event":"held_attempt_ended","activity":"%s"}' % name.value, flush=True)
+GoalActivities._transaction = timed
+"""
 
 
 @sec(13)
@@ -252,13 +285,12 @@ def test_a_late_attempt_finds_it_done(stage: AgentStage, activity: str) -> None:
                  "CREATE TRIGGER qa_note BEFORE INSERT ON goal_operations FOR EACH ROW EXECUTE FUNCTION public.qa_note();")
     [goal] = stage.goals_of(TA)
     stage.fleet(RELAY, WORKFLOW, AGENT)
-    held = stage.start(ACTIVITY, **{FAULT: f"{activity}_hold_before_transaction"})
+    held = stage.start(ACTIVITY, change=SAYS_WHEN_THE_HELD_ONE_ENDS, **{FAULT: f"{activity}_hold_before_transaction"})
     until(lambda: stage.temporal.runs(stage.workflow(goal)) and stage.temporal.running(stage.workflow(goal)) == [(activity, 1)],
           30, "the held attempt")
-    since = time.monotonic()
     stage.start(ACTIVITY)
     stage.wait_planned(goal)
-    settle(max(0, since + 14 - time.monotonic()))  # the held attempt has reached its transaction
+    until(lambda: [r["activity"] for r in stage.records(ACTIVITY) if r.get("event") == "held_attempt_ended"] == [activity], 40, "the held attempt has ended")
     assert stage.end(held, how="stop").rc == 0
     tries = {key: int(stage.db.one(f"SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM {name}")) for key, name in counter.items()}
     assert tries == dict.fromkeys(work(), 1) | ({"planning:1": 2} if activity == "start_planning" else {}), tries
@@ -396,7 +428,7 @@ def test_w9_an_outage_quarantines_nothing(stage: AgentStage, what: str) -> None:
                 q = stage.queue().values()
                 assert {(e.published, e.attempts, e.quarantine) for e in q if not e.leased} <= {(False, 0, "")} and len(q) == 5, [vars(e) for e in q]
         event = "db_unavailable" if what == "database" else "temporal_unavailable"
-        pauses = [r["wait_ms"] for r in stage.records(RELAY) if r["event"] == event]
+        pauses = [r["wait_ms"] for r in stage.records(RELAY) if r.get("event") == event]
         assert len(pauses) >= 3 and pauses == sorted(pauses) and all(1000 <= p <= 60_000 for p in pauses), pauses
         stage.wait_planned(*goals, timeout=120)
         _paid_once(stage, *goals)
@@ -443,15 +475,78 @@ def test_w9_an_outage_while_a_worker_starts(stage: AgentStage, worker: str, what
 # ---------------------------------------------------------------------------
 # W8, W11: everything, with 50 goals in 3 tenants
 # ---------------------------------------------------------------------------
-def _answers_used_once(stage: AgentStage, lost: dict[str, set[str]]) -> int:
+def _refused_by_a_change(stage: AgentStage) -> list[list[str]]:
+    """(goal, phase, run_no, reason) of each paid run whose tool was allowed and then refused, because a person or the time came in between.
+    By design sections 5.5 and 7.4 it is spent and no counted attempt, and the step is asked again. What is demanded of each of them: its tool
+    did not run, nothing has used its answer, it is paid by the rule, and it counts for the limit of calls. That limit, like the product's, holds
+    for the calls since the goal's last change of status: across a pause and a resume it is the money and the person who resumes that limit them."""
+    from revenueos_contracts import MAX_CALLS_PER_PHASE, model_cost_minor
+    from revenueos_policy import UNCOUNTED_REASONS
+
+    reasons = ("goal_not_active", "run_not_valid")
+    assert set(reasons) <= {r.value for r in UNCOUNTED_REASONS}
+    key = "tenant_id, goal_id, phase, run_no"
+    rows = stage.db.sql(
+        "SELECT goal_id, phase, run_no, d.reason, s.outcome, s.charged_minor, c.tokens_in, c.tokens_out, "
+        "(SELECT count(*) FROM tool_calls t WHERE (t.tenant_id, t.goal_id, t.phase, t.run_no) = (d.tenant_id, d.goal_id, d.phase, d.run_no)), "
+        "(SELECT count(*) FROM goal_operations o WHERE (o.tenant_id, o.goal_id, o.operation_key) = (d.tenant_id, d.goal_id, 'used:' || d.phase || ':' || d.run_no)), "
+        f"(SELECT count(*) FROM agent_runs r JOIN usage_settlements a USING ({key}) JOIN goals g ON g.id = r.goal_id "
+        "WHERE (r.goal_id, r.phase) = (d.goal_id, d.phase) AND a.outcome <> 'not_started' AND r.created_at >= g.status_entered_at) "
+        f"FROM policy_decisions d JOIN usage_settlements s USING ({key}) JOIN model_calls c USING ({key}) "
+        f"WHERE d.decision_phase = 'pre_dispatch' AND d.decision = 'deny' AND d.reason IN {reasons} ORDER BY 1, 2, 3")
+    for *_, outcome, charged, tokens_in, tokens_out, tools, uses, calls in rows:
+        assert (tools, uses) == ("0", "0"), f"a refused run was used all the same: {rows}"
+        assert outcome == "measured" and int(charged) == model_cost_minor(int(tokens_in), int(tokens_out)), rows
+        assert int(calls) <= MAX_CALLS_PER_PHASE, rows
+    stage.ledger.books()  # the counters of day and month hold these runs too
+    return [r[:4] for r in rows]
+
+
+class _Changed:
+    """The stage, but each question about the whole database is asked after ``statement``, in a transaction that is rolled back."""
+
+    def __init__(self, stage: AgentStage, statement: str) -> None:
+        self._stage, self._statement, self.db = stage, statement, self
+
+    def __getattr__(self, name: str):
+        return getattr(self._stage, name)
+
+    def sql(self, question: str) -> list[list[str]]:
+        return self._stage.db.sql(f"BEGIN; {self._statement}; {question}; ROLLBACK;")
+
+
+def _tell_of(stage: AgentStage, goal: str) -> None:
+    """All that the database knows of the work on one goal: fixed columns, no answer, no arguments and no text. ``calls_are_lost`` moves the times of
+    runs and calls, and never those of events, settlements, decisions, tools and keys, so a run that is older than its goal was moved."""
+    print("== the work on goal", goal, "of", stage.tenant_of(goal), "now", stage.state(goal))
+    for what, columns, table in (
+        ("event", "aggregate_version, event_type, actor_type, payload ->> 'from_status', payload ->> 'reason_code', occurred_at", "domain_events"),
+        ("run", "phase, run_no, estimate_minor, created_at, expires_at, expires_at <= now() AS over", "agent_runs"),
+        ("call", "phase, run_no, claimed_by, outcome, refusal_code, tokens_in, tokens_out, answer ->> 'kind', started_at, finished_at", "model_calls"),
+        ("settlement", "phase, run_no, outcome, charged_minor, created_at", "usage_settlements"),
+        ("decision", "phase, run_no, decision_phase, decision, reason, created_at", "policy_decisions"),
+        ("tool", "phase, run_no, tool, created_at", "tool_calls"),
+        ("key", "operation_key, created_at", "goal_operations"),
+    ):
+        order = {"domain_events": "aggregate_version", "goal_operations": "created_at"}.get(table, "phase, run_no")
+        for row in stage.db.sql(f"SELECT {columns} FROM {table} WHERE {'aggregate_id' if table == 'domain_events' else 'goal_id'} = '{goal}' ORDER BY {order}"):
+            print(" ", what, *(value or "-" for value in row))
+
+
+def _answers_used_once(stage: AgentStage | _Changed, lost: dict[str, set[str]]) -> int:
     """Design section 12.1 for the work on all goals: each phase of a goal was used once and paid once, no tool ran twice, and
     the histories do not tell of more uses than there are keys. ``lost``: goal -> its keys when Temporal lost its histories. Returns the
-    number of uses that were seen in a history."""
-    twice = stage.db.sql(
-        "SELECT goal_id, regexp_replace(operation_key, ':[0-9]+$', '') FROM goal_operations WHERE operation_key ~ '^used:' GROUP BY 1, 2 "
-        "HAVING count(*) > 1 UNION ALL SELECT goal_id, phase FROM usage_settlements WHERE outcome IN ('measured', 'overrun') GROUP BY 1, 2 HAVING "
-        "count(*) > 1 "
-        "UNION ALL SELECT goal_id, phase FROM tool_calls GROUP BY 1, 2 HAVING count(*) > 1")
+    number of uses that were seen in a history. Only a run of ``_refused_by_a_change`` may be paid without being the one of its phase."""
+    changed = _refused_by_a_change(stage)
+    refused = {tuple(r[:3]) for r in changed}
+    paid = Counter((goal, phase) for goal, phase, run_no in stage.db.sql(
+        "SELECT goal_id, phase, run_no FROM usage_settlements WHERE outcome IN ('measured', 'overrun')") if (goal, phase, run_no) not in refused)
+    twice = [["paid", *k] for k, n in paid.items() if n > 1] + stage.db.sql(
+        "SELECT 'used', goal_id, regexp_replace(operation_key, ':[0-9]+$', '') FROM goal_operations WHERE operation_key ~ '^used:' GROUP BY 2, 3 "
+        "HAVING count(*) > 1 UNION ALL SELECT 'tool', goal_id, phase FROM tool_calls GROUP BY 2, 3 HAVING count(*) > 1")
+    print("goals moved by 151 s for a lost call:", stage.moved, "- paid, refused after a change, and asked again:", len(changed), changed)
+    for goal in {goal for _, goal, _ in twice}:
+        _tell_of(stage, goal)
     assert twice == [], f"used, paid or done twice: {twice[:5]}"
     seen = 0
     for goal in {g for (g,) in stage.db.sql("SELECT DISTINCT goal_id FROM goal_operations")}:
@@ -473,6 +568,24 @@ def _only_lost_calls(stage: AgentStage) -> str:
     got = {(r.get("tenant_id", ""), r["count"]) for r in run.records if r.get("finding") == "model_calls_lost"}
     good = kinds(run) <= {"model_calls_lost"} and got == want and run.rc == (FINDINGS if want else CLEAN)
     return "" if good else f"rc {run.rc}, lost calls {lost}, findings {findings(run)}"
+
+
+def _tell_what_waits(stage: AgentStage) -> None:
+    """The monitor names a goal and not the cause. So: each goal in ``paused_budget`` or ``blocked`` with its last events and its calls, the
+    counters, and what the activity worker said about money. Only the fixed words, numbers and IDs, no text of a goal."""
+    print("== goals that wait for a person or for money")
+    for goal, tenant, status in stage.db.sql("SELECT id, tenant_id, status FROM goals WHERE status IN ('paused_budget', 'blocked') ORDER BY created_at"):
+        print(status, goal, "of", tenant)
+        for row in stage.ledger.rows("SELECT aggregate_version, event_type, actor_type, payload ->> 'from_status', payload ->> 'reason_code', "
+                                     "occurred_at::text FROM domain_events WHERE aggregate_id = %s ORDER BY aggregate_version DESC LIMIT 4", (goal,)):
+            print("  event", *row)
+        for row in stage.calls(goal):
+            print("  call", *row)
+    for table in ("spend_days", "spend_months"):
+        print(table, stage.db.sql(f"SELECT * FROM {table} ORDER BY window_start"))
+    for r in stage.records(ACTIVITY):
+        if "limit_kind" in r or r.get("event") == "spend_window_conflict":
+            print("  activity worker", {k: r[k] for k in ("ts", "level", "event", "goal_id", "phase", "run_no", "limit_kind") if k in r})
 
 
 def _command(stage: AgentStage, cast, rng: random.Random, goals: list[str]) -> None:
@@ -557,7 +670,9 @@ def test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated(stage: AgentStage) -> 
         said = ["not asked yet"]
         end = time.monotonic() + 240
         while said[-1]:
-            assert time.monotonic() < end, said[-1]
+            if time.monotonic() >= end:
+                _tell_what_waits(stage)
+                raise AssertionError(said[-1])
             said.append(_only_lost_calls(stage) if stage.delivered() and all(stage.state(g)[0] != "accepted" for g in goals) else "not delivered")
         print("lost calls by customer:", stage.db.sql("SELECT tenant_id, count(*) FROM usage_settlements WHERE outcome = 'unknown' GROUP BY 1"))
     until(lambda: all(stage.planned(g) for g in goals if stage.state(g)[0] in ("planning", "running")), 120, "all the work")
@@ -575,7 +690,10 @@ def test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated(stage: AgentStage) -> 
     # List section 7 rule 9: the output itself is evidence, so it is printed (``-rA`` puts it into the log of the gate). ``Run``
     # refuses a text with a password, a connection string, a token or the marker; ``once`` returns one, the operator's is checked here.
     for label, limits in (("default limits", {}), ("limit 1 s", {MONITOR_LIMIT: 1000})):  # 1 s: every goal is old enough to be missed
-        run = stage.once(MONITOR, rc=CLEAN, **limits)
+        run = stage.once(MONITOR, **limits)
+        if run.rc != CLEAN:
+            _tell_what_waits(stage)
+        assert run.rc == CLEAN, (label, run.rc, findings(run))
         print(f"== monitor --once ({label}): exit code {run.rc}, stdout:\n{run.stdout.rstrip()}")
     held = stage.db.scratch.call("check-events", stage.db.name)
     assert held.returncode == 0  # the operator's own look at held events

@@ -134,6 +134,10 @@ EXCLUDED_ID_RE = re.compile(r"^EXCLUDED (tests/\S+)$")
 #    Then from 3488 to 3598: new module ``test_local_stack_guard.py`` 108; ``test_s03_source_checks.py`` 582 -> 584 (``make worker`` on the stack of
 #    another folder, and the stand-in for run-with-env.sh ends when it does not know a command).
 #    Then from 3598 to 3623: new module ``test_upgrade_local.py`` 25. Counted by collection (3626 - 3 exclusions).
+#    Then from 3623 to 3636: ``test_ci_test_parts.py`` 28 -> 36, ``test_check_migrations_reviewed.py`` 55 -> 58 (0005), ``test_s03_source_checks.py``
+#    584 -> 585 and ``test_s04_source_checks.py`` 164 -> 165 (no library for tracing). Counted by collection (3639 - 3 exclusions).
+#    Then from 3636 to 3639: new module ``test_scratch_identity.py`` 3 (two threads that open checked connections). Counted by collection
+#    (3642 - 3 exclusions).
 # 3. Compensating testcases: S01_COMPENSATING_CASES pins, per test reference, the exact number of PASSED
 #    testcases the Q-98 (SRQ-1) compensating control (S01-SEC-79) must have in the run (SR-36). The
 #    references parsed from every exclusion's ``compensating_control`` must EQUAL the map's keys (an
@@ -209,9 +213,10 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/security/unit/test_s03_histscan.py",
     "tests/security/unit/test_s04_answers.py",
     "tests/security/unit/test_s04_policy.py",
+    "tests/security/unit/test_scratch_identity.py",
     "tests/security/unit/test_token_clock.py",
 )
-S01_MIN_PASSED = 3623
+S01_MIN_PASSED = 3639
 _EP = "tests/acceptance/test_error_precedence.py"
 S01_COMPENSATING_CASES: dict[str, int] = {
     "tests/security/test_input_limits.py::test_limit_counts_bytes_read": 1,
@@ -245,6 +250,11 @@ S01_COMPENSATING_CASES: dict[str, int] = {
 # agent worker: test_s03_kill.py 29 -> 35 (three goals begun under S03, one late attempt and two outages while the agent worker starts), so s03 is 101. The part s04:
 # test_s04_budget.py 16, test_s04_call.py 20, test_s04_gateway.py 21, test_s04_goal.py 20, test_s04_money.py 54,
 # test_s04_plan_cost.py 35 and test_s04_schema.py 74, so 240; together 538.
+# Then the three files that waited for the processes of S04: test_s04_kill.py 19, test_s04_monitor.py 6 and test_s04_processes.py 15; and the
+# gaps of the row map: test_s04_budget.py 16 -> 18 (which window is named), test_s04_call.py 20 -> 21 (the isolation of each transaction),
+# test_s04_goal.py 20 -> 24 (a slow drip, a silent process, the first rows of a day and a month, a plan step done again),
+# test_s04_money.py 54 -> 55 (the last second of the seven days) and test_s04_gateway.py 21 -> 28 (a change after the decision, for both
+# tools). So s04 is 295; together 593 (collected).
 #
 # Not detected: one testcase replaced by another in the same module. That stays with the review (as SR-40).
 # The gate runs in three parts, each on a throwaway stack of its own and as a hosted job of its own: ``base``, ``s03``
@@ -270,16 +280,19 @@ FI_PARTS: dict[str, dict[str, int]] = {
         "tests/failure_injection/test_s03_relay.py": 30,
     },
     "s04": {
-        "tests/failure_injection/test_s04_budget.py": 16,
-        "tests/failure_injection/test_s04_call.py": 20,
-        "tests/failure_injection/test_s04_gateway.py": 21,
-        "tests/failure_injection/test_s04_goal.py": 20,
-        "tests/failure_injection/test_s04_money.py": 54,
+        "tests/failure_injection/test_s04_budget.py": 18,
+        "tests/failure_injection/test_s04_call.py": 21,
+        "tests/failure_injection/test_s04_gateway.py": 28,
+        "tests/failure_injection/test_s04_goal.py": 24,
+        "tests/failure_injection/test_s04_kill.py": 19,
+        "tests/failure_injection/test_s04_money.py": 55,
+        "tests/failure_injection/test_s04_monitor.py": 6,
         "tests/failure_injection/test_s04_plan_cost.py": 35,
+        "tests/failure_injection/test_s04_processes.py": 15,
         "tests/failure_injection/test_s04_schema.py": 74,
     },
 }
-FI_MIN_PASSED: dict[str, int] = {"base": 197, "s03": 101, "s04": 240}  # together 538
+FI_MIN_PASSED: dict[str, int] = {"base": 197, "s03": 101, "s04": 295}  # together 593
 
 # A test node named in an exclusion's ``compensating_control`` (SR-30): ``tests/<path>.py::name`` (a class
 # path ``::Class::name`` and a ``[param]`` suffix are allowed), a bare module ``tests/<path>.py`` (all of

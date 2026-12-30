@@ -25,7 +25,15 @@ from revenueos_contracts import GOAL_CHANGED_SIGNAL, GoalRef, goal_workflow_id
 KEYS = ["plan_accepted:2", "planning:1", "used:plan:1", "used:task:1:2:1", "used:task:2:2:1"]
 EVENTS = ["1:goal.created", "2:goal.planning_started", "3:goal.plan_accepted"]
 CALLS = [("plan", 1, "measured"), *((f"task:{t}:{c}", 1, "measured") for t in (1, 2) for c in (1, 2))]
-NAMES = ("start_planning", "reserve_run", "settle_run", "use_run", "run_tool")
+# What stands in the database before and after the first effect of each activity: the operations, and the number of runs,
+# settlements and tool calls.
+EFFECTS: dict[str, tuple[Any, Any]] = {
+    "start_planning": (([], 0, 0, 0), (["planning:1"], 0, 0, 0)),
+    "reserve_run": ((["planning:1"], 0, 0, 0), (["planning:1"], 1, 0, 0)),
+    "settle_run": ((["planning:1"], 1, 0, 0), (["planning:1"], 1, 1, 0)),
+    "use_run": ((["planning:1"], 1, 1, 0), (KEYS[:3], 1, 1, 0)),
+    "run_tool": ((KEYS[:3], 2, 2, 0), (KEYS[:3], 2, 2, 1)),
+}
 
 
 class Processes:
@@ -77,6 +85,12 @@ def settled(stack: Stack, goal: GoalRef) -> list[tuple[str, int, str]]:
     return [tuple(r) for r in stack.rows(goal, sql)]
 
 
+def effects(stack: Stack, goal: GoalRef) -> tuple[list[str], int, int, int]:
+    ((runs, settlements, tools),) = stack.rows(goal, """SELECT (SELECT count(*) FROM agent_runs WHERE goal_id = :g),
+        (SELECT count(*) FROM usage_settlements WHERE goal_id = :g), (SELECT count(*) FROM tool_calls WHERE goal_id = :g)""")  # fmt: skip
+    return stack.operations(goal), runs, settlements, tools
+
+
 def finished(stack: Stack, goal: GoalRef) -> bool:
     return KEYS[-1] in stack.operations(goal)
 
@@ -94,7 +108,7 @@ def check_done(stack: Stack, goal: GoalRef, calls: list[tuple[str, int, str]] = 
 
 
 @pytest.mark.parametrize("moment", ("before_transaction", "before_commit", "after_commit"))
-@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("name", EFFECTS)
 def test_a_killed_activity_worker_repeats_no_effect(stack: Stack, processes: Processes, name: str, moment: str) -> None:
     async def main() -> None:
         goal = stack.goal()
@@ -104,6 +118,10 @@ def test_a_killed_activity_worker_repeats_no_effect(stack: Stack, processes: Pro
         handle = await stack.start(goal)
         run_id = str((await handle.describe()).run_id)
         await processes.killed(first)
+        before, after = EFFECTS[name]
+        if (name, moment) == ("settle_run", "before_transaction"):  # its first call comes before the planning and finds nothing open
+            before = EFFECTS["start_planning"][0]
+        assert effects(stack, goal) == (after if moment == "after_commit" else before)
         processes.start("activity")
         await until(lambda: finished(stack, goal), 60)
         check_done(stack, goal)
@@ -191,6 +209,7 @@ def test_a_killed_workflow_worker_starts_no_second_call(stack: Stack, processes:
         processes.start("agent")
         processes.start("activity", f"{name}_slow")
         handle = await stack.start(goal)
+        run_id = str((await handle.describe()).run_id)
         reached = {"reserve_run": "planning:1", "use_run": "planning:1", "run_tool": "used:plan:1"}[name]
         await until(lambda: reached in stack.operations(goal))
         await asyncio.sleep(2)
@@ -200,6 +219,7 @@ def test_a_killed_workflow_worker_starts_no_second_call(stack: Stack, processes:
         processes.start("workflow")
         await until(lambda: finished(stack, goal), 90)
         check_done(stack, goal)
+        assert set((await attempts(stack, handle, run_id)).values()) == {1}  # no activity, the calls included, was begun again
         assert (await handle.describe()).close_time is None
 
     asyncio.run(main())
@@ -253,12 +273,16 @@ def test_a_killed_server_keeps_the_run_and_a_lost_volume_repeats_nothing(stack: 
         for kind in ("workflow", "activity", "agent"):
             processes.start(kind)
         handle = await stack.start(goal)
+        run_id = (await handle.describe()).run_id
         await until(lambda: "used:plan:1" in stack.operations(goal))
         stack.compose("kill", "temporal")
         stack.compose("up", "-d", "--wait", "temporal")
         handle = (await stack.client()).get_workflow_handle(handle.id)
         await until(lambda: finished(stack, goal), 90)
         check_done(stack, goal)
+        # The same run, or one that continues it as new (the test server suggests that after 200 events).
+        begun = (await handle.fetch_history()).events[0].workflow_execution_started_event_attributes
+        assert begun.first_execution_run_id == run_id
 
         before = stack.image(goal)
         stack.compose("rm", "--stop", "--force", "temporal")

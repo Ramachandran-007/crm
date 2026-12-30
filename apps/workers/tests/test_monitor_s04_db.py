@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import uuid
 from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import pytest
 from sqlalchemy import text
@@ -303,6 +305,51 @@ def test_a_budget_pause_without_a_state_to_go_back_to_is_a_finding(stack: Stack)
         looking.close()
         c.rollback()
     assert {k for k, bad in seen.items() if bad} == {("paused_budget", b) for b in (None, "accepted", "blocked", "paused")}
+
+
+STATE_RULES = tuple(f"goals_interrupted_status_{name}" for name in ("origin", "presence", "values"))
+
+
+@contextmanager
+def without_the_state_rules(stack: Stack) -> Iterator[None]:
+    """The throwaway database without the three constraints. The other tests use it too, so they come back with the same words."""
+    read = "SELECT conname, pg_get_constraintdef(oid) AS rule FROM pg_constraint WHERE conrelid = 'goals'::regclass AND conname = ANY(:n)"
+
+    def rules() -> dict[str, str]:
+        return {r.conname: r.rule for r in stack.rows(read, n=list(STATE_RULES))}
+
+    before = rules()
+    assert set(before) == set(STATE_RULES)
+    try:
+        with stack.engines["owner"].begin() as c:
+            for name in before:
+                c.execute(text(f"ALTER TABLE goals DROP CONSTRAINT {name}"))
+        yield
+    finally:
+        stack.empty()
+        with stack.engines["owner"].begin() as c:
+            for name, rule in before.items():
+                c.exec_driver_sql(f"ALTER TABLE goals DROP CONSTRAINT IF EXISTS {name}, ADD CONSTRAINT {name} {rule}")
+        assert rules() == before
+
+
+def test_the_monitor_reports_a_budget_pause_without_a_state_to_go_back_to(quiet: Stack) -> None:
+    """The report itself, by the real program and its own role, on stored rows."""
+    active, suspended = quiet.tenant(), quiet.tenant("suspended")
+    with without_the_state_rules(quiet):
+        made: dict[tuple[str, str | None], uuid.UUID] = {}
+        for status in ("paused_budget", "paused"):
+            for before in (None, "accepted", "blocked", "paused", "planning", "running"):
+                tenant = suspended if before == "blocked" else active
+                made[status, before] = gid = served(quiet, tenant)
+                with tenant_transaction(quiet.engines["owner"], tenant) as c:
+                    c.execute(
+                        text("UPDATE goals SET status = :s, interrupted_status = :b, status_entered_at = now() WHERE id = :g"),
+                        {"s": status, "b": before, "g": gid},
+                    )
+        run = once(quiet)
+        bad = [made["paused_budget", before] for before in (None, "accepted", "blocked", "paused")]
+        assert (run.code, said(run)) == (FINDINGS, of("budget_pause_state_invalid", *bad))
 
 
 # -- the whole round -----------------------------------------------------------------------------------------------------

@@ -9,21 +9,25 @@ permissions, histories and outputs after every test. Expected results: S04_PLANN
 from __future__ import annotations
 
 import json
+import os
+import signal
+import time
 from collections import Counter
 from collections.abc import Iterator
 
 import pytest
 
-from revenueos_testlib import Api
+from revenueos_testlib import Api, new_key, valid_goal_body
 from security import _s04_hostile as h
-from security._relay import MARKER
+from security._relay import KILLED, MARKER
 from security._s02 import applied, command_body, create_goal
-from security._s03 import ACTIVITY, CLEAN, MONITOR, READ_INTERVAL, findings, settle
-from security._s04_stage import S04_ENV, AgentStage
+from security._s03 import ACTIVITY, CLEAN, FAULT, MONITOR, PARK, READ_INTERVAL, RELAY, TC, WORKFLOW, findings, settle
+from security._s04_stage import AGENT, S04_ENV, AgentStage
 from security._scratch import TA, TB
 from security._temporal import until
 
 pytestmark = [pytest.mark.security, pytest.mark.failure_injection, pytest.mark.requires_env(*S04_ENV)]
+HEARTBEAT = 4  # temporalio.api.enums.v1.TimeoutType
 DEFAULT_PHASES = ["plan", "task:1:1", "task:1:2", "task:2:1", "task:2:2"]
 
 
@@ -44,6 +48,10 @@ def stage(relay_cluster, relay_template, temporal) -> Iterator[AgentStage]:
         s.close()
 
 
+def _sent(words: list[str], requests: list[dict]) -> list[str]:
+    return [w[:24] for w in words if any(w in json.dumps(r) for r in requests)]
+
+
 def _tools(stage: AgentStage, goal: str) -> list[tuple]:
     return stage.ledger.rows("SELECT phase, tool FROM tool_calls WHERE goal_id = %s ORDER BY phase", (goal,))
 
@@ -60,7 +68,14 @@ def test_two_customers_two_plans_and_nothing_mixed(stage) -> None:
     the text of a goal is only in ``data`` of its own planning call, never in instructions, never for a specialist."""
     with stage.api() as cast:
         texts = {t: f"{MARKER} plan of {n}" for t, n in ((TA, "one"), (TB, "two"))}
-        goals = {t: create_goal(cast.url, cast.token("business_owner", tenant=str(t)), text) for t, text in texts.items()}
+        canaries, goals = [], {}
+        for t, text in texts.items():  # what the goal does not hold, but its request did
+            person, key = f"qa-canary-person-{t}", f"qa-canary-key-{new_key()}"
+            token = cast.token("business_owner", tenant=str(t), sub=person)
+            created = Api(cast.url, token).post_goal(valid_goal_body(text), key)
+            assert created.status_code == 202, created.text[:300]
+            goals[t], canaries = str(created.json()["goal_id"]), [*canaries, person, key, *token.split(".")]
+            assert stage.db.one(f"SELECT requested_by FROM goals WHERE id = '{goals[t]}'") == person, "vacuous: the person is not in the goal"
         stage.all()
         stage.wait_done(*goals.values())
     for goal in goals.values():
@@ -75,8 +90,75 @@ def test_two_customers_two_plans_and_nothing_mixed(stage) -> None:
     assert all(MARKER not in r["instructions"] for r in asked) and all(sum(t in r["data"] for t in texts.values()) == 1 for r in with_text)
     ids = [str(i) for i in (TA, TB, *goals.values())]
     assert not [r["agent"] for r in asked if any(i in json.dumps(r) for i in ids)], "an ID was sent to the model"
+    assert _sent(canaries, asked) == [], "a person, a key or a token was sent to the model"
     settle(3)
     assert len(stage.asked()) == len(asked), "a goal whose tasks are done asks no more"
+    # The control: an adapter that has them in one request. The same search names each of them.
+    stage.end_all(AGENT, how="stop")
+    stage.agent(change="import dataclasses, revenueos_agents.mock as k; real = k.MockModelAdapter.run; k.MockModelAdapter.run = lambda self, r: "
+                       f"real(self, dataclasses.replace(r, data=r.data + {' '.join(canaries)!r}) if r.agent == 'revenue_director' else r)")
+    stage.wait_done(*stage.goals_of(TA))
+    assert len(canaries) == 10 and _sent(canaries, stage.asked()[len(asked):]) == [c[:24] for c in canaries], "vacuous: the search does not find them"
+
+
+# An index of the test, whose value takes half a second, in front of the keys of the two counters (PostgreSQL fills the indexes in the order of
+# their OIDs). So half a second passes between the look for a row of this day and the entry of the new one, and everybody who comes in this
+# time finds nothing and enters a row too. The sequences count the attempts, also those that are rolled back.
+_FIRST_ROWS_MEET = """
+CREATE SCHEMA qa_meet; GRANT USAGE ON SCHEMA qa_meet TO PUBLIC;
+CREATE SEQUENCE qa_meet.spend_days; CREATE SEQUENCE qa_meet.spend_months;
+CREATE FUNCTION qa_meet.slowly(name text, start timestamptz) RETURNS int LANGUAGE plpgsql IMMUTABLE SECURITY DEFINER SET search_path = pg_catalog AS
+  $$ BEGIN PERFORM nextval(('qa_meet.' || name)::regclass); PERFORM pg_sleep(0.5); RETURN 1; END $$;
+DO $$ DECLARE t text; pk text; zone text; BEGIN
+  FOREACH t IN ARRAY ARRAY['spend_days', 'spend_months'] LOOP
+    SELECT pg_get_constraintdef(oid) INTO STRICT pk FROM pg_constraint WHERE conrelid = t::regclass AND conname = t || '_pkey';
+    SELECT pg_get_indexdef((t || '_one_zone')::regclass) INTO STRICT zone;
+    EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', t, t || '_pkey'); EXECUTE format('DROP INDEX %I', t || '_one_zone');
+    EXECUTE format('CREATE INDEX %I ON %I (qa_meet.slowly(%L, window_start))', 'qa_' || t, t, t);
+    EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I %s', t, t || '_pkey', pk); EXECUTE zone;
+  END LOOP; END $$;
+"""
+
+
+@sec(16)
+@spend(2)
+def test_many_first_calls_at_the_same_moment(stage) -> None:
+    """Twelve goals of three customers start together on a day and in a month without a row. There is money for all of them, so none may
+    pause: the first bookings of a window wait for each other, and none of them is taken for a conflict (SR-151)."""
+    stage.tenant(TC)
+    stage.fleet(RELAY, ACTIVITY, AGENT)
+    goals = stage.goals_of(*[TA, TB, TC] * 4)
+    until(lambda: stage.delivered() and all(any(r.get("event") == "startup" for r in stage.records(n)) for n in (ACTIVITY, AGENT)), 60, "ready")
+    stage.db.sql(_FIRST_ROWS_MEET)  # not before: at its start a process compares these indexes with the catalog
+    stage.start(WORKFLOW)  # it has no database, and without it no goal begins
+
+    def paused() -> list[tuple]:
+        return stage.ledger.rows("SELECT aggregate_id, payload ->> 'reason_code' FROM domain_events WHERE event_type = 'goal.budget_paused'")
+
+    until(lambda: paused() or all(stage.state(g)[0] == "running" and stage.tasks_done(g) for g in goals), 120, "all the work")
+    said = [r.get("limit_kind", r["event"]) for r in stage.records(ACTIVITY) if "limit_kind" in r or r.get("event") == "spend_window_conflict"]
+    assert (paused(), said) == ([], []), "a goal pauses, although there is money"
+    for table in ("spend_days", "spend_months"):
+        rows, attempts = (int(stage.db.one(q)) for q in (f"SELECT count(*) FROM {table}", f"SELECT last_value FROM qa_meet.{table}"))
+        assert attempts > rows, f"vacuous: no two first bookings met in {table}"
+    assert all(stage.state(g) == ("running", 3) for g in goals) and len(stage.asked()) == 60
+
+
+@sec(9)
+def test_a_plan_is_stored_once_even_if_the_step_is_done_again(stage) -> None:
+    """The activity worker dies right after it has stored the plan, so Temporal asks for the same ``use_run`` a second time. It finds nothing
+    to do: one row, and its number is 1."""
+    goal, = stage.goals_of(TA)
+    stage.fleet(RELAY, WORKFLOW, AGENT)
+    assert stage.end(stage.start(ACTIVITY, **{FAULT: "use_run_kill_after_commit"})).rc == KILLED
+    plans = "SELECT plan_no, md5(plan::text), created_at::text FROM goal_plans WHERE goal_id = %s"
+    stored = stage.ledger.rows(plans, (goal,))
+    assert [r[0] for r in stored] == [1] and stage.state(goal) == ("running", 3)
+    stage.start(ACTIVITY)
+    stage.wait_done(goal)
+    first = next((seen, answer["outcome"]) for name, _, seen, answer in stage.temporal.activities(stage.workflow(goal)) if name == "use_run" and answer)
+    assert first[0] > 1 and first[1] == "nothing_due", first
+    assert stage.ledger.rows(plans, (goal,)) == stored and stage.events(goal).count("goal.plan_accepted") == 1
 
 
 @sec(5)
@@ -111,6 +193,9 @@ def test_two_unusable_plans_then_a_person_is_needed(stage, script) -> None:
         assert stage.db.one(f"SELECT count(*) FROM goal_plans WHERE goal_id = '{goal}'") == "0" and _tools(stage, goal) == []
         settle(3)
         assert len(stage.asked()) == 2
+        said = [(r["goal_id"], r["phase"], r["run_no"], r["outcome"]) for r in stage.records(AGENT) if r.get("finding") == "model_answer_refused"]
+        assert said == [(goal, "plan", 1, "invalid"), (goal, "plan", 2, "invalid")], said  # the goal's text (MARKER): in ``Run``, for every output
+        assert {r["reason_code"] for r in stage.records(AGENT) if r.get("finding")} == {r[4] for r in stage.calls(goal)}, "the code of the stored call"
         applied(cast.own.send(goal, command_body("cancel", 3)), status="cancelled", version=4)
 
 
@@ -148,6 +233,57 @@ def test_a_failing_model_is_asked_twice(stage, script) -> None:
     assert stage.ledger.last_event(goal)[4] == "model_not_available"
     assert [(r[3], r[4], r[5], r[6]) for r in stage.calls(goal)] == [("invalid", "model_error", "unknown", 410)] * 2
     assert stage.ledger.used() == (820, 820) and len(stage.asked()) == 2
+
+
+@sec(10)
+def test_a_model_that_answers_byte_by_byte(stage) -> None:
+    """(b), a slow drip: our own timer ends each of the two calls, although something always comes. Here it is 3 s; by default 120 s."""
+    goal, = stage.goals_of(TA)
+    stage.fleet(RELAY, WORKFLOW, ACTIVITY)
+    stage.agent("drip", change="import revenueos_agents.call_model as c; c.CallModel.__init__.__kwdefaults__['call_seconds'] = 3.0")
+    assert stage.wait(goal, "blocked", "failed") == ("blocked", 3)
+    assert stage.ledger.last_event(goal)[4] == "model_not_available"
+    assert [(r[3], r[4], r[5], r[6]) for r in stage.calls(goal)] == [("invalid", "model_timeout", "unknown", 410)] * 2
+    assert stage.ledger.used() == (820, 820) and len(stage.asked()) == 2
+    assert stage.db.one("SELECT count(*) FROM model_calls WHERE answer IS NOT NULL") == "0", "a part of an answer was kept"
+
+
+@sec(10)
+def test_an_agent_process_that_is_alive_but_silent(stage) -> None:
+    """(c), S03-SEC-64: the process is stopped by the kernel (SIGSTOP) in the middle of a call. Its connections stay open and it sends no
+    heartbeat, so Temporal gives it up after 20 s. The money stays reserved and nothing is asked again until the 150 s of the call are over. Then
+    another process goes on, and the answer that the first one has when it wakes up is not used."""
+    goal, = stage.goals_of(TA)
+    stage.fleet(RELAY, ACTIVITY)
+    stage.start(WORKFLOW, **{READ_INTERVAL: 5_000, PARK: 2_000})
+    silent = stage.agent("slow/plan")
+    until(stage.asked, 30, "the model works")
+
+    def given_up() -> list:
+        return [e.activity_task_timed_out_event_attributes.failure.timeout_failure_info.timeout_type
+                for e in stage.temporal.history(stage.workflow(goal)) if e.HasField("activity_task_timed_out_event_attributes")]
+
+    os.kill(silent.popen.pid, signal.SIGSTOP)
+    try:
+        since = time.monotonic()
+        until(given_up, 60, "Temporal gives the call up")
+        assert given_up() == [HEARTBEAT] and 13 < time.monotonic() - since < 40, (given_up(), time.monotonic() - since)
+        assert silent.popen.poll() is None, "vacuous: the process has ended"
+        stage.agent()
+        settle(8)
+        assert stage.claimed(goal) and len(stage.calls(goal)) == len(stage.asked()) == 1, "asked again while the first call could still answer"
+        stage.calls_are_lost(goal)
+        # The server may hand a call to the open question of the silent process. Such a call is never claimed, costs nothing and is made again.
+        stage.wait_done(goal, timeout=240)
+        calls = stage.calls(goal)
+        assert calls[0][:2] == ("plan", 1) and calls[0][3] is None and calls[0][5:] == ("unknown", 410)
+        assert [r[0] for r in calls if r[5] == "measured"] == DEFAULT_PHASES and {r[5] for r in calls[1:]} <= {"measured", "not_started"}
+        assert len(stage.asked()) == 6
+    finally:
+        os.kill(silent.popen.pid, signal.SIGCONT)
+    until(lambda: [r for r in stage.records(AGENT) if r["level"] == "ERROR" and r.get("event") == "call_model"], 30, "the late answer is refused")
+    assert stage.calls(goal) == calls and stage.ledger.plans(goal) == 1
+    assert stage.end(silent, how="stop").rc == CLEAN
 
 
 # ---------------------------------------------------------------------------

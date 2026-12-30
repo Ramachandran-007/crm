@@ -3876,3 +3876,232 @@ For the S04 gate:
 - The hosted run of the pushed head, read whole under 25.2 and 45.4, which also closes SR-151.
 
 The human approval on GitHub is the owner's, and nothing here replaces it.
+
+## 48. Rule 6 on the final copy, the rows, SR-151, run 52819153227 and the fourth commit (2026-12-30)
+
+This section closes the open points of 47.6 and rules on the fourth commit. Results are mine unless the text names another agent.
+
+### 48.1 Where the repeats ran
+
+- **Copy:** my own copy `ad24/final/last-rev` of `last` (1e0df8d, last.all.sha256 d097d69d…).
+  - `verify.sh` said "ok" before and after each series on `last`.
+  - For 48.6 I applied QA's patch to this copy and took it out afterwards.
+- **Stacks:**
+  - The FI runs used my own FI stack `revenueos-fi-rev`.
+  - The package suites used their own throwaway stacks `revenueos-s04a6-*`, which are gone: 0 containers, 0 volumes.
+- **Harness:** `s03review/mut/bin/runrev.py` applied each mutation and restored the file, then checked its hash. The logs are in `s03review/mut/runs-rev/`; each log hash below is its first 8 hex characters.
+- **Fault runs:** none in the main tree. `tests/failure_injection/record.jsonl` was removed after every series.
+- **Control of unchanged code:**
+  - The red tests below are green in the hosted run on `4d4a557` (48.4), whose product files equal `last` (47.1).
+  - The package files have a control of my own: agents `test_call_model_db.py` 188 passed, orchestrator `test_plan_money_db.py` 39 passed (54fca5a0).
+
+### 48.2 The repeats on `last`, and what survived
+
+**Red, as they should be:**
+
+| Mutation | Result | Log |
+|---|---|---|
+| 03a a transaction during the call | 1 failed | 73f1606d |
+| 03b the DSN in the context | 1 failed | d8f52df6 |
+| 04a the whole goal row | 1 failed | 30d55bf8 |
+| 04b the goal text to the specialist | 1 failed | 9192cae4 |
+| 05c-fi a second patch name | 1 error, HISTSCAN: "a marker that is not the one of a patch" | ae0c6426 |
+| 10c a stop charged zero | 1 failed | dea33fd7 |
+| 10d settle at once | 1 failed | 8220e058 |
+| 10e stop on a Temporal cancel | 1 failed | a182f253 |
+| 10f a reservation for a closed goal | 1 failed | f4f599ba |
+| 12b the task not bound | 1 failed | 70fa165b |
+| 12e no record on allow | 1 failed | 8cacc66c |
+| 13a the tenant not locked | 1 failed | d3824821 |
+| 13b no `pre_dispatch` for one tool (green on `0cc604e`) | 1 failed | ba196dc5 |
+| 13b2 no `pre_dispatch` for the other tool | 1 failed | a85b6808 |
+| 16 no counter locks | 1 failed | 112e3a8c |
+| S01a a call without a claim | 1 failed | f54fc236 |
+| S01b an `unknown` run released | 1 failed | c531e35f |
+| S02a clamp | 1 failed | 68dfc847 |
+| S02b `<` for `<=` | 1 failed | b3183bfa |
+| S03a 422 before 429 (green on `0cc604e`) | 1 failed | f03fe0f2 |
+| S03a2 validation before 429 | 1 failed | 92731369 |
+| S03b the cap name in the details | 1 failed | 2cad2a85 |
+| S04c the agent resumes past all guards | 1 failed | 465aac59 |
+| S05 the worker clock (green on `0cc604e`) | 1 failed | 26997cc2 |
+| S05b the worker clock, imported | 1 failed | 5e006371 |
+| S06 the UTC day | 1 failed | bd3be257 |
+| 18a end at S06 | 16 failed | 25db7c25 |
+| 18b end at S04 | 61 failed | c3fe471a |
+| 01d an SDK in `uv.lock` | `check_model_sdk` 1 finding | 0de68aae |
+| 01a an adapter by a variable (`REVENUEOS_MODEL_` taken out of the refused prefixes) | 7 failed: the provider-setting test for all six processes, and the settings test | f7be9448 |
+| 01e the record setting accepted in profile `local` | 1 failed: `test_the_settings_of_the_mock_are_for_the_profile_test_only` | 97b8e6fd |
+| SPEND-01 monitor: `cost_overrun` taken out | 1 failed | cf21afe3 |
+| SPEND-04 monitor: `budget_pause_overdue` taken out | 1 failed | c6088bd3 |
+| SPEND-04 resume after the 7 days (the `due` branch removed) | 1 failed | d824baad |
+
+**Green in the first FI run, and what followed:**
+
+- **10b, the periodic heartbeat removed** (`call_model.py` line 326). It was green on `test_s04_call.py`, `test_s04_goal.py` and `test_s04_kill.py`, each whole: 64 passed (ff1b3838).
+  - The silent test stops the process so early that the start heartbeat covers it.
+  - `len(beats) >= 4` was met by two calls times two fixed beats.
+  - This was the one real gap of the series. QA's fourth commit closes it (48.6).
+- **09b, a second plan row: equivalent.** It was green, with 4 passed (ad38c63e).
+  - What stops the second row is `next_step` under the goal lock. A plan is due only while the status is `planning`, and storing the plan leaves `planning` in the same transaction.
+  - QA's test shows the repeated `use_run` getting `nothing_due`.
+  - **Correction:** in a message to the coordinator I had put this down to the operation key. The key is a second guard behind the status check. 17b below shows that the key is tested in its own right.
+- **17b, the plan stored without its key.** Green on `test_s04_kill.py` whole: 19 passed (c5318a76).
+  - The code was reached: it is on the path of every accepted plan. That file read no keys.
+  - Red in the tests that read the key (`test_s04_plan_cost.py` and `test_s03_kill.py::test_a_late_attempt_finds_it_done`), 10 failed (eb0874c4). Also red in `packages/orchestrator/tests/test_plan_money_db.py`, 6 failed (5f5808d2).
+  - Not a gap.
+- **05a, the prompt in two extra log fields.** Green on row 05's FI tests and `test_s04_processes.py` whole: 18 passed (a8db50f8).
+  - The code was reached on every call. The workers' formatter (`jsonlog.py`) writes only `LOG_FIELDS`, so the text never reached an output. That is the product's control, and at the output the mutation is equivalent.
+  - Red before the formatter: `test_call_model_db.py::test_no_text_gets_out`, 5 failed (801bca8f).
+  - The forms that pass the formatter are red as well:
+
+| Form | FI | agents |
+|---|---|---|
+| 05a2, the prompt in `msg` | 3 failed and 4 errors, SINKS "an output holds … the marker" (5acaf9bc) | 7 failed (0b3f8e4f) |
+| 05a3, the prompt in the allowed field `finding` | 4 failed and 4 errors (e6772248) | 7 failed (762cdcee) |
+
+  - Not a gap.
+
+**What survived on `last`:** 10b, which the fourth commit closes, and 09b, which is equivalent.
+
+**Not run by me:**
+- 10b against `apps/workers/tests/test_frozen_stop_db.py` (QA's new goal test decides it, 48.6);
+- 01a and 01e in the workers suite (the FI tests start the real processes);
+- a whole FI s04 run with QA's final files (48.6).
+
+### 48.3 The rows
+
+- **Row 01: accepted.**
+  - (a) the adapter by a variable is red (01a);
+  - (b) the SDK in the lock is red (01d), as were the import and the outbound call earlier (01b, 01c, 47.2);
+  - (c) is `test_a_full_planning_run_connects_to_nothing_else`, green in the hosted S04 run;
+  - (d) the record setting in profile `local` is red at the refusal (01e).
+- **Row 04: accepted.** 04a and 04b are red. The planted control with ten values is in the hosted green run.
+- **Row 05: accepted.**
+  - "No tracing" holds (46.3).
+  - The prompt in the log is red in every form that reaches an output, and before the formatter.
+  - 05c-fi is red.
+  - "The answer as the activity's result" is covered by `test_temporal_holds_ids_and_codes_only` and HISTSCAN, green in the hosted run.
+- **Row 10: accepted on the fourth commit.** 10c, 10d, 10e and 10f are red. The heartbeat part is red against QA's new files (48.6).
+- **Row 13: accepted.** 13a, 13b and 13b2 are red. "The state read outside the transaction" is 03a, which is red.
+- **Row 17: accepted.**
+  - The kills at each point are in the hosted S04 run, which has 19 kill tests.
+  - "Store the plan without its operation key" is red (17b, 48.2 and 48.6).
+  - "Release the reservation in a `finally`" is S01b, an `unknown` run released, which is red.
+- **SPEND-03: accepted.** S03a, S03a2 and S03b are red.
+- **SPEND-05: accepted.** S05 and S05b are red.
+- **SPEND-01 and SPEND-04, the monitor parts: met.** Both findings are red when taken out. The resume after the 7 days is red.
+
+### 48.4 Hosted run 52819153227 on 4d4a557
+
+Read whole under 25.2 and 45.4.
+
+**The run:** event `workflow_dispatch`, branch `claude/loving-feynman-dqvv4d`, head `4d4a557ee434e5f4dc92132618b3181a3d2dde23`. All 13 jobs are success. The logs are in `scratchpad/hosted3/`.
+
+**The gate jobs:**
+
+| Job | Result |
+|---|---|
+| S03 gate (163500163417, log e4c2c811) | 101 collected, 101 passed in 34:37 (activities 12, kill 35, monitor 8, processes 16, relay 30). `check-gate-report` OK with 0 skipped and 0 excluded; `probe_roles_remaining=0`; the stack removed; RESULT PASS |
+| S04 gate (163500163576, log a028b0a7) | 295 passed in 30:09, every module at its pin. Check OK, teardown complete, PASS |
+| gate-s01 | 3639 passed, exactly the 3 exclusions; PASS |
+| FI base | 197; PASS |
+| A-07 | 14; PASS |
+
+**The suites:**
+
+| Suite | Passed | Superuser audit |
+|---|---|---|
+| workers | 469 | 0 violations |
+| orchestrator | 473 | 0 violations |
+| agents part | usage 236, policy 258, agents 396; the QA suite in dev mode 2758, with 1477 skipped (gate mode is gate-s01) | 0 violations |
+| database | contracts 2695, persistence 705, api 1286 | 0 violations |
+
+**The rest:** the CI-rows job passed 1804. The secret scan, the dependency audit and the digest-pinned job are success.
+
+### 48.5 SR-151 closed, and W8/W11
+
+**SR-151 is closed.**
+- The fix (`ledger.py` a8c50761…, `test_ledger_first_row_db.py` 38f32256…) is in `4d4a557`.
+- The hosted usage suite is green with 236.
+- The S03 gate is green, with W8/W11 among the 35 kill tests.
+- My own checks are in 47.4.
+- The low note "a test that pins READ COMMITTED" stays.
+
+**W8/W11: the conditions of 47.5 are met.**
+- W8/W11 is green in the hosted S03 gate.
+- QA's ten repeats on a copy of `last` are all green (`qa_s04/evidence/ten2.out` 7f79038c…, with each log hashed there). One run was excused under case 1: repeat 2, `task:1:1`, `goal_not_active`. These ten are QA's runs.
+- The three unproven reds stay unproven.
+
+**The late `use_run` mutation** is red 3 of 3 with the product's own 12 s hold (QA, `mutp_21.log` 98584be5…). QA's earlier green came from a 25 s hold of its own. What ends an attempt at 25 s stays a low note.
+
+### 48.6 The fourth commit and its pins
+
+**The patch.** QA's `handover4c/fourth_c.patch` (047f372e…, `files.sha256` fb8baf8f…) touches seven test files and no product file.
+- I compared the lists myself: against `fourth_b` (7c5afe63…, `files.sha256` a044944f…), only `test_s04_call.py` differs, 4fb744a2… → f17a5531…. That change adds paths to the prompt-and-answer test; the number of tests is the same.
+- The `fourth_b` folder is gone. I had applied `fourth_b` to my copy, so the b files were what I ran first. I then built `fourth_c`'s `test_s04_call.py` from the main tree's file and the patch's hunk, checked that it hashes to f17a5531…, and ran the call file again.
+- At the start of the c runs, all seven files in my copy matched `fourth_c`'s `files.sha256`.
+
+**My runs against the final files** (FI stack `revenueos-fi-rev`; the mutations on `last`'s product):
+
+| Run | Files | Result | Log |
+|---|---|---|---|
+| control, no mutation | call (c) whole | 22 passed | 00a688b6 |
+| 10b, no periodic heartbeat | call (c) whole | 1 failed: `test_only_an_orderly_stop_ends_a_call_from_outside`, "cancel: heartbeats while the model worked: [1, 1, 1]" | 15bb9823 |
+| 10b | goal, call (b) and kill, each whole | 2 failed, 67 passed: `test_a_living_agent_may_work_longer_than_the_heartbeat_limit` ("not within 60 s: the long call has its settlement") and the call test above | 0970bb6b |
+| 05a, the prompt in fields that the formatter drops | `test_s04_call.py::test_no_log_record_holds_the_prompt_or_the_answer` (c) | 1 failed | 2678ddb4 |
+| 05a3, the prompt in `finding` | the same test (c) | 1 failed | 88258a41 |
+| 05a | the call test (b) and `test_no_log_line_holds_a_text_at_any_level` (three cases) | 4 failed: the records hold `asked` | 622ee023 |
+| 17b, the plan without its key | kill whole and `test_a_plan_that_is_looked_at_again_stops_at_its_key` | 17 failed, 3 passed: 16 kill tests (operation keys after the kill) and the new plan_cost test | c31cec8f |
+
+- Goal, kill, plan_cost and processes are the same in b and c, so their runs above count for c.
+- QA's whole runs on the final files are QA's: call 22 (`next4_call.log` 7ed889d1…), goal 28, kill 19, plan_cost 36 and processes 15. So are QA's further mutations: the prompt at DEBUG, an error's text in a field, the key ignored, no heartbeat limit, and the record lying anywhere (`next3_mut.txt` to `next6_mut.txt`).
+- QA reports that one of them was green at first, "an error's text in a field", and that it added the missing case. That change is the b → c difference.
+- I did not run a whole FI s04 run with the final files. The hosted S04 job of the new head is that run (48.7).
+
+**Rulings**
+- **10b is closed.** Both new checks turn red when the periodic heartbeat is taken out. Row 10 is accepted (48.3).
+- **The cases for 17b and 05a in the failure-injection files** are not owed for a gap, because the other suites caught both (48.2). They are accepted as a strengthening. The plan_cost test reaches the key by putting the goal back to `planning` and patching `next_step`. Its docstring says that the product stops earlier, at `next_step`.
+- **The settings test** now puts the record file in `/var/tmp`, outside `gettempdir()`, and checks that nothing is left behind. This closes the low note of 47.1. `/var/tmp` is hard-coded; a runner without it would make the test error, which fails closed.
+- **The known limit** is named in the files: the records of libraries, whose text the formatter withholds.
+
+**Pins: approved for `fourth_c`.**
+- test_s04_goal.py 24 → 28, test_s04_call.py 21 → 22, test_s04_plan_cost.py 35 → 36.
+- kill 19 and processes 15 unchanged.
+- s04 is 295 + 4 + 1 + 1 = 301. Base 197 and s03 101 are unchanged, so together 599. S01 3639 is unchanged.
+- `check_gate_report.py` (c3525998…) and `FI_S04_SHAPE` in `test_gate_report.py` (caea9d3d…) agree, and so does the sum assertion.
+- The pins count only through the hosted S04 job of the new head, showing exactly these module counts.
+- My approval of 296/594 (to ad24 and the coordinator) has lapsed.
+
+**The commit text** (`scratchpad/fourth_msg.txt`), checked against my runs. I sent these corrections to the coordinator:
+1. "One turned no crash test red" is too narrow. 10b turned no failure-injection test red in test_s04_call, test_s04_goal and test_s04_kill, each whole.
+2. "20" needs its unit: "20 s".
+3. 17b was caught by other failure-injection tests and by the orchestrator suite. 05a was caught by the agents suite, before the formatter. Both are now red in the failure-injection files too (above).
+
+I checked the final text once more (`fourth_msg.txt`, sha256 b6246e68…). Items 1 to 3 are in it, and each of its sentences agrees with my runs in this section.
+
+**Teardown.**
+- My copy is back on `last`. The seven files were restored from the main tree, and all matched their earlier hashes (`s03review/mut/pre4.sha256`).
+- `verify.sh` says "ok".
+- `revenueos-fi-rev` is down: 0 containers, 0 volumes, and no `s04a6` stack is left.
+- There is no `record.jsonl`.
+
+### 48.7 What still counts for the new head
+
+The fourth commit changes seven test files and no product file.
+- My runs of 48.2 count for the new head where their test files are unchanged. 05a, 10b and 17b were run again against the new files (48.6).
+- Hosted run 52819153227 counts for every job whose files the commit leaves alone: S03, gate-s01, FI base, A-07, the suites, the secret scan and the audit.
+- The S04 gate and the CI-rows job count only from the hosted run of the new head. That run must show 301, with goal 28, call 22 and plan_cost 36.
+- ad24's local runs on `last` and `4d4a557` (47.1) count as before, except FI s04.
+- The verdict for the gate comes after the hosted run of the new head, read whole. The human approval on GitHub is the owner's, and nothing here replaces it.
+
+### 48.8 What stays open
+
+- The hosted run of the fourth commit's head, read whole.
+- The low notes:
+  - READ COMMITTED (SR-151);
+  - what ends an attempt at 25 s;
+  - `/var/tmp` hard-coded in the settings test (it fails closed);
+  - QA's `next3_mut.txt` was empty when I first read it; QA's later list names it with 5339aa19…;
+  - SR-152 stays low;
+  - N1, N2, N4, N5 and N8 are not re-checked (47.4).

@@ -43,8 +43,8 @@ def env(stack: Stack, command: str, **overrides: str | None) -> dict[str, str]:
     return clean_env() | {k: v for k, v in (values | overrides).items() if v is not None}
 
 
-def start(stack: Stack, command: str, *args: str, **overrides: str | None) -> subprocess.Popen[str]:
-    code = f"from revenueos_workers.commands import {command}; raise SystemExit({command}())"
+def start(stack: Stack, command: str, *args: str, before: str = "", **overrides: str | None) -> subprocess.Popen[str]:
+    code = f"{before}\nfrom revenueos_workers.commands import {command}; raise SystemExit({command}())"
     return subprocess.Popen(
         [sys.executable, "-c", code, *args],
         env=env(stack, command, **overrides), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -252,6 +252,37 @@ def test_it_stops_at_once_while_it_waits_for_temporal(stack: Stack, command: str
     assert run.records[-1]["event"] == "stop"
 
 
+# A worker's first question to the server is held for 3 s, so that the server can go away before it.
+HELD = "import time, temporalio.worker as w; make = w.Worker.__init__; w.Worker.__init__ = lambda *a, **k: (make(*a, **k), print('{}', flush=True), time.sleep(3))[0]"
+OTHER_NAMESPACE = "import revenueos_workers.temporal_client as t; t.NAMESPACE = 'nobody'"
+
+
+@pytest.mark.parametrize("command", COMMANDS)
+def test_it_stops_at_once_while_its_first_question_has_no_answer(quiet: Stack, command: str) -> None:
+    process = start(quiet, command, before=HELD)
+    assert process.stdout is not None
+    while process.stdout.readline() != "{}\n":
+        assert process.poll() is None
+    quiet.compose("pause", "temporal")
+    try:
+        time.sleep(5)
+        assert process.poll() is None
+        since = time.monotonic()
+        run = stop(quiet, process)
+        took = time.monotonic() - since
+    finally:
+        quiet.compose("unpause", "temporal")
+    assert (run.code, run.err) == (0, "") and took < 5, took
+    assert [r["event"] for r in run.records] == ["stop"]  # never "connected"
+
+
+@pytest.mark.parametrize("command", COMMANDS)
+def test_a_first_question_that_is_refused_ends_the_process(quiet: Stack, command: str) -> None:
+    run = quiet.finish(start(quiet, command, before=OTHER_NAMESPACE))
+    assert (run.code, run.err) == (1, "") and not run.of("temporal")
+    assert (run.records[-1]["event"], run.records[-1]["exc_type"]) == ("stop", "RuntimeError")
+
+
 def answers(stack: Stack) -> bool:
     async def count(c: Client) -> int:
         return (await c.count_workflows()).count
@@ -263,8 +294,14 @@ def answers(stack: Stack) -> bool:
 
 
 # -- the activity worker and its transactions --------------------------------------------------------------
-def open_transactions(stack: Stack) -> int:
-    sql = "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'revenueos-activity-worker' AND state = 'idle in transaction'"
+def effects_open(stack: Stack) -> int:
+    """Transactions that wait after they have inserted their operation key. Without the last condition this would also count the
+    short read of the goal, which comes between two effects."""
+    sql = """
+        SELECT count(*) FROM pg_stat_activity
+         WHERE application_name = 'revenueos-activity-worker' AND state = 'idle in transaction'
+           AND query LIKE '%INSERT INTO goal_operations%'
+    """
     with stack.engines["app"].connect() as c:  # a role sees the state of its own sessions
         return int(c.execute(text(sql)).scalar_one())
 
@@ -274,7 +311,7 @@ def test_a_stop_lets_the_running_transaction_end(quiet: Stack) -> None:
         slow = start(quiet, "activity_worker", REVENUEOS_FAULT_INJECT="synthetic_step_slow")
         _, goal = new_goal(quiet)
         wait_until(lambda: operations(quiet, goal) == ["planning:1"], 40)
-        wait_until(lambda: open_transactions(quiet) == 1)  # step 1 holds it open for 2 s
+        wait_until(lambda: effects_open(quiet) == 1)  # step 1 holds it open for 2 s
         run = stop(quiet, slow)
         assert (run.code, run.err) == (0, "") and operations(quiet, goal) == ["planning:1", "step:1"]
 

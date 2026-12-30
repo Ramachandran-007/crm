@@ -518,10 +518,10 @@ def _fi_out(tmp_path: Path, cases, summary: str, part: str = "base") -> tuple[in
 
 # The REAL shape of the fi gate run (SR-105): PASSED testcases per module, from the JUnit of the reviewed run
 # (S02_SECURITY_REVIEW §21.1: `129 passed`) plus the 24 testcases of S02-T14 (153);
-# S03 adds 40 (193), and a second part with 93. Written out here as well, so a change of the pinned map alone fails.
+# S03 adds 40 (193), and a second part with 95. Written out here as well, so a change of the pinned map alone fails.
 FI_S03_SHAPE: dict[str, int] = {
     "tests/failure_injection/test_s03_activities.py": 12,
-    "tests/failure_injection/test_s03_kill.py": 27,
+    "tests/failure_injection/test_s03_kill.py": 29,
     "tests/failure_injection/test_s03_monitor.py": 8,
     "tests/failure_injection/test_s03_processes.py": 16,
     "tests/failure_injection/test_s03_relay.py": 30,
@@ -548,7 +548,7 @@ F = len(FI_GOOD)
 def test_fi_real_shape_is_the_reviewed_run_and_every_module_is_pinned() -> None:
     assert cgr.FI_PARTS == {"base": FI_REAL_SHAPE, "s03": FI_S03_SHAPE}
     assert sum(FI_REAL_SHAPE.values()) == cgr.FI_MIN_PASSED["base"] == F == 193
-    assert sum(FI_S03_SHAPE.values()) == cgr.FI_MIN_PASSED["s03"] == 93
+    assert sum(FI_S03_SHAPE.values()) == cgr.FI_MIN_PASSED["s03"] == 95
     assert sorted([*FI_REAL_SHAPE, *FI_S03_SHAPE]) == FI_MODULES  # exactly the modules on disk, each in one part
     assert {m.rsplit("/", 1)[0] for m in FI_REAL_SHAPE} == set(cgr.S01_IGNORED_DIRS)  # what gate-s01 leaves to gate-fi
 
@@ -635,11 +635,11 @@ FI_S03_GOOD = [(f"{m}::test_shape_{i}", "passed", "") for m, n in FI_S03_SHAPE.i
 
 
 def test_fi_a_run_counts_for_its_own_part_only(tmp_path: Path) -> None:
-    assert _fi_out(tmp_path, FI_S03_GOOD, "93 passed", "s03") == (0, [])
+    assert _fi_out(tmp_path, FI_S03_GOOD, "95 passed", "s03") == (0, [])
     rc, fails = _fi_out(tmp_path, FI_GOOD, f"{F} passed", "s03")
     assert rc == 1 and sum("has 0 PASSED" in f for f in fails) == 5 and sum("is not in part s03" in f for f in fails) == 9
-    rc, fails = _fi_out(tmp_path, FI_S03_GOOD, "93 passed")
-    assert rc == 1 and sum("has 0 PASSED" in f for f in fails) == 9 and "93 passed < FI_MIN_PASSED 193" in fails[-1]
+    rc, fails = _fi_out(tmp_path, FI_S03_GOOD, "95 passed")
+    assert rc == 1 and sum("has 0 PASSED" in f for f in fails) == 9 and "95 passed < FI_MIN_PASSED 193" in fails[-1]
 
 
 @pytest.mark.parametrize("part", ["base", "s03"])

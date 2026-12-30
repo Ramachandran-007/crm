@@ -314,6 +314,38 @@ def test_w9_an_outage_quarantines_nothing(stage: Stage, what: str) -> None:
     stage.match()
 
 
+# The SDK's worker first asks the server for the namespace. This holds each start for 3 s before that question.
+HELD_START = """
+import time, temporalio.worker as w
+make = w.Worker.__init__
+def held(self, *args, **options):
+    make(self, *args, **options)
+    print('{"event":"startup","mode":"held"}', flush=True)
+    time.sleep(3)
+w.Worker.__init__ = held
+"""
+
+
+@sec(32)
+@pytest.mark.parametrize(("worker", "what", "seconds"), [(ACTIVITY, "frozen", 40), (WORKFLOW, "killed", 20)])
+def test_w9_an_outage_while_a_worker_starts(stage: Stage, worker: str, what: str, seconds: int) -> None:
+    """The server goes away after the worker has connected and before its first question is answered. The SDK gives up after 30 s
+    (frozen) or about 10 s (killed) and ends its worker; the process must wait and go on by itself."""
+    [goal] = stage.goals_of(TA)
+    stage.once(RELAY, rc=0)
+    stage.start(WORKFLOW if worker == ACTIVITY else ACTIVITY)
+    starting = stage.start(worker, change=HELD_START)
+    starting.wait_for('"held"')
+    with stage.temporal.stopped(what):
+        settle(seconds)
+        assert starting.popen.poll() is None, f"the {worker} has ended by itself: {starting.read('out')[-300:]}"
+    stage.wait_planned(goal)
+    run = stage.end(starting, how="stop")
+    said = [r.get("error_code") or r["outcome"] for r in run.of("temporal")]
+    assert run.rc == 0 and said == ["temporal_not_connected", "connected"], (run.rc, said)
+    stage.consistent()
+
+
 # ---------------------------------------------------------------------------
 # W8, W11: everything, with 50 goals in 3 tenants
 # ---------------------------------------------------------------------------

@@ -29,6 +29,7 @@ EFFECTS = {"start_planning": {"row_version": 1}, "synthetic_step": {"step": 1}, 
 # state -> interrupted_status, which the schema asks for in three of them
 STATES = {"accepted": None, "planning": None, "awaiting_approval": None, "running": None, "completed": None, "failed": None,
           "cancelled": None, "paused": "planning", "paused_budget": "planning", "blocked": "planning"}
+ENDED_BY_DEADLINE = ("accepted", "planning", "paused", "running", "blocked")  # D-56; the last two with D-65 (S04)
 KEEP_REFUSED = """
 import contextlib, revenueos_orchestrator.activities as a
 real = a.tenant_transaction
@@ -200,14 +201,14 @@ def test_only_an_open_goal_fails_and_only_by_its_deadline(stage: Stage) -> None:
     goals = _in_every_state(stage)
     stage.start(ACTIVITY)
     with stage.no_effect():
-        for status in ("accepted", "planning", "paused"):
+        for status in ENDED_BY_DEADLINE:
             assert _outcome(_ask(stage, goals[status], "fail_goal", row_version=1)) == "stale", (status, "before its deadline")
     for goal in goals.values():
         stage.set_goal(goal, deadline="-1 second")
     for status, goal in goals.items():
         before = stage.image()
         answer = _outcome(_ask(stage, goal, "fail_goal", row_version=1))
-        if status not in ("accepted", "planning", "paused"):
+        if status not in ENDED_BY_DEADLINE:
             assert (answer, stage.image()) == ("stale", before), status
             continue
         assert (answer, stage.state(goal), stage.ops(goal)) == ("applied", ("failed", 2), ["failed:1"]), status

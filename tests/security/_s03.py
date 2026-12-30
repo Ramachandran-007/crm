@@ -234,7 +234,43 @@ class Stage(Bench):
         return self.state(goal)[0] == "planning" and set(STEPS) <= set(self.ops(goal))
 
     def wait_planned(self, *goals: str, timeout: float = 60) -> None:
-        until(lambda: all(self.planned(g) for g in goals), timeout, "every goal in planning with three steps")
+        try:
+            until(lambda: all(self.planned(g) for g in goals), timeout, "every goal in planning with three steps")
+        except AssertionError as exc:
+            raise AssertionError(f"{exc}\n{self.why_not_planned(*goals)}") from None
+
+    def why_not_planned(self, *goals: str) -> str:
+        """For a failure message: IDs, states, times and exit codes, never content. Each fact is read for itself, so that one that
+        cannot be read does not hide the others."""
+        def pending(goal: str) -> Any:
+            async def read(c: Any) -> Any:
+                d = (await c.get_workflow_handle(self.workflow(goal)).describe()).raw_description
+                task = d.pending_workflow_task
+                return ([(a.activity_type.name, a.state, a.attempt) for a in d.pending_activities],
+                        (task.state, task.attempt) if d.HasField("pending_workflow_task") else None)
+            return self.temporal.call(read, 10)
+
+        def end(process: Process) -> Any:
+            lines = process.read("out").splitlines()
+            return process.popen.poll(), lines[-2:], process.read("err")[-200:]
+
+        facts: list[tuple[str, Any]] = [(f"{n} (exit code, None = running; last lines)", lambda p=p: end(p)) for n, p in self.running]
+        for g in goals:
+            facts += [(f"goal {g}", lambda g=g: (self.state(g), self.ops(g))), (f"its open activities and workflow task {g}", lambda g=g: pending(g))]
+        facts += [("outbox: goal, version, attempts, lease, next attempt, published", lambda: self.db.sql(
+                      "SELECT aggregate_id, aggregate_version, attempts, claimed_until, next_attempt_at, published_at FROM outbox_events ORDER BY occurred_at")),
+                  ("pollers", lambda: self.temporal.cli("task-queue", "describe", "--task-queue", "goal_control")),
+                  ("now", lambda: self.db.one("SELECT now()"))]
+        out = []
+        for what, read in facts:
+            try:
+                out.append(f"{what}: {read()}")
+            except Exception as exc:  # noqa: BLE001 (this only explains a failure)
+                out.append(f"{what}: not readable ({type(exc).__name__})")
+        text = "\n".join(out)
+        for secret in (*self.secrets, MARKER):
+            text = text.replace(secret, "***")
+        return text
 
     def delivered(self) -> bool:
         return self.db.one("SELECT count(*) FROM outbox_events WHERE published_at IS NULL") == "0"

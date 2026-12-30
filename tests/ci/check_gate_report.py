@@ -214,7 +214,7 @@ S01_COMPENSATING_CASES: dict[str, int] = {
 # S02-T14 closes the gaps of the row map with 24 more: processes 29 -> 33, relay_delivery 15 -> 18,
 # scratch_cluster 48 -> 65, so 5 + 16 + 132 = 153 (collected; the run on the commit is in the S02 gate record).
 # S03: the new module test_s03_schema.py with 39 and one kill point more in relay_crash (16 -> 17): 153 + 40 = 193.
-# Then the five modules of the real S03 processes: 12 + 27 + 8 + 16 + 30 = 93, so 193 + 93 = 286.
+# Then the five modules of the real S03 processes: 12 + 29 + 8 + 16 + 30 = 95, so 193 + 95 = 288.
 #
 # Not detected: one testcase replaced by another in the same module. That stays with the review (as SR-40).
 # The gate runs in two parts, each on a throwaway stack of its own and as a hosted job of its own: ``base`` and ``s03``
@@ -233,13 +233,13 @@ FI_PARTS: dict[str, dict[str, int]] = {
     },
     "s03": {
         "tests/failure_injection/test_s03_activities.py": 12,
-        "tests/failure_injection/test_s03_kill.py": 27,
+        "tests/failure_injection/test_s03_kill.py": 29,
         "tests/failure_injection/test_s03_monitor.py": 8,
         "tests/failure_injection/test_s03_processes.py": 16,
         "tests/failure_injection/test_s03_relay.py": 30,
     },
 }
-FI_MIN_PASSED: dict[str, int] = {"base": 193, "s03": 93}  # together 286
+FI_MIN_PASSED: dict[str, int] = {"base": 193, "s03": 95}  # together 288
 
 # A test node named in an exclusion's ``compensating_control`` (SR-30): ``tests/<path>.py::name`` (a class
 # path ``::Class::name`` and a ``[param]`` suffix are allowed), a bare module ``tests/<path>.py`` (all of

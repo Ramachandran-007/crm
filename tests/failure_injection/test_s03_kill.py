@@ -136,29 +136,101 @@ def test_w4_the_server_comes_back_with_its_data(stage: AgentStage) -> None:
 
 @sec(40)
 def test_w4b_the_server_loses_everything(stage: AgentStage) -> None:
-    """W4b: every open goal gets exactly one workflow from the monitor, and nothing that was done is done again."""
+    """W4b: every open goal gets exactly one workflow from the monitor, and nothing that was done is done again. The relay has delivered every
+    event before the loss; the next test is the other case."""
     goals = stage.goals_of(TA, TB, TA)
     stage.fleet(RELAY, WORKFLOW, AGENT)
     stage.start(ACTIVITY, **SLOW)
     for goal in goals:
         _first_step(stage, goal)
+    until(stage.delivered, 20, "every event is delivered")  # the plan is the last one of a goal, so no other event can follow
     stage.end_all()
     stage.lose_everything()
     before = {g: stage.ops(g) for g in goals}
+    assert any(len(done) < len(work()) for done in before.values()), "vacuous: all the work was over before the loss"
     assert stage.temporal.open_workflows() == {}
     assert stage.once(MONITOR, rc=CLEAN).records, "default limits: these goals are younger than 5 minutes"
     assert stage.temporal.open_workflows() == {}
-    report = stage.once(MONITOR, rc=FINDINGS, **{MONITOR_LIMIT: 10})
-    assert {(f, i) for f, i in findings(report) if f == "missing_workflow"} == {("missing_workflow", g) for g in goals}
+    assert _goals_without(_round(stage)) == set(goals), _what_it_saw(stage)
+    _goes_on_after_the_loss(stage, before)
+
+
+# The relay dies in the moment before it tells Temporal of the plan of a goal that is not one of these; the event is claimed, not delivered.
+DIES_BEFORE_THE_LAST_EVENT = """
+import os, signal
+from revenueos_workers.relay import Relay
+real = Relay._deliver
+def deliver(self, claim):
+    if claim.aggregate_version == 3 and str(claim.aggregate_id) not in {others!r}:
+        os.kill(os.getpid(), signal.SIGKILL)
+    real(self, claim)
+Relay._deliver = deliver
+"""
+
+
+@sec(40)
+def test_w4b_a_goal_with_a_waiting_event_is_left_to_the_relay(stage: AgentStage) -> None:
+    """W4b in the worst order: the relay dies before it delivers the last event of one goal, then the server loses everything. The monitor
+    leaves out exactly that goal, however often it runs, because its event still comes, and it reports that event. When the relay is back, that
+    goal has its workflow too: one for every goal, whoever started it, and nothing that was done is done again."""
+    others = stage.goals_of(TA, TB)
+    doomed = stage.start(RELAY, change=DIES_BEFORE_THE_LAST_EVENT.format(others=others))
+    stage.fleet(WORKFLOW, AGENT)
+    stage.start(ACTIVITY, **SLOW)
+    for goal in others:
+        _first_step(stage, goal)
+    until(stage.delivered, 20, "every event of the first two goals is delivered")
+    [late] = stage.goals_of(TA)
+    assert stage.end(doomed).rc == KILLED
+    stage.end_all()
+    stage.lose_everything()
+    before = {g: stage.ops(g) for g in (*others, late)}
+    assert USED[0] in before[late] and len(before[late]) < len(work()), "vacuous: killed at another moment"
+    assert _waiting(stage) == [(late, 3)], _what_it_saw(stage)
+    for without in (set(others), set()):
+        found = _round(stage)
+        assert _goals_without(found) == without, _what_it_saw(stage)
+        assert found["waiting_too_long", stage.event_of(late, 3)] == 1, _what_it_saw(stage)
+    assert set(stage.temporal.open_workflows()) == {stage.workflow(g) for g in others}
+    stage.end_leases()
+    stage.once(RELAY, rc=0)
+    assert stage.delivered(), _what_it_saw(stage)
+    _goes_on_after_the_loss(stage, before)
+
+
+def _waiting(stage: AgentStage) -> list[tuple[str, int]]:
+    return [(e.goal, e.version) for e in stage.queue().values() if not e.published]
+
+
+def _round(stage: AgentStage) -> Counter:
+    """What the monitor finds in one round for which every goal is old enough."""
+    run = stage.once(MONITOR, rc=FINDINGS, **{MONITOR_LIMIT: 10})
+    print("monitor:", dict(findings(run)))
+    return findings(run)
+
+
+def _goals_without(found: Counter) -> set[str]:
+    """The goals that had no workflow; the monitor reports them when it starts one."""
+    return {goal for finding, goal in found if finding == "missing_workflow"}
+
+
+def _what_it_saw(stage: AgentStage) -> str:
+    """For a failure message: a goal is left out while one of its events waits. The findings of each round are printed above."""
+    return f"events that are not published (goal, version): {_waiting(stage)}, open workflows: {sorted(stage.temporal.open_workflows())}"
+
+
+def _goes_on_after_the_loss(stage: AgentStage, before: dict[str, list[str]]) -> None:
+    """Every goal has one workflow, no later round starts another one, and what was done ``before`` is not done again."""
     stage.match()
+    assert all(len(stage.temporal.runs(stage.workflow(g))) == 1 for g in before), _what_it_saw(stage)
     first = {i: r for i, (r, _, _) in stage.temporal.open_workflows().items()}
     stage.once(MONITOR, **{MONITOR_LIMIT: 10})
     assert {i: r for i, (r, _, _) in stage.temporal.open_workflows().items()} == first, "the next round started another one"
-    stage.calls_are_lost(*goals)
+    stage.calls_are_lost(*before)
     stage.fleet()
-    stage.wait_planned(*goals)
-    assert all(stage.ops(g)[:len(before[g])] == before[g] for g in goals)
-    assert all([k.rsplit(":", 1)[0] for k in stage.ops(g)] == [k.rsplit(":", 1)[0] for k in work()] for g in goals), "something was done again"
+    stage.wait_planned(*before)
+    assert all(stage.ops(g)[:len(done)] == done for g, done in before.items())
+    assert all([k.rsplit(":", 1)[0] for k in stage.ops(g)] == [k.rsplit(":", 1)[0] for k in work()] for g in before), "something was done again"
     stage.consistent()
     until(stage.delivered)
     settle(1)

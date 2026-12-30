@@ -257,6 +257,7 @@ S01_COMPENSATING_CASES: dict[str, int] = {
 # tools). So s04 is 295; together 593 (collected).
 # Then test_s04_goal.py 24 -> 28 (a call that takes longer than the heartbeat limit, and three with the log records at every level),
 # test_s04_call.py 21 -> 22 (the same for one call) and test_s04_plan_cost.py 35 -> 36 (a plan that is looked at again), so s04 is 301; together 599 (collected).
+# Then test_s03_kill.py 35 -> 36 (the server loses everything while an event of one goal still waits), so s03 is 102; together 600 (collected).
 #
 # Not detected: one testcase replaced by another in the same module. That stays with the review (as SR-40).
 # The gate runs in three parts, each on a throwaway stack of its own and as a hosted job of its own: ``base``, ``s03``
@@ -276,7 +277,7 @@ FI_PARTS: dict[str, dict[str, int]] = {
     },
     "s03": {
         "tests/failure_injection/test_s03_activities.py": 12,
-        "tests/failure_injection/test_s03_kill.py": 35,
+        "tests/failure_injection/test_s03_kill.py": 36,
         "tests/failure_injection/test_s03_monitor.py": 8,
         "tests/failure_injection/test_s03_processes.py": 16,
         "tests/failure_injection/test_s03_relay.py": 30,
@@ -294,7 +295,7 @@ FI_PARTS: dict[str, dict[str, int]] = {
         "tests/failure_injection/test_s04_schema.py": 74,
     },
 }
-FI_MIN_PASSED: dict[str, int] = {"base": 197, "s03": 101, "s04": 301}  # together 599
+FI_MIN_PASSED: dict[str, int] = {"base": 197, "s03": 102, "s04": 301}  # together 600
 
 # A test node named in an exclusion's ``compensating_control`` (SR-30): ``tests/<path>.py::name`` (a class
 # path ``::Class::name`` and a ``[param]`` suffix are allowed), a bare module ``tests/<path>.py`` (all of

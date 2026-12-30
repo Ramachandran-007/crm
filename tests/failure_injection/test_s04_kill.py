@@ -158,6 +158,7 @@ def test_a_workflow_that_is_terminated_during_a_call(stage) -> None:
     stage.start(WORKFLOW, **{READ_INTERVAL: 5_000})  # by default it asks again when the 150 s of the call are over
     stage.agent("slow/plan")
     until(lambda: stage.claimed(goal), 30, "the call is running")
+    until(stage.delivered, 20, "every event is delivered")  # the monitor leaves out a goal with an event that waits
     stage.temporal.terminate(stage.workflow(goal))
     stage.db.sql(f"UPDATE goals SET created_at = created_at - interval '10 minutes' WHERE id = '{goal}';")
     stage.once(MONITOR, **{MONITOR_LIMIT: 1_000})

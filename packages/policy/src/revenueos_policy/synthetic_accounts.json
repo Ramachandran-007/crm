@@ -1,0 +1,124 @@
+{
+  "accounts": [
+    {
+      "name": "Invented Company 01",
+      "industry": "logistics",
+      "region": "Karnataka",
+      "employees": 177
+    },
+    {
+      "name": "Invented Company 02",
+      "industry": "textiles",
+      "region": "Maharashtra",
+      "employees": 314
+    },
+    {
+      "name": "Invented Company 03",
+      "industry": "food_processing",
+      "region": "Gujarat",
+      "employees": 451
+    },
+    {
+      "name": "Invented Company 04",
+      "industry": "industrial_automation",
+      "region": "Tamil Nadu",
+      "employees": 588
+    },
+    {
+      "name": "Invented Company 05",
+      "industry": "electronics_manufacturing",
+      "region": "Karnataka",
+      "employees": 725
+    },
+    {
+      "name": "Invented Company 06",
+      "industry": "logistics",
+      "region": "Maharashtra",
+      "employees": 862
+    },
+    {
+      "name": "Invented Company 07",
+      "industry": "textiles",
+      "region": "Gujarat",
+      "employees": 99
+    },
+    {
+      "name": "Invented Company 08",
+      "industry": "food_processing",
+      "region": "Tamil Nadu",
+      "employees": 236
+    },
+    {
+      "name": "Invented Company 09",
+      "industry": "industrial_automation",
+      "region": "Karnataka",
+      "employees": 373
+    },
+    {
+      "name": "Invented Company 10",
+      "industry": "electronics_manufacturing",
+      "region": "Maharashtra",
+      "employees": 510
+    },
+    {
+      "name": "Invented Company 11",
+      "industry": "logistics",
+      "region": "Gujarat",
+      "employees": 647
+    },
+    {
+      "name": "Invented Company 12",
+      "industry": "textiles",
+      "region": "Tamil Nadu",
+      "employees": 784
+    },
+    {
+      "name": "Invented Company 13",
+      "industry": "food_processing",
+      "region": "Karnataka",
+      "employees": 921
+    },
+    {
+      "name": "Invented Company 14",
+      "industry": "industrial_automation",
+      "region": "Maharashtra",
+      "employees": 158
+    },
+    {
+      "name": "Invented Company 15",
+      "industry": "electronics_manufacturing",
+      "region": "Gujarat",
+      "employees": 295
+    },
+    {
+      "name": "Invented Company 16",
+      "industry": "logistics",
+      "region": "Tamil Nadu",
+      "employees": 432
+    },
+    {
+      "name": "Invented Company 17",
+      "industry": "textiles",
+      "region": "Karnataka",
+      "employees": 569
+    },
+    {
+      "name": "Invented Company 18",
+      "industry": "food_processing",
+      "region": "Maharashtra",
+      "employees": 706
+    },
+    {
+      "name": "Invented Company 19",
+      "industry": "industrial_automation",
+      "region": "Gujarat",
+      "employees": 843
+    },
+    {
+      "name": "Invented Company 20",
+      "industry": "electronics_manufacturing",
+      "region": "Tamil Nadu",
+      "employees": 80
+    }
+  ]
+}

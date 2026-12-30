@@ -122,7 +122,9 @@ __all__ = [
 # No policy engine exists in S01. A static marker recorded on the goal, never a granted policy.
 POLICY_VERSION: Final = "policy@0.0.0-s01"
 # The schema revisions this code runs on (S03_WORKFLOW_DESIGN.md §7, OD-6). A new migration adds its own here.
-SUPPORTED_SCHEMA_REVISIONS: Final = frozenset({"0004"})
+# 0004 and 0005: this is the step between migration 0005 and the API of S04. This code uses nothing that 0005 adds. The API of S04
+# (A7) narrows it to 0005, because it needs the spend counters and ``requested_roles``.
+SUPPORTED_SCHEMA_REVISIONS: Final = frozenset({"0004", "0005"})
 FAULT_POINT_AFTER_GOAL_INSERT: Final = "after_goal_insert"
 FAULT_POINT_AFTER_GOAL_UPDATE: Final = "after_goal_update"
 FAULT_POINT_AFTER_EVENT_INSERT: Final = "after_event_insert"

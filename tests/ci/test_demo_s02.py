@@ -28,7 +28,7 @@ NEEDED = (
         "python", "revenueos-migrate", "revenueos-seed", "revenueos-api", "revenueos-dev-token", "revenueos-relay",
         "revenueos-workflow-worker", "revenueos-activity-worker", "revenueos-monitor")),
     "tests/fixtures/create_inspector_role.sh", "tests/fixtures/qa_gate_env.sh", "infra/local/s02-operator.sh",
-    "infra/local/s03-operator.sh",
+    "infra/local/s03-operator.sh", "infra/local/s04-operator.sh",
 )
 # state/: containers and networks (the ids that exist), inspect.ID (folder|address:port|), info-error, log, and
 # hangs-at (the service whose start never ends; a service before it starts, all others fail)

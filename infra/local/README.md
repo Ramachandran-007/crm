@@ -20,6 +20,7 @@ provisions cloud resources, and nothing here may be pointed at staging, pilot or
 | `run-with-env.sh` | Runs one command with the stack's environment; derives the role-named DB URLs and exports only those requested (`--dsns`) |
 | `s02-operator.sh` | Operator steps for the S02 roles: `before-migration` (step A), `after-migration` (step B), `check-events` (held events of every tenant), see [S02 roles](#s02-roles-operator-steps) |
 | `s03-operator.sh` | Operator steps for the S03 role: `before-migration` and `after-migration`, see [S03](#s03-monitor-role-temporal-and-the-workers) |
+| `s04-operator.sh` | Operator steps for the S04 role: `before-migration` and `after-migration`, see [S04](#s04-agent-role) |
 | `gate-a07.sh` | The A-07 gate harness (`make gate-a07`; run order in `docs/architecture/A07_RLS_DESIGN.md` §8.2) |
 | `audit_pg_connections.py` | S01-SEC-19 superuser-use audit of a gate/CI connection log (with `--self-test`); SR-12 operator-session counts and windows |
 | `rotate-local-passwords.sh` (+ `rotate_local_passwords.py`) | `make rotate-local-passwords`: replace stale local role passwords in `.env` and apply them to the running local cluster (Q-83 (ADR 1)) |
@@ -186,11 +187,12 @@ after a power cut work as described for the S02 demo above.
 | Relay process only (S02, D-26) | `revenueos_relay` | `REVENUEOS_RELAY_DATABASE_URL` | Unpublished rows of `outbox_events` only: SELECT on 15 columns, UPDATE on 9. No other table |
 | Purge command only (S02, D-37) | `revenueos_purge` | `REVENUEOS_PURGE_DATABASE_URL` | DELETE of expired `goal_requests` rows. No SELECT |
 | Monitor process only (S03, D-53) | `revenueos_monitor` | `REVENUEOS_MONITOR_DATABASE_URL` | SELECT on IDs, states and times of all tenants; no goal text, no writing |
+| Agent worker process only (S04, D-61) | `revenueos_agent` | `REVENUEOS_AGENT_DATABASE_URL` | Only goals with an open model call: SELECT on the goal text and on what the call needs, writing the result of that call. No DELETE. Never together with another URL |
 | QA inspection (D-06, test fixture) | `revenueos_qa_inspector` | `REVENUEOS_INSPECTOR_DATABASE_URL` | BYPASSRLS, read-only, `revenueos_test` only; created by `tests/fixtures/create_inspector_role.sh` (Q-61 (ADR-Q2)), never by a migration |
 | Container entrypoint and Q-61 (ADR-Q2) step only | `revenueos_local_superuser` | — | Superuser, Unix socket inside the container only. Applications and tests must not connect as it |
 
-Exactly six DB URL variables exist, named by **role** (three from S01-ratified §8.2, relay and purge from
-S02-ratified §5, monitor from S03-ratified §2). The environment selects the value
+Exactly seven DB URL variables exist, named by **role** (three from S01-ratified §8.2, relay and purge from
+S02-ratified §5, monitor from S03-ratified §2, agent from S04-ratified §2). The environment selects the value
 (`--db dev|test`, `--stack local|gate`), never the name: there are no `TEST_` variants.
 
 **Why the app role must not own tables.** PostgreSQL skips RLS for a table's owner unless the table also has
@@ -254,6 +256,34 @@ make worker                 # relay, both workers and monitor, until Ctrl-C
 
 What to do when the monitor reports something: `docs/runbooks/MONITOR_FINDINGS.md`. How to change the workflow code, and how
 to go back: `docs/runbooks/WORKFLOW_VERSIONING.md`.
+
+## S04: agent role
+
+S04 adds one more database role, `revenueos_agent`. Only one program uses it: the agent worker, the program that talks to the
+model. The role can read the text of a goal only while a model call for that goal is open, and it can write the result of that call.
+Migration 0005 needs the role and refuses with `target_role_missing` without it. The exact rights are in
+`docs/decisions/S04-ratified.md`, section 2.
+
+**Throwaway stacks** (the gates, the demos, `STACK=gate`) create the role by themselves. There is nothing to do.
+
+**Your own stack stops here on purpose until you approve.** The new role is allowed there only after the owner has approved the S04
+pull request. Before that, `make migrate` and `make test` print `STOPPED, nothing was changed`, and the operator step prints
+`refused`. Both are right: your database keeps working as before. No program sets the approval for you.
+
+After you have approved it, do this once:
+
+| Order | Command | What |
+|---|---|---|
+| 1 | `make rotate-local-passwords` | Adds a random password for the new role to your `infra/local/.env`. Shows no password |
+| 2 | `infra/local/run-with-env.sh --stack local --dsns s04-operator infra/local/s04-operator.sh before-migration` | Refuses, and prints the same command with your approval in front. Copy that line and run it: it creates the role, without a right on any table |
+| 3 | `make migrate` | Migration 0005 creates the new tables and gives the role its rights |
+| 4 | the same as 2, with `after-migration` | Compares all roles and rights with the reviewed list. Changes nothing |
+
+Repeat 3 and 4 for the test database: `make migrate DB=test`, and `--db test` after `--stack local`. The role itself is needed only once
+for both. If the role of S03 is missing too, `make migrate` names both steps: do the one of S03 first.
+
+The order on every stack: stop the workers and the relay; `before-migration` of `s02-`, `s03-` and `s04-operator.sh`; migrate;
+`after-migration` of the same three; start the programs again.
 
 ## Rotating local passwords (Q-83 (ADR 1), S01-ratified §8.4)
 

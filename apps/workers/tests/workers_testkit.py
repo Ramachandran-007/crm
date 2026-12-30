@@ -58,9 +58,13 @@ PASSWORD_VARS = {
     "purge": "REVENUEOS_PURGE_PASSWORD",
     "inspector": "REVENUEOS_INSPECTOR_PASSWORD",
     "monitor": "REVENUEOS_MONITOR_PASSWORD",
+    "agent": "REVENUEOS_AGENT_PASSWORD",
 }
 TEST_DB, OTHER_DB = "revenueos_test", "revenueos"
-TABLES = "tenants, goals, goal_requests, outbox_events, domain_events, consumer_inbox, audit_log, goal_operations"
+TABLES = (
+    "tenants, goals, goal_requests, outbox_events, domain_events, consumer_inbox, audit_log, goal_operations, agent_runs, model_calls,"
+    " usage_settlements, goal_plans, tool_calls, policy_decisions, spend_days, spend_months"
+)
 
 
 def clean_env() -> dict[str, str]:
@@ -206,13 +210,13 @@ class Stack:
             "REVENUEOS_DB": OTHER_DB,
             "REVENUEOS_TEST_DB": TEST_DB,
             "REVENUEOS_OPERATOR_DB": database,
-            **self.passwords("relay", "purge", "inspector", "monitor"),
+            **self.passwords("relay", "purge", "inspector", "monitor", "agent"),
         }
         return subprocess.run([str(path), *args], env=env, capture_output=True, text=True, timeout=120, check=False)
 
     def prepare(self) -> None:
-        """The operator steps, 0004 and the operator checks in both databases, then the inspector."""
-        steps = [self.script(LOCAL / f"{stage}-operator.sh", "before-migration") for stage in ("s02", "s03")]
+        """The operator steps, 0005 and the operator checks in both databases, then the inspector."""
+        steps = [self.script(LOCAL / f"{stage}-operator.sh", "before-migration") for stage in ("s02", "s03", "s04")]
         for database in (TEST_DB, OTHER_DB):
             env = clean_env() | {"REVENUEOS_ENV": "test"}
             env["REVENUEOS_MIGRATION_DATABASE_URL"] = self.dsn("owner", database)
@@ -220,7 +224,7 @@ class Stack:
             steps.append(subprocess.run(command, env=env, capture_output=True, text=True, timeout=120, check=False))
             steps += [
                 self.script(LOCAL / f"{stage}-operator.sh", "after-migration", database=database)
-                for stage in ("s02", "s03")
+                for stage in ("s02", "s03", "s04")
             ]
         steps.append(self.script(REPO / "tests" / "fixtures" / "create_inspector_role.sh"))
         for r in steps:

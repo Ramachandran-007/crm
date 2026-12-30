@@ -1,25 +1,27 @@
-"""The reviewed role, grant and policy catalog of the database, as data (S02 and S03 ticket T2).
+"""The reviewed role, grant and policy catalog of the database, as data (S02 and S03 ticket T2, S04 package A3).
 
 One source for the product catalog test (N-16, S02-SEC-01) and for the startup checks of the
 new processes. The authority is ``docs/architecture/S02_DB_RELAY_DESIGN.md`` sections 1.1,
 1.2, 1.4 and 2.2, and for the monitor role and ``goal_operations``
 ``docs/decisions/S03-ratified.md`` section 2 and ``docs/architecture/S03_WORKFLOW_DESIGN.md``
-sections 8 and 11: change that section, get it reviewed, then change this file.
+sections 8 and 11. For the agent role and the tables of migration 0005 it is
+``docs/decisions/S04-ratified.md`` section 2 and ``docs/architecture/S04_PLANNER_DESIGN.md``
+sections 14 and 16. Change that section, get it reviewed, then change this file.
 
 Everything not listed here is a difference, in both directions: ``catalog_differences``
-returns one line per extra or missing grant, policy, attribute or receipt constraint.
+returns one line per extra or missing grant, policy, attribute, receipt constraint or window index.
 Nobody but their owner may execute the functions in ``LARGE_OBJECT_WRITERS`` (SR-126); operator
 step ``s03-operator.sh before-migration`` takes that right from PUBLIC in each database.
 
-* ``catalog_differences(conn, purge_granted=...)``: the whole catalog, all four roles.
+* ``catalog_differences(conn, purge_granted=...)``: the whole catalog, all five roles.
 * ``role_differences(conn, role, ...)``: one role, for that process's own startup check. It
-  reads only system catalogs, so the relay, purge and monitor roles can run it themselves.
+  reads only system catalogs, so the relay, purge, monitor and agent roles can run it themselves.
 * ``attribute_differences(conn, role)``: only the role itself. The migration command runs it for
-  the monitor role before it changes anything.
+  the monitor and the agent role before it changes anything.
 * ``main(["sql"])`` prints one statement that reads the live catalog as JSON, and
   ``main(["compare"])`` reads that JSON from stdin: 0 equal, 1 different or unreadable.
-  ``infra/local/s03-operator.sh`` runs the statement in the container, so the check needs no
-  connection string.
+  ``infra/local/s03-operator.sh`` and ``s04-operator.sh`` run the statement in the container, so the
+  check needs no connection string.
 
 Grants are read from the ACLs (``relacl`` and ``attacl``), never with
 ``has_table_privilege``, which does not see column grants.
@@ -35,11 +37,14 @@ from typing import Any, NamedTuple
 from sqlalchemy import Connection, text
 
 __all__ = [
+    "AGENT_COLUMNS",
+    "AGENT_ROLE",
     "APP_ROLE",
     "BACKFILL_POLICY",
     "LARGE_OBJECT_WRITERS",
     "MONITOR_COLUMNS",
     "MONITOR_ROLE",
+    "MONTH_POLICY",
     "GRANTS",
     "PURGE_GRANT",
     "PURGE_ROLE",
@@ -51,6 +56,7 @@ __all__ = [
     "ROLE_BOUND_POLICIES",
     "ROLE_SETTINGS",
     "TENANT_POLICY_TABLES",
+    "WINDOW_INDEXES",
     "Grant",
     "Policy",
     "RoleAttributes",
@@ -65,6 +71,7 @@ APP_ROLE = "revenueos_app"
 RELAY_ROLE = "revenueos_relay"
 PURGE_ROLE = "revenueos_purge"
 MONITOR_ROLE = "revenueos_monitor"
+AGENT_ROLE = "revenueos_agent"
 
 WHOLE_TABLE = "*"
 
@@ -114,25 +121,76 @@ _RELAY_READ = (
 _GOAL_TRANSITION = ("status", "row_version", "updated_at", "status_entered_at", "interrupted_status")
 
 _APP_TABLE_GRANTS = {
+    "agent_runs": ("SELECT",),
     "alembic_version": ("SELECT",),
     "audit_log": ("INSERT",),
     "consumer_inbox": ("SELECT", "INSERT"),
     "domain_events": ("SELECT", "INSERT"),
     "goal_operations": ("SELECT", "INSERT"),
+    "goal_plans": ("SELECT",),
     "goal_requests": ("SELECT", "INSERT"),
     "goals": ("SELECT", "INSERT"),
+    "model_calls": ("SELECT",),
     "outbox_events": ("SELECT",),
+    "policy_decisions": ("SELECT",),
+    "spend_days": ("SELECT",),
+    "spend_months": ("SELECT",),
     "tenants": ("SELECT",),
+    "tool_calls": ("SELECT",),
+    "usage_settlements": ("SELECT",),
 }
 
-# Exactly the columns of S03-ratified section 2 (D-53). SELECT only.
+# S04: what the app role may write column by column. Every time in the new tables comes from the default
+# only: the limits of the agent role are calculated from those of runs and calls, and the others are
+# evidence (SR-145). A counter row starts at 0. ``effect_lock`` can hold one value: the right only permits FOR SHARE on the tenant (SR-122).
+_RUN_KEY = ("tenant_id", "goal_id", "phase", "run_no")
+_CLAIM = (*_RUN_KEY, "claimed_by")
+_APP_COLUMN_GRANTS: dict[tuple[str, str], tuple[str, ...]] = {
+    ("goals", "UPDATE"): _GOAL_TRANSITION,
+    ("outbox_events", "INSERT"): _ENVELOPE,
+    ("agent_runs", "INSERT"): (
+        *_RUN_KEY, "agent", "agent_version", "model_id", "prompt_revision", "release_hash", "rights",
+        "estimate_minor", "day_start", "month_start",
+    ),
+    ("model_calls", "INSERT"): _CLAIM,
+    ("usage_settlements", "INSERT"): (*_RUN_KEY, "outcome", "reserved_minor", "charged_minor"),
+    ("goal_plans", "INSERT"): ("tenant_id", "goal_id", "plan_no", "plan"),
+    ("tool_calls", "INSERT"): (*_RUN_KEY, "tool", "arguments", "result"),
+    ("policy_decisions", "INSERT"): (
+        *_RUN_KEY, "decision_phase", "decision", "reason", "tool", "tier", "actor_type", "actor_id", "on_behalf_of",
+        "policy_version", "arguments_hash",
+    ),
+    ("spend_days", "INSERT"): ("tenant_id", "window_start"),
+    ("spend_days", "UPDATE"): ("used_minor",),
+    ("spend_months", "INSERT"): ("window_start",),
+    ("spend_months", "UPDATE"): ("used_minor",),
+    ("tenants", "UPDATE"): ("effect_lock",),
+}  # fmt: skip
+
+# Exactly the columns of S04-ratified section 2.1 (D-61). It has no other right on any table.
+AGENT_COLUMNS: dict[tuple[str, str], tuple[str, ...]] = {
+    ("agent_runs", "SELECT"): (
+        *_RUN_KEY, "agent", "agent_version", "model_id", "prompt_revision", "release_hash", "expires_at",
+    ),
+    ("goals", "SELECT"): ("id", "tenant_id", "status", "deadline", "goal_type", "goal_spec", "original_intent"),
+    ("tenants", "SELECT"): ("id", "status"),
+    ("goal_plans", "SELECT"): ("tenant_id", "goal_id", "plan_no", "plan"),
+    ("tool_calls", "SELECT"): (*_RUN_KEY, "tool", "arguments", "result"),
+    ("model_calls", "SELECT"): (*_CLAIM, "started_at", "finished_at"),
+    ("model_calls", "INSERT"): _CLAIM,
+    ("model_calls", "UPDATE"): ("finished_at", "outcome", "refusal_code", "tokens_in", "tokens_out", "answer"),
+}  # fmt: skip
+
+# Exactly the columns of S03-ratified section 2 (D-53) and S04-ratified section 2.2. SELECT only.
 MONITOR_COLUMNS: dict[str, tuple[str, ...]] = {
     "outbox_events": (
         "id", "tenant_id", "aggregate_id", "occurred_at", "published_at", "delivered_by", "quarantined_at",
     ),
     "consumer_inbox": ("tenant_id", "consumer", "event_id"),
-    "goals": ("id", "tenant_id", "status", "deadline", "created_at", "status_entered_at"),
+    "goals": ("id", "tenant_id", "status", "deadline", "created_at", "status_entered_at", "interrupted_status"),
     "tenants": ("id", "status"),
+    "usage_settlements": (*_RUN_KEY, "outcome", "created_at"),
+    "agent_runs": (*_RUN_KEY, "expires_at"),
 }  # fmt: skip
 
 # Given by operator step B only, never by a migration (D-37).
@@ -140,11 +198,11 @@ PURGE_GRANT = Grant(PURGE_ROLE, "goal_requests", WHOLE_TABLE, "DELETE")
 
 GRANTS: frozenset[Grant] = frozenset(
     [Grant(APP_ROLE, t, WHOLE_TABLE, p) for t, privileges in _APP_TABLE_GRANTS.items() for p in privileges]
-    + [Grant(APP_ROLE, "goals", c, "UPDATE") for c in _GOAL_TRANSITION]
-    + [Grant(APP_ROLE, "outbox_events", c, "INSERT") for c in _ENVELOPE]
+    + [Grant(APP_ROLE, t, c, p) for (t, p), columns in _APP_COLUMN_GRANTS.items() for c in columns]
     + [Grant(RELAY_ROLE, "outbox_events", c, "SELECT") for c in _RELAY_READ]
     + [Grant(RELAY_ROLE, "outbox_events", c, "UPDATE") for c in _RELAY_WRITE]
     + [Grant(MONITOR_ROLE, t, c, "SELECT") for t, columns in MONITOR_COLUMNS.items() for c in columns]
+    + [Grant(AGENT_ROLE, t, c, p) for (t, p), columns in AGENT_COLUMNS.items() for c in columns]
     + [PURGE_GRANT]
 )
 
@@ -152,8 +210,9 @@ GRANTS: frozenset[Grant] = frozenset(
 # How PostgreSQL deparses the D-05 expression.
 _TENANT = "(NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid"
 TENANT_POLICY_TABLES: tuple[str, ...] = (
-    "audit_log", "consumer_inbox", "domain_events", "goal_operations", "goal_requests", "goals", "outbox_events",
-    "tenants",
+    "agent_runs", "audit_log", "consumer_inbox", "domain_events", "goal_operations", "goal_plans", "goal_requests",
+    "goals", "model_calls", "outbox_events", "policy_decisions", "spend_days", "tenants", "tool_calls",
+    "usage_settlements",
 )  # fmt: skip
 
 
@@ -184,9 +243,53 @@ _MONITOR_POLICIES = [
     )
 ]
 
+# SR-133: the agent process chooses the tenant setting itself, so a tenant policy alone does not limit it.
+# "Open" is written once, on agent_runs; the other tables ask whether there is a run that the role sees.
+_OPEN_RUN = (
+    "((expires_at > clock_timestamp()) AND (NOT (EXISTS ( SELECT 1\n   FROM model_calls c\n"
+    "  WHERE ((c.tenant_id = agent_runs.tenant_id) AND (c.goal_id = agent_runs.goal_id) AND "
+    "(c.phase = agent_runs.phase) AND (c.run_no = agent_runs.run_no) AND ((c.finished_at IS NOT NULL) OR "
+    "(c.claimed_by <> 'agent'::text) OR (c.started_at <= (clock_timestamp() - '00:02:30'::interval))))))))"
+)
+
+
+def _has_open_run(condition: str) -> str:
+    return f"(EXISTS ( SELECT 1\n   FROM agent_runs r\n  WHERE {condition}))"  # noqa: S608 - constants of this file
+
+
+_AGENT_POLICIES = [
+    Policy("agent_runs", "agent_runs_agent_open", "RESTRICTIVE", AGENT_ROLE, "ALL", _OPEN_RUN, None),
+    Policy("goals", "goals_agent_open", "RESTRICTIVE", AGENT_ROLE, "ALL",
+           _has_open_run("((r.tenant_id = goals.tenant_id) AND (r.goal_id = goals.id))"), None),
+    Policy("tenants", "tenants_agent_open", "RESTRICTIVE", AGENT_ROLE, "ALL",
+           _has_open_run("(r.tenant_id = tenants.id)"), None),
+    Policy("goal_plans", "goal_plans_agent_open", "RESTRICTIVE", AGENT_ROLE, "ALL",
+           _has_open_run("((r.tenant_id = goal_plans.tenant_id) AND (r.goal_id = goal_plans.goal_id))"), None),
+    Policy("tool_calls", "tool_calls_agent_open", "RESTRICTIVE", AGENT_ROLE, "ALL",
+           _has_open_run("((r.tenant_id = tool_calls.tenant_id) AND (r.goal_id = tool_calls.goal_id))"), None),
+    Policy("model_calls", "model_calls_agent_recent", "RESTRICTIVE", AGENT_ROLE, "SELECT",
+           "(started_at > (clock_timestamp() - '00:07:30'::interval))", None),
+    Policy("model_calls", "model_calls_agent_claim", "RESTRICTIVE", AGENT_ROLE, "INSERT", None,
+           "((claimed_by = 'agent'::text) AND " + _has_open_run(
+               "((r.tenant_id = model_calls.tenant_id) AND (r.goal_id = model_calls.goal_id) AND "
+               "(r.phase = model_calls.phase) AND (r.run_no = model_calls.run_no) AND "
+               "(r.expires_at >= (clock_timestamp() + '00:02:30'::interval)))") + ")"),
+    # SR-142 (a): once, only its own claim, only within the limit, and never with a time that has not come.
+    Policy("model_calls", "model_calls_agent_once", "RESTRICTIVE", AGENT_ROLE, "UPDATE",
+           "((finished_at IS NULL) AND (claimed_by = 'agent'::text) AND "
+           "(started_at > (clock_timestamp() - '00:02:30'::interval)))",
+           "((finished_at IS NOT NULL) AND ((finished_at >= started_at) AND (finished_at <= clock_timestamp())) AND "
+           "(outcome IS NOT NULL))"),
+]  # fmt: skip
+
+# The one table with neither a tenant nor another key to compare: one row per month, one number.
+MONTH_POLICY = Policy("spend_months", "spend_months_app", "PERMISSIVE", APP_ROLE, "ALL", "true", "true")
+
 ROLE_BOUND_POLICIES: frozenset[Policy] = frozenset(
     {
         *_MONITOR_POLICIES,
+        *_AGENT_POLICIES,
+        MONTH_POLICY,
         Policy("outbox_events", "outbox_events_relay", "PERMISSIVE", RELAY_ROLE, "ALL", _UNPUBLISHED, _UNPUBLISHED),
         Policy("outbox_events", "outbox_events_relay_limit", "RESTRICTIVE", RELAY_ROLE, "ALL",
                _UNPUBLISHED, _UNPUBLISHED),
@@ -221,12 +324,26 @@ RECEIPT_CONSTRAINTS: dict[str, str] = {
     ),
 }
 
+# ---- the spend counters of S04: one row per calendar window, whatever the zone (Q-87) --------
+# The app role's own startup check and ``catalog_differences`` read them.
+WINDOW_INDEXES: dict[str, str] = {
+    "spend_days_one_zone": (
+        "CREATE UNIQUE INDEX spend_days_one_zone ON public.spend_days USING btree (tenant_id, "
+        "date_trunc('day'::text, ((window_start AT TIME ZONE 'UTC'::text) + '13:45:00'::interval)))"
+    ),
+    "spend_months_one_zone": (
+        "CREATE UNIQUE INDEX spend_months_one_zone ON public.spend_months USING btree "
+        "(date_trunc('month'::text, ((window_start AT TIME ZONE 'UTC'::text) + '15 days'::interval)))"
+    ),
+}
+
 # ---- role attributes and settings (design 1.1) ---------------------------------------------
 ROLE_ATTRIBUTES: dict[str, RoleAttributes] = {
     APP_ROLE: RoleAttributes(),
     RELAY_ROLE: RoleAttributes(connection_limit=5),
     PURGE_ROLE: RoleAttributes(connection_limit=1),
     MONITOR_ROLE: RoleAttributes(connection_limit=2),
+    AGENT_ROLE: RoleAttributes(connection_limit=5),
 }
 ROLE_SETTINGS: dict[str, frozenset[str]] = {
     APP_ROLE: frozenset(),
@@ -241,6 +358,9 @@ ROLE_SETTINGS: dict[str, frozenset[str]] = {
     MONITOR_ROLE: frozenset(
         {"default_transaction_read_only=on", "statement_timeout=15s", "lock_timeout=5s",
          "idle_in_transaction_session_timeout=15s"}
+    ),
+    AGENT_ROLE: frozenset(
+        {"statement_timeout=15s", "lock_timeout=5s", "idle_in_transaction_session_timeout=15s"}
     ),
 }  # fmt: skip
 
@@ -281,6 +401,10 @@ _CONSTRAINTS_SQL = text(
     """
     SELECT conname::text, pg_get_constraintdef(oid), convalidated
       FROM pg_constraint WHERE conrelid = to_regclass('public.outbox_events')
+    UNION ALL
+    SELECT c.relname::text, pg_get_indexdef(i.indexrelid), i.indisvalid
+      FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+     WHERE i.indrelid IN (to_regclass('public.spend_days'), to_regclass('public.spend_months')) AND NOT i.indisprimary
     """
 )
 _ATTRIBUTES_SQL = text(
@@ -348,9 +472,9 @@ def _read(conn: Connection, roles: Sequence[str]) -> _Live:
     )
 
 
-def _receipt_differences(live: _Live) -> list[str]:
+def _constraint_differences(live: _Live, reviewed: dict[str, str]) -> list[str]:
     out: list[str] = []
-    for name, definition in RECEIPT_CONSTRAINTS.items():
+    for name, definition in reviewed.items():
         if name not in live.constraints:
             out.append(f"missing constraint: {name}")
         elif live.constraints[name] != (definition, True):
@@ -384,7 +508,7 @@ def attribute_differences(conn: Connection, role: str) -> list[str]:
 def _catalog_differences(live: _Live, purge_granted: bool) -> list[str]:
     out = _diff("grant", _wanted_grants(purge_granted), live.grants)
     out += _diff("policy", policies(), live.policies)
-    out += _receipt_differences(live)
+    out += _constraint_differences(live, RECEIPT_CONSTRAINTS | WINDOW_INDEXES)
     out += _diff("EXECUTE grant", frozenset(), live.functions)
     for role in ROLE_ATTRIBUTES:
         out += _attribute_differences(role, live.roles[role])
@@ -402,8 +526,8 @@ def catalog_differences(conn: Connection, *, purge_granted: bool) -> list[str]:
 
 def role_differences(conn: Connection, role: str, *, purge_granted: bool = True) -> list[str]:
     """Startup check for the process that connects as ``role``: its grants (and any grant to
-    PUBLIC, large objects included), its attributes, every policy on the tables it can reach, and for the relay the two
-    receipt constraints. Empty means equal; a process must refuse to start otherwise."""
+    PUBLIC, large objects included), its attributes, every policy on the tables it can reach, for the relay the two
+    receipt constraints, and for the app role the two window indexes. Empty means equal; a process must refuse to start otherwise."""
     if role not in ROLE_ATTRIBUTES:
         return [f"unknown role: {role}"]
     live = _read(conn, [role])
@@ -418,7 +542,9 @@ def role_differences(conn: Connection, role: str, *, purge_granted: bool = True)
         frozenset(p for p in live.policies if p.table in tables),
     )
     if role == RELAY_ROLE:
-        out += _receipt_differences(live)
+        out += _constraint_differences(live, RECEIPT_CONSTRAINTS)
+    if role == APP_ROLE:
+        out += _constraint_differences(live, WINDOW_INDEXES)
     return out + _attribute_differences(role, live.roles[role])
 
 

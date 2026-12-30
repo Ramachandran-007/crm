@@ -9,8 +9,8 @@
 #      port REVENUEOS_GATE_PG_PORT (25433), connection logging on. `down` first, so the cluster is
 #      initialised from blank every run. Never touches the developer stack or its volume.
 #   2  S01-SEC-16 (1)(2): no inspector and no non-superuser BYPASSRLS role before migrations
-#   3  S02 operator step A (relay and purge roles; superuser over the container Unix socket only), migrate
-#      from blank (revenueos-migrate downgrade base; upgrade head) as the owner, S02 operator step B
+#   3  before-migration of s02-, s03- and s04-operator.sh (superuser over the container Unix socket only), migrate
+#      from blank (revenueos-migrate downgrade base; upgrade head) as the owner, after-migration of the same three
 #   4  S01-SEC-16 (1)(2) again, after migrations
 #   5  seed synthetic tenants (revenueos-seed) as the owner -> infra/local/.state/gate-seed.env
 #   6  provision the inspector: tests/fixtures/create_inspector_role.sh (Q-61 (ADR-Q2) operator step,
@@ -104,7 +104,7 @@ roles_check() { # $1 expected inspector count, $2 expected non-superuser BYPASSR
 step "2. S01-SEC-16 (1)(2): roles on a blank cluster, before migrations"
 roles_check 0 "" "blank cluster"
 
-# An operator step with its SR-12 window (container clock). $1 = label, $2 = script (s02-operator, s03-operator), $3 = step.
+# An operator step with its SR-12 window (container clock). $1 = label, $2 = script (s02-, s03- or s04-operator), $3 = step.
 operator() {
   local t0; t0="$(container_now)"
   $RUN --dsns "$2" "infra/local/$2.sh" "$3"
@@ -112,14 +112,16 @@ operator() {
 }
 
 # ---- 3. migrate from blank (owner) --------------------------------------------------------------
-step "3. S02 and S03 roles, migrate from blank as the owner (H-SEC-2 REVENUEOS_MIGRATE_CMD), purge grant, role catalog"
+step "3. S02, S03 and S04 roles, migrate from blank as the owner (H-SEC-2 REVENUEOS_MIGRATE_CMD), purge grant, role catalog"
 operator s02-step-a s02-operator before-migration
 operator s03-before s03-operator before-migration
+operator s04-before s04-operator before-migration
 $RUN --dsns migration .venv/bin/revenueos-migrate downgrade base
 $RUN --dsns migration .venv/bin/revenueos-migrate upgrade head
 $RUN --dsns migration .venv/bin/revenueos-migrate current
 operator s02-step-b s02-operator after-migration
 operator s03-after s03-operator after-migration
+operator s04-after s04-operator after-migration
 
 step "4. S01-SEC-16 (1)(2): migrations created no inspector and no BYPASSRLS role"
 roles_check 0 "" "after migrations"

@@ -50,7 +50,7 @@ from free_test_port import free_test_ports  # noqa: E402  (shared with the scrip
 TEST_DB = "revenueos_test"
 OWNER, APP = "revenueos_owner", "revenueos_app"
 SECRETS = ("POSTGRES_SUPERUSER_PASSWORD", "REVENUEOS_OWNER_PASSWORD", "REVENUEOS_APP_PASSWORD", "REVENUEOS_RELAY_PASSWORD",
-           "REVENUEOS_PURGE_PASSWORD", "REVENUEOS_MONITOR_PASSWORD")  # fmt: skip
+           "REVENUEOS_PURGE_PASSWORD", "REVENUEOS_MONITOR_PASSWORD", "REVENUEOS_AGENT_PASSWORD")  # fmt: skip
 # The server suggests to continue as new after so many events (its default is 4096), so that a test can get there.
 SUGGEST_AFTER = 200
 RUNTIME = Runtime(telemetry=TelemetryConfig(logging=None), worker_heartbeat_interval=None, disable_environment_info=True)
@@ -131,6 +131,7 @@ volumes:
         for command, environment in (
             ([str(LOCAL / "s02-operator.sh"), "before-migration"], env),
             ([str(LOCAL / "s03-operator.sh"), "before-migration"], env),
+            ([str(LOCAL / "s04-operator.sh"), "before-migration"], env),
             ([sys.executable, "-m", "revenueos_persistence.cli", "upgrade", "head"], migrate),
         ):
             r = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=120, check=False)

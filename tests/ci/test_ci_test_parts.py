@@ -34,11 +34,12 @@ def test_the_job_names_the_ruleset_knows_are_unchanged() -> None:
         "gate-s01": "S01 gate G1-G3 (blank gate DB, migrate, seed, inspector, API, full QA suite in gate mode, SRQ-1 EXCLUDED, audit)",
         "gate-fi": "S01 gate G4 (failure injection 5/5 + Q-100 SRQ-3 on the throwaway stack)",
         "gate-fi-s03": "S03 gate (kill tests W1-W12, outage and monitor rows on the throwaway stack)",
+        "gate-fi-s04": "S04 gate (crash and race tests of the model call on the throwaway stack)",
     }
 
 
 def test_every_suite_is_in_exactly_one_part() -> None:
-    assert len(PARTS) == 3 and sorted(" ".join(PARTS.values()).split()) == sorted(SUITES) and len(set(SUITES)) == 6
+    assert len(PARTS) == 4 and sorted(" ".join(PARTS.values()).split()) == sorted(SUITES) and len(set(SUITES)) == 9
     database = next(s.split() for s in PARTS.values() if "api" in s.split())
     assert "persistence" in database, "the persistence suite creates the tables that the API suite needs"
 
@@ -94,14 +95,15 @@ def _make_test(root: Path, *args: str, **env: str) -> tuple[int, str, list[str]]
     return r.returncode, r.stdout + r.stderr, calls.read_text(encoding="utf-8").splitlines() if calls.is_file() else []
 
 
-BEFORE, AFTER = ["operator before-migration"] * 2, ["operator after-migration"] * 2
+BEFORE, AFTER = ["operator before-migration"] * 3, ["operator after-migration"] * 3  # s02, s03, s04
 DATABASE = [*BEFORE, "contracts ", "persistence app,migration", *AFTER, "api app,migration"]
-REST = {"workers": ["workers none"], "orchestrator": ["orchestrator none"], "qa": ["qa none"]}
+REST = {"workers": ["workers none"], "orchestrator": ["orchestrator none"], "usage": ["usage none"],
+        "policy": ["policy none"], "agents": ["agents none"], "qa": ["qa none"]}
 
 
 def test_without_a_choice_every_suite_runs_as_before(tmp_path: Path) -> None:
     code, out, calls = _make_test(tmp_path)
-    assert (code, calls) == (0, [*DATABASE, *REST["workers"], *REST["orchestrator"], *REST["qa"]]), out
+    assert (code, calls) == (0, [*DATABASE, *(line for lines in REST.values() for line in lines)]), out
     assert out.endswith("make test: all suites passed\n"), out
 
 
@@ -125,4 +127,4 @@ def test_one_red_suite_makes_its_part_red_and_the_others_still_run(tmp_path: Pat
 @pytest.mark.parametrize("suites", ["worker", "contracts wokers", "*", "", " "])
 def test_an_unknown_or_empty_choice_is_refused_before_anything_runs(tmp_path: Path, suites: str) -> None:
     code, out, calls = _make_test(tmp_path, f"SUITES={suites}")
-    assert code == 2 and "known: contracts persistence api workers orchestrator qa" in out and calls == [], out
+    assert code == 2 and "known: contracts persistence api workers orchestrator usage policy agents qa" in out and calls == [], out

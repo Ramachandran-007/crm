@@ -20,21 +20,23 @@ from psycopg import sql
 
 from revenueos_testlib import Db, checked_connect
 
-# Reviewed allowlist of non-tenant tables in ``public`` (S01_SECURITY_TEST_LIST §3.3).
-NON_TENANT_TABLES = frozenset({"alembic_version"})
+# Reviewed allowlist of non-tenant tables in ``public`` (S01_SECURITY_TEST_LIST §3.3). ``spend_months`` is the one new entry
+# of S04 (design section 16, step 3): one number per month, no tenant in it; its rows are the app role's alone (S04-SEC-15).
+NON_TENANT_TABLES = frozenset({"alembic_version", "spend_months"})
 # Floor, not the definition: discovery is catalog-driven, but an S01 schema that
 # lacks any of these is not the schema under test (prevents a vacuous pass). Widened for schema 0003
-# (S02_SECURITY_TEST_LIST section 5) and 0004 (S03 list, section 5): the four S01 tables, the three of S02, the one of S03.
+# (S02_SECURITY_TEST_LIST section 5) 0004 (S03 list, section 5) and 0005 (S04 design, section 16): the four S01 tables, three of S02, one of S03, seven of S04.
 S01_MINIMUM_TENANT_TABLES = frozenset(
     {"tenants", "goals", "goal_requests", "outbox_events", "domain_events", "consumer_inbox", "audit_log",
-     "goal_operations"}
+     "goal_operations", "agent_runs", "model_calls", "usage_settlements", "goal_plans", "tool_calls", "policy_decisions", "spend_days"}
 )
 # SR-81, OQ-3: the ONLY tenant table the app role may not read. SELECT there must be 42501, not "0 rows or
 # 42501"; every other table must answer with 0 rows. Paired with the positive tests of S02-SEC-10.
 APP_CANNOT_SELECT = frozenset({"audit_log"})
 # Q-73: a column the app role MAY update, so an UPDATE probe reaches the policy (rowcount 0) and does not
-# stop at a missing column grant. The app has no UPDATE on any other tenant table (42501).
-APP_UPDATE_COLUMN = {"goals": "status"}
+# stop at a missing column grant. The app has no UPDATE on any other tenant table (42501). S04 adds two: the day counter, and
+# ``tenants.effect_lock``, which can hold one value only (S04 design sections 9.3 and 14, SR-122).
+APP_UPDATE_COLUMN = {"goals": "status", "spend_days": "used_minor", "tenants": "effect_lock"}
 
 # How PostgreSQL deparses NULLIF(current_setting('app.tenant_id', true), '') (D-05).
 NULLIF_TEXT = "NULLIF(current_setting('app.tenant_id'::text, true), ''::text)"

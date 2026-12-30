@@ -6,15 +6,17 @@
 #   infra/local/run-with-env.sh [--stack local|gate] compose [DOCKER COMPOSE ARGS...]
 #
 # Database URLs, named by ROLE, never by environment: three from S01 (S01-ratified §8.2), two from
-# S02 (S02-ratified §5, D-27) and one from S03 (S03-ratified §2, D-53):
+# S02 (S02-ratified §5, D-27), one from S03 (S03-ratified §2, D-53) and one from S04 (S04-ratified §2.1, D-61):
 #   REVENUEOS_APP_DATABASE_URL        revenueos_app          (API / workers / app-role tests)
 #   REVENUEOS_MIGRATION_DATABASE_URL  revenueos_owner        (ONLY revenueos-migrate / revenueos-seed)
 #   REVENUEOS_INSPECTOR_DATABASE_URL  revenueos_qa_inspector (test-only read role, D-06)
 #   REVENUEOS_RELAY_DATABASE_URL      revenueos_relay        (ONLY the relay process)
 #   REVENUEOS_PURGE_DATABASE_URL      revenueos_purge        (ONLY the purge command)
 #   REVENUEOS_MONITOR_DATABASE_URL    revenueos_monitor      (ONLY the monitor process, and never with another URL)
+#   REVENUEOS_AGENT_DATABASE_URL      revenueos_agent        (ONLY the agent worker, and never with another URL)
 # `--db` selects the VALUE (which database: dev -> REVENUEOS_DB, test -> REVENUEOS_TEST_DB); `--stack`
-# selects the port. `--dsns` (comma list of app,migration,inspector,relay,purge,monitor,s02-operator,s03-operator; default none) selects WHICH URLs
+# selects the port. `--dsns` (comma list of app,migration,inspector,relay,purge,monitor,agent,s02-operator,s03-operator,
+# s04-operator; default none) selects WHICH URLs
 # the command receives, so each command gets only the credentials it needs: the API never sees the
 # migration or inspector URL, the QA suite never sees the migration URL, and so on.
 #
@@ -26,6 +28,9 @@
 # `--dsns s03-operator` gives NO URL either: it exports what infra/local/s03-operator.sh needs, the password
 # REVENUEOS_MONITOR_PASSWORD and the database name REVENUEOS_OPERATOR_DB. A missing password is treated the
 # same way; the GATE stack keeps its generated one in infra/local/.state/gate-s03-roles.env (mode 600).
+#
+# `--dsns s04-operator`: the same for infra/local/s04-operator.sh, with REVENUEOS_AGENT_PASSWORD and
+# infra/local/.state/gate-s04-roles.env.
 #
 # Always exported (not secrets): REVENUEOS_ENV (= --profile), COMPOSE_PROJECT_NAME, REVENUEOS_STACK,
 # REVENUEOS_PG_HOST_PORT, REVENUEOS_COMPOSE_FILE, REVENUEOS_COMPOSE_ENV_FILE, REVENUEOS_OWNER_USER,
@@ -72,18 +77,23 @@ done
 case "$stack" in local|gate) ;; *) die "--stack must be local or gate" ;; esac
 case "$db" in dev|test) ;; *) die "--db must be dev or test" ;; esac
 case "$profile" in local|test) ;; *) die "--profile must be local or test (this wrapper never runs production)" ;; esac
-want_app=0 want_mig=0 want_insp=0 want_relay=0 want_purge=0 want_s02op=0 want_monitor=0 want_s03op=0
+want_app=0 want_mig=0 want_insp=0 want_relay=0 want_purge=0 want_s02op=0 want_monitor=0 want_s03op=0 want_agent=0 want_s04op=0
 IFS=',' read -r -a _dsn_list <<<"$dsns"
 for d in "${_dsn_list[@]}"; do
   case "$d" in
     app) want_app=1 ;; migration) want_mig=1 ;; inspector) want_insp=1 ;;
     relay) want_relay=1 ;; purge) want_purge=1 ;; s02-operator) want_s02op=1 ;;
-    monitor) want_monitor=1 ;; s03-operator) want_s03op=1 ;; ""|none) ;;
-    *) die "--dsns accepts app,migration,inspector,relay,purge,monitor,s02-operator,s03-operator (got '$d')" ;;
+    monitor) want_monitor=1 ;; s03-operator) want_s03op=1 ;;
+    agent) want_agent=1 ;; s04-operator) want_s04op=1 ;; ""|none) ;;
+    *) die "--dsns accepts app,migration,inspector,relay,purge,monitor,agent,s02-operator,s03-operator,s04-operator (got '$d')" ;;
   esac
 done
-if ((want_monitor)) && ((want_app || want_mig || want_insp || want_relay || want_purge || want_s02op || want_s03op)); then
+others=$((want_app + want_mig + want_insp + want_relay + want_purge + want_s02op + want_s03op + want_s04op))
+if ((want_monitor)) && ((others || want_agent)); then
   die "--dsns monitor goes alone: a process that holds the monitor URL holds no other (S03-ratified §2)"
+fi
+if ((want_agent)) && ((others)); then
+  die "--dsns agent goes alone: a process that holds the agent URL holds no other (S04-ratified §2.1)"
 fi
 if ((want_insp)) && [[ "$db" != test ]]; then
   die "the inspector exists only in the test database: use --db test with --dsns inspector"
@@ -97,7 +107,7 @@ ENV_FILE="${REVENUEOS_COMPOSE_ENV_FILE:-infra/local/.env}"
 ALLOWED_KEYS=(REVENUEOS_ENV POSTGRES_HOST_PORT REVENUEOS_GATE_PG_PORT
   REVENUEOS_OWNER_USER REVENUEOS_OWNER_PASSWORD REVENUEOS_APP_USER REVENUEOS_APP_PASSWORD
   REVENUEOS_DB REVENUEOS_TEST_DB REVENUEOS_INSPECTOR_PASSWORD
-  REVENUEOS_RELAY_PASSWORD REVENUEOS_PURGE_PASSWORD REVENUEOS_MONITOR_PASSWORD)
+  REVENUEOS_RELAY_PASSWORD REVENUEOS_PURGE_PASSWORD REVENUEOS_MONITOR_PASSWORD REVENUEOS_AGENT_PASSWORD)
 declare -A cfg=()
 while IFS= read -r line || [[ -n "$line" ]]; do
   [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
@@ -136,12 +146,16 @@ if ((want_monitor || want_s03op)); then
   gate_passwords gate-s03-roles.env REVENUEOS_MONITOR_PASSWORD
   need REVENUEOS_MONITOR_PASSWORD
 fi
+if ((want_agent || want_s04op)); then
+  gate_passwords gate-s04-roles.env REVENUEOS_AGENT_PASSWORD
+  need REVENUEOS_AGENT_PASSWORD
+fi
 [[ "${cfg[REVENUEOS_ENV]}" == local ]] || die "REVENUEOS_ENV in $ENV_FILE must be 'local' (this stack is local-only)"
 for k in REVENUEOS_OWNER_USER REVENUEOS_APP_USER REVENUEOS_DB REVENUEOS_TEST_DB; do
   [[ "${cfg[$k]}" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || die "$k is not a safe identifier"
 done
 for k in REVENUEOS_OWNER_PASSWORD REVENUEOS_APP_PASSWORD REVENUEOS_INSPECTOR_PASSWORD \
-         REVENUEOS_RELAY_PASSWORD REVENUEOS_PURGE_PASSWORD REVENUEOS_MONITOR_PASSWORD; do
+         REVENUEOS_RELAY_PASSWORD REVENUEOS_PURGE_PASSWORD REVENUEOS_MONITOR_PASSWORD REVENUEOS_AGENT_PASSWORD; do
   [[ -z "${cfg[$k]:-}" || "${cfg[$k]}" =~ ^[A-Za-z0-9._~-]{12,128}$ ]] \
     || die "$k must match ^[A-Za-z0-9._~-]{12,128}\$ (URL-safe local placeholder)"
 done
@@ -217,6 +231,13 @@ if ((want_monitor)); then
 fi
 if ((want_s03op)); then
   export REVENUEOS_MONITOR_PASSWORD="${cfg[REVENUEOS_MONITOR_PASSWORD]}" REVENUEOS_OPERATOR_DB="$target_db"
+fi
+if ((want_agent)); then
+  REVENUEOS_AGENT_DATABASE_URL="$(url revenueos_agent "${cfg[REVENUEOS_AGENT_PASSWORD]}" "$target_db")"
+  export REVENUEOS_AGENT_DATABASE_URL
+fi
+if ((want_s04op)); then
+  export REVENUEOS_AGENT_PASSWORD="${cfg[REVENUEOS_AGENT_PASSWORD]}" REVENUEOS_OPERATOR_DB="$target_db"
 fi
 
 if [[ "$1" == compose ]]; then

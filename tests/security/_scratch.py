@@ -1,7 +1,7 @@
 """The empty throwaway cluster of ``tests/fixtures/s02_scratch.sh``, as a Python object (QA-owned).
 
 Set-up, mutations and evidence are operator SQL inside the container. This process connects only as the app, relay,
-purge, monitor and inspector role, and only to a database named ``s02_*`` of that cluster.
+purge, monitor, agent and inspector role, and only to a database named ``s02_*`` of that cluster.
 """
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ from revenueos_testlib import checked_connect
 
 from ._rows import build_row
 
-S01, S02, S03 = "0002_paused_budget", "0003_s02_events", "0004"
-HEAD = S03
+S01, S02, S03, S04 = "0002_paused_budget", "0003_s02_events", "0004", "0005"
+HEAD = S04
 TA, TB = uuid.UUID("5ec02000-0000-4000-8000-00000000000a"), uuid.UUID("5ec02000-0000-4000-8000-00000000000b")
 TS = uuid.UUID("5ec02000-0000-4000-8000-00000000000c")  # suspended; only where a test adds it
 
@@ -54,8 +54,8 @@ class Database:
         self.scratch, self.name = scratch, name
 
     def before_migration(self) -> None:
-        """Both operator steps that every migration needs since 0004: ``env.py`` checks all four roles at every revision."""
-        for step in ("step-a", "monitor-before"):
+        """The operator steps that every migration needs since 0005: ``env.py`` checks all five roles at every revision."""
+        for step in ("step-a", "monitor-before", "agent-before"):
             p = self.step(step)
             assert p.returncode == 0, f"{step}: {p.stderr[-600:]}"
 
@@ -120,6 +120,12 @@ class Database:
         self.insert("outbox_events", event)
         return goal["id"], event["id"]
 
+    def s04_rows(self, tenant: uuid.UUID, goal: uuid.UUID) -> None:
+        """One row in each table of S04: a run that was settled as never started, with everything that can hang on it."""
+        for table in ("agent_runs", "model_calls", "usage_settlements", "goal_plans", "tool_calls", "policy_decisions", "spend_days"):
+            self.insert(table, build_row(table, tenant, {"goals": goal}))
+        self.sql("INSERT INTO spend_months (window_start) VALUES ('2001-01-01') ON CONFLICT DO NOTHING;")
+
     def leftovers(self) -> list[list[str]]:
         """Temporary objects of migration 0003."""
         return self.sql(
@@ -128,16 +134,18 @@ class Database:
             "SELECT 'constraint', conname FROM pg_constraint WHERE conname LIKE 'm0003%'")
 
     def s02_objects(self) -> list[list[str]]:
-        """What must be gone at 0002: role-bound policies, any grant to a role of S02 or S03, the receipt column, the tables."""
+        """What must be gone at 0002: role-bound policies, any grant to a role of S02 to S04, the new columns, the tables."""
         return self.sql(
             "SELECT 'policy', policyname::text FROM pg_policies WHERE roles <> '{public}' UNION ALL "
             "SELECT 'grant', table_name || '.' || privilege_type FROM information_schema.table_privileges "
-            " WHERE grantee IN ('revenueos_relay', 'revenueos_purge', 'revenueos_monitor') UNION ALL "
+            " WHERE grantee IN ('revenueos_relay', 'revenueos_purge', 'revenueos_monitor', 'revenueos_agent') UNION ALL "
             "SELECT 'column grant', table_name || '.' || column_name FROM information_schema.column_privileges "
-            " WHERE grantee IN ('revenueos_relay', 'revenueos_purge', 'revenueos_monitor') UNION ALL "
-            "SELECT 'column', attname::text FROM pg_attribute WHERE attname = 'delivered_by' AND NOT attisdropped UNION ALL "
+            " WHERE grantee IN ('revenueos_relay', 'revenueos_purge', 'revenueos_monitor', 'revenueos_agent') UNION ALL "
+            "SELECT 'column', attname::text FROM pg_attribute WHERE attname IN ('delivered_by', 'requested_roles', 'effect_lock') "
+            " AND NOT attisdropped UNION ALL "
             "SELECT 'table', tablename::text FROM pg_tables WHERE schemaname = 'public' "
-            " AND tablename IN ('domain_events', 'consumer_inbox', 'audit_log', 'goal_operations')")
+            " AND tablename IN ('domain_events', 'consumer_inbox', 'audit_log', 'goal_operations', 'agent_runs', 'model_calls', "
+            " 'usage_settlements', 'goal_plans', 'tool_calls', 'policy_decisions', 'spend_days', 'spend_months')")
 
     # -- the two schemas ----------------------------------------------------------------------------
     def make_s01(self) -> "Database":
@@ -159,7 +167,7 @@ class Database:
 
     def make_head(self) -> "Database":
         """The newest schema on top of ``make_s01`` or of a blank database; the operator compares it with the catalog."""
-        for p in (self.migrate("upgrade", HEAD), self.step("step-b"), self.step("monitor-after")):
+        for p in (self.migrate("upgrade", HEAD), self.step("step-b"), self.step("monitor-after"), self.step("agent-after")):
             assert p.returncode == 0, p.stderr[-600:]
         return self
 

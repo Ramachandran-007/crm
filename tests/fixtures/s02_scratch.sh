@@ -22,9 +22,13 @@
 #                             operator steps do). Set-up, mutation and evidence only. Tests never get this DSN.
 #   monitor-before DB | monitor-after DB
 #                             the real infra/local/s03-operator.sh, unchanged (S03). Every migration needs the first one.
-#   unchecked-membership DB migrate|operator
-#                             the same two from copies that do not look at role memberships (mutation of S03-SEC-04).
+#   agent-before DB | agent-after DB
+#                             the real infra/local/s04-operator.sh, unchanged (S04). Every migration needs the first one.
+#   unchecked-membership DB migrate|operator|operator-agent
+#                             the migration and the steps monitor-before and agent-before from copies that do not look at
+#                             role memberships (mutation of S03-SEC-04 and of its S04 counterpart).
 #   drop-monitor-role         remove the monitor role from the whole cluster ("monitor-before was never run").
+#   drop-agent-role           the same for the agent role.
 #   temporal-up               the pinned Temporal dev server in the same project (S03): no UI, 127.0.0.1 only, own named
 #                             volume, and the same random port for the life of the cluster. Prints host:port.
 #   temporal-kill | temporal-start | temporal-pause | temporal-unpause
@@ -33,7 +37,7 @@
 #   temporal-cli ARGS...      the `temporal` command inside the container (workflow reset, terminate, ...).
 #   pg-kill | pg-start        SIGKILL to PostgreSQL of this cluster, and its start with WAL recovery (crash case K8).
 #   inspector DB              the D-06 inspector role (same attributes as create_inspector_role.sh) for DB.
-#   dsn app|relay|purge|monitor|inspector DB
+#   dsn app|relay|purge|monitor|agent|inspector DB
 #                             print the connection string of a runtime role (never owner or superuser).
 #
 # REVENUEOS_S02_SCRATCH_SLOT=w10 names a second cluster, <REVENUEOS_FI_PROJECT>-s02-w10, for the one kill test that takes
@@ -76,8 +80,8 @@ fi
 # this cluster on the parent's port (or volume). So every name that the env file below defines is dropped here.
 unset POSTGRES_HOST_PORT REVENUEOS_FI_PG_PORT REVENUEOS_FI_VOLUME POSTGRES_SUPERUSER POSTGRES_SUPERUSER_PASSWORD \
   REVENUEOS_OWNER_USER REVENUEOS_OWNER_PASSWORD REVENUEOS_APP_USER REVENUEOS_APP_PASSWORD REVENUEOS_RELAY_PASSWORD \
-  REVENUEOS_PURGE_PASSWORD REVENUEOS_MONITOR_PASSWORD REVENUEOS_INSPECTOR_PASSWORD REVENUEOS_DB REVENUEOS_TEST_DB \
-  REVENUEOS_FI_TEMPORAL_PORT
+  REVENUEOS_PURGE_PASSWORD REVENUEOS_MONITOR_PASSWORD REVENUEOS_AGENT_PASSWORD REVENUEOS_INSPECTOR_PASSWORD REVENUEOS_DB \
+  REVENUEOS_TEST_DB REVENUEOS_FI_TEMPORAL_PORT
 case "${REVENUEOS_S02_SCRATCH_SLOT:-}" in ""|w10) ;; *) die "REVENUEOS_S02_SCRATCH_SLOT must be unset or w10" ;; esac
 PROJECT="$PARENT-s02${REVENUEOS_S02_SCRATCH_SLOT:+-$REVENUEOS_S02_SCRATCH_SLOT}"
 STATE="$ROOT/build/fi/$PROJECT"
@@ -105,6 +109,7 @@ operator() { # $1 script, $2 step, $3 database; $4 folder of the script (default
   case "$1/$2" in
     s02-operator.sh/*) for name in REVENUEOS_RELAY_PASSWORD REVENUEOS_PURGE_PASSWORD; do passwords+=("$name=$(cfg "$name")"); done ;;
     s03-operator.sh/before-migration) passwords=("REVENUEOS_MONITOR_PASSWORD=$(cfg REVENUEOS_MONITOR_PASSWORD)") ;;
+    s04-operator.sh/before-migration) passwords=("REVENUEOS_AGENT_PASSWORD=$(cfg REVENUEOS_AGENT_PASSWORD)") ;;
   esac
   REVENUEOS_ENV=test COMPOSE_PROJECT_NAME="$PROJECT" REVENUEOS_COMPOSE_FILE="$BASE" REVENUEOS_COMPOSE_ENV_FILE="$ENVF" \
     REVENUEOS_DB=revenueos REVENUEOS_TEST_DB="$3" REVENUEOS_OPERATOR_DB="$3" env "${passwords[@]}" "${4:-infra/local}/$1" "$2"
@@ -134,7 +139,7 @@ case "$CMD" in
     port="${REVENUEOS_S02_SCRATCH_PORT:-$(free_test_port "${reserved[@]}")}" && usable_port "$port" || die "no free port outside the reserved ones"
     temporal_port="$(free_test_port "$port" "${reserved[@]}")" || die "no free port for Temporal"
     declare -A gen=()
-    for name in SUPERUSER OWNER APP RELAY PURGE MONITOR INSPECTOR; do
+    for name in SUPERUSER OWNER APP RELAY PURGE MONITOR AGENT INSPECTOR; do
       value="$(python3 -I -c 'import secrets; print("fi-" + secrets.token_hex(20))')" || die "password generation failed ($name)"
       [[ "$value" =~ ^fi-[0-9a-f]{40}$ ]] || die "generated password for $name has the wrong form"
       gen[$name]="$value"
@@ -156,6 +161,7 @@ REVENUEOS_APP_PASSWORD=${gen[APP]}
 REVENUEOS_RELAY_PASSWORD=${gen[RELAY]}
 REVENUEOS_PURGE_PASSWORD=${gen[PURGE]}
 REVENUEOS_MONITOR_PASSWORD=${gen[MONITOR]}
+REVENUEOS_AGENT_PASSWORD=${gen[AGENT]}
 REVENUEOS_INSPECTOR_PASSWORD=${gen[INSPECTOR]}
 REVENUEOS_DB=revenueos
 REVENUEOS_TEST_DB=revenueos_test
@@ -184,7 +190,7 @@ EOF
 CREATE DATABASE $1 OWNER revenueos_owner TEMPLATE $template;
 REVOKE ALL ON DATABASE $1 FROM PUBLIC;
 GRANT CONNECT ON DATABASE $1 TO revenueos_app;
-SELECT format('GRANT CONNECT ON DATABASE $1 TO %I', rolname) FROM pg_roles WHERE rolname IN ('revenueos_relay', 'revenueos_purge', 'revenueos_monitor') \gexec
+SELECT format('GRANT CONNECT ON DATABASE $1 TO %I', rolname) FROM pg_roles WHERE rolname IN ('revenueos_relay', 'revenueos_purge', 'revenueos_monitor', 'revenueos_agent') \gexec
 EOF
     ;;
   migrate)
@@ -202,28 +208,36 @@ EOF
     [[ "$removed" == 4 ]] || die "expected to remove 4 statements from the copy, removed $removed: migration 0003 changed, review this fixture"
     migrate "$1" "$copy" upgrade head
     ;;
-  unchecked-membership) # MUT of S03-SEC-04: both refusals from copies that do not look at pg_auth_members any more
+  unchecked-membership) # MUT of S03-SEC-04 and its S04 counterpart: the refusals from copies that do not look at pg_auth_members any more
     need_db "${1:-}"; need_state
-    [[ "${2:-}" == migrate || "${2:-}" == operator ]] || die "usage: unchecked-membership DB migrate|operator"
+    case "${2:-}" in migrate|operator|operator-agent) ;; *) die "usage: unchecked-membership DB migrate|operator|operator-agent" ;; esac
     copy="$(mktemp -d "$STATE/copy.XXXXXX")"; trap 'rm -rf "$copy"' EXIT
     mkdir -p "$copy/infra/local"
     cp -r packages/persistence/src/revenueos_persistence "$copy/"
-    cp infra/local/s03-operator.sh infra/local/rotate_local_passwords.py "$copy/infra/local/"
+    cp infra/local/s03-operator.sh infra/local/s04-operator.sh infra/local/rotate_local_passwords.py "$copy/infra/local/"
     # The migration has two layers that see a membership (roles.py and role_catalog.py): both must go, one alone still refuses.
     sed -i 's/facts\.get("member\(ship\)\?s") != 0/False/' "$copy/revenueos_persistence/roles.py"
     sed -i 's/(SELECT count(\*) FROM pg_auth_members m WHERE m\.member = r\.oid OR m\.roleid = r\.oid) AS memberships/0 AS memberships/' \
       "$copy/revenueos_persistence/role_catalog.py"
-    sed -i 's/FROM pg_auth_members m WHERE r\.oid IN (m\.member, m\.roleid)$/& AND false/' "$copy/infra/local/s03-operator.sh"
+    sed -i 's/FROM pg_auth_members m WHERE r\.oid IN (m\.member, m\.roleid)$/& AND false/' "$copy/infra/local/s03-operator.sh" "$copy/infra/local/s04-operator.sh"
     for pair in "packages/persistence/src/revenueos_persistence/roles.py 2" "packages/persistence/src/revenueos_persistence/role_catalog.py 1" \
-                "infra/local/s03-operator.sh 1"; do
+                "infra/local/s03-operator.sh 1" "infra/local/s04-operator.sh 1"; do
       file="${pair% *}"; changed="$(diff "$file" "$copy/${file#packages/persistence/src/}" | grep -c '^<' || true)"
       [[ "$changed" == "${pair##* }" ]] || die "$file: changed $changed lines of the copy, expected ${pair##* }: review this fixture"
     done
-    if [[ "$2" == migrate ]]; then migrate "$1" "$copy" upgrade head; else operator s03-operator.sh before-migration "$1" "$copy/infra/local"; fi
+    case "$2" in
+      migrate) migrate "$1" "$copy" upgrade head ;;
+      operator) operator s03-operator.sh before-migration "$1" "$copy/infra/local" ;;
+      operator-agent) operator s04-operator.sh before-migration "$1" "$copy/infra/local" ;;
+    esac
     ;;
-  drop-s02-roles|drop-monitor-role)
+  drop-s02-roles|drop-monitor-role|drop-agent-role)
     need_state
-    [[ "$CMD" == drop-s02-roles ]] && roles="'revenueos_relay', 'revenueos_purge'" || roles="'revenueos_monitor'"
+    case "$CMD" in
+      drop-s02-roles) roles="'revenueos_relay', 'revenueos_purge'" ;;
+      drop-monitor-role) roles="'revenueos_monitor'" ;;
+      drop-agent-role) roles="'revenueos_agent'" ;;
+    esac
     dbs="$(super postgres <<<"SELECT datname FROM pg_database WHERE datallowconn AND datname <> 'template1' ORDER BY 1")"
     for db in $dbs; do
       super "$db" <<<"SELECT format('DROP OWNED BY %I', rolname) FROM pg_roles WHERE rolname IN ($roles) \\gexec"
@@ -235,6 +249,8 @@ EOF
   check-events) need_db "${1:-}"; need_state; operator s02-operator.sh check-events "$1" ;;
   monitor-before) need_db "${1:-}"; need_state; operator s03-operator.sh before-migration "$1" ;;
   monitor-after) need_db "${1:-}"; need_state; operator s03-operator.sh after-migration "$1" ;;
+  agent-before) need_db "${1:-}"; need_state; operator s04-operator.sh before-migration "$1" ;;
+  agent-after) need_db "${1:-}"; need_state; operator s04-operator.sh after-migration "$1" ;;
   temporal-up)
     need_state
     docker volume inspect "$TEMPORAL_VOLUME" >/dev/null 2>&1 && die "Temporal of $PROJECT exists; run temporal-down first"
@@ -270,8 +286,9 @@ EOF
       relay) url revenueos_relay "$(cfg REVENUEOS_RELAY_PASSWORD)" "$2" ;;
       purge) url revenueos_purge "$(cfg REVENUEOS_PURGE_PASSWORD)" "$2" ;;
       monitor) url revenueos_monitor "$(cfg REVENUEOS_MONITOR_PASSWORD)" "$2" ;;
+      agent) url revenueos_agent "$(cfg REVENUEOS_AGENT_PASSWORD)" "$2" ;;
       inspector) url revenueos_qa_inspector "$(cfg REVENUEOS_INSPECTOR_PASSWORD)" "$2" ;;
-      *) die "dsn: only app, relay, purge, monitor or inspector" ;;
+      *) die "dsn: only app, relay, purge, monitor, agent or inspector" ;;
     esac
     ;;
   *) die "unknown command '${CMD}' (see the header)" ;;

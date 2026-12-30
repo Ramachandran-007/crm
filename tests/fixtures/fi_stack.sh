@@ -11,8 +11,8 @@
 #   up         create the stack: own compose project P (default revenueos-fi) from the UNCHANGED platform base
 #              file + tests/fixtures/fi/docker-compose.fi.yml, own host port, own NAMED volume P_pgdata;
 #              freshly generated throwaway credentials (build/fi/P/compose.env, mode 600, never committed);
-#              S02 operator step A (relay and purge roles) -> S03 operator step (monitor role) -> migrate (owner) ->
-#              S02 operator step B -> comparison with the reviewed role catalog (S03 operator) -> seed ->
+#              S02 operator step A (relay and purge roles) -> S03 and S04 step (monitor, agent role) -> migrate (owner) ->
+#              S02 operator step B -> comparison with the reviewed role catalog (S03 and S04 operator) -> seed ->
 #              inspector (Q-61 (ADR-Q2) operator step) -> Q-100 probe chain (operator step, Q-84 (PROBE-01)) ->
 #              start the API (test profile, pool 1) and a faulty API (after_goal_insert).
 #   run -- CMD exec CMD with the QA gate environment for this stack (DSNs app + inspector + relay + purge,
@@ -141,6 +141,14 @@ s03_operator() { # $1 = before-migration | after-migration (infra/local/s03-oper
     [[ -n "$monitor_pw" ]] || die "the monitor password is missing from $ENVF (stack created before S03? run down, then up)"
   fi
   REVENUEOS_MONITOR_PASSWORD="$monitor_pw" REVENUEOS_OPERATOR_DB="$REVENUEOS_TEST_DB" infra/local/s03-operator.sh "$1"
+}
+s04_operator() { # $1 = before-migration | after-migration (infra/local/s04-operator.sh, D-61)
+  local agent_pw=""
+  if [[ "$1" == before-migration ]]; then
+    agent_pw="$(cfg REVENUEOS_AGENT_PASSWORD)"
+    [[ -n "$agent_pw" ]] || die "the agent password is missing from $ENVF (stack created before S04? run down, then up)"
+  fi
+  REVENUEOS_AGENT_PASSWORD="$agent_pw" REVENUEOS_OPERATOR_DB="$REVENUEOS_TEST_DB" infra/local/s04-operator.sh "$1"
 }
 
 wait_pg() {
@@ -271,13 +279,13 @@ case "$CMD" in
     # Every password is generated and checked BEFORE the file is written: inside a heredoc a failing $(pw)
     # would not stop the script, it would silently leave an empty password.
     declare -A gen=()
-    for name in SUPERUSER OWNER APP INSPECTOR RELAY PURGE MONITOR; do
+    for name in SUPERUSER OWNER APP INSPECTOR RELAY PURGE MONITOR AGENT; do
       value="$(pw)" || die "password generation failed ($name)"
       [[ "$value" =~ ^fi-[0-9a-f]{40}$ ]] || die "generated password for $name has the wrong form"
       gen[$name]="$value"
     done
     unset value
-    [[ "$(printf '%s\n' "${gen[@]}" | sort -u | wc -l)" == 7 ]] || die "generated passwords are not distinct"
+    [[ "$(printf '%s\n' "${gen[@]}" | sort -u | wc -l)" == 8 ]] || die "generated passwords are not distinct"
     ( umask 077
       cat >"$ENVF" <<EOF
 # Throwaway credentials for the disposable $PROJECT stack (tests/fixtures/fi_stack.sh). Never commit.
@@ -295,6 +303,7 @@ REVENUEOS_INSPECTOR_PASSWORD=${gen[INSPECTOR]}
 REVENUEOS_RELAY_PASSWORD=${gen[RELAY]}
 REVENUEOS_PURGE_PASSWORD=${gen[PURGE]}
 REVENUEOS_MONITOR_PASSWORD=${gen[MONITOR]}
+REVENUEOS_AGENT_PASSWORD=${gen[AGENT]}
 REVENUEOS_DB=revenueos
 REVENUEOS_TEST_DB=revenueos_test
 EOF
@@ -303,12 +312,14 @@ EOF
     log "1. PostgreSQL: project $PROJECT, 127.0.0.1:$PG_PORT, named volume $VOLUME"
     compose up -d --wait --wait-timeout 180 postgres
     stack_env
-    log "2. S02 step A (relay and purge roles), monitor role, migrate (owner role, migration URL only), S02 step B, catalog"
+    log "2. S02 step A (relay and purge roles), monitor and agent role, migrate (owner role, migration URL only), S02 step B, catalog"
     s02_operator before-migration
     s03_operator before-migration
+    s04_operator before-migration
     REVENUEOS_MIGRATION_DATABASE_URL="$(mig_url)" .venv/bin/revenueos-migrate upgrade head
     s02_operator after-migration
     s03_operator after-migration
+    s04_operator after-migration
     log "3. seed"
     REVENUEOS_MIGRATION_DATABASE_URL="$(mig_url)" .venv/bin/revenueos-seed --env-file "$STATE/seed.env" >/dev/null
     log "4. inspector (Q-61 (ADR-Q2) operator step, Unix socket)"
@@ -338,6 +349,7 @@ EOF
     export REVENUEOS_WORKFLOW_WORKER_RUN_CMD="$ROOT/.venv/bin/revenueos-workflow-worker"
     export REVENUEOS_ACTIVITY_WORKER_RUN_CMD="$ROOT/.venv/bin/revenueos-activity-worker"
     export REVENUEOS_MONITOR_RUN_CMD="$ROOT/.venv/bin/revenueos-monitor"
+    export REVENUEOS_AGENT_WORKER_RUN_CMD="$ROOT/.venv/bin/revenueos-agent-worker"
     exec tests/fixtures/qa_gate_env.sh --seed-env "$STATE/seed.env" --api-url "$API_URL" --faulty-url "$FAULTY_URL" \
       --api-log "$STATE/api.log" --api-pid "$(cat "$STATE/api.pid")" --no-seed-cmd -- "$@"
     ;;

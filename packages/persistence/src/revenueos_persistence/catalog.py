@@ -3,12 +3,15 @@ an application startup self-check. Tenant tables are DISCOVERED from the catalog
 never hard-coded: every ordinary/partitioned table in schema ``public`` with a
 ``tenant_id`` column, plus ``tenants`` (whose tenant key is ``id``).
 
-Any other table must be on ``NON_TENANT_TABLES``; an unknown table is a problem.
+Any other table must be on ``NON_TENANT_TABLES``; an unknown table is a problem. ``spend_months`` is
+the one table there that a runtime role writes, so it must have forced row security and exactly its
+reviewed policy, which is for the app role only.
 
 A policy that is not tenant isolation is accepted only if it equals one of the reviewed
 role-bound policies in ``role_catalog.ROLE_BOUND_POLICIES`` (S02, D-48) in every field, and
 only if every other policy of that role on that table is there as well: a policy that gives
-access without the ones that limit it is a problem.
+access without the ones that limit it is a problem. The same holds for a role that has none of its
+policies there but has a privilege on the table: the tenant policy gives it access (SR-133).
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ from dataclasses import dataclass, field
 
 from sqlalchemy import Connection, text
 
-from .role_catalog import ROLE_BOUND_POLICIES, Policy
+from .role_catalog import MONTH_POLICY, ROLE_BOUND_POLICIES, Policy
 
 __all__ = [
     "NON_TENANT_TABLES",
@@ -28,7 +31,7 @@ __all__ = [
     "rls_catalog_snapshot",
 ]
 
-NON_TENANT_TABLES: frozenset[str] = frozenset({"alembic_version"})
+NON_TENANT_TABLES: frozenset[str] = frozenset({"alembic_version", MONTH_POLICY.table})
 
 # How PostgreSQL deparses NULLIF(current_setting('app.tenant_id', true), '')::uuid
 TENANT_SETTING_EXPR = "(NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid"
@@ -64,6 +67,18 @@ _POLICIES_SQL = text(
     """
     SELECT tablename, policyname, permissive, roles::text[] AS roles, cmd, qual, with_check
       FROM pg_policies WHERE schemaname = 'public' ORDER BY tablename, policyname
+    """
+)
+# Table and column privileges alike
+_HOLDERS_SQL = text(
+    """
+    SELECT DISTINCT c.relname, r.rolname
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      JOIN LATERAL (SELECT grantee FROM aclexplode(c.relacl)
+                    UNION SELECT x.grantee FROM pg_attribute a CROSS JOIN LATERAL aclexplode(a.attacl) x
+                           WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped) h ON true
+      JOIN pg_roles r ON r.oid = h.grantee
+     WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
     """
 )
 _OTHER_SQL = text(
@@ -115,10 +130,18 @@ def _as_policy(p: dict[str, object]) -> Policy:
 def rls_catalog_problems(conn: Connection, *, app_role: str = "revenueos_app") -> list[str]:
     """Return a list of human-readable problems; empty means the catalog is compliant."""
     problems: list[str] = []
+    holders = {(str(row.relname), str(row.rolname)) for row in conn.execute(_HOLDERS_SQL)}
     for t in rls_catalog_snapshot(conn).values():
         if t.key_column is None:
             if t.name not in NON_TENANT_TABLES:
                 problems.append(f"{t.name}: not a tenant table and not on NON_TENANT_TABLES")
+            elif t.name == MONTH_POLICY.table:
+                if not (t.rls_enabled and t.rls_forced):
+                    problems.append(f"{t.name}: RLS not enabled and forced")
+                if t.owner == app_role:
+                    problems.append(f"{t.name}: owned by the app role")
+                if [_as_policy(p) for p in t.policies] != [MONTH_POLICY]:
+                    problems.append(f"{t.name}: policies are not exactly {MONTH_POLICY.name}")
             continue
         if not t.rls_enabled:
             problems.append(f"{t.name}: RLS not enabled")
@@ -130,9 +153,10 @@ def rls_catalog_problems(conn: Connection, *, app_role: str = "revenueos_app") -
             problems.append(f"{t.name}: no policy")
         expected = expected_policy_expr(t.key_column)
         role_bound = {_as_policy(p) for p in t.policies} & ROLE_BOUND_POLICIES
-        for role in sorted({p.role for p in role_bound}):
-            for missing in {p for p in ROLE_BOUND_POLICIES if (p.table, p.role) == (t.name, role)} - role_bound:
-                problems.append(f"{t.name}: policies for {role} without {missing.name}")
+        there = {p.role for p in role_bound} | {role for table, role in holders if table == t.name}
+        reviewed = {p for p in ROLE_BOUND_POLICIES if p.table == t.name and p.role in there}
+        for missing in sorted(reviewed - role_bound, key=lambda m: m.name):
+            problems.append(f"{t.name}: policies for {missing.role} without {missing.name}")
         others = [p for p in t.policies if _as_policy(p) not in role_bound]
         cmds = {p["cmd"] for p in others}
         if "ALL" not in cmds and not {"SELECT", "INSERT", "UPDATE", "DELETE"} <= cmds:

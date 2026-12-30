@@ -24,6 +24,8 @@ from free_test_port import free_test_ports, random_ports  # noqa: E402  (path se
 
 LOW = 32768  # where Linux starts to take ports for outgoing connections
 BAD = LOW + 25334
+DEV = LOW + 22664  # the PostgreSQL port of the developer's own stack
+SQLSTATE = LOW + 7233
 RANGE = f"{LOW}\t60999\n"
 
 
@@ -52,7 +54,7 @@ def _values() -> dict[str, int]:
 
 def test_the_ports_file_alone_passes(tree: Path) -> None:
     code, out = _check(tree)
-    assert code == 0 and "9 fixed port(s)" in out and "0 finding(s)" in out, out
+    assert code == 0 and "12 fixed port(s)" in out and "0 finding(s)" in out, out
 
 
 @pytest.mark.parametrize(
@@ -101,8 +103,45 @@ def test_a_fixed_port_of_the_range_fails_wherever_it_stands(tree: Path, name: st
     assert code == 1 and f"FINDING {name}:{line}: port {BAD}" in out and "1 finding(s)" in out, out
 
 
+@pytest.mark.parametrize("number", [DEV, SQLSTATE], ids=["developers-port", "sqlstate"])
+@pytest.mark.parametrize(
+    "name,text",
+    [
+        ("tests/fixtures/fi/docker-compose.fi.yml", '    ports:\n      - "127.0.0.1:{n}:5432"\n'),  # the reviewer's probe
+        ("tests/fixtures/fi/docker-compose.fi.yml", "    ports:\n      - {n}:5432\n"),
+        ("infra/local/docker-compose.gate.yml", '    ports:\n      - "127.0.0.1:${{X:-{n}}}:5432"\n'),
+        ("tests/fixtures/fi/docker-compose.fi.yml", '    ports:\n      - target: 5432\n        published: "{n}"\n'),
+        ("tests/fixtures/x.sh", 'PG_PORT="${{REVENUEOS_X:-{n}}}"\n'), ("tests/fixtures/x.sh", "export SOME_PG_PORT={n}\n"),
+        ("Makefile", "up:\n\tserve --pg-port {n}\n"), (".github/workflows/ci.yml", "env:\n  SOME_PORT: '{n}'\n"),
+        ("tests/security/test_x.py", "pg_port = {n}\n"), ("apps/a/tests/kit.py", "class S:\n    port: int = {n}\n"),
+        ("tests/perf/x.py", 'OPTIONS = ["--port", "{n}"]\n'), ("packages/a/tests/test_x.py", 'GIVE = {{"port": {n}}}\n'),
+    ],
+)
+def test_no_test_stack_gets_a_port_that_may_only_be_named(tree: Path, name: str, text: str, number: int) -> None:
+    """SR-141 (a): the ports of the developer's stack and SQLSTATE codes are left alone only where nothing gets them."""
+    _write(tree, name, text.format(n=number))
+    code, out = _check(tree)
+    line = 1 + text.format(n="@").split("@")[0].count("\n")
+    assert code == 1 and f"FINDING {name}:{line}: port {number}" in out and "1 finding(s)" in out, out
+
+
+def test_the_developers_stack_gets_no_sqlstate_either(tree: Path) -> None:
+    _write(tree, "infra/local/docker-compose.yml", f'    ports:\n      - "127.0.0.1:{SQLSTATE}:5432"\n')
+    code, out = _check(tree)
+    assert code == 1 and f"docker-compose.yml:2: port {SQLSTATE}" in out, out
+
+
+def test_what_the_check_does_not_see_is_written_down(tree: Path) -> None:
+    """SR-141 (c). If this fails because the check has become better, take the sentence out of its docstring."""
+    _write(tree, "tests/security/test_x.py", f"SERVER = {BAD}\n")
+    assert _check(tree)[0] == 0 and "a bare number in a test module" in (HERE / "check_ports.py").read_text(encoding="utf-8")
+
+
 def test_the_owners_ports_other_numbers_and_the_env_file_are_left_alone(tree: Path) -> None:
-    _write(tree, "infra/local/docker-compose.yml", '  - "127.0.0.1:${POSTGRES_HOST_PORT:-55432}:5432"\n  - "127.0.0.1:57233:7233"\n')
+    _write(tree, "infra/local/docker-compose.yml", f'  - "127.0.0.1:${{POSTGRES_HOST_PORT:-{DEV}}}:5432"\n  - "127.0.0.1:{LOW + 24465}:7233"\n')
+    _write(tree, "infra/local/.env.example", f"POSTGRES_HOST_PORT={DEV}\n")
+    _write(tree, "tests/fixtures/x.sh", "# never the dev port 55432\nreserved=(8000 55432)\n")
+    _write(tree, "tests/fixtures/y.sql", "-- the port of it: 42501 is refused, 40001: try again\n")
     _write(tree, "tests/security/test_x.py", 'DENIED = "42501"\nBODY = b" " * 65536\nassert 1024 <= port <= 65535\nX = "ab55999cd"\n')
     _write(tree, "infra/local/.env", f"SECRET_PORT={BAD}\n")  # the owner's file: never opened
     (tree / "infra/local/.env").chmod(0)
@@ -209,6 +248,18 @@ HANDED_OVER = {
     "listens-and-returns-it": "def port():\n    s = socket.socket()\n    s.bind(('127.0.0.1', 0))\n    s.listen()\n    return int(s.getsockname()[1])\n",
     "ipv6": "def port():\n    s = socket.socket(socket.AF_INET6)\n    s.bind(('::1', 0, 0, 0))\n    PORTS.append(s.getsockname()[1])\n",
     "module": "s = socket.socket()\ns.bind(('127.0.0.1', 0))\nPORT = s.getsockname()[1]\n\ndef other():\n    pass\n",
+    # SR-141 (b): the socket listens in all of these, so only the way out of the port shows it.
+    **{f"listens-and-{how}": f"def port():\n    s = socket.socket()\n    s.bind(('127.0.0.1', 0))\n    s.listen()\n    {line}\n" for how, line in {
+        "yields": "yield s.getsockname()[1]", "yields-a-name": "p = s.getsockname()[1]\n    text = str(p)\n    yield text",
+        "returns-a-name": "_, p = s.getsockname()\n    return p", "environment": "os.environ['X_PORT'] = str(s.getsockname()[1])",
+        "imported-environment": "p = s.getsockname()[1]\n    environ['X'] = f'127.0.0.1:{p}'", "environment-update": "os.environ.update(X=str(s.getsockname()[1]))",
+        "environment-default": "os.environ.setdefault('X', str(s.getsockname()[1]))", "monkeypatch": "monkeypatch.setenv('X', str(s.getsockname()[1]))",
+        "putenv": "os.putenv('X', str(s.getsockname()[1]))", "attribute": "stack.port = s.getsockname()[1]",
+        "one-of-two-attributes": "stack.port, stack.up = s.getsockname()[1], True", "setattr": "setattr(stack, 'port', s.getsockname()[1])"}.items()},
+    "class-closes-it": "class Stack:\n    def __init__(self):\n        s = socket.create_server(('127.0.0.1', 0))\n        self.port = s.getsockname()[1]\n"
+                       "        s.close()\n    def run(self):\n        self.s.accept()\n",
+    "class-closes-it-with": "class Stack:\n    def pick(self):\n        with socket.create_server(('127.0.0.1', 0)) as s:\n            os.environ['X'] = str(s.getsockname()[1])\n"
+                            "    def run(self):\n        self.s.accept()\n",
     "keyword": "def port():\n    s = socket.create_server(address=('127.0.0.1', 0))\n    x = s.getsockname()[1]\n    s.close()\n    go(x)\n",
 }
 KEPT = {
@@ -216,6 +267,9 @@ KEPT = {
             "    @property\n    def port(self):\n        return self.s.getsockname()[1]\n",
     "server": "class Fake:\n    def __init__(self):\n        self.s = socket.create_server(('127.0.0.1', 0))\n    def run(self):\n        self.s.accept()\n",
     "listener-in-a-test": "def test_x():\n    s = socket.socket()\n    s.bind(('127.0.0.1', 0))\n    s.listen()\n    call(s.getsockname()[1])\n    s.close()\n",
+    "sink-with-an-attribute": "class Sink:\n    def __init__(self):\n        self.s = socket.create_server(('127.0.0.1', 0))\n        self.port = self.s.getsockname()[1]\n"
+                              "    def run(self):\n        self.s.accept()\n    def stop(self):\n        self.s.close()\n",
+    "own-port-in-a-test": "def test_x():\n    s = socket.socket()\n    s.bind(('127.0.0.1', 0))\n    s.listen()\n    port = s.getsockname()[1]\n    env = {'X': str(port)}\n    run(env)\n",
     "a-chosen-port": "def is_free(port):\n    with socket.socket() as s:\n        s.bind(('127.0.0.1', port))\n",
     "not-a-socket": "def f():\n    config = Config(host='127.0.0.1', port=0)\n    x.bind(engine)\n",
 }

@@ -6,12 +6,10 @@ Mechanics only; the S03-SEC rows are QA's (D-07). The negative cases come first.
 
 from __future__ import annotations
 
-import secrets
 import subprocess
 import time
 import uuid
 from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +21,7 @@ from stack_testkit import (
     HEAD,
     IMAGE,
     LOCAL,
-    PASSWORD_VARS,
+    LOCAL_VOLUME,
     REPO,
     ROLES,
     S03_OPERATOR,
@@ -32,13 +30,22 @@ from stack_testkit import (
     add_goal,
     add_inbox,
     add_roles,
-    clean_env,
+    fault,
     new_stack,
+    role_faults,
+    run_stubbed,
     sqlstate,
+    stub_env,
 )
 
 from revenueos_persistence import assert_db_role_safe, rls_catalog_problems, tenant_transaction
-from revenueos_persistence.role_catalog import MONITOR_COLUMNS, MONITOR_ROLE, catalog_differences, role_differences
+from revenueos_persistence.role_catalog import (
+    MONITOR_COLUMNS,
+    MONITOR_ROLE,
+    TENANT_POLICY_TABLES,
+    catalog_differences,
+    role_differences,
+)
 
 GROUP = "s03test_group"
 DENIED, READ_ONLY = "42501", "25006"
@@ -103,39 +110,13 @@ def test_help_says_when_the_step_may_run(bare_stack: Stack) -> None:
 
 
 # ---- the owner's own database needs the owner's word ----------------------------------------------
-# These cases never reach a real stack: ``docker`` is a stub that answers ``ps`` and ``inspect``, writes down every
-# call, and fails on ``exec``, which is the only way the script has to a database.
+# These cases never reach a real stack: ``docker`` is a stub (``stub_env``).
 
-LOCAL_VOLUME = "revenueos_local_pgdata"
-STUB = """#!/usr/bin/env bash
-echo "$*" >>"$STUB_CALLS"
-case " $* " in
-  *" ps -q postgres "*) echo 0123abcd ;;
-  *" inspect "*) echo "$STUB_FACTS" ;;
-  *) echo "stub: no database here" >&2; exit 1 ;;
-esac
-"""
 
 
 @pytest.fixture
 def stub(tmp_path: Path) -> dict[str, str]:
-    (tmp_path / "docker").write_text(STUB)
-    (tmp_path / "docker").chmod(0o755)
-    env_file = tmp_path / "stub.env"
-    env_file.write_text((LOCAL / ".env.example").read_text())
-    env = {k: v for k, v in clean_env().items() if k != "DOCKER_HOST"}
-    return env | {
-        "PATH": f"{tmp_path}:{env['PATH']}", "STUB_CALLS": str(tmp_path / "calls"), "STUB_FACTS": "",
-        "REVENUEOS_ENV": "local", "REVENUEOS_COMPOSE_ENV_FILE": str(env_file),
-        "REVENUEOS_DB": "revenueos", "REVENUEOS_TEST_DB": "revenueos_test",
-        PASSWORD_VARS["monitor"]: secrets.token_hex(16),
-    }  # fmt: skip
-
-
-def run_stubbed(env: dict[str, str], *command: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
-    r = subprocess.run([*command], env=env, capture_output=True, text=True, timeout=60, check=False)
-    calls = Path(env["STUB_CALLS"])
-    return r, calls.read_text().splitlines() if calls.exists() else []
+    return stub_env(tmp_path, "monitor")
 
 
 DIRECT = (str(S03_OPERATOR), "before-migration")
@@ -175,8 +156,10 @@ def test_no_program_of_the_repository_gives_the_owners_word() -> None:
         ["git", "grep", "--untracked", "-lI", word, "--", ":!docs", ":!infra/local/.env"],
         cwd=REPO, capture_output=True, text=True, check=False,
     ).stdout.split()  # fmt: skip
-    # The script itself reads it and names it in its help; .env.example names it in a comment; this file tests it.
+    # The script itself reads it and names it in its help; .env.example names it in a comment; this file and the one
+    # of S04 (as the wrong word) test it.
     allowed = {"infra/local/s03-operator.sh", "infra/local/.env.example", str(Path(__file__).relative_to(REPO))}
+    allowed.add("packages/persistence/tests/test_s04_agent_db.py")
     assert "infra/local/s03-operator.sh" in listed and set(listed) <= allowed, set(listed) - allowed
     for line in (LOCAL / ".env.example").read_text().splitlines():
         assert word not in line or line.startswith("#")
@@ -185,48 +168,12 @@ def test_no_program_of_the_repository_gives_the_owners_word() -> None:
 # ---- 0004 and the operator step refuse a wrong role --------------------------------------------
 
 M = MONITOR_ROLE
-# name -> (make it wrong, undo, what the operator step must say, what the migration must say)
-ROLE_FAULTS = {
-    "superuser": (f"ALTER ROLE {M} SUPERUSER", f"ALTER ROLE {M} NOSUPERUSER", "is a superuser", "target_superuser"),
-    "bypassrls": (f"ALTER ROLE {M} BYPASSRLS", f"ALTER ROLE {M} NOBYPASSRLS", "has bypassrls", "target_bypassrls"),
-    "createrole": (f"ALTER ROLE {M} CREATEROLE", f"ALTER ROLE {M} NOCREATEROLE", "has createrole", "createrole"),
-    "createdb": (f"ALTER ROLE {M} CREATEDB", f"ALTER ROLE {M} NOCREATEDB", "has createdb", "createdb"),
-    "replication": (f"ALTER ROLE {M} REPLICATION", f"ALTER ROLE {M} NOREPLICATION", "has replication", "replication"),
-    "inherit": (f"ALTER ROLE {M} INHERIT", f"ALTER ROLE {M} NOINHERIT", "has inherit", "inherit is True"),
-    "no login": (f"ALTER ROLE {M} NOLOGIN", f"ALTER ROLE {M} LOGIN", "cannot log in", "login is False"),
-    "three connections": (f"ALTER ROLE {M} CONNECTION LIMIT 3", f"ALTER ROLE {M} CONNECTION LIMIT 2",
-                          "connection limit 3, not 2", "connection_limit is 3"),
-    "no limit": (f"ALTER ROLE {M} CONNECTION LIMIT -1", f"ALTER ROLE {M} CONNECTION LIMIT 2",
-                 "connection limit -1, not 2", "connection_limit is -1"),
-    "setting": (f"ALTER ROLE {M} SET default_transaction_read_only = off",
-                f"ALTER ROLE {M} SET default_transaction_read_only = on", "other settings", "settings are"),
-    "member of a role": (f"GRANT {GROUP} TO {M} WITH INHERIT FALSE, SET FALSE", f"REVOKE {GROUP} FROM {M}",
-                         f"is a member of {GROUP}", "role_membership"),
-    "member of the owner": (f"GRANT revenueos_owner TO {M}", f"REVOKE revenueos_owner FROM {M}",
-                            "is a member of revenueos_owner", "member_of_migration_role"),
-    "has a member": (f"GRANT {M} TO {GROUP} WITH INHERIT FALSE, SET FALSE", f"REVOKE {M} FROM {GROUP}",
-                     f"has the member {GROUP}", "has_members"),
-    "admin held by a third role": (f"GRANT {M} TO {GROUP} WITH ADMIN OPTION, INHERIT FALSE, SET FALSE",
-                                   f"REVOKE {M} FROM {GROUP}", f"has the member {GROUP}", "has_members"),
-    "owns a table": (f"ALTER TABLE goals OWNER TO {M}", "ALTER TABLE goals OWNER TO revenueos_owner",
-                     "DELETE on goals", "owns_tenant_table"),
-    "owns a schema": (f"CREATE SCHEMA s03test AUTHORIZATION {M}", "DROP SCHEMA s03test", "owns an object", "owns_schemas"),
-}  # fmt: skip
-
-
-@contextmanager
-def fault(stack: Stack, name: str) -> Iterator[tuple[str, str]]:
-    give, take, operator_says, migration_says = ROLE_FAULTS[name]
-    stack.as_operator(give)
-    try:
-        yield operator_says, migration_says
-    finally:
-        stack.as_operator(take)
-
-
+ROLE_FAULTS = role_faults(
+    M, GROUP, limit=2, setting=("default_transaction_read_only = off", "default_transaction_read_only = on")
+)
 @pytest.mark.parametrize("name", ROLE_FAULTS)
 def test_migration_and_operator_refuse_a_wrong_role_and_change_nothing(at_0003: Stack, name: str) -> None:
-    with fault(at_0003, name) as (operator_says, migration_says):
+    with fault(at_0003, ROLE_FAULTS[name]) as (operator_says, migration_says):
         before = at_0003.as_operator(IMAGE)
         up = at_0003.migrate("upgrade", "head")
         step = at_0003.s03("before-migration")
@@ -304,8 +251,8 @@ def test_operator_check_after_the_migration(ready: Stack) -> None:
     assert f"unexpected grant: {M} goals original_intent SELECT" in r.stderr
     assert "unexpected grant: revenueos_app goal_operations * UPDATE" in r.stderr
     assert "missing policy: tenants tenants_monitor_limit" in r.stderr
-    for name in ("three connections", "has a member"):
-        with fault(ready, name):
+    for name in ("one connection more", "has a member"):
+        with fault(ready, ROLE_FAULTS[name]):
             assert f"role {M}: " in ready.s03("after-migration").stderr
     assert ready.s03("after-migration", REVENUEOS_OPERATOR_DB="no_such_database").returncode == 1
 
@@ -339,7 +286,7 @@ def test_app_role_adds_operations_and_changes_none(ready: Stack) -> None:
     assert sqlstate(app, "SELECT operation_key FROM goal_operations", tenant=a) == "rowcount=1"
     assert sqlstate(app, "SELECT operation_key FROM goal_operations", tenant=b) == "rowcount=0"
     assert sqlstate(app, "SELECT operation_key FROM goal_operations") == "rowcount=0"
-    for other in ("relay", "purge", "monitor"):
+    for other in ("relay", "purge", "monitor", "agent"):
         assert sqlstate(ready.engines[other], "SELECT count(*) FROM goal_operations", tenant=a) == DENIED, other
 
 
@@ -399,19 +346,19 @@ def test_monitor_reads_the_listed_columns_of_every_tenant_and_nothing_else(ready
     with tenant_transaction(owner, tenants[2]) as c:
         c.execute(text("UPDATE tenants SET status = 'suspended'"))
     columns = every_column(ready)
-    assert set(columns) == {"alembic_version", "audit_log", "consumer_inbox", "domain_events", "goal_operations",
-                            "goal_requests", "goals", "outbox_events", "tenants"}  # fmt: skip
+    assert set(columns) == {"alembic_version", "spend_months", *TENANT_POLICY_TABLES} and len(columns) == 17
     seen = refused = 0
     for table, names in columns.items():
         for column in names:
             allowed = column in MONITOR_COLUMNS.get(table, ())
+            rows = 0 if table in ("agent_runs", "usage_settlements") else 3  # with rows: test_s04_agent_db.py
             for context in (None, tenants[0]):
                 got = as_monitor(monitor, f"SELECT {column} FROM {table}", context)
-                assert got == ("rowcount=3" if allowed else DENIED), (table, column, context)
+                assert got == (f"rowcount={rows}" if allowed else DENIED), (table, column, context)
             seen, refused = seen + allowed, refused + (not allowed)
         for whole in (f"SELECT * FROM {table}", f"COPY {table} TO STDOUT"):
             assert as_monitor(monitor, whole, tenants[0]) == DENIED, whole
-    assert seen == 18 and refused == sum(map(len, columns.values())) - 18
+    assert seen == 18 + 1 + 6 + 5 and refused == sum(map(len, columns.values())) - seen  # S03, and what S04 adds
     with monitor.connect() as c:
         assert set(c.execute(text("SELECT tenant_id FROM goals")).scalars()) == set(tenants)
         assert_db_role_safe(c, migration_role="revenueos_owner")
@@ -436,7 +383,7 @@ def test_monitor_writes_nothing(ready: Stack) -> None:
         "CREATE TEMP TABLE x (a int)",
         "CREATE FUNCTION f() RETURNS int LANGUAGE sql AS 'SELECT 1'",
         "CREATE SCHEMA x",
-        *(f"SET ROLE {ROLES[name]}" for name in ("owner", "app", "relay", "purge")),
+        *(f"SET ROLE {ROLES[name]}" for name in ("owner", "app", "relay", "purge", "agent")),
     ):
         assert as_monitor(monitor, sql, tenant) == DENIED, sql
 
@@ -446,7 +393,7 @@ LO_WRITERS = ("lo_create(0)", "lo_creat(-1)", "lo_from_bytea(0, 'x')")
 
 def test_no_role_writes_a_large_object(ready: Stack) -> None:
     """SR-126: outside every grant and all row security, so nobody may; and the check names a right given back."""
-    for name in ("monitor", "app", "relay", "purge", "owner"):
+    for name in ("monitor", "app", "relay", "purge", "agent", "owner"):
         for call in LO_WRITERS:
             assert as_monitor(ready.engines[name], f"SELECT {call}") == DENIED, (name, call)
     assert ready.as_operator("SELECT count(*) FROM pg_largeobject_metadata").strip() == "0"
@@ -588,8 +535,9 @@ def s02_rows(stack: Stack) -> list[uuid.UUID]:
 
 
 def content(stack: Stack) -> str:
-    """Every row of the S02 tables, read by the superuser past row security."""
-    parts = ", ".join(f"(SELECT count(*) || ':' || coalesce(md5(string_agg(x::text, ',' ORDER BY x::text)), '-') FROM {t} x)" for t in TABLES)
+    """Every row of the S02 tables without the two columns of 0005, read by the superuser past row security."""
+    row = "(to_jsonb(x) - 'requested_roles' - 'effect_lock')::text"
+    parts = ", ".join(f"(SELECT count(*) || ':' || coalesce(md5(string_agg({row}, ',' ORDER BY {row})), '-') FROM {t} x)" for t in TABLES)
     return stack.as_operator(f"SELECT {parts}")
 
 
@@ -600,7 +548,7 @@ def test_upgrade_and_downgrade_keep_every_s02_row(stack: Stack) -> None:
     assert rows.startswith("2:") and "|8:" in rows
     up = stack.migrate("upgrade", "head")
     assert up.returncode == 0, up.stderr
-    assert stack.version() == HEAD == "0004" and content(stack) == rows
+    assert stack.version() == HEAD and content(stack) == rows
     with stack.engines["owner"].connect() as c:
         assert catalog_differences(c, purge_granted=False) == [] and rls_catalog_problems(c) == []
     assert as_monitor(stack.engines["monitor"], "SELECT id FROM goals") == "rowcount=8"

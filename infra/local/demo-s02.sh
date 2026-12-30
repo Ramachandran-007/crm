@@ -11,7 +11,7 @@
 #          synthetic tenants.
 #          All passwords are generated for this run. infra/local/.env is not needed; if it is there, only its
 #          port numbers are read, to stay away from them. A running local stack and its volume are not touched.
-# Setup    blank PostgreSQL and Temporal -> operator steps (relay, purge and monitor roles) -> migrate -> operator steps ->
+# Setup    blank PostgreSQL and Temporal -> operator steps (relay, purge, monitor and agent roles) -> migrate -> operator steps ->
 #          seed -> read-only inspector -> API (`revenueos-api`, app role only).
 # Steps    1-9, the Python part below. Commands go through the real API over HTTP. Events are delivered by the
 #          real `revenueos-relay --once`. Rows are read as the read-only inspector. No step is the superuser.
@@ -143,7 +143,7 @@ become() {
     export COMPOSE_PROJECT_NAME="$PROJECT" REVENUEOS_COMPOSE_FILE="$BASE" REVENUEOS_COMPOSE_ENV_FILE="$STACK_ENV" \
       REVENUEOS_DB=revenueos REVENUEOS_TEST_DB=revenueos_test REVENUEOS_OPERATOR_DB=revenueos_test \
       REVENUEOS_RELAY_PASSWORD="$relay_pw" REVENUEOS_PURGE_PASSWORD="$purge_pw" REVENUEOS_INSPECTOR_PASSWORD="$inspector_pw" \
-      REVENUEOS_MONITOR_PASSWORD="$monitor_pw"
+      REVENUEOS_MONITOR_PASSWORD="$monitor_pw" REVENUEOS_AGENT_PASSWORD="$agent_pw"
   fi
   exec "$@" 4>&- 9>&-   # the lock stays with this script
 }
@@ -252,7 +252,7 @@ docker_error="$(docker info 2>&1 >/dev/null)" || docker_unusable "$docker_error"
 for f in python revenueos-migrate revenueos-seed revenueos-api revenueos-dev-token revenueos-relay; do
   [[ -x ".venv/bin/$f" ]] || need ".venv/bin/$f is missing: run 'make bootstrap'"
 done
-for f in tests/fixtures/create_inspector_role.sh tests/fixtures/qa_gate_env.sh infra/local/s02-operator.sh infra/local/s03-operator.sh; do
+for f in tests/fixtures/create_inspector_role.sh tests/fixtures/qa_gate_env.sh infra/local/s02-operator.sh infra/local/s03-operator.sh infra/local/s04-operator.sh; do
   [[ -x "$f" ]] || need "$f missing or not executable"
 done
 existing="$(project_left)" || need "docker cannot list containers and networks"
@@ -600,8 +600,8 @@ echo "Setup (details in $ART/setup.log)"
 echo "$RUN $pg_port $$ $temporal_port" >"$STARTED"
 new_password() { python3 -I -c 'import secrets; print("demo-" + secrets.token_hex(20))'; }
 superuser_pw="$(new_password)" owner_pw="$(new_password)" app_pw="$(new_password)"
-relay_pw="$(new_password)" purge_pw="$(new_password)" inspector_pw="$(new_password)" monitor_pw="$(new_password)"
-for value in "$superuser_pw" "$owner_pw" "$app_pw" "$relay_pw" "$purge_pw" "$inspector_pw" "$monitor_pw"; do
+relay_pw="$(new_password)" purge_pw="$(new_password)" inspector_pw="$(new_password)" monitor_pw="$(new_password)" agent_pw="$(new_password)"
+for value in "$superuser_pw" "$owner_pw" "$app_pw" "$relay_pw" "$purge_pw" "$inspector_pw" "$monitor_pw" "$agent_pw"; do
   [[ "$value" =~ ^demo-[0-9a-f]{40}$ ]] || { echo "  [FAILED] python3 could not generate the passwords" >&2; exit 1; }
 done
 ( umask 077; cat >"$STACK_ENV" <<ENV
@@ -623,11 +623,15 @@ setup "relay and purge roles created (operator step, before the migration)" \
   operator s02-step-a as operator infra/local/s02-operator.sh before-migration
 setup "monitor role created (operator step, before the migration)" \
   operator s03-before as operator infra/local/s03-operator.sh before-migration
+setup "agent role created (operator step, before the migration)" \
+  operator s04-before as operator infra/local/s04-operator.sh before-migration
 setup "schema migrated from blank (owner role)" as migration .venv/bin/revenueos-migrate upgrade head
 setup "purge role may delete expired keys (operator step, after the migration)" \
   operator s02-step-b as operator infra/local/s02-operator.sh after-migration
-setup "roles and privileges equal the reviewed catalog (operator step, after the migration)" \
+setup "roles and privileges equal the reviewed catalog (S03 operator step, after the migration)" \
   operator s03-after as operator infra/local/s03-operator.sh after-migration
+setup "roles and privileges equal the reviewed catalog (S04 operator step, after the migration)" \
+  operator s04-after as operator infra/local/s04-operator.sh after-migration
 setup "synthetic tenants seeded" as migration .venv/bin/revenueos-seed --env-file "$SEED_ENV"
 setup "read-only inspector role provisioned (used to count the rows)" \
   operator inspector as operator tests/fixtures/create_inspector_role.sh

@@ -10,8 +10,8 @@
 #   1  fresh gate PostgreSQL: compose project `revenueos-gate`, tmpfs data, port REVENUEOS_GATE_PG_PORT
 #      (25433), connection logging on. `down` first, so the cluster is initialised from blank. Never the
 #      developer stack (revenueos-local, 55432) or its volume.
-#   2  S02 operator step A (relay and purge roles), migrate from blank as the owner (downgrade base;
-#      upgrade head; current), S02 operator step B; SR-12 windows recorded                [G1]
+#   2  before-migration of s02-, s03- and s04-operator.sh, migrate from blank as the owner (downgrade base;
+#      upgrade head; current), after-migration of the same three; SR-12 windows recorded                [G1]
 #   3  seed the synthetic tenants as the owner -> infra/local/.state/gate-s01-seed.env  [G1]
 #   4  inspector: tests/fixtures/create_inspector_role.sh (Q-61 (ADR-Q2) operator step, Unix socket);
 #      SR-12 window recorded from the container clock                                   [G1]
@@ -93,7 +93,7 @@ compose down --remove-orphans >/dev/null 2>&1 || true   # tmpfs: data is discard
 compose up -d --wait --wait-timeout 180 postgres
 compose ps postgres
 
-# An operator step with its SR-12 window (container clock). $1 = label, $2 = script (s02-operator, s03-operator), $3 = step.
+# An operator step with its SR-12 window (container clock). $1 = label, $2 = script (s02-, s03- or s04-operator), $3 = step.
 operator() {
   local t0; t0="$(container_now)"
   $RUN --dsns "$2" "infra/local/$2.sh" "$3"
@@ -101,14 +101,16 @@ operator() {
 }
 
 # ---- 2. migrate from blank (G1) -----------------------------------------------------------------
-step "2. S02 and S03 roles, migrate from blank as the owner (migration URL only), purge grant, role catalog"
+step "2. S02, S03 and S04 roles, migrate from blank as the owner (migration URL only), purge grant, role catalog"
 operator s02-step-a s02-operator before-migration
 operator s03-before s03-operator before-migration
+operator s04-before s04-operator before-migration
 $RUN --dsns migration .venv/bin/revenueos-migrate downgrade base
 $RUN --dsns migration .venv/bin/revenueos-migrate upgrade head
 $RUN --dsns migration .venv/bin/revenueos-migrate current
 operator s02-step-b s02-operator after-migration
 operator s03-after s03-operator after-migration
+operator s04-after s04-operator after-migration
 
 # ---- 3. seed (G1) -------------------------------------------------------------------------------
 step "3. seed synthetic tenants (owner) -> $SEED_ENV"

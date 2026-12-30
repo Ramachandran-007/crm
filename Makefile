@@ -9,8 +9,9 @@
 #   DB=dev|test        database for migrate / seed / api (revenueos | revenueos_test). Test suites always use test.
 #   PROFILE=workflow   `make up` only: start Temporal too, without its web UI. PROFILE=workflow-ui: with the UI on
 #                      127.0.0.1:58233 (SR-118); not both at once
-#   SUITES='…'         `make test` only: which suites, default all: contracts persistence api workers orchestrator qa.
-#                      The hosted jobs run them in three parts beside each other (ci.yml, job db-tests-part)
+#   SUITES='…'         `make test` only: which suites, default all: contracts persistence api workers orchestrator
+#                      usage policy agents qa. The hosted jobs run them in four parts beside each other (ci.yml,
+#                      job db-tests-part)
 #   GATE=1             gate mode for test / test-security: REVENUEOS_REQUIRE_IMPLEMENTATION=1, so a missing
 #                      implementation is a hard error, never a skip.
 #   GITLEAKS=path      gitleaks binary (default: .tools/bin/gitleaks from `make tools`, else PATH)
@@ -35,7 +36,7 @@ STACK ?= local
 DB ?= dev
 GATE ?= 0
 PROFILE ?=
-ALL_SUITES := contracts persistence api workers orchestrator qa
+ALL_SUITES := contracts persistence api workers orchestrator usage policy agents qa
 SUITES ?= $(ALL_SUITES)
 
 UV_VERSION := 0.11.32
@@ -49,7 +50,8 @@ BUILD := build
 ART := $(BUILD)/test
 GATE_FLAG := $(if $(filter 1,$(GATE)),REVENUEOS_REQUIRE_IMPLEMENTATION=1,)
 , := ,
-TYPECHECK_SRC := packages/contracts/src packages/persistence/src packages/orchestrator/src $(wildcard apps/api/src apps/workers/src)
+TYPECHECK_SRC := packages/contracts/src packages/persistence/src packages/usage/src packages/policy/src packages/agents/src \
+                 packages/orchestrator/src $(wildcard apps/api/src apps/workers/src)
 # SR-12 operator windows for `make audit-superuser`, written by `make inspector`. SR-22(b): the file is
 # bound to ONE postgres container (the one whose log the audit reads): line 1 is `# container <id>`,
 # and it starts fresh whenever `make up` / `make inspector` find a different container, so it never
@@ -94,7 +96,7 @@ define find_temporal
 	  || { echo "make: Temporal ($(STACK) stack) is not running; run 'make up STACK=$(STACK) PROFILE=workflow'" >&2; exit 2; }
 endef
 # An operator step with its SR-12 window from the container's clock; run opwin_bind first.
-# Arguments: window label, script (s02-operator: D-26, D-37; s03-operator: D-53), its step, database (dev|test).
+# Arguments: window label, script (s02-operator: D-26, D-37; s03-operator: D-53; s04-operator: D-61), its step, database (dev|test).
 define operator
 	op_from="$$($(RUN) compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
 	op_rc=0
@@ -102,39 +104,53 @@ define operator
 	echo "$(1) $$op_from $$($(RUN) compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> $(OPWIN)
 	if [[ $$op_rc != 0 ]]; then exit $$op_rc; fi
 endef
-# Migration 0004 needs the role revenueos_monitor. Only the disposable gate stack gets it from here. On the local stack a
-# person creates it, after the owner's approval (S03-ratified section 2); until then nothing there is changed.
-define monitor_role_there
+# Migration 0004 needs the role revenueos_monitor, migration 0005 the role revenueos_agent. Only the disposable gate stack gets
+# them from here. On the local stack a person creates them, each after the owner's approval of its stage (S03- and S04-ratified
+# section 2); until then nothing there is changed.
+define stage_roles_there
 	role_rc=0
 	$(RUN) --db $(1) --dsns app $(VENV)/python -I -c 'import os, sys, psycopg
 	db = psycopg.connect(os.environ["REVENUEOS_APP_DATABASE_URL"], connect_timeout=10)
-	found = db.execute("SELECT count(*) FROM pg_roles WHERE rolname = %s", ["revenueos_monitor"]).fetchone()
-	sys.exit(0 if found == (1,) else 3)' || role_rc=$$?
-	if [[ $$role_rc = 3 ]]; then
-	  echo "make: STOPPED, nothing was changed. Migration 0004 needs the database role revenueos_monitor, and this database does not have it." >&2
-	  echo "  This is your own local stack, so make never creates the role by itself. It may be created once the owner has" >&2
-	  echo "  approved the pull request that carries docs/decisions/S03-ratified.md section 2. After that, run this once" >&2
-	  echo "  (it refuses, and says how to go on, as long as the owner has not confirmed the approval):" >&2
-	  echo "    infra/local/run-with-env.sh --stack local --dsns s03-operator infra/local/s03-operator.sh before-migration" >&2
-	  echo "  and then this make command again." >&2
-	  exit 2
-	elif [[ $$role_rc != 0 ]]; then
-	  echo "make: STOPPED, nothing was changed: the database did not say whether the role revenueos_monitor exists" >&2
+	found = {name for name, in db.execute("SELECT rolname FROM pg_roles")}
+	lacks = ("revenueos_monitor" not in found) + 2 * ("revenueos_agent" not in found)
+	sys.exit(3 + lacks if lacks else 0)' || role_rc=$$?
+	missing=()
+	case $$role_rc in
+	  0) ;;
+	  4) missing=("0004 revenueos_monitor S03 s03-operator") ;;
+	  5) missing=("0005 revenueos_agent S04 s04-operator") ;;
+	  6) missing=("0004 revenueos_monitor S03 s03-operator" "0005 revenueos_agent S04 s04-operator") ;;
+	  *) echo "make: STOPPED, nothing was changed: the database did not say whether the roles revenueos_monitor and revenueos_agent exist" >&2
+	     exit 2 ;;
+	esac
+	if (($${#missing[@]})); then
+	  echo "make: STOPPED, nothing was changed. This database does not have every role that the migrations need." >&2
+	  echo "  This is your own local stack, so make never creates a role by itself." >&2
+	  for one in "$${missing[@]}"; do
+	    read -r migration role stage step <<<"$$one"
+	    echo "  Migration $$migration needs the role $$role. It may be created once the owner has approved the pull request" >&2
+	    echo "  that carries docs/decisions/$$stage-ratified.md section 2. After that, run this once (it refuses, and says how" >&2
+	    echo "  to go on, as long as the owner has not confirmed the approval):" >&2
+	    echo "    infra/local/run-with-env.sh --stack local --dsns $$step infra/local/$$step.sh before-migration" >&2
+	  done
+	  echo "  Then run this make command again." >&2
 	  exit 2
 	fi
 endef
 # All that a migration needs before it runs, and what follows it. Argument: database (dev|test).
 define before_migration
-	$(if $(filter gate,$(STACK)),,$(call monitor_role_there,$(1)))
+	$(if $(filter gate,$(STACK)),,$(call stage_roles_there,$(1)))
 	$(call operator,s02-step-a,s02-operator,before-migration,$(1))
 	$(if $(filter gate,$(STACK)),$(call operator,s03-before,s03-operator,before-migration,$(1)))
+	$(if $(filter gate,$(STACK)),$(call operator,s04-before,s04-operator,before-migration,$(1)))
 endef
 define after_migration
 	$(call operator,s02-step-b,s02-operator,after-migration,$(1))
 	$(if $(filter gate,$(STACK)),$(call operator,s03-after,s03-operator,after-migration,$(1)))
+	$(if $(filter gate,$(STACK)),$(call operator,s04-after,s04-operator,after-migration,$(1)))
 endef
 
-.PHONY: help bootstrap tools up down migrate check-events relay-once purge-keys seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-fi-base gate-fi-s03 gate-down demo demo-s02 demo-s03 \
+.PHONY: help bootstrap tools up down migrate check-events relay-once purge-keys seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-fi-base gate-fi-s03 gate-fi-s04 gate-down demo demo-s02 demo-s03 \
         worker temporal-check lint typecheck sbom scan scan-source scan-one-writer scan-pins scan-secrets scan-deps audit-superuser rotate-local-passwords \
         test-rotation
 
@@ -154,7 +170,8 @@ bootstrap: ## Install pinned deps from uv.lock (root .venv) and the QA venv (tes
 	# All workspace packages: contracts for the schema tests, and api (with persistence, which it needs)
 	# for tests/security/unit, which imports revenueos_api and is a hard error in gate mode without it.
 	uv pip install --python tests/.venv/bin/python -c $(BUILD)/lock-constraints.txt \
-	  -e packages/contracts -e packages/persistence -e packages/orchestrator -e apps/api -e apps/workers
+	  -e packages/contracts -e packages/persistence -e packages/usage -e packages/policy -e packages/agents \
+	  -e packages/orchestrator -e apps/api -e apps/workers
 	echo "bootstrap: Python done. JS (pnpm) dependencies: not applicable until S06."
 
 tools: ## Download pinned, SHA-256-verified gitleaks and actionlint into .tools/bin
@@ -284,7 +301,7 @@ worker: ## Run relay, both Temporal workers and monitor (DB=dev|test) until Ctrl
 	echo "make worker: FAILED: a process ended by itself (exit $$rc; its last line above says why); all are stopped" >&2
 	exit 1
 
-test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), apps/*, orchestrator, QA suite (GATE=1: gate mode; SUITES='…': only these)
+test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), apps/*, orchestrator, usage, policy, agents, QA suite (GATE=1: gate mode; SUITES='…': only these)
 	suites=" $(strip $(SUITES)) "
 	wanted() { [[ "$$suites" == *" $$1 "* ]]; }
 	[[ "$$suites" =~ [a-z] ]] || { echo "make: SUITES names no suite; known: $(ALL_SUITES)" >&2; exit 2; }
@@ -298,12 +315,12 @@ test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), ap
 	$(need_postgres)
 	mkdir -p $(ART)
 	$(opwin_bind)
-	# The migrations need the relay, purge and monitor roles before they run; the persistence suite migrates the test DB.
+	# The migrations need the relay, purge, monitor and agent roles before they run; the persistence suite migrates the test DB.
 	if wanted persistence || wanted api; then
 	$(call before_migration,test)
 	fi
 	# Every suite runs even if an earlier one fails; the target fails if ANY suite failed.
-	rm -f $(ART)/{contracts,persistence,api,workers,orchestrator,s01}-junit.xml  # so that a suite that did not run leaves no file of an earlier run
+	rm -f $(ART)/{contracts,persistence,api,workers,orchestrator,usage,policy,agents,s01}-junit.xml  # so that a suite that did not run leaves no file of an earlier run
 	failed=()
 	if wanted contracts; then
 	  echo "== test: packages/contracts"
@@ -341,6 +358,14 @@ test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), ap
 	else
 	  echo "== test: packages/orchestrator: no tests present (packages/orchestrator/tests/test_*.py) - nothing run"
 	fi
+	# S04. Like the workers' and the orchestrator's: a test that needs PostgreSQL starts a throwaway one. No test at all is red.
+	for suite in usage policy agents; do
+	  if wanted $$suite; then
+	    echo "== test: packages/$$suite"
+	    $(RUN) --profile test --dsns none $(VENV)/pytest -c packages/$$suite/pyproject.toml packages/$$suite/tests -q -p no:cacheprovider --junitxml=$(ART)/$$suite-junit.xml \
+	      || failed+=($$suite)
+	  fi
+	done
 	# QA suite. Dev mode: no DB URLs, so the DB-level rows skip with their documented reason (the
 	# persistence suite above re-creates the tables, which drops the inspector's grants; the A-07 rows
 	# run in `make gate-a07`). GATE=1: app + inspector URLs, every missing precondition is an error.
@@ -382,7 +407,7 @@ gate-s01: ## S01 gate G1-G3 on the GATE stack (blank tmpfs DB): migrate, seed, i
 	test -x infra/local/gate-s01.sh || { echo "make: infra/local/gate-s01.sh missing or not executable" >&2; exit 2; }
 	infra/local/gate-s01.sh
 
-gate-fi: ## S01 gate G4 and the S03 kill tests: both parts below, beside each other
+gate-fi: ## S01 gate G4, the S03 kill tests and the S04 crash tests: the three parts below, beside each other
 	$(need_docker)
 	$(need_venv)
 	$(need_testvenv)
@@ -399,6 +424,12 @@ gate-fi-s03: ## S03 gate: kill tests W1-W12, outages and monitor on a THROWAWAY 
 	$(need_venv)
 	$(need_testvenv)
 	infra/local/gate-fi.sh s03
+
+gate-fi-s04: ## S04 gate: crash and race tests of the model call on a THROWAWAY stack of its own (always torn down)
+	$(need_docker)
+	$(need_venv)
+	$(need_testvenv)
+	infra/local/gate-fi.sh s04
 
 demo: ## S01 demo (ROS-009) on the GATE stack (blank tmpfs DB, synthetic tenants): 202, replay, 409, tenant isolation, API restart, PostgreSQL rows; expected vs actual; always torn down (KEEP=1: DB left up)
 	@# quiet recipe (.ONESHELL: the prefix covers every line), so the demo output starts at its own first line
@@ -450,10 +481,12 @@ typecheck: ## mypy --strict over shipped source (packages/*, apps/*)
 	$(VENV)/mypy --version
 	$(VENV)/mypy $(TYPECHECK_SRC)
 
-scan-source: ## S03 source rules: imports, recorded histories, published and fixed ports (REQUIRE_BASE=1: fail without origin/main)
+scan-source: ## Source rules: imports, no model SDK, spend caps, recorded histories, published and fixed ports (REQUIRE_BASE=1: fail without origin/main)
 	$(need_venv)
 	$(need_docker)
 	$(VENV)/python -I tests/ci/check_imports.py
+	$(VENV)/python -I tests/ci/check_model_sdk.py
+	$(VENV)/python -I tests/ci/check_spend_caps.py
 	$(VENV)/python -I tests/ci/check_history_files.py $(if $(filter 1,$(REQUIRE_BASE)),--require-base,)
 	$(VENV)/python -I tests/ci/check_compose_ports.py
 	$(VENV)/python -I tests/ci/check_ports.py

@@ -180,7 +180,7 @@ GOOD_WRITER = {
         'D = "INSERT INTO x VALUES (1) ON CONFLICT DO UPDATE SET a = 1"\n'
     ),
     "apps/workers/src/revenueos_workers/queue.py": 'A = "UPDATE outbox_events SET attempts = 1"\n',
-    f"{ORCH}/activities.py": 'A = "INSERT INTO goal_operations (tenant_id) VALUES (:t)"\n',
+    f"{ORCH}/activities.py": 'A = "INSERT INTO goal_operations (tenant_id) VALUES (:t) ON CONFLICT DO NOTHING"\n',
 }
 
 
@@ -203,6 +203,104 @@ def test_one_writer_a_second_writer_fails(tmp_path: Path, path: str, sql: str) -
     _tree(tmp_path, GOOD_WRITER | {path: sql if path.endswith(".sql") else f"A = {sql!r}\n"})
     code, out = _check("one_writer", tmp_path)
     assert code == 1 and f"FINDING {path}:" in out and "1 finding(s)" in out, out
+
+
+# The S04 tables: who may write each, and how. A second copy of OWNERS in the check, typed here on purpose.
+PLANS, LEDGER, POLICY, AGENTS = (f"packages/{p}/src/revenueos_{p}/x.py" for p in ("orchestrator", "usage", "policy", "agents"))
+API = "apps/api/src/revenueos_api/x.py"
+S04_WRITES = {
+    "goal_plans": {PLANS: "insert"}, "agent_runs": {LEDGER: "insert"}, "usage_settlements": {LEDGER: "insert"},
+    "spend_days": {LEDGER: "insert nothing update"}, "spend_months": {LEDGER: "insert nothing update"},
+    "tool_calls": {POLICY: "insert"}, "policy_decisions": {POLICY: "insert"},
+    "model_calls": {AGENTS: "insert update", LEDGER: "insert nothing"},
+}
+# Each statement -> what it does. Every part that the package may not do is one finding.
+STATEMENTS = {
+    "INSERT INTO {} (a) VALUES (1)": "insert", "UPDATE {} SET a = 1": "update",
+    "INSERT INTO {} (a) VALUES (1) ON CONFLICT (a) DO NOTHING RETURNING a": "insert nothing",
+    "insert into {} (a) values (1) on conflict (a) do update set a = 2": "insert change",
+    "DELETE FROM {}": "delete", "TRUNCATE {}": "truncate", "COPY {} FROM STDIN": "copy",
+    "MERGE INTO {} USING x ON true WHEN MATCHED THEN DELETE": "merge",
+}
+MEMBERS = [PLANS, LEDGER, POLICY, AGENTS, API, f"{PERSISTENCE}/x.py", f"{PERSISTENCE}/goal_writes.py",
+           "packages/contracts/src/a/x.py", "apps/workers/src/revenueos_workers/x.py"]
+
+
+def _with(root: Path, path: str, *sql: str) -> tuple[int, str]:
+    _tree(root, GOOD_WRITER | {path: GOOD_WRITER.get(path, "") + "".join(f"Z = {s!r}\n" for s in sql)})
+    return _check("one_writer", root)
+
+
+@pytest.mark.S03_SEC_19
+@pytest.mark.parametrize("table", S04_WRITES)
+def test_one_writer_each_s04_table_is_written_only_by_its_package(tmp_path: Path, table: str) -> None:
+    for i, path in enumerate(MEMBERS):
+        code, out = _with(tmp_path / str(i), path, *(s.format(table) for s in STATEMENTS))
+        first = GOOD_WRITER.get(path, "").count("\n") + 1
+        may = S04_WRITES[table].get(path, "").split()
+        want = {n: len([part for part in parts.split() if part not in may]) for n, parts in enumerate(STATEMENTS.values(), first)}
+        assert {n: out.count(f"FINDING {path}:{n}:") for n in want} == want and f"{sum(want.values())} finding(s)" in out, (path, out)
+        assert code == 1
+
+
+@pytest.mark.S03_SEC_19
+def test_one_writer_each_owners_own_statements_pass(tmp_path: Path) -> None:
+    own: dict[str, list[str]] = {}
+    for table, owners in S04_WRITES.items():
+        for path, may in owners.items():
+            own.setdefault(path, []).extend(s.format(table) for s, parts in STATEMENTS.items() if {*parts.split()} <= {*may.split()})
+    _tree(tmp_path, GOOD_WRITER | {path: "".join(f"Z = {s!r}\n" for s in sql) for path, sql in own.items()})
+    code, out = _check("one_writer", tmp_path)
+    assert code == 0 and len(own) == 4 and sum(map(len, own.values())) == 15, out
+
+
+@pytest.mark.S03_SEC_19
+@pytest.mark.parametrize("path,line", [
+    (API, '"INSERT INTO agent_runs (a) VALUES (1)"'), (PLANS, '"INSERT INTO tool_calls (a) VALUES (1)"'),
+    (PLANS, '"INSERT INTO policy_decisions (a) VALUES (1)"'), (PLANS, '"INSERT INTO usage_settlements (a) VALUES (1)"'),
+    (PLANS, '"INSERT INTO spend_days (a) VALUES (1)"'), (POLICY, '"INSERT INTO goal_plans (a) VALUES (1)"'),
+    (LEDGER, '"UPDATE usage_settlements SET a = 1"'), (LEDGER, '"DELETE FROM spend_days"'), (AGENTS, '"UPDATE agent_runs SET a = 1"'),
+    (f"{PERSISTENCE}/goal_writes.py", '"INSERT INTO model_calls (a) VALUES (1)"'), (LEDGER, 'f"UPDATE {t} SET a = 1"'),
+    (API, '"UPDATE tenants SET effect_lock = 0"'), (LEDGER, "\"update only public.tenants set name = 'x'\""),
+    (f"{PERSISTENCE}/goal_writes.py", '"UPDATE tenants SET a = 1"'), (API, '"DELETE FROM tenants"'),
+    (API, '"INSERT INTO tenants (a) VALUES (1) ON CONFLICT (a) DO UPDATE SET a = 1"'),
+])
+def test_one_writer_a_write_in_the_wrong_place_is_one_finding(tmp_path: Path, path: str, line: str) -> None:
+    _tree(tmp_path, GOOD_WRITER | {path: GOOD_WRITER.get(path, "") + f"Z = {line}\n"})
+    code, out = _check("one_writer", tmp_path)
+    assert code == 1 and "1 finding(s)" in out and f"FINDING {path}:" in out, out
+
+
+@pytest.mark.S03_SEC_19
+def test_one_writer_text_without_a_write_passes(tmp_path: Path) -> None:
+    reads = ("SELECT id FROM goals", "SELECT 1 FROM tenants WHERE id = :t FOR SHARE", "", "ON CONFLICT DO NOTHING", "spend_days")
+    code, out = _with(tmp_path, LEDGER, *reads)
+    assert code == 0 and "0 finding(s)" in out, out
+
+
+@pytest.mark.S03_SEC_19
+@pytest.mark.parametrize("sql", [
+    "INSERT INTO public.goal_plans (a) VALUES (1) ON CONFLICT DO UPDATE SET a = 2", 'UPDATE ONLY "goal_plans" SET a = 1',
+    "WITH x AS (INSERT INTO goal_plans (a) VALUES (1)) INSERT INTO goal_operations (a) VALUES (1) ON CONFLICT (a) DO UPDATE SET a = 1",
+    "INSERT INTO goals (a) VALUES (1)", "INSERT INTO audit_log (a) VALUES (1)", "INSERT INTO goal_plans_old (a) VALUES (1)",
+    "INSERT INTO goal_plans (a) VALUES (1) ON CONFLICT DO NOTHING",
+])
+def test_one_writer_the_orchestrator_only_adds_plans_and_operations(tmp_path: Path, sql: str) -> None:
+    code, out = _with(tmp_path, PLANS, sql)
+    assert code == 1 and "1 finding(s)" in out and f"FINDING {PLANS}:1:" in out, out
+
+
+@pytest.mark.S03_SEC_19
+def test_one_writer_an_insert_that_changes_a_goal_is_an_update(tmp_path: Path) -> None:
+    sql = "INSERT INTO goals (id) VALUES (1)\nON CONFLICT (id) DO UPDATE SET x = 1"
+    code, out = _with(tmp_path, API, sql)
+    assert code == 1 and "ON CONFLICT DO UPDATE goals belongs only in" in out and "1 finding(s)" in out, out
+
+
+@pytest.mark.S03_SEC_19
+def test_one_writer_knows_every_table_of_the_s04_migration() -> None:
+    migration = (REPO / PERSISTENCE / "migrations/versions/0005_s04_planner.py").read_text(encoding="utf-8")
+    assert set(re.findall(r"CREATE TABLE (\w+)", migration)) == set(S04_WRITES)
 
 
 @pytest.mark.S03_SEC_19
@@ -629,7 +727,8 @@ def test_compose_ports_each_rule_can_fail(tmp_path: Path, name: str, old: str, n
 
 
 # ---- outbound clients ----------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("member", ["apps/api", "apps/workers", "packages/contracts", "packages/orchestrator", "packages/persistence"])
+@pytest.mark.parametrize("member", ["apps/api", "apps/workers", "packages/agents", "packages/contracts", "packages/orchestrator",
+                                    "packages/persistence", "packages/policy", "packages/usage"])
 def test_no_outbound_scans_the_source_of_every_member(tmp_path: Path, member: str) -> None:
     _tree(tmp_path, {"apps/api/src/a/ok.py": "", f"{member}/src/a/x.py": "import httpx\n"})
     code, out = _check("no_outbound", tmp_path)
@@ -730,9 +829,12 @@ def _kill_recipe_shell(make_pid: int) -> None:
     os.kill(int(children[0]), signal.SIGKILL)
 
 
-# ---- the operator step for the monitor role (D-53, S03-ratified section 2) -------------------------------------------
-# On the owner's own database a person runs it, after the approval. Only disposable stacks run it by themselves.
-S03_COMMAND = "infra/local/run-with-env.sh --stack local --dsns s03-operator infra/local/s03-operator.sh before-migration"
+# ---- the operator steps for the monitor role (D-53) and the agent role (D-61), S03- and S04-ratified section 2 -------
+# On the owner's own database a person runs them, after the approval. Only disposable stacks run them by themselves.
+COMMANDS = {s: f"infra/local/run-with-env.sh --stack local --dsns {s}-operator infra/local/{s}-operator.sh before-migration"
+            for s in ("s03", "s04")}
+# What the question "are the roles there?" ends with -> the stages whose role is missing. 0 is "both are there".
+MISSING = {4: ["s03"], 5: ["s04"], 6: ["s03", "s04"]}
 STUB_OPERATOR_RUN = """#!/usr/bin/env bash
 echo "$*" >>calls
 case "$*" in
@@ -743,12 +845,13 @@ case "$*" in
   *"venv/python -I -c"*) python3 -I -c 'import sys; compile(sys.argv[1], "Makefile", "exec")' "${@: -1}" || exit 9; exit "$STUB_ROLE" ;;
 esac
 """
-IN_ORDER = ["s02-operator.sh before-migration", "s03-operator.sh before-migration", "revenueos-migrate upgrade head",
-            "s02-operator.sh after-migration", "s03-operator.sh after-migration"]
+IN_ORDER = ["s02-operator.sh before-migration", "s03-operator.sh before-migration", "s04-operator.sh before-migration",
+            "revenueos-migrate upgrade head",
+            "s02-operator.sh after-migration", "s03-operator.sh after-migration", "s04-operator.sh after-migration"]
 
 
 def _make(root: Path, *args: str, role: int) -> tuple[int, str, list[str]]:
-    """Runs a target with a stand-in for run-with-env.sh. ``role``: what the question "is the role there?" ends with."""
+    """Runs a target with a stand-in for run-with-env.sh. ``role``: what the question "are the roles there?" ends with."""
     _tree(root, {"infra/local/.env": "", "run": STUB_OPERATOR_RUN, "calls": "",
                  **dict.fromkeys(("bin/docker", "venv/python", "venv/pytest", "tests/.venv/bin/pytest", "tests/.venv/bin/python"),
                                  "#!/bin/sh\n")})
@@ -761,21 +864,38 @@ def _make(root: Path, *args: str, role: int) -> tuple[int, str, list[str]]:
 
 
 @pytest.mark.parametrize("args", [("migrate",), ("migrate", "DB=test"), ("migrate", "STACK=local"), ("test",)], ids=" ".join)
-@pytest.mark.parametrize("role", [3, 1], ids=["missing", "no-answer"])
-def test_local_stack_stops_before_it_changes_anything_if_the_monitor_role_is_not_there(
+@pytest.mark.parametrize("role", [*MISSING, 1, 2, 3], ids=["no-monitor", "no-agent", "neither", "no-answer", "refused", "unknown"])
+def test_local_stack_stops_before_it_changes_anything_if_a_role_is_not_there(
     tmp_path: Path, args: tuple[str, ...], role: int
 ) -> None:
     code, out, calls = _make(tmp_path, *args, role=role)
     assert code != 0 and "STOPPED, nothing was changed" in out, out
-    assert (S03_COMMAND in out and "S03-ratified.md section 2" in out) == (role == 3), out
+    for stage, command in COMMANDS.items():
+        named = [command in out, f"{stage.upper()}-ratified.md section 2" in out]
+        assert named == [stage in MISSING.get(role, [])] * 2, out
+    assert role != 6 or out.index(COMMANDS["s03"]) < out.index(COMMANDS["s04"]), out
     assert not [c for c in calls if "operator" in c or "revenueos-migrate" in c or "pytest" in c], calls
 
 
+def test_the_question_names_each_missing_role() -> None:
+    """The question itself, run with a stand-in for psycopg: which roles exist -> the exit code that the cases above use."""
+    program = (REPO / "Makefile").read_text(encoding="utf-8").split("$(VENV)/python -I -c '", 1)[1].split("' || role_rc=", 1)[0]
+    program = program.replace("import os, sys, psycopg\n", "import os, sys\n").replace("\n\t", "\n")
+    both = {"revenueos_monitor", "revenueos_agent"}
+    for there, code in ((both, 0), ({"revenueos_agent"}, 4), ({"revenueos_monitor"}, 5), (set(), 6)):
+        rows = [(name,) for name in ("revenueos_app", *sorted(there))]
+        stand_in = ("class psycopg:\n    connect = staticmethod(lambda *a, **k: psycopg)\n"
+                    f"    execute = staticmethod(lambda q: {rows!r} if 'pg_roles' in q else None)\n")
+        r = subprocess.run([sys.executable, "-I", "-c", stand_in + program], env={"REVENUEOS_APP_DATABASE_URL": "x"}, timeout=60,
+                           capture_output=True, text=True)
+        assert (r.returncode, r.stderr) == (code, ""), (there, r.stderr)
+
+
 @pytest.mark.parametrize("args", [("migrate",), ("migrate", "DB=test"), ("test",)], ids=" ".join)
-def test_local_stack_never_calls_the_s03_operator_step_itself(tmp_path: Path, args: tuple[str, ...]) -> None:
+def test_local_stack_never_calls_the_s03_and_s04_operator_steps_itself(tmp_path: Path, args: tuple[str, ...]) -> None:
     _, out, calls = _make(tmp_path, *args, role=0)
     assert [c for c in calls if "s02-operator.sh before-migration" in c], out
-    assert not [c for c in calls if "s03-operator" in c], calls
+    assert not [c for c in calls if "s03-operator" in c or "s04-operator" in c], calls
 
 
 def test_relay_once_gets_the_address_of_the_stack(tmp_path: Path) -> None:
@@ -787,28 +907,32 @@ def test_gate_stack_runs_the_operator_steps_in_order(tmp_path: Path) -> None:
     code, out, calls = _make(tmp_path, "migrate", "STACK=gate", role=3)
     steps = [s for c in calls for s in IN_ORDER if s in c]
     assert code == 0 and steps == IN_ORDER, out + "\n".join(calls)
-    assert all("--dsns s03-operator " in c for c in calls if "s03-operator.sh" in c), calls
+    for step in ("s02-operator", "s03-operator", "s04-operator"):
+        assert all(f"--dsns {step} " in c for c in calls if f"{step}.sh" in c), calls
     _, out, calls = _make(tmp_path / "suites", "test", "STACK=gate", role=3)
     steps = [s for c in calls for s in IN_ORDER if s in c]
     assert steps == [s for s in IN_ORDER if "upgrade" not in s], out + "\n".join(calls)
 
 
-@pytest.mark.parametrize("script", ["gate-a07.sh", "gate-s01.sh", "demo-s01.sh", "demo-s02.sh"])
+@pytest.mark.parametrize("script", ["gate-a07.sh", "gate-s01.sh", "demo-s01.sh", "demo-s02.sh", "demo-s03.sh"])
 def test_disposable_stacks_run_the_operator_steps_in_order(script: str) -> None:
     text = (REPO / "infra" / "local" / script).read_text(encoding="utf-8")
     code = " ".join(line for line in text.replace("\\\n", " ").splitlines() if not line.lstrip().startswith("#"))
-    code = code.replace("s02-operator before-", "s02-operator.sh before-").replace("s02-operator after-", "s02-operator.sh after-")
-    code = code.replace("s03-operator before-", "s03-operator.sh before-").replace("s03-operator after-", "s03-operator.sh after-")
+    code = re.sub(r"(s0[234]-operator) (before|after)-", r"\1.sh \2-", code)
     places = [code.find(step) for step in IN_ORDER]
     assert -1 not in places and places == sorted(places), dict(zip(IN_ORDER, places, strict=True))
-    if script != "demo-s02.sh":  # that one has a project of its own
+    if script not in ("demo-s02.sh", "demo-s03.sh"):  # these have a project of their own
         assert "--stack gate" in code and "--stack local" not in code
 
 
 def test_only_the_message_names_the_step_for_the_local_stack() -> None:
-    """The step itself is not looked at: it refuses there without the owner's word (test_s03_monitor_db.py)."""
-    scripts = [f for f in (REPO / "infra" / "local").glob("*.sh") if f.name != "s03-operator.sh"]
+    """The steps themselves are not looked at: they refuse there without the owner's word (test_s03_monitor_db.py,
+    test_s04_agent_db.py). The one message takes the name of the step from the list of missing roles."""
+    steps = {"s03-operator.sh", "s04-operator.sh"}
+    scripts = [f for f in (REPO / "infra" / "local").glob("*.sh") if f.name not in steps]
     files = [REPO / "Makefile", *scripts, *(REPO / ".github").rglob("*.yml")]
-    named = [f"{f.name}: {line.strip()}" for f in files for line in f.read_text(encoding="utf-8").splitlines()
-             if "s03-operator" in line and "--stack local" in line]
-    assert len(named) == 1 and named[0].startswith("Makefile: echo ") and S03_COMMAND in named[0], named
+    lines = [f"{f.name}: {line.strip()}" for f in files for line in f.read_text(encoding="utf-8").splitlines()]
+    named = [line for line in lines if "--stack local" in line and ("before-migration" in line or re.search("s0[34]-operator", line))]
+    assert len(named) == 1 and named[0].startswith("Makefile: echo ") and "--dsns $$step infra/local/$$step.sh" in named[0], named
+    # The owner's word stands in no program, not even in a message: only the refusal of the step itself says it.
+    assert not [line for line in lines if re.search("MONITOR_APPROVED|AGENT_APPROVED", line)]

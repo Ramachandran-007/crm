@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Import rules of S03: Temporal stays in its place, and workflow code has no side door (S03-SEC-56, S03-SEC-21, N3-20).
+"""Import rules: packages stay in their place, workflow code has no side door (S03-SEC-56, S03-SEC-21, N3-20; S04).
 
-Rule 1. ``temporalio`` and ``revenueos_orchestrator`` (which loads it) are imported only in ``packages/orchestrator`` and
-``apps/workers``. Scanned: every ``*.py`` under ``apps/`` and ``packages/``, tests included. In those two members a bare
-``import temporalio`` and ``from temporalio import *`` are refused: every use names its submodule.
+Rule 1. A package is imported only where ``ONLY_IN`` says. Scanned: every ``*.py`` under ``apps/`` and ``packages/``, tests
+included; a package may import itself.
+  * ``temporalio`` and ``revenueos_orchestrator`` (which loads it): ``packages/orchestrator`` and ``apps/workers``. In those
+    two members a bare ``import temporalio`` and ``from temporalio import *`` are refused: every use names its submodule.
+  * ``packages/agents`` runs one activity, so it may import what ``AGENT_TEMPORAL`` lists and nothing else of Temporal: no
+    client, no worker, no workflow. Its tests may use ``temporalio.testing`` too.
+  * ``revenueos_agents``, the model port: ``apps/workers`` only (S04 design section 4.1).
+  * ``revenueos_usage`` and ``revenueos_policy`` do not import each other (S04 design section 18), and ``packages/agents``
+    imports neither. Who may import them is who declares them in its ``pyproject.toml``.
 
 Rule 2. Workflow code is deterministic. A *workflow module* is a source file of those two members that imports
 ``temporalio.workflow``; whatever uses ``temporalio.workflow`` in another way, such as a class with its ``defn``, is
@@ -33,7 +39,15 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 TEMPORAL_MEMBERS = ("packages/orchestrator", "apps/workers")
-TEMPORAL_MODULES = ("temporalio", "revenueos_orchestrator")
+AGENT_TEMPORAL = ("temporalio.activity", "temporalio.exceptions")
+# Top module -> the members that may import it, besides the package itself.
+ONLY_IN = {
+    "temporalio": TEMPORAL_MEMBERS,
+    "revenueos_orchestrator": TEMPORAL_MEMBERS,
+    "revenueos_agents": ("apps/workers",),
+    "revenueos_usage": ("apps/api", "packages/orchestrator"),
+    "revenueos_policy": ("apps/workers", "packages/orchestrator"),
+}
 # A name allows its submodules too, except for temporalio, where each module is named.
 WORKFLOW_IMPORTS = (
     "__future__", "asyncio", "collections", "dataclasses", "datetime", "enum", "typing", "revenueos_contracts",
@@ -151,6 +165,19 @@ def sources(root: Path, tops: tuple[str, ...]) -> list[Path]:
     ]
 
 
+def place_findings(m: Module, member: str, in_src: bool) -> Iterator[str]:
+    """Rule 1."""
+    for line, name in m.imports:
+        top = name.split(".")[0]
+        where = ONLY_IN.get(top, (member,))
+        if member in where or f"packages/{top.removeprefix('revenueos_')}" == member:
+            continue
+        if member == "packages/agents" and under(name, AGENT_TEMPORAL if in_src else (*AGENT_TEMPORAL, "temporalio.testing")):
+            continue
+        more = f"; packages/agents may use {' and '.join(AGENT_TEMPORAL)}" if top == "temporalio" else ""
+        yield f"{m.shown}:{line}: {name} may be imported only in {' and '.join(where)}{more}"
+
+
 def sandbox_findings(m: Module) -> Iterator[str]:
     for node in ast.walk(m.tree):
         name = node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else ""
@@ -225,12 +252,8 @@ def main(argv: list[str] | None = None) -> int:
             in_src = parts[2] == "src"
             name = ".".join(parts[3:] if in_src else parts).removesuffix(".__init__")
             m = Module(path, name, root)
+            findings += place_findings(m, member, in_src)
             if member not in TEMPORAL_MEMBERS:
-                findings += [
-                    f"{m.shown}:{line}: {name} may be imported only in {' and '.join(TEMPORAL_MEMBERS)}"
-                    for line, name in m.imports
-                    if under(name, TEMPORAL_MODULES)
-                ]
                 continue
             findings += [
                 f"{m.shown}:{line}: name the submodule of temporalio that is used"

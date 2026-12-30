@@ -264,7 +264,7 @@ def test_catalog_visibility_is_what_was_recorded(env, inspector, tenants, new_ev
             seen = {r[0] for r in conn.execute("SELECT relname FROM pg_stat_user_tables").fetchall()}
             assert {"goals", "tenants", "audit_log"} <= seen, "recorded as visible: per-table statistics"
             assert run(conn, "SELECT reltuples FROM pg_class WHERE oid = 'goals'::regclass").ok
-            assert conn.execute("SELECT count(*) FROM pg_policies").fetchone()[0] == 26  # 13 of S02, 13 of 0004
+            assert conn.execute("SELECT count(*) FROM pg_policies").fetchone()[0] == 48  # 13 of S02, 13 of 0004, 22 of 0005
             assert conn.execute("SELECT count(*) FROM pg_stats WHERE schemaname = 'public' AND tablename <> 'alembic_version'").fetchone()[0] == 0
             texts = {r[0] for r in conn.execute(
                 "SELECT query FROM pg_stat_activity WHERE usename <> current_user AND usename IS NOT NULL").fetchall()}

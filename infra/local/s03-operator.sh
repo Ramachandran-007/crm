@@ -10,8 +10,9 @@
 # database" means the project name revenueos-local OR a container that uses the data volume revenueos_local_pgdata,
 # whatever the project is called. Throwaway test stacks may run the step at any time.
 #
-# Order: s02-operator.sh before-migration, s03-operator.sh before-migration, migrate,
-#        s02-operator.sh after-migration, s03-operator.sh after-migration.
+# Order: s02-operator.sh, s03-operator.sh and s04-operator.sh before-migration, migrate, then the same three
+#        after-migration. From migration 0005 on, the migration command refuses without the S04 role, and
+#        after-migration here compares that role too.
 #
 # before-migration: psql as the superuser over the container's Unix socket (Q-61 (ADR-Q2) operator path). The role
 #   gets LOGIN and no other attribute, at most 2 connections, and no privilege on any table (migration 0004 gives

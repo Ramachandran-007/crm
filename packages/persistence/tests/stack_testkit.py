@@ -14,6 +14,7 @@ import subprocess
 import sys
 import uuid
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +34,7 @@ from sqlalchemy import Connection, Engine, create_engine, exc, pool, text
 
 from revenueos_persistence import tenant_transaction
 from revenueos_persistence.dsn import to_sqlalchemy_url
-from revenueos_persistence.role_catalog import MONITOR_ROLE, PURGE_ROLE, RELAY_ROLE
+from revenueos_persistence.role_catalog import AGENT_ROLE, MONITOR_ROLE, PURGE_ROLE, RELAY_ROLE
 
 REPO = Path(__file__).resolve().parents[3]
 LOCAL = REPO / "infra" / "local"
@@ -41,14 +42,16 @@ sys.path.append(str(LOCAL))
 from free_test_port import free_test_ports  # noqa: E402  (shared with the scripts; path set just above)
 OPERATOR = LOCAL / "s02-operator.sh"
 S03_OPERATOR = LOCAL / "s03-operator.sh"
+S04_OPERATOR = LOCAL / "s04-operator.sh"
 INSPECTOR = REPO / "tests" / "fixtures" / "create_inspector_role.sh"
-HEAD, S02_HEAD, S01_HEAD = "0004", "0003_s02_events", "0002_paused_budget"
+HEAD, S03_HEAD, S02_HEAD, S01_HEAD = "0005", "0004", "0003_s02_events", "0002_paused_budget"
 ROLES = {
     "owner": "revenueos_owner",
     "app": "revenueos_app",
     "relay": RELAY_ROLE,
     "purge": PURGE_ROLE,
     "monitor": MONITOR_ROLE,
+    "agent": AGENT_ROLE,
     "inspector": "revenueos_qa_inspector",
 }
 
@@ -61,6 +64,7 @@ PASSWORD_VARS = {
     "relay": "REVENUEOS_RELAY_PASSWORD",
     "purge": "REVENUEOS_PURGE_PASSWORD",
     "monitor": "REVENUEOS_MONITOR_PASSWORD",
+    "agent": "REVENUEOS_AGENT_PASSWORD",
     "inspector": "REVENUEOS_INSPECTOR_PASSWORD",
 }
 
@@ -117,7 +121,7 @@ class Stack:
             "REVENUEOS_DB": "revenueos",
             "REVENUEOS_TEST_DB": "revenueos_test",
             "REVENUEOS_OPERATOR_DB": "revenueos_test",
-            **self.passwords("relay", "purge", "monitor", "inspector"),
+            **self.passwords("relay", "purge", "monitor", "agent", "inspector"),
         }
         env |= {k: v for k, v in (values | overrides).items() if v is not None}
         return subprocess.run(
@@ -131,6 +135,9 @@ class Stack:
 
     def s03(self, step: str, **overrides: str | None) -> subprocess.CompletedProcess[str]:
         return self.operator(step, S03_OPERATOR, **overrides)
+
+    def s04(self, step: str, **overrides: str | None) -> subprocess.CompletedProcess[str]:
+        return self.operator(step, S04_OPERATOR, **overrides)
 
     def as_operator(self, sql: str) -> str:
         """SQL as the bootstrap superuser inside the container, over the Unix socket, in one transaction."""
@@ -161,7 +168,7 @@ class Stack:
             assert r.returncode == 0, r.stderr
 
 def new_stack(work: Path) -> Iterator[Stack]:
-    """A running cluster without the relay, purge and monitor roles; removed at the end."""
+    """A running cluster without the relay, purge, monitor and agent roles; removed at the end."""
     if shutil.which("docker") is None:
         pytest.fail("docker is required for the throwaway stack")
     stack = Stack(work)
@@ -177,8 +184,8 @@ def new_stack(work: Path) -> Iterator[Stack]:
 
 
 def add_roles(stack: Stack) -> Stack:
-    """Both operator steps that come before the migration."""
-    for r in (stack.operator("before-migration"), stack.s03("before-migration")):
+    """The three operator steps that come before the migration."""
+    for r in (stack.operator("before-migration"), stack.s03("before-migration"), stack.s04("before-migration")):
         assert r.returncode == 0, r.stderr
     return stack
 
@@ -189,9 +196,11 @@ IMAGE = """
            (SELECT md5(string_agg(concat_ws('|', c.relname, c.relkind, c.relacl), ',' ORDER BY c.oid))
               FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace),
            (SELECT md5(string_agg(concat_ws('|', a.attrelid, a.attname, a.attacl), ',' ORDER BY a.attrelid, a.attnum))
-              FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid WHERE c.relnamespace = 'public'::regnamespace),
+              FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+             WHERE c.relnamespace = 'public'::regnamespace AND NOT a.attisdropped),
            (SELECT md5(string_agg(p::text, ',' ORDER BY policyname)) FROM pg_policies p),
-           (SELECT md5(string_agg(concat_ws('|', oid, conname), ',' ORDER BY oid)) FROM pg_constraint),
+           (SELECT md5(string_agg(concat_ws('|', conrelid::regclass, conname, pg_get_constraintdef(oid)), ','
+                                  ORDER BY conrelid::regclass::text, conname, oid)) FROM pg_constraint),
            (SELECT md5(string_agg(m::text, ',' ORDER BY oid)) FROM pg_auth_members m),
            (SELECT md5(string_agg(r::text, ',' ORDER BY rolname)) FROM pg_roles r)
 """
@@ -232,3 +241,83 @@ def add_inbox(c: Connection, tenant: uuid.UUID, event: uuid.UUID) -> None:
         text("INSERT INTO consumer_inbox (tenant_id, consumer, event_id, outcome) VALUES (:t, 'delivery_probe', :e, 'applied')"),
         {"t": tenant, "e": event},
     )
+
+
+# ---- a wrong role, for the operator steps of S03 and S04 ---------------------------------------
+
+Fault = tuple[str, str, str, str]  # make it wrong, undo, what the operator step must say, what the migration must say
+
+
+def role_faults(role: str, group: str, *, limit: int, setting: tuple[str, str]) -> dict[str, Fault]:
+    """Each way in which ``role`` can differ. ``setting``: a wrong setting and the reviewed one."""
+    m, wrong, right = role, *setting
+    return {
+        "superuser": (f"ALTER ROLE {m} SUPERUSER", f"ALTER ROLE {m} NOSUPERUSER", "is a superuser", "target_superuser"),
+        "bypassrls": (f"ALTER ROLE {m} BYPASSRLS", f"ALTER ROLE {m} NOBYPASSRLS", "has bypassrls", "target_bypassrls"),
+        "createrole": (f"ALTER ROLE {m} CREATEROLE", f"ALTER ROLE {m} NOCREATEROLE", "has createrole", "createrole"),
+        "createdb": (f"ALTER ROLE {m} CREATEDB", f"ALTER ROLE {m} NOCREATEDB", "has createdb", "createdb"),
+        "replication": (f"ALTER ROLE {m} REPLICATION", f"ALTER ROLE {m} NOREPLICATION", "has replication", "replication"),
+        "inherit": (f"ALTER ROLE {m} INHERIT", f"ALTER ROLE {m} NOINHERIT", "has inherit", "inherit is True"),
+        "no login": (f"ALTER ROLE {m} NOLOGIN", f"ALTER ROLE {m} LOGIN", "cannot log in", "login is False"),
+        "one connection more": (f"ALTER ROLE {m} CONNECTION LIMIT {limit + 1}", f"ALTER ROLE {m} CONNECTION LIMIT {limit}",
+                                f"connection limit {limit + 1}, not {limit}", f"connection_limit is {limit + 1}"),
+        "no limit": (f"ALTER ROLE {m} CONNECTION LIMIT -1", f"ALTER ROLE {m} CONNECTION LIMIT {limit}",
+                     f"connection limit -1, not {limit}", "connection_limit is -1"),
+        "setting": (f"ALTER ROLE {m} SET {wrong}", f"ALTER ROLE {m} SET {right}", "other settings", "settings are"),
+        "member of a role": (f"GRANT {group} TO {m} WITH INHERIT FALSE, SET FALSE", f"REVOKE {group} FROM {m}",
+                             f"is a member of {group}", "role_membership"),
+        "member of the owner": (f"GRANT revenueos_owner TO {m}", f"REVOKE revenueos_owner FROM {m}",
+                                "is a member of revenueos_owner", "member_of_migration_role"),
+        "has a member": (f"GRANT {m} TO {group} WITH INHERIT FALSE, SET FALSE", f"REVOKE {m} FROM {group}",
+                         f"has the member {group}", "has_members"),
+        "admin held by a third role": (f"GRANT {m} TO {group} WITH ADMIN OPTION, INHERIT FALSE, SET FALSE",
+                                       f"REVOKE {m} FROM {group}", f"has the member {group}", "has_members"),
+        "owns a table": (f"ALTER TABLE goals OWNER TO {m}", "ALTER TABLE goals OWNER TO revenueos_owner",
+                         "DELETE on goals", "owns_tenant_table"),
+        "owns a schema": (f"CREATE SCHEMA {group} AUTHORIZATION {m}", f"DROP SCHEMA {group}", "owns an object", "owns_schemas"),
+    }  # fmt: skip
+
+
+@contextmanager
+def fault(stack: Stack, wrong: Fault) -> Iterator[tuple[str, str]]:
+    give, take, operator_says, migration_says = wrong
+    stack.as_operator(give)
+    try:
+        yield operator_says, migration_says
+    finally:
+        stack.as_operator(take)
+
+
+# ---- an operator step that never reaches a real stack -----------------------------------------
+# ``docker`` is a stub that answers ``ps`` and ``inspect``, writes down every call, and fails on ``exec``, which is the
+# only way the operator scripts have to a database.
+
+LOCAL_VOLUME = "revenueos_local_pgdata"
+STUB = """#!/usr/bin/env bash
+echo "$*" >>"$STUB_CALLS"
+case " $* " in
+  *" ps -q postgres "*) echo 0123abcd ;;
+  *" inspect "*) echo "$STUB_FACTS" ;;
+  *) echo "stub: no database here" >&2; exit 1 ;;
+esac
+"""
+
+
+def stub_env(tmp_path: Path, role: str) -> dict[str, str]:
+    (tmp_path / "docker").write_text(STUB)
+    (tmp_path / "docker").chmod(0o755)
+    env_file = tmp_path / "stub.env"
+    env_file.write_text((LOCAL / ".env.example").read_text())
+    env = {k: v for k, v in clean_env().items() if k != "DOCKER_HOST"}
+    return env | {
+        "PATH": f"{tmp_path}:{env['PATH']}", "STUB_CALLS": str(tmp_path / "calls"), "STUB_FACTS": "",
+        "REVENUEOS_ENV": "local", "REVENUEOS_COMPOSE_ENV_FILE": str(env_file),
+        "REVENUEOS_DB": "revenueos", "REVENUEOS_TEST_DB": "revenueos_test",
+        PASSWORD_VARS[role]: secrets.token_hex(16),
+    }  # fmt: skip
+
+
+def run_stubbed(env: dict[str, str], *command: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    r = subprocess.run([*command], env=env, capture_output=True, text=True, timeout=60, check=False)
+    calls = Path(env["STUB_CALLS"])
+    return r, calls.read_text().splitlines() if calls.exists() else []

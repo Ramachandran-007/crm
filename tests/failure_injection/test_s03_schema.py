@@ -1,5 +1,8 @@
 """S03-SEC-01 (mutations), S03-SEC-03 ... S03-SEC-07: migration 0004 and the monitor role, on a throwaway cluster. GATE.
 
+From S04 on the product runs at 0005, so ``HEAD`` is that. The monitor's columns are those of S04-ratified section 2.2, and a
+downgrade to 0003 goes through both migrations in one transaction. Row 07 stops at 0004: that step is what it compares.
+
 The monitor string goes to no process that holds another string (D-53, S03-ratified section 2), so the gate's own test
 process never gets it. Here it belongs to a scratch database, and only the test that uses it reads it. Set-up, mutations and
 evidence are operator SQL inside the container (``tests/security/_scratch.py``).
@@ -16,10 +19,11 @@ import pytest
 from security._db import run
 from security._rows import build_row
 from security._s02 import (
-    APP, MONITOR, MONITOR_READ, PURGE, RELAY, S02_GRANTS, S02_ROLE_POLICIES, live_grants, live_policies, pinned_problems, rolled_back,
+    APP, MONITOR, MONITOR_READ, PURGE, RELAY, S02_GRANTS, S02_ROLE_POLICIES, S04_TABLES, live_grants, live_policies, pinned_problems,
+    rolled_back,
 )
 from security._s02_checks import DENIED, expect
-from security._scratch import HEAD, S02, TA, TB, TS, Database, scratch_cluster
+from security._scratch import HEAD, S02, S03, TA, TB, TS, Database, scratch_cluster
 
 pytestmark = [
     pytest.mark.security, pytest.mark.failure_injection,
@@ -27,7 +31,7 @@ pytestmark = [
 ]
 READ_ONLY = "25006"
 TABLES = ("alembic_version", "audit_log", "consumer_inbox", "domain_events", "goal_operations", "goal_requests", "goals", "outbox_events",
-          "tenants")
+          "tenants", *S04_TABLES)
 
 
 def sec(n: int):
@@ -56,8 +60,17 @@ def s02(scratch) -> Database:
 
 @pytest.fixture(scope="module")
 def head(scratch, s02) -> Database:
-    """The same rows after 0004. A template only."""
+    """The same rows at the newest schema, with no row of S04: that would refuse the downgrade. A template only."""
     return scratch.new(s02.name).make_head()
+
+
+@pytest.fixture(scope="module")
+def full(scratch, head) -> Database:
+    """``head`` with a row of each tenant in every table of S04 as well. A template only."""
+    db = scratch.new(head.name)
+    for tenant in (TA, TB, TS):
+        db.s04_rows(tenant, uuid.UUID(db.one(f"SELECT id FROM goals WHERE tenant_id = '{tenant}'")))
+    return db
 
 
 # ---------------------------------------------------------------------------
@@ -129,9 +142,10 @@ def test_clean_downgrade_leaves_exactly_0003(scratch, s02, head) -> None:
     assert db.version() == S02
     assert live_grants(db) == S02_GRANTS
     assert {p for p in live_policies(db) if p[3] != "public"} == S02_ROLE_POLICIES
-    assert db.one("SELECT to_regclass('public.goal_operations') IS NULL") == "t"
+    for table in ("goal_operations", *S04_TABLES):
+        assert db.one(f"SELECT to_regclass('public.{table}') IS NULL") == "t", table
     rows = "SELECT md5(string_agg(t::text, '|' ORDER BY t::text)) FROM {} t"
-    for table in set(TABLES) - {"goal_operations"}:
+    for table in set(TABLES) - {"goal_operations", *S04_TABLES}:
         assert db.one(rows.format(table)) == s02.one(rows.format(table)), f"{table} changed"
     with pytest.raises(AssertionError, match=DENIED):
         _reads_exactly_its_columns(db)
@@ -236,11 +250,12 @@ def _reads_exactly_its_columns(db: Database) -> None:
 
 
 @sec(5)
-def test_monitor_reads_only_its_columns_of_every_tenant(scratch, head) -> None:
-    """S03-SEC-05 (D-53, SR-123). Mutation: one column more, and the same check fails."""
-    db = scratch.new(head.name)
+def test_monitor_reads_only_its_columns_of_every_tenant(scratch, full) -> None:
+    """S03-SEC-05 (D-53, SR-123, S04-ratified section 2.2). Mutation: one column more, and the same check fails."""
+    db = scratch.new(full.name)
     _reads_exactly_its_columns(db)
-    for table, column in (("goals", "row_version"), ("outbox_events", "payload"), ("tenants", "legal_name"), ("audit_log", "actor_id")):
+    for table, column in (("goals", "row_version"), ("goals", "requested_roles"), ("agent_runs", "estimate_minor"),
+                          ("usage_settlements", "charged_minor"), ("goal_plans", "plan"), ("outbox_events", "payload"), ("tenants", "legal_name"), ("audit_log", "actor_id")):
         db.sql(f"GRANT SELECT ({column}) ON {table} TO revenueos_monitor;")
         with pytest.raises(AssertionError, match=f"{table}.{column}"):
             _reads_exactly_its_columns(db)
@@ -250,9 +265,9 @@ def test_monitor_reads_only_its_columns_of_every_tenant(scratch, head) -> None:
 
 @sec(5)
 @pytest.mark.parametrize("table", list(MONITOR_READ))
-def test_monitor_sees_rows_only_through_its_policy(scratch, head, table) -> None:
+def test_monitor_sees_rows_only_through_its_policy(scratch, full, table) -> None:
     """S03-SEC-05: the rows of all tenants come from one policy per table. Without it that table shows no row, and the others stay."""
-    db = scratch.new(head.name)
+    db = scratch.new(full.name)
     db.sql(f"DROP POLICY {table}_monitor ON {table};")
     monitor = db.connect("monitor")
     try:
@@ -264,10 +279,10 @@ def test_monitor_sees_rows_only_through_its_policy(scratch, head, table) -> None
 
 
 @sec(6)
-def test_monitor_writes_nothing(scratch, head) -> None:
+def test_monitor_writes_nothing(scratch, full) -> None:
     """S03-SEC-06 (D-53, SR-123): with the role's read-only default switched off, every write is 42501, so the missing right
     decides. With the default on, PostgreSQL may name the read-only transaction (25006) before it looks at the right."""
-    db = scratch.new(head.name)
+    db = scratch.new(full.name)
     image = "SELECT md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) FROM {} t"
     before = {t: db.one(image.format(t)) for t in TABLES}
     statements = []
@@ -303,7 +318,7 @@ def test_monitor_writes_nothing(scratch, head) -> None:
 
 
 @sec(6)
-@pytest.mark.parametrize("role", ["monitor", "app", "relay", "purge"])
+@pytest.mark.parametrize("role", ["monitor", "app", "relay", "purge", "agent"])
 def test_no_login_role_creates_a_large_object(scratch, head, role) -> None:
     """S03-SEC-06 (SR-126): large objects lie outside row security and outside every grant of ours."""
     db = scratch.new(head.name)
@@ -327,7 +342,7 @@ def _view(db: Database) -> dict:
         conn = db.connect(role)
         try:
             for context in (None, TA, TS):
-                for table in sorted(set(TABLES) - {"goal_operations"}):
+                for table in sorted(set(TABLES) - {"goal_operations", *S04_TABLES}):
                     for what in ("tenant_id" if table not in ("tenants", "alembic_version") else "1", "id", "*"):
                         with rolled_back(conn, context):
                             out = run(conn, f"SELECT {what} FROM {table}")
@@ -344,7 +359,8 @@ def test_the_monitor_policies_change_nothing_for_the_other_roles(scratch, s02) -
     before, old = _view(db), live_policies(db)
     assert len(before["app", TA, "goals", "id"]) == 1 and len(before["relay", None, "outbox_events", "id"]) == 3, "vacuous"
     assert before["app", None, "goals", "id"] == [] and before["purge", TA, "goal_requests", "id"] == DENIED
-    db.make_head()
+    p = db.migrate("upgrade", S03)
+    assert p.returncode == 0, p.stderr[-600:]
     after = _view(db)
     version = {k for k in before if k[2] == "alembic_version" and k[3] == "*"}  # the one row that 0004 changes
     assert {k: v for k, v in after.items() if k not in version} == {k: v for k, v in before.items() if k not in version}

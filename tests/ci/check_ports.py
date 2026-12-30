@@ -6,14 +6,23 @@ port lies there sometimes cannot start. Checked:
   * ``infra/local/test-ports.sh``: every fixed port is in 25000 to 29999, used once, and not known for another service;
     the block for random ports lies below them;
   * no other file brings such a port back: the Makefile, the workflows, ``infra/``, ``tests/`` and all of ``apps/`` and
-    ``packages/``. The ports of the developer's own stack are left alone;
+    ``packages/``;
+  * the ports of the developer's own stack stand where they belong (``OWN_FILES``). Elsewhere a text may name them, to refuse
+    them for example, but no line may give one of them to something. The same holds for SQLSTATE codes, which look like
+    ports: not on a line that publishes or sets one (SR-141);
   * a file that repeats a number of the ports file, because it cannot read it, has the same number;
   * no test asks the system for a port (port 0) to hand it to another process: that port lies in the same range. It
     takes one from ``infra/local/free_test_port.py``. A program that listens on its own port 0 is left alone;
   * this machine does not take the fixed ports for outgoing connections either.
 
 How port 0 is judged: a socket bound to it must listen in the same class or function, a ``create_server`` must accept
-there, and its port must not be the function's result. This reads the text only; it is a guard against habit, not proof.
+there, and its port must not leave the function: by ``return`` or ``yield``, through the environment, or as an attribute. In
+a class, an attribute is where a listener keeps its own port; there only a method that closes the socket again hands it on.
+
+This reads the text only; it is a guard against habit, not proof. Known limits (SR-141): a bare number in a test module or
+in ``apps/`` and ``packages/`` with no word about a port on its line or the one before is not seen (``SERVER = 5…``), nor is a
+URL with a port of the developer's stack, nor a port of the system (port 0) that a test hands to another process as an
+argument (``run([…, "--port", str(port)])``). Who meets one gets a stack that does not start, never a wrong result.
 
 ``infra/local/.env`` is never opened. A number counts as a port if its line, or the one before, speaks of a port or an
 address; in ``infra/``, ``tests/fixtures/``, the Makefile and the workflows every number counts.
@@ -37,6 +46,9 @@ RANGE = Path("/proc/sys/net/ipv4/ip_local_port_range")
 FIRST, LAST = 25000, 29999
 LOWEST_OUTGOING, HIGHEST = 32768, 65534  # 65535 is only ever the upper limit in a comparison
 LOCAL_STACK = {55432, 57233, 58233}
+# The files of the developer's own stack, and those that try out what happens if a test stack is given its ports.
+OWN_FILES = {"infra/local/docker-compose.yml", "infra/local/.env.example", "infra/local/README.md"}
+REFUSAL_TESTS = {"infra/local/rotation_selftest.py", "tests/ci/test_fi_stack_refusals.py", "tests/ci/test_s03_source_checks.py"}
 # The limits of the ranges themselves, and the SQLSTATE codes that tests and code name.
 NO_PORTS = {32768, 49152, 60999, 40001, 42501, 42601, 53300, 55000, 57014}
 # Ports from 25000 to 29999 that a developer's machine may well use: CockroachDB, MongoDB, RethinkDB, NX, Kafka in Docker ...
@@ -51,6 +63,10 @@ SKIP_DIRS = {".venv", "artifacts", "__pycache__", "node_modules", ".state", ".py
 NUMBER = re.compile(r"(?<![\w.])\d{5}(?!\w|\.\d)")
 CONTEXT = re.compile(r"(?i)(?<![a-z])ports?(?![a-z])|127\.0\.0\.1|localhost|://")
 PORT_ZERO = re.compile(r"\b(?:bind|create_server)\(\(.*?, ?0\)")  # in a shell script or a Makefile
+# A line that gives the number to something: published ``N:5432``, ``published: N``, the default ``:-N``, ``some_port=N``,
+# ``"port": N``, ``--port N``.
+GIVEN = (r"(?<![\w.]){n}\}?[\"']?:\d", r"published[\"']?\s*:\s*[\"']?{n}\b", r":-{n}\b",
+         r"(?i:port)\w*[\"']?(?:\s*:\s*\w+)?\s*(?:=|:)\s*[\"']?{n}\b", r"--[\w-]*port[\"']?[\s,=]+[\"']?{n}\b")
 REPEAT = re.compile(rf"\b({'|'.join(REPEATED)})(?::-|=)(\d+)")
 
 
@@ -83,6 +99,14 @@ def check_ports_file(text: str) -> tuple[dict[str, int], list[str]]:
     return ports, findings
 
 
+def may_stand(name: str, line: str, number: int) -> bool:
+    if number not in LOCAL_STACK | NO_PORTS:
+        return False
+    if number in LOCAL_STACK and name in OWN_FILES | REFUSAL_TESTS:
+        return True
+    return not any(re.search(g.replace("{n}", str(number)), line) for g in GIVEN)
+
+
 def check_file(name: str, text: str, ports: dict[str, int]) -> list[str]:
     findings = []
     every = name.startswith(EVERY_NUMBER)
@@ -90,7 +114,7 @@ def check_file(name: str, text: str, ports: dict[str, int]) -> list[str]:
     for n, line in enumerate(text.splitlines(), 1):
         if every or CONTEXT.search(line) or CONTEXT.search(before):
             for number in {int(x) for x in NUMBER.findall(line)}:
-                if LOWEST_OUTGOING <= number <= HIGHEST and number not in LOCAL_STACK | NO_PORTS:
+                if LOWEST_OUTGOING <= number <= HIGHEST and not may_stand(name, line, number):
                     findings.append(f"{name}:{n}: port {number} lies where the system takes ports for outgoing connections "
                                     f"(SR-131); use {FIRST} to {LAST}, see {PORTS}")
         if every:
@@ -115,6 +139,48 @@ def _port_zero(call: ast.Call) -> bool:
     address = call.args[0] if call.args else next((k.value for k in call.keywords if k.arg == "address"), None)
     return (isinstance(address, ast.Tuple) and len(address.elts) >= 2 and isinstance(address.elts[1], ast.Constant)
             and address.elts[1].value == 0)
+
+
+def _hands_over(scope: ast.AST) -> bool:
+    """The port of a socket leaves this function or class."""
+    if isinstance(scope, ast.ClassDef):  # its own attribute is no way out, unless the method closes the socket again
+        return any(_leaves(f) for f in ast.walk(scope)
+                   if isinstance(f, ast.FunctionDef | ast.AsyncFunctionDef) and _closes(f))
+    return _leaves(scope)
+
+
+def _closes(function: ast.AST) -> bool:
+    withs = [i.context_expr for w in ast.walk(function) if isinstance(w, ast.With) for i in w.items]
+    return bool(_calls(function, "close")) or any(_calls(w, "socket", "create_server") for w in withs)
+
+
+def _leaves(scope: ast.AST) -> bool:
+    """By return, yield, the environment or an attribute, also through a name of its own."""
+    known: set[str] = set()  # names that hold the port
+
+    def port_in(value: ast.AST | None) -> bool:
+        return value is not None and (bool(_calls(value, "getsockname")) or any(
+            isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in known for n in ast.walk(value)))
+
+    sets = [n for n in ast.walk(scope) if isinstance(n, ast.Assign | ast.AnnAssign | ast.NamedExpr)]
+    for _ in range(3):  # x = s.getsockname()[1]; y = str(x)
+        for node in sets:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if port_in(node.value):
+                known |= {n.id for t in targets for n in ast.walk(t) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    for node in ast.walk(scope):
+        if isinstance(node, ast.Return | ast.Yield | ast.YieldFrom) and port_in(node.value):
+            return True
+        if isinstance(node, ast.Assign | ast.AnnAssign) and port_in(node.value):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            parts = [p for t in targets for p in (t.elts if isinstance(t, ast.Tuple | ast.List) else [t])]
+            if any(isinstance(p, ast.Attribute) or (isinstance(p, ast.Subscript) and "environ" in ast.dump(p.value)) for p in parts):
+                return True
+        if isinstance(node, ast.Call) and (_name(node) in {"putenv", "setenv", "setattr"} or (
+            isinstance(node.func, ast.Attribute) and "environ" in ast.dump(node.func.value))
+        ) and any(port_in(a) for a in [*node.args, *(k.value for k in node.keywords)]):
+            return True
+    return False
 
 
 def _scopes(node: ast.AST) -> Iterator[ast.AST]:
@@ -142,11 +208,10 @@ def check_port_zero(name: str, text: str) -> list[str]:
         if scope is tree:
             inside = {id(c) for s in _scopes(tree) for c in _calls(s, "bind", "create_server")}
             asks = [c for c in asks if id(c) not in inside]
-        results = [r.value for r in ast.walk(scope) if isinstance(r, ast.Return) and r.value is not None]
-        returned = not isinstance(scope, ast.ClassDef) and any(_calls(r, "getsockname") for r in results)
+        handed_over = _hands_over(scope)
         for call in asks:
             keeps = _calls(scope, "listen" if _name(call) == "bind" else "accept")
-            if not keeps or returned:
+            if not keeps or handed_over:
                 found.add(call.lineno)
     return [f"{name}:{n}: {advice}" for n in sorted(found)]
 

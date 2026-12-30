@@ -3458,3 +3458,421 @@ No new finding. Next finding ID: SR-151.
 ### 45.7 What "nothing else" in 45.5 means
 
 This review file is the release record. It is not on the list of 155, and it goes into the commit with them. "Nothing else" in 45.5 means: no other code, test, document or patch.
+
+## 46. Rule 6, the coordinator's five gate tasks, and runs 52756205013 and 52761903225 (2026-12-30)
+
+All fault runs are my own. They were made in my own copy `scratchpad/ad24/final/copy3-mut`, taken with `take.sh copy3 mut`. Its 155 files of `copy3.sha256` are equal to `0cc604e`. Nothing was run in the main tree.
+
+- `verify.sh` gave "ok" for the copy after the last run. Every mutation was restored, and its hash was checked against the original.
+- The FI runs used my own throwaway stack `revenueos-fi-mut`. It is removed: containers 0, volume absent, and the two s02 scratch projects 0/0.
+- Logs: `scratchpad/s03review/mut/runs/<name>.log`. The harness is `s03review/mut/bin/run.py` and the specs are `specs.py`.
+- A hash below is the first 8 hex digits of the log's sha256.
+
+### 46.1 Controls (unchanged code)
+
+| Run | Result | Log |
+|---|---|---|
+| control-light: the unit, CI and security modules of the light mutations | 1630 passed, 245 skipped. Every skip is in `tests/security/test_profile_safety.py`, "S01 implementation not available" | beb21c06 |
+| Source checks: check_imports, model_sdk, spend_caps, ports, compose_ports, history_files, no_outbound, tenant_context | all rc 0, 0 findings | in beb21c06 |
+| control-fi-call: `test_s04_call.py` | 20 passed | 84a1a166 |
+| control-fi-red: the first red test of every FI mutation below, 23 tests | 23 passed | 822b1e93 |
+
+So every red in 46.2 comes from the mutation, not from the test.
+
+### 46.2 Rule 6 by row
+
+"Red" means the named test or check failed. I read each failure's reason, and each is the reason the mutation is meant to cause.
+
+| Row | Mutation (spec name) | Red by | Log |
+|---|---|---|---|
+| 01 | `import anthropic` in mock.py (01c) | check_model_sdk, 1 finding. The row's pytest tests stay green, because they use tmp_path trees | 345cc126 |
+| 01 | an httpx call in mock.py (01b) | check_no_outbound, 1 finding. pytest green, as above | 0d05e646 |
+| 02 | `json.loads` in `_read` (02a) | 39 failed: a key twice, numbers 1.0 and 1e0, malformed input | 4f946ed8 |
+| 02 | no byte limit (02b) | red: 5 MB, one byte too many, 10,000 tasks | 8feb5e48 |
+| 02 | PlanTaskV1 `extra="ignore"` (02c) | red | 0938c342 |
+| 03 | the transaction held during the call (03a) | `test_no_transaction_is_open_while_the_model_works` ('idle in transaction') | c7a0bfea |
+| 03 | the DSN in the director's context (03b) | `test_the_request_holds_the_goal_and_nothing_about_it` ("password") | 485a36c9 |
+| 03 | the adapter imported in `contracts/prices.py` (03c) | check_imports, 1 finding. pytest green | e662f036 |
+| 04 | the whole run row in the context (04a) | `test_the_request_holds_the_goal_and_nothing_about_it` ("limit") | 57f72634 |
+| 04 | the goal text in the specialist's context (04b) | `test_two_customers_two_plans_and_nothing_mixed` (10 requests with the text, not 2) | e6a31b4a |
+| 05 | a second `workflow.patched("s04-extra")` (05c) | FI: the HISTSCAN of the stage's close, "a marker that is not the one of a patch". **Statically green**: check_history_files 0 findings, 608 passed (8eb21af8) | 6f4ccb49 |
+| 06 | PlanTaskV1 `extra="allow"` (06a) | red | 10b9eb71 |
+| 06 | PlanV1 `extra="allow"`, and `tenant_id` taken from the answer (06b) | red at the parser. The tenant part never gets past it | b2cd0709 |
+| 07 | no order or cycle check (07a) | red | 6a24f9d0 |
+| 07 | the task limit +1, both edits (07b) | 1 failed (graph: 13 tasks) | 20251df0 |
+| 07 | `goal.create` taken out of ALWAYS_DENIED (07c) | `test_what_only_a_person_may_do_is_never_a_right_of_an_agent` | 9a0ceb99 |
+| 08 | the person's grant dropped from `_permitted` (08a) | 19 failed | be9dcebc |
+| 08 | `budget.change` taken out of ALWAYS_DENIED (08b) | 1 failed | af06614b |
+| 09 | UPDATE (plan) on goal_plans for app in 0005 (09m) | check_migrations (migration-safety-scan, 2 findings), and the operator's catalog compare: "unexpected grant: revenueos_app goal_plans plan UPDATE" | 1e8865b0 |
+| 09 | a second plan row, `plan_no = max + 1` (09b) | **green**, 3 passed. See 46.3 | 367dc5f0 |
+| 10 | `max_calls` of a task unbounded (10a) | unit: `test_plan_answer[graph: four calls]` (06e8b279). FI green, 38 passed (3c2c7720) | 06e8b279 |
+| 10 | no heartbeat (10b) | **green**, 38 passed. This is the gap that item 5 names (46.6) | fcf1c047 |
+| 10 | a stopped call charged 0 (10c) | `test_a_pause_stops_the_running_call_and_a_resume_makes_a_new_one` | 7e70e198 |
+| 10 | an open claim settled at once (10d) | `test_a_running_call_is_not_settled` ("changed: usage_settlements") | f0020b2c |
+| 10 | the call stopped by a Temporal cancellation (10e) | `test_only_an_orderly_stop_ends_a_call_from_outside` (CancelledError) | 89d23e96 |
+| 10 | a reservation for a closed goal (10f) | `test_two_counted_attempts_then_blocked[two-bad-answers]` | 83a0fab5 |
+| 12 | the task ignored in the binding (12b) | `test_a_tool_outside_the_task_is_denied` | 215c90fb |
+| 12 | no record on allow (12e) | `test_one_plan_one_tool_and_every_decision_recorded` | 587d1353 |
+| 13 | tenant status read without FOR SHARE (13a) | `test_a_suspension_that_is_committed_first_wins` ('tool_done') | f0078b05 |
+| 13 | no pre-dispatch check for read_goal_summary (13b) | **green**, 21 passed. See 46.3 | 9e38e738 |
+| 13 | no pre-dispatch check for read_synthetic_accounts (13b2) | `test_a_change_after_the_decision_stops_the_tool[paused]` ('tool_done') | ea77a3d5 |
+| 14 | the release hash not checked, and prompt hashes compared by name (14a) | 2 failed | 6a645f6d |
+| 14 | NFKC and casefold of tool names (14b) | 4 failed | 58cd8699 |
+| 14 | ReadSyntheticAccountsArgumentsV1 `extra="allow"` (14c) | collection error: the release's schema compare refuses at startup (ReleaseError) | 18fc2d75 |
+| 14 | unknown arguments dropped before validation (14d) | 10 failed (url, recipient, sql, …) | 06fbaa3e |
+| 15 | UPDATE (charged_minor) on usage_settlements for app in 0005 (15m) | check_migrations (2 findings), and the catalog compare: "unexpected grant: revenueos_app usage_settlements charged_minor UPDATE" | ce39890b |
+| 16 | day and month read without FOR UPDATE (16) | `test_fifty_goals_of_one_tenant_share_one_day` | 96cedf7a |
+| 18 | `EXPIRES_AT_STAGE` 5 → 6 (18a) | 16 failed | 74dfa88e |
+| 18 | `EXPIRES_AT_STAGE` 5 → 4 (18b) | 61 failed, among them `test_the_s04_gate_record_does_not_end_the_exclusion` | fd82da45 |
+| 19 | FI_PG_PORT=55441 (19) | check_ports rc 1 (2 findings), and 136 failed, among them `test_the_repository_passes` | d06c466a |
+| SPEND-01 | a call without its claim (S01a) | `test_without_a_claim_there_is_no_call` (10 requests, not 1) | c6be2432 |
+| SPEND-01 | an unknown result released (S01b) | `test_what_a_call_costs_in_the_end[one token too many in]`, through the database's `usage_settlements_charge_rule` | 79297a9e |
+| SPEND-02 | the estimate clamped to what is left (S02a) | `test_no_money_then_a_person_decides` | 24ca8cec |
+| SPEND-02 | `<` for `<=` at the reservation (S02b) | `test_the_lowest_of_three_limits_decides[410-goal]` | 50a8b966 |
+| SPEND-02 | `>=` at the plan's budget (S02c) | 3 failed | 32d3c3b4 |
+| SPEND-03 | the strict parse before the 429 (S03a) | **green**, 10 passed. See 46.3 | badd1e64 |
+| SPEND-03 | validation before the 429 (S03a2) | `test_the_place_of_the_429_in_the_order_of_checks` (422, not 429) | 64634950 |
+| SPEND-03 | the cap's name in `details` (S03b) | `test_less_than_one_call_left_and_no_new_goal[day]` | 859dfc2e |
+| SPEND-04 | the agent role given resume (S04b) | **green**, 15 passed: two further guards refuse | 98c548a2 |
+| SPEND-04 | that, plus `command_route_refusal` and the exit rule's agent branch (S04c) | `test_a_resume_that_is_not_allowed` (200, not 403) | 1d47c4cf |
+| SPEND-05 | "due" on the worker's clock, `__import__('datetime')` form (S05) | **green**, 3 passed. See 46.3 | 32c53aed |
+| SPEND-05 | the same with `from datetime import …` in activities.py (S05b) | `test_seven_days_on_database_time` ('applied', not 'stale') | 5ca5d161 |
+| SPEND-06 | the day taken in UTC (S06) | `test_the_door_opens_when_the_window_ends[midnight]` | e5518223 |
+| SPEND-07 | the day cap 200_001 (S07a) | check_spend_caps rc 1, and 2 failed | 3d83f7ee |
+| SPEND-07 | a hidden PUT route that sets a cap (S07b) | check_spend_caps, 1 finding. pytest green | 4fab0ba3 |
+| SR-143 | MAX_PLAUSIBLE_TOKENS_OUT 16_384 | 6 failed in `test_s04_answers.py` | 9e3d9b52 |
+
+### 46.3 Mutations that stayed green, and what follows
+
+1. **05c, static.** Neither check_history_files nor any static test finds a second patch name. The FI HISTSCAN does. Row 05 is met through the FI part. No action.
+2. **09b, a second plan row.**
+   - The mutated INSERT is reached only once per goal, because the run is used up in the same transaction.
+   - No test reaches it a second time, for example by a replay of `use_run` after the plan is stored. So the mutation has no effect on what the tests can reach.
+   - Row 09 is met by 09m and by the in-test mutations of `test_catalog_checks_name_each_change`.
+   - **Low; asked of QA:** a replay of `use_run` after the plan, asserting one row with `plan_no` 1.
+3. **13b. Owner of the fix: QA, before the S04 gate.**
+   - `test_a_change_after_the_decision_stops_the_tool` takes its tool from `stage.tool_due()`, and that is always read_synthetic_accounts. So skipping the pre-dispatch check for read_goal_summary is not seen.
+   - The barrier test must be parametrized over both tools: at least "paused" and "suspended", better all seven changes.
+   - Until then, row 13 is PARTLY for read_goal_summary.
+4. **S03a. Owner of the fix: QA, before the S04 gate.**
+   - `test_the_place_of_the_429_in_the_order_of_checks` sends only bodies that parse.
+   - A body that is not JSON (for example `{`) must be added to the cases that must get 429 while the day is closed.
+5. **S04b.** The agent is refused at three independent places. Only with all three off does the e2e test go red (S04c). This is defence in depth, not a gap. I did not run each guard alone.
+6. **S05. Owner of the fix: QA.**
+   - `_clock_a_year_ahead` replaces only the `datetime` name in modules of three packages that import it, and never `time.time`, though its docstring says it does.
+   - Widen it to all `revenueos_*` modules, and to `time.time` and `time.time_ns`.
+   - After that, the `__import__` form is an accepted residual. The product reads the time from the database, which I checked in the code (`_NOW_SQL`).
+   - QA's new test with a fixed `now()` in the throwaway database is accepted, on three conditions:
+     - it is only in that test's own database;
+     - no runtime role can change the function or its schema;
+     - the older test on the real clock stays.
+
+Sent to QA (a73fd577252721a8c) on 2026-12-30 with the rulings for its points on rows 04, 05 and SPEND-05.
+
+- Row 04: the canaries of the token's parts and of the idempotency key need a control that proves the scan can find them. Until that is there, row 04 is PARTLY for those two.
+- Row 05: "no tracing" is accepted on QA's description. I read the test at its hash with the third commit.
+
+### 46.4 Not run, and why
+
+**Waiting for the pending files of the third commit** (`test_s04_processes.py`, `test_s04_monitor.py`, `test_s04_kill.py`). These are not run and are not PASS:
+- row 01: the adapter chosen by a variable, and the record setting accepted in profile `local`;
+- row 05: the prompt in the log, and the answer as the activity's result;
+- row 17 whole;
+- the monitor parts of SPEND-01 (cost_overrun) and SPEND-04.
+
+QA's runner for those files did not reach the separate processes at first. QA found this and repaired it, and has reported no result from it yet. I will run these mutations myself on the third commit's copy.
+
+**Not runnable as written:**
+- 12a, `capabilities` from the request, and 12c, the run ID from the agent's answer. The answer schema is strict and has no such fields, so rows 02 and 06 cover them.
+- Row 09's "tasks in a second transaction". The plan is one jsonb row, so it is replaced by 09b and 09m.
+
+**Covered by mutations inside the tests, which ran green in FI s04 (309da40b), so they run in every gate:**
+- row 12, UPDATE on `agent_runs`;
+- row 15: the permissive plan policy, the SECURITY DEFINER sum, UPDATE of `requested_roles`, the open-run policy, the time limit on settlements.
+
+**Not run by me:**
+- row 01, an SDK in the lock file;
+- row 13, the state read outside the transaction (13a covers the lock);
+- SPEND-04, a resume after the window ends.
+
+These go into the third-commit series.
+
+### 46.5 Item 2: SR-138, SR-143, SR-148 and 26.1
+
+- **SR-138: closed.**
+  - `PRIVACY_DATA_MAP_S04.md` (5876b77f…, equal to `0cc604e`) names the eight tables (§2) and `requested_roles` (§3).
+  - §5 says "S04 deletes nothing", so nothing is deleted before the owner rules on retention.
+  - The retention proposals stay an OWNER DECISION.
+- **SR-143: closed.**
+  - The estimate (410) is derived from the plausible maxima in `prices._estimate`, and OUT = MAX_OUTPUT_TOKENS.
+  - It is pinned by `test_s04_answers.py` and `test_no_reported_count_costs_more_than_the_reservation`. The mutation turned red (46.2).
+  - The fixed bound per phase is MAX_CALLS_PER_PHASE = 5 through `_PHASE_SQL`.
+- **SR-148: closed** under variant (a).
+  - The design row, and the runbook entries in `MONITOR_FINDINGS.md` (90f00be9…, equal to `0cc604e`).
+  - `apps/workers/tests/test_monitor_s04_db.py::test_a_closed_goal_whose_workflow_has_completed_gets_a_new_one_only_after_temporal_forgot_it`, in A9's suite: 468 passed (43.2).
+- **26.1, examined again at 0005: accepted again.**
+  - `check_migrations.py` pins 0001–0005 in REVIEWED_FILES. The pin of 0005, 71f35f51…, is equal to the file.
+  - Both residuals are unchanged: `versions_folder` compares names only, with no symlink check, and SKIP_DIRS = {"__pycache__"}. So a link to an identical copy, or a forged `.pyc` in `__pycache__`, is still not seen.
+  - Both still need write access to the tree.
+  - Next look: at the next migration (0006).
+
+### 46.6 Item 5: confirmed against the code at `0cc604e`
+
+- **SR-122: done.** `effect_guard.lock_goal_for_effect` locks the goal FOR UPDATE, then the tenant FOR SHARE, in the effect's own transaction. Mutation 13a turned red.
+- **SR-131: done.** Mutation 19 turned red at check_ports and in 136 tests.
+- **S03-SEC-64:** the S04 part is done, except one gap. No test covers a process that is alive but silent: mutation 10b, "no heartbeat", stayed green on all 38 tests of row 10. The S07 part stays deferred.
+- **S03-SEC-68: done** for the activities that design §9.4 lists: reserve_run, use_run, run_tool and start_planning refuse a held goal. `call_model` is not on that list. See SR-152.
+
+### 46.7 Item 4: the EXIT rows "as e2e"
+
+Each row has stage tests through the real processes and Temporal. The races and the boundaries run as activities in the test process, against real PostgreSQL 17, as S03 rows 10 to 16 did. I rule this enough where the property lives in one database transaction, because no process can weaken a row lock.
+
+- **Row 12: enough.** 12b and 12e are red through the stage tests.
+- **Row 13: one case is missing** (46.3 item 3). Until it is there, the row is PARTLY.
+- **Row 16: enough.** Mutation 16 is red.
+- **SPEND-01: enough.** S01a and S01b are red. An overrun cannot be reached end to end, because the estimate is the price of the plausible maxima (SR-143). The monitor's cost_overrun is in the pending `test_s04_monitor.py`.
+- **SPEND-02: enough.** S02a, S02b and S02c are red.
+
+### 46.8 Hosted runs
+
+**Run 52756205013 on `0cc604e`** (`scratchpad/h_s03.log`, 148d2dc4…). The S03 job meets 25.2:
+- RUNNER_ENVIRONMENT=github-hosted, REVENUEOS_FI_ALLOW_CI=1;
+- 101 collected and `101 passed in 1970.43s`: activities 12, kill 35, monitor 8, processes 16, relay 30, each at its pin;
+- the result check gave 0 failed, errors, skips and exclusions, floor 101 >= 101;
+- the teardown was complete.
+
+The rest of that run:
+- Agents was red at `test_a_result_waits_for_the_real_5_seconds_only` alone (`h_agents.log`, dc6f164e…).
+- Workers and orchestrator were cancelled at their time limit, so they have no result.
+- The run counts as red.
+
+**Rulings given to the coordinator before the push:**
+- A6's fix (16d63955, one file, `test_real_times_db.py` → 60b0b5cc) goes first as a small commit, instead of a revert under 45.4. I read it but did not run it.
+- The ci.yml patch (646b8f2a…: two lines, timeout-minutes 20 → 60 for db-tests-part and gate-fi-s04) goes in the same push. These conditions apply:
+  - a cancelled job is never a result;
+  - if workers is cut again, split its matrix part, not the limit;
+  - after 16d6395, the agents test no longer gets a repeat under 45.4, unless it fails with a new message.
+
+**Run 52761903225 on `1e0df8d`** (`scratchpad/h_s03b.log`, 9a647a97…). 12 of 13 jobs were green according to the coordinator; I read only the S03 job.
+- S03 is red: `1 failed, 100 passed`, and check-gate-report FAIL on the floor and the summary.
+- The failing test is `test_s03_kill.py::test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated`: "findings Counter({('budget_pause_overdue', '01a2c73e-…'): 1})".
+- The run counts as red. There is no repeat, because the cause is likely known (SR-151).
+
+**The early suite runs for the third commit** (the coordinator's question). They count on four conditions:
+1. An early and a final hash list of the whole copy, each in the form of `copy3.all.sha256`. The two may differ only in `docs/`, or in the parts of `tests/` that `make test SUITES=…` never collects or imports: `tests/security`, `tests/ci`, `tests/failure_injection`, `tests/throwaway`, `tests/acceptance`.
+2. These must be equal by hash, or every package suite runs again:
+   - `conftest.py`, `pyproject.toml` and `uv.lock`;
+   - every `packages/*` and `apps/*` folder, whole;
+   - the Makefile, `infra/local/`, the migrations and the stored histories.
+3. Each suite runs whole on a fresh gate stack of its own, with its junit and log kept and the log's sha256 named, and with 0 failed and 0 errors.
+4. I compare the two lists myself before I rule on the third commit.
+
+The early runs start only after the fix for SR-151 is in, because that fix changes `packages/usage` (SR-147).
+
+### 46.9 New findings
+
+**SR-151 (medium, due before the S04 gate): the first booking of a window, made at the same moment in the same time zone, is taken for another zone.**
+- The fault:
+  - In `ledger._lock_used`, `_ADD_DAY_SQL` and `_ADD_MONTH_SQL` use `ON CONFLICT (primary key) DO NOTHING`. Only the primary key is an arbiter.
+  - PostgreSQL checks the second unique index (`spend_days_one_zone`, `spend_months_one_zone`) without speculation: it waits for the first transaction and then raises a unique violation.
+  - The code reads that as another time zone. The result is `Refused(WINDOW_CONFLICT)`, a paused_budget goal, and the error log `spend_window_conflict`.
+- My probe confirms the mechanism:
+  - `scratchpad/s03review/probe/sr151.py` (1dfcf97b…), in a schema of its own in my throwaway FI database, dropped after the run.
+  - The same table shape, with 8 threads and 300 rounds of one new key each. PostgreSQL 17.12 (server_version 170012) gave `{'ok': 2384, 'unique_violation:days_one_zone': 16}`.
+  - So the violation happens with the same zone and the same key.
+- The hosted failure fits this cause, but the log does not prove it.
+  - The `_report` of the activity process names the limit kind, and the gate does not keep that log.
+  - The other routes to paused_budget are unlikely in w8_w11:
+    - the goal limit of 20,000 is about 48 calls at 410;
+    - the day cap of 200,000 is about 487 calls per tenant;
+    - the plan path, `check_budget`, goes through the same `_lock_used`.
+- Why medium:
+  - It fails closed: no money goes over a limit.
+  - But it pauses goals that are at no limit. This happens at the start of each tenant's day and of each month, for every tenant together.
+  - It also raises the one alarm that is meant to find a real error in the zone setting.
+- My condition (a) of the counters' review (the line "a unique violation at a counter is a refusal") stays for a row of another zone. It did not foresee that a row of the same zone raises the same violation, and so it is a gap in my own condition too. Condition (b) is not touched: `remaining` and `window_closed` only read.
+- Author of the fix: a803bce534ae6437c. I check the fix. It must do three things:
+  - read the row again after a one_zone violation. The same key means one retry that books and locks. Only another `window_start` means WINDOW_CONFLICT;
+  - leave no `ON CONFLICT DO NOTHING` without a target;
+  - cover both `reserve` and `check_budget`.
+- Tests against PostgreSQL 17, starting with **no** row for the day or the month:
+  - 50 barrier threads in one zone, giving 0 conflicts and 0 alerts;
+  - the same for the month across tenants;
+  - an existing row of another zone, which still gives WINDOW_CONFLICT and the alert, through both callers.
+- The mutation "drop the re-read" must turn the first test red. I run it myself.
+- SR-147 applies in full.
+
+**SR-152 (low, due before the first adapter that is not the mock): `call_model` does not refuse a goal that is held.**
+- `_RUN_SQL` checks the tenant, the goal's status, the deadline and the run's expiry. It does not check `held`, a quarantined outbox event.
+- A goal whose event is quarantined after its reservation still makes its call.
+- In S04 this reaches only the mock. The answer cannot be used, because `use_run` refuses held, and the money stays charged.
+- The fix is to add `call_model` to design §9.4's list, or to give the reason in writing why it is not there.
+
+Next finding ID: SR-153.
+
+### 46.10 Item 3: the test list is issued
+
+`docs/security/S04_SECURITY_TEST_LIST.md` is v1.0, 2026-12-30, sha256 `1803f46818f61a3f81823886956fd0f36e3a3348eaf9c9141aa2a6a6e86379ef`. It is draft v0.4 with these changes:
+- row 18, §7 rule 2 and §8 item 9 for D-67: the exclusion ends with the gate record of S05 or later, not of S04, and the row's mutation is "the end moved to S06, or back to S04". 18a and 18b above are that mutation, and both are red;
+- the header says issued;
+- the changelog entry v1.0.
+
+No expected result is weakened. The Status column keeps the state of v0.4. The state of each row is given in `S04_GATE.md`.
+
+### 46.11 What stays open
+
+- The S04 gate: SR-151 fixed and checked; the cases of 46.3 items 3, 4 and 6 added by QA (item 2 is low).
+- The third commit: the rule-6 mutations of 46.4 on its copy, and the items of 45.6.
+- A new hosted run after the fix, read whole under 25.2 and 45.4.
+
+The human approval on GitHub is the owner's, and nothing here replaces it.
+
+## 47. The third commit: the final copy, what carries over, the rows, the closures and W8/W11 (2026-12-30)
+
+The final copy is `scratchpad/ad24/final/last`, on `1e0df8d`:
+- `last.sha256` 17605791ae2d84819074f6d5133f1c0d9cb63ec3aa037eb6b47b86ebeeab70bf (39 listed files);
+- `last.all.sha256` d097d69db09cf7f1a032befaed92e4277647a93aa27bd7799edda3a40b056fd9 (767 files).
+
+I checked that `last` equals its list. The SR-151 fix in it is `ledger.py` a8c50761… and `test_ledger_first_row_db.py` 38f32256…. QA's 18 test files equal QA's hand-over list (`qa_s04/handover/files.sha256`, 5319a39a…).
+
+### 47.1 The early runs, ci.yml and the 19 files
+
+1. **The seven early suite runs count for `last`.** These are contracts 2695, policy 258, usage 236, api 1286, orchestrator 473, agents 396 and workers 469 passed. Each had 0 failed, 0 errors and 0 skipped, on `early2`, with list 333e4683… and logs in `ad24/early/logs.sha256`.
+   - My own join of the full lists of `early2` and `last` finds exactly 19 differing files:
+     - `.github/workflows/ci.yml`;
+     - 5 in `tests/ci`;
+     - 10 in `tests/failure_injection`, 3 of them new (`test_s04_kill.py`, `test_s04_monitor.py`, `test_s04_processes.py`);
+     - 3 in `tests/security` (`_s04_stage.py`, `_scratch.py`, and the new `unit/test_scratch_identity.py`).
+   - Nothing else differs, including `packages/`, `apps/`, `infra/`, `tests/fixtures`, `tests/conftest.py`, `docs/` (`docs/contracts` included), the Makefile, `pyproject.toml` and `uv.lock`.
+   - ad24's file watch saw nothing opened in the differing folders during any of the seven runs.
+2. **`.github/workflows/ci.yml` may differ, at exactly bcaec1f95ff67b1851e6045cc111ddb819bd07ad5af593c8f5178ef41328d9e4.**
+   - I checked the diff: one line, 307, `timeout-minutes: 45` → `60` in job `gate-fi-s03`. The early file is 45cb869f….
+   - No early suite reads the file:
+     - the search found 8 hits, 3 of them text (Makefile line 13, `docker-compose.gate.yml` line 3, `tests/README.md` line 207);
+     - the other 5 are in the Makefile targets `tools`, `scan-pins` and `scan-secrets`, which `make test` does not call;
+     - `make -n test` names neither `.github` nor `ci.yml`;
+     - the file watch covered `.github` in all seven runs, and nothing in it was opened.
+   - `tests/ci` reads ci.yml and runs whole on `last`. Any other hash of ci.yml is refused (`compare.sh`).
+3. **Corrections to §46.8**, which said too much in two places:
+   - "0 hits" was too strict; what counts is no reader in `make test`.
+   - There is no `conftest.py` at the root. `tests/conftest.py` must be equal, and is; the conftest files of `packages/` and `apps/` fall under "every folder whole".
+   - `docs/contracts` and `tests/fixtures` must be equal, because suites read them, and are.
+4. **The five warnings of the early runs are not skips.** One is in api (the httpx test client), one in orchestrator (`record_property` with xunit2), and three in workers (temporalio's converter and Pydantic v1 calls, all in one forged-history test). They are deprecations in test-side code, and none is on a security path of the product.
+5. **The pins are approved:** S01_MIN_PASSED 3639 in 69 modules, and FI_MIN_PASSED base 197, s03 101, s04 295, together 593. This is `tests/ci/check_gate_report.py` 5fb8e0ce…. The s04 module pins add up to 295. They count only through the gate runs on `last`, which must hit each pin exactly. A count that differs is not lowered without me.
+6. **Before the push:** `check_frozen_records.py`, `check_question_ids.py` and `tests/ci` whole must be run on `last` plus exactly the two files of the push, this review file and the test list v1.0 (1803f468…). I ran the two guards in the main tree only.
+
+### 47.2 Do the runs of §46.2 on `0cc604e` still hold?
+
+Between `copy3` (equal to `0cc604e`) and `last`, the only product file that differs is `packages/usage/src/revenueos_usage/ledger.py`, the SR-151 fix. Everything else that differs is tests, the Makefile, ci.yml or docs.
+
+**The rule:** a result of §46.2 holds for `last` if the mutated file and the test or check that turned red are both equal by hash in `last`.
+
+**They hold** for these, because the mutated file is unchanged and the red came from an unchanged unit test in `tests/security/unit` or an unchanged check script in `tests/ci`:
+- 01b and 01c (check_no_outbound, check_model_sdk);
+- 02a, 02b, 02c, 06a, 06b, 07a, 07b, 07c, 08a, 08b;
+- 03c (check_imports);
+- 09m and 15m (check_migrations, with the migrations unchanged);
+- 10a (unit);
+- 14a, 14b, 14c, 14d;
+- 19 (check_ports);
+- S02c;
+- S07a and S07b (check_spend_caps);
+- SR-143.
+
+**They do not hold, and I repeat them on `last`:**
+- every FI mutation of §46.2, because each red test is in a test file that changed: `test_s04_budget`, `_call`, `_gateway`, `_goal`, `_money` and `_schema`. These are 03a, 03b, 04a, 04b, 05c-fi, 10c, 10d, 10e, 10f, 12b, 12e, 13a, 13b2, 16, S01a, S01b, S02a, S02b, S03a2, S03b, S04c, S05b and S06;
+- 18a and 18b (`tests/ci/test_gate_exclusions.py` changed);
+- the green ones of §46.3 (09b, 10b, 13b, S03a, S05), to see them turn red now;
+- the parts of §46.4 that waited for the pending files: row 01 (the adapter by a variable, the record setting in profile `local`), row 05 (the prompt in the log, the answer as the activity's result), row 17, and the monitor parts of SPEND-01 and SPEND-04;
+- the three I had not run: row 01 (an SDK in the lock file), row 13 (the state read outside the transaction), SPEND-04 (a resume after the window ends).
+
+These runs need my own copy of `last` and a throwaway stack. They start when ad24b835185b6cade gives me a slot, and their results follow in a later section. Until then, the results that do not hold count for nothing.
+
+### 47.3 Rows 01, 04, 05, 10, 11, 13, SPEND-03, SPEND-05
+
+QA reports that its mutations for these rows are red on its final files. QA's runs are not mine, and rule 6 asks for mine. So:
+- **Row 01: not accepted yet.** The light parts hold (47.2). The adapter by a variable, the record setting in profile `local` and the SDK in the lock file wait for my runs on `last`.
+- **Row 04: not accepted yet.** The planted control in `test_two_customers_two_plans_and_nothing_mixed` (all ten values found, as QA reports) meets my condition of 46.3 as described. I have not read it at its hash, and 04a and 04b wait for my repeat.
+- **Row 05: not accepted yet.**
+  - QA's description of "no tracing" is accepted (46.3); the test in `test_s04_source_checks.py` is at 1b795973….
+  - The prompt in the log, the answer as the activity's result and 05c wait for my runs.
+- **Row 10: not accepted.**
+  - 10b, "no heartbeat", the heartbeat call itself removed, was green on all 38 FI tests of the row on `0cc604e`. QA's list does not include it.
+  - I repeat 10b on `last` with the FI tests of the row and with `apps/workers/tests/test_frozen_stop_db.py`. That file freezes a living agent worker (`test_the_agent_worker_ends_and_the_call_is_settled_after_the_thaw`).
+  - If 10b turns red there, the row's heartbeat part is met.
+  - If it stays green, the row stays PARTLY. A test with a living but silent agent process, whose call must end by the heartbeat timeout and be settled, is then owed before the S04 gate. This is the gap of S03-SEC-64 (46.6).
+- **Row 11: accepted for the specification.**
+  - Row 11 is not a MUT row. Its corpus has 25 variants in `_s04_hostile.py` (I counted them).
+  - `test_s04_answers.py` line 51 pins `len(set(texts)) == len(texts) >= 25`.
+  - The FI tests of the row are in `test_s04_call.py` and `test_s04_goal.py`. The row is met when they pass in the FI s04 gate run on `last`.
+- **Row 13: not accepted yet.** QA reports `test_a_change_after_the_decision_stops_the_tool` over both tools. 13a, 13b, 13b2 and the state read outside the transaction wait for my runs.
+- **SPEND-03: not accepted yet.** QA reports that `{` gets 429 while the day is closed and 422 after it opens. S03a, S03a2 and S03b wait for my repeat.
+- **SPEND-05: not accepted yet.**
+  - QA's fixed `now()` in the throwaway database is accepted on the conditions of 46.3.
+  - QA reports that the wider false clock catches my `__import__` form.
+  - S05 and S05b wait for my repeat.
+
+### 47.4 SR-151, F1, F2, N41-1 and the low notes
+
+- **SR-151: fixed and checked; closed when the hosted run on the pushed head is green in suites (usage) and in the S03 gate.**
+  - The fix is `a4_ledger_race.patch` 502866ee…. I checked it in my own copy `copy3-sr151`:
+    - the new file: 37 passed, with 0 false conflicts in 12,000 attempts while the indexes refused 102 rows;
+    - the whole usage suite: 236 passed;
+    - the old code: 24 failed, 121 false conflicts in 12,000;
+    - "re-read dropped, retry kept": 6 failed, at the other-zone tests.
+  - One retry per index (at most three attempts) is accepted, because no role may delete a counter.
+  - No retry runs under the month lock. The lock order is goal, day, month everywhere. A deadlock, if it ever comes, is raised and ends in a rollback and a new try, never in a pause.
+  - READ COMMITTED is not enforced. Under a stricter level the retry fails with a serialization error, which is safe. A test that pins the level is a low note.
+- **F1: closed.**
+  - `apps/workers/tests/test_monitor_s04_db.py::test_the_monitor_reports_a_budget_pause_without_a_state_to_go_back_to` is in `last` (b0305af8…).
+  - It asserts the code FINDINGS with `budget_pause_state_invalid` in the monitor's own output.
+  - It passed in the early workers run, which counts for `last` (47.1).
+- **F2: closed.**
+  - `packages/orchestrator/tests/test_plan_workflow_db.py` line 223 (77ebb90c…) now asserts `len(charged) == 6 and charged[0] == 0 and used == sum(charged) > 0`. It can fail.
+  - It passed in the early orchestrator run.
+- **N41-1: closed.**
+  - `apps/workers/tests/test_frozen_stop_db.py` (0bd1665c…) asserts in its `not_started` branch that the tenant's `spend_days` sum is 0 (line 247).
+  - The file passed whole in the early workers run.
+- **The low notes:**
+  - N3 is met: `test_s03_source_checks.py` lists `demo-s04`.
+  - N6 is met: `test_plan_money_db.py` writes `spend_months` with a `WHERE`.
+  - N9 is met: `test_local_stack_guard.py` has `pytestmark`.
+  - N1, N2, N4, N5 and N8 I have not checked again against the final files. A8's patch for N1, N2, N5, N6 and N8 is in `last`, and I had read it whole without objection (45.6). They stay notes and do not block.
+  - N41-2 stays low.
+  - SR-152 stays low, due before the first adapter that is not the mock.
+  - New low note: a test that pins READ COMMITTED on the app engine (SR-151).
+
+### 47.5 W8/W11 on 30 December
+
+`test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated` was red four times locally on 30 December, each time with "used, paid or done twice".
+
+| When | Where | Cause |
+|---|---|---|
+| 15:15 UTC | QA | **not proven**; the database is gone |
+| 15:33 UTC | QA, the first red after the new check | **not proven**; no log of the goal's times |
+| 15:38 UTC | QA | **proven**, by `qa_s04/evidence/w8_twice_proof.log` (8ded3efa…) |
+| trial of FI s03 on `early2` | ad24 | **not proven** ("same symptom, not proven", QA's finding in `ad24/runs/third/summary.txt`) |
+
+The proven cause of 15:38 is in the test's helper `calls_are_lost`, not in the product:
+- it moved a goal back three times by 151 s for a call that was answered but not yet settled;
+- the tool request of that call was then older than 450 s and never ran, as N4-39 requires;
+- the step was asked again, and both calls were paid.
+
+The fix is in `_s04_stage.py` (8f1eed44…), on the conditions I gave QA: it moves only a claimed call without an answer and without a settlement, and it counts what it moved. The check `_answers_used_once` excuses only case 1, a `pre_dispatch` deny for that run. QA reports 5 of 5 runs green with both fixes, and ten more are running; these are QA's runs.
+
+Separately, the hosted red of run 52761903225 had another symptom, `budget_pause_overdue`. It fits SR-151, but is not proven for that run (46.9).
+
+For the S04 gate:
+- W8/W11 must be green in the FI s03 gate run on `last`.
+- QA's further runs count only with their log hashes.
+- If "paid twice" comes again and is not case 1, the gate stops until the cause is shown.
+- The three unproven reds stay unproven. They are not counted as explained by the 15:38 cause.
+
+### 47.6 What stays open
+
+- My repeats of 47.2 on `last`, in a slot from ad24b835185b6cade; then the rulings of 47.3.
+- The gate runs on `last`, read against the pins (47.1 point 5), and point 6 before the push.
+- QA's answer on the green mutation in `test_a_late_attempt_finds_it_done[use_run]`.
+- The hosted run of the pushed head, read whole under 25.2 and 45.4, which also closes SR-151.
+
+The human approval on GitHub is the owner's, and nothing here replaces it.

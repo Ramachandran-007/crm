@@ -1,0 +1,106 @@
+# S05 Decision Record
+
+- **Source:** the owner, in the working session on 2026-12-30, in the owner's words: "take your own decision and take over this entire build! dont ask me anything". On that instruction the orchestrator decided the points of section 2.
+- **What the owner did not say:** the instruction names none of the points below. **No row here is the owner's own words, and none is a ruling of the owner.** So this file is not called "ratified" and gives no D-numbers.
+- **Status:** section 1 **OPEN**. Section 2 **decided by the orchestrator under the owner's instruction of 2026-12-30, open to the owner's objection at the S04 or S05 gate**. Section 3 **OPEN**. Section 4 **PROPOSAL** until the owner's approving review.
+- **Written by:** the orchestrator, from `docs/architecture/S05_RESEARCH_DESIGN.md` v0.3 (the § numbers refer to it) and the independent review of that design (its Appendix A).
+- **Binding for:** every agent working on S05. `S01-ratified.md` to `S04-ratified.md` (D-01 to D-68) stay in force. Where a row here and a ruling of the owner say different things, the ruling counts.
+- **Growth rule:** append-only (S01-ratified §8.6). Nothing below is edited after it is committed. An objection or a ruling of the owner is appended with its date.
+
+**How the instruction is read here: narrowly.** It lets the orchestrator decide how S05 is built. It replaces no gate, no signature and no review, and it widens nothing that `AGENTS.md` does not authorize: no production, no real messages, no paid model, no private customer data, no merge to `main`. D-13 (synthetic data only until G5) and D-62 (no real AI provider) stay.
+
+## 1. Open: a person is needed
+
+| ID | Question | Recommended | Can be built without it | Work stops at |
+|---|---|---|---|---|
+| **Q-192** | The blueprint wants 200 profiles labelled by people. Is generator truth plus 30 accounts, judged by the owner and one domain reviewer, enough for S05? Who is that reviewer? | Yes, because only the mock model runs. Both also mark each decisive quote as "says it" or "does not say it". 200 human labels before any real model | Everything, also the label sheets and the drawing of the 30 accounts | The human part, before the S05 gate. Without a named reviewer it is BLOCKED, never passed. No agent fills in a label |
+| **Q-193** | Who gives the value that creates the test part of the evaluation? | The owner, one word or number, after the freeze | Generator, hidden templates with their hash, dev part, freeze file | After the freeze commit. No agent chooses the value |
+| **Q-196** | The data-source review that must come before S05 (blueprint, row S05) | The owner signs the source register with only the invented source | Port, adapter, invented documents, address rules, all tests in profile `test` | Every run outside profile `test`: the start check refuses an unsigned register |
+| **Q-199** | New rights in the database | Section 4 | Migration 0006 and the code on top of it, on a branch and on throwaway databases | The merge of migration 0006 and of everything that needs its tables, and any upgrade of a database that is kept |
+
+## 2. Decided by the orchestrator
+
+"If the owner objects" is the safest state. It opens nothing.
+
+| ID | Question | Decision, rule for the work | If the owner objects |
+|---|---|---|---|
+| **Q-188** | May S05 set a goal to `completed`? (D-57, D-65) | Yes, only by the count in code (§7.5), only if the goal wants 0 meetings, only when no call is open | Goals end at their deadline as `failed`, as in S04 |
+| **Q-189** | All tasks are done, too few qualified accounts | `blocked`, reason `target_not_reached` | Stays `running` until the deadline |
+| **Q-190** | What do "decisive", "fabricated" and "unsupported" mean? | §6.4. The database guarantees the quote. Only our code guarantees the value. Unsupported claims of the hostile mock are reported and do not decide | Every unsupported decisive claim counts as fabricated |
+| **Q-191** | When does the evaluation pass? | §11.2: precision at least 85 % and lower end of the interval at least 75 %; at least 60 accounts called qualified; the rows with zero; recall only reported | Lower end at least 85 % |
+| **Q-194** | The three upload tests are excluded for S04 only (D-67) | Extended once, for S05 only. **Not effective by this row alone, see the note** | They count: the S05 gate is red until an entry server exists |
+| **Q-195** | The accepted risk A-09 (people type personal data into a goal) ends at G3 in its table, no later than G5 in S01-ratified §8 | Extended to G5 at the latest, as long as all tenants are invented; a warning in the API text now and in the screen of S06. **See the note** | The risk is no longer accepted: no S05 gate |
+| **Q-197** | Contact data in a source | The whole document is refused; only a code is kept | The same |
+| **Q-198** | How long do documents and facts stay? | As long as a goal uses them; deletion comes in S09; real data only after a rule per source | The same, and no real data |
+| **Q-200** | When are two companies the same? | Same register number or same domain only. One lock per tenant while companies are stored | The same |
+| **Q-201** | The numbers of the rubric | §7.2: 50 to 1,000 employees, five required criteria, 70 of 100 points, 180 and 365 days. A second source counts only with another text and another quote | Every account without two extras goes to a person |
+| **Q-202** | How much may the model decide? | It picks passages and may doubt. Code decides | The same |
+| **Q-203** | The goal's region is free text | A fixed list with other spellings. An unknown region finds nothing | The same |
+| **Q-204** | What does `max_research_sources` count, and what is the most per goal? | Every document looked at, also a refused one. At most 72 documents and 24 accounts. A goal with 0 meetings that wants more accounts than 24, or more than its own `max_research_sources`, is blocked before any money is spent (`target_too_high`) | The same limits, without the early stop |
+| **Q-205** | Events for evidence and organisation | None in S05, only `goal.completed` | None |
+| **Q-206** | An opportunity for a qualified account | None, until a stage uses it | None |
+| **Q-207** | Routes of the API | `GET /v1/evidence/{id}` and `GET /v1/goals/{id}/accounts`, for owner, supervisor and security | Only the first |
+| **Q-208** | Where are documents stored? | PostgreSQL. No object store, embeddings or cache | The same |
+| **Q-209** | Size of a tool result | Stays at 4,096 bytes. Two companies or two accounts per read, each with its name (at most 80 bytes); passages of at most 190 bytes; two reads per task | The same |
+| **Q-210** | Where do rubric and source register live? | In the packages, pinned by the release. The names of the criteria also in a read-only table | The same |
+| **Q-211** | Is storing facts a tool with tier R1? | No: an internal service, after a check in the gateway (`adr-015-research-details-s05.md`) | The same |
+| **Q-212** | Are `gate-fi-s05` and `eval-s05` required for a merge? | Yes, as with D-68. `eval-s05` repeats the recorded run from the frozen commit. The switch on GitHub is set by whoever has that right | Yes |
+| **Q-213** | A document looks like it gives orders | No fact comes from it, the account becomes `needs_review`, a safe finding goes to the log (§5.5) | The same |
+| **Q-214** | The source is called inside a database transaction | Only for the local file. A real source needs its own activity, network rule and ADR, and an accepted repo ADR-009 | No other source can be connected |
+| **Q-216** | The model gives an answer that is no use. Does that end the task, or block the goal? | §4.6, only for tasks with a new tool: `cannot_do`, a tool request in the last call and the wrong kind of answer end the task; its accounts become `needs_review`. An answer that breaks the schema, or a refused tool request before the last call, twice: goal `blocked`, as in S04. Money and number of attempts are those of S04. **To be decided again before a real model is connected** | All of them block the goal, as in S04 |
+
+**Note on Q-194 and Q-195.** Here the instruction meets two limits that the owner set. D-67 says that the exclusion is invalid from `docs/evidence/S05_GATE.md` on "unless the owner rules again". A-09 is a risk that the owner accepted until a date. The orchestrator's decision is enough to go on building. **For the S05 gate one explicit sentence of the owner is needed for each,** appended here. Until it is there, the column "If the owner objects" counts for the gate: red, not passed.
+
+## 3. Decided by nobody yet
+
+| ID | Question | Recommended | What counts until then |
+|---|---|---|---|
+| **Q-215** | The blueprint gives evidence a trust score (§6.4, §9.1). Is it kept? | Leave it out in S05: no source wins by rank, so no rule would use it | It is left out. That decides nothing for later stages |
+
+## 4. New rights in the database (Q-199), proposal of 2026-12-30
+
+No new role, no new login, no new connection string.
+
+"Run" = `phase`, `run_no`. `created_at` of every table is written by the database only: the app role can read it and has no right to insert it.
+
+### 4.1 `revenueos_app` (API and activity worker)
+
+Rows of its own tenant only (`tenant_id` in the policy, row security forced).
+
+| Table | SELECT | INSERT, on named columns |
+|---|---|---|
+| `source_documents` | all columns | `tenant_id`, `id`, `content`, `content_sha256` |
+| `organizations` | all columns | `tenant_id`, `id`, `name`, `name_key` |
+| `organization_identifiers` | all columns | `tenant_id`, `kind`, `value`, `organization_id` |
+| `goal_candidates` | all columns | `tenant_id`, `goal_id`, `candidate_no`, `organization_id`, run |
+| `goal_documents` | all columns | `tenant_id`, `goal_id`, `doc_no`, `candidate_no`, `company_ref`, `document_id`, `refusal_code`, `source_id`, `kind`, `address`, `licence_class`, `published_at`, `retrieved_at`, `expires_at`, `instructions_suspected`, `marked_by`, `identity_conflict`, run |
+| `evidence_items` | all columns | `tenant_id`, `id`, `goal_id`, `candidate_no`, `doc_no`, `passage_no`, `fact_no`, `predicate`, `value_int`, `value_code`, `span_start`, `span_end`, `quote`, `found_by`, `finder_version`, `expires_at`, run |
+| `decision_criteria` | all columns | `tenant_id`, `goal_id`, `candidate_no`, `criterion`, `rubric_version`, `predicate`, `outcome`, `evidence_id` |
+| `qualification_decisions` | all columns | `tenant_id`, `goal_id`, `candidate_no`, `rubric_version`, `release_hash`, `result`, `score`, `reasons`, `valid_until`, `evidence_snapshot_sha256`, `id`, run |
+| `rubric_criteria` (has no tenant) | all columns | **none** |
+
+**No UPDATE and no DELETE on any of the nine tables.**
+
+Three rules of the database go beyond the tenant:
+
+1. A fact is refused if its quote is not, byte for byte, the named range of the stored document of the same account, or if that document is marked as giving orders.
+2. `qualified` is refused if the account has no company, or if a required criterion of the named rubric is not stored as met with a fact of the same account.
+3. A criterion is refused once the account has a decision.
+
+### 4.2 All other roles
+
+| Role | New right |
+|---|---|
+| `revenueos_agent` | **None.** It reads documents and facts only as before: as tool results of a goal with an open run (D-61) |
+| `revenueos_monitor`, `revenueos_relay`, `revenueos_purge` | **None** |
+| `revenueos_qa_inspector` | SELECT, test databases only |
+
+### 4.3 What these rights do not prevent
+
+- **The API uses the same role as the activity worker.** By its rights it could insert facts and decisions too. Only its code does not.
+- **The value of a fact is not checked by the database.** A broken program with this role could store "400 employees" beside the quote "We have 40 employees". Our code reads the value again before it is used or shown (§6.4).
+- `qualified` with 0 points, and one fact used for both need criteria, are accepted by the database. Only code refuses them.
+- **Whoever takes over the agent worker** can read the names of companies and the passages of every goal with an open run, of any customer whose ID they know. The same was true for tool results in S04.
+- The owner of the tables is not bound by rule 1. No running program has that login.
+
+**Form.** As in S04-ratified §2: this section is in force only with the owner's approving review of the pull request that carries it. Until then it is a proposal, and the instruction of 2026-12-30 does not replace that review. Migration 0006 may be written and tested on throwaway databases before that. It is not run on the owner's local database and not merged.

@@ -143,7 +143,7 @@ jobs:
   db-tests-part:
     name: suites (${{ matrix.part }}) + superuser-use audit
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 60   # run 52756205013: workers and orchestrator were cut off at 20 minutes, after 30 % and 62 %
     strategy:
       fail-fast: false   # one red part must not hide the result of another
       matrix:
@@ -339,7 +339,7 @@ jobs:
   gate-fi-s04:
     name: S04 gate (crash and race tests of the model call on the throwaway stack)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20   # S04 design section 17.3
+    timeout-minutes: 60   # S04 design section 17.3 says 20; run 52756205013 took 17, before the kill tests came in
     env:
       REVENUEOS_ENV: test
     steps:

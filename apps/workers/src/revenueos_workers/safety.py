@@ -10,6 +10,7 @@ from uuid import UUID
 import sqlalchemy.exc as sa_exc
 from sqlalchemy import Connection, Engine, text
 
+from revenueos_contracts import SPEND_WINDOW_TZ, SpendWindowZoneError, load_spend_window_zone
 from revenueos_contracts.columns import WORKFLOW_STARTER_CONSUMER
 from revenueos_persistence import UnsafeDatabaseRoleError, assert_db_role_safe, resolve_migration_role
 from revenueos_persistence.dsn import ForbiddenDatabaseUserError, assert_dsn_user_allowed
@@ -20,9 +21,11 @@ from .config import (
     FAULT_INJECT_ENV,
     KNOWN_PROFILES,
     LOCAL_TEST_PROFILES,
+    SPEND_WINDOW_TZ_ENV,
     TEST_ONLY_ENV,
     ConfigError,
     Process,
+    provider_setting,
     resolve_profile,
     temporal_address,
 )
@@ -44,7 +47,7 @@ class DatabaseUnavailable(RuntimeError):
 
 
 def check_environment(env: Mapping[str, str], process: Process) -> str:
-    """Checks 1 to 5, without I/O and before anything else. Returns the profile."""
+    """Every check that needs only the environment, without I/O and before anything else. Returns the profile."""
     profile = resolve_profile(env)
     if profile not in KNOWN_PROFILES:
         raise SafetyError("unknown_profile")
@@ -52,6 +55,8 @@ def check_environment(env: Mapping[str, str], process: Process) -> str:
         raise SafetyError("non_local_profile")
     if any(v.startswith("REVENUEOS_") and v.endswith("DATABASE_URL") and v not in process.dsns for v in env):
         raise SafetyError("other_role_url")
+    if (setting := provider_setting(env)) is not None:
+        raise ConfigError(setting)
     if any(v in env for v in TEST_ONLY_ENV) and profile != "test":
         raise SafetyError("fault_inject")
     if FAULT_INJECT_ENV in env and env[FAULT_INJECT_ENV] not in process.fault_points:
@@ -66,6 +71,16 @@ def check_environment(env: Mapping[str, str], process: Process) -> str:
     if process.temporal:
         temporal_address(env)
     return profile
+
+
+def spend_window_tz(env: Mapping[str, str]) -> str:
+    """As in the API, and with its name for the check: unset means the default, an empty value is refused."""
+    name = env.get(SPEND_WINDOW_TZ_ENV, SPEND_WINDOW_TZ)
+    try:
+        load_spend_window_zone(name)
+    except SpendWindowZoneError:
+        raise SafetyError("spend_window_tz") from None
+    return name
 
 
 def check_consumers(names: Collection[str]) -> None:

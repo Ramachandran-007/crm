@@ -20,6 +20,7 @@ provisions cloud resources, and nothing here may be pointed at staging, pilot or
 | `run-with-env.sh` | Runs one command with the stack's environment; derives the role-named DB URLs and exports only those requested (`--dsns`) |
 | `s02-operator.sh` | Operator steps for the S02 roles: `before-migration` (step A), `after-migration` (step B), `check-events` (held events of every tenant), see [S02 roles](#s02-roles-operator-steps) |
 | `s03-operator.sh` | Operator steps for the S03 role: `before-migration` and `after-migration`, see [S03](#s03-monitor-role-temporal-and-the-workers) |
+| `upgrade-local.sh` | `make upgrade-status` and `make upgrade-local`: bring your own databases to S04, see [the guide](../../docs/runbooks/S04_LOCAL_UPGRADE.md) |
 | `s04-operator.sh` | Operator steps for the S04 role: `before-migration` and `after-migration`, see [S04](#s04-agent-role) |
 | `gate-a07.sh` | The A-07 gate harness (`make gate-a07`; run order in `docs/architecture/A07_RLS_DESIGN.md` §8.2) |
 | `audit_pg_connections.py` | S01-SEC-19 superuser-use audit of a gate/CI connection log (with `--self-test`); SR-12 operator-session counts and windows |
@@ -29,6 +30,7 @@ provisions cloud resources, and nothing here may be pointed at staging, pilot or
 | `demo-s01.sh` (+ `demo_s01.py`) | `make demo` (ROS-009): the S01 demonstration on the gate stack, see [Demo](#demo-make-demo-ros-009) |
 | `demo-s02.sh` | `make demo-s02`: the S02 demonstration on its own throwaway stack, see [S02 demo](#s02-demo-make-demo-s02) |
 | `demo-s03.sh` | `make demo-s03`: the S03 demonstration on its own throwaway stack, see [S03 demo](#s03-demo-make-demo-s03) |
+| `demo-s04.sh` | `make demo-s04`: the S04 demonstration on its own throwaway stack, see [S04 demo](#s04-demo-make-demo-s04) |
 
 | Service | Image (exact tag) | Host address | Profile | First needed |
 |---|---|---|---|---|
@@ -77,6 +79,8 @@ docker compose -f infra/local/docker-compose.yml --env-file infra/local/.env --p
 
 If no env file is supplied (and `infra/local/.env` does not exist), Compose **fails closed**: every credential
 uses `${VAR:?}` and the command errors instead of starting with blank or default passwords.
+
+**Two copies of this repository on one computer share one local stack**, because the project name and the data volume are the same. Every command of this repository that would change that stack or its data refuses if the stack was started from another folder, and it names the folder. Commands that only read (`ps`, `logs`, `make check-events`) still work. To take the stack over on purpose, for that one command: `REVENUEOS_REPLACE_STACK_OF=<the exact folder that the refusal names> make up`. **It does not stop everything:** a `docker compose` command that you type yourself, as above, or a database program that you start by hand still reaches the first copy's stack.
 
 ## Demo (`make demo`, ROS-009)
 
@@ -165,18 +169,34 @@ If it says that another `make demo-s02` is running, wait a minute and try again.
 
 ## S03 demo (`make demo-s03`)
 
-Shows what S03 added: goals are worked on by themselves, also after a crash and a pause, a passed deadline ends a goal,
-and the monitor finds nothing wrong. All companies and goals in it are made up. Nothing is sent to anyone.
+Shows what S03 added: goals are worked on by themselves, also after a crash, an outage of the workflow service and a pause,
+a passed deadline ends a goal, and the monitor finds nothing wrong. All companies and goals in it are made up. Nothing is sent to anyone.
 
 ```bash
 make bootstrap    # once
-make demo-s03     # about 70 seconds
+make demo-s03     # 2 to 4 minutes
 ```
 
 It starts its own throwaway database and Temporal (project `revenueos-demo-s03`) and removes them at the end. It needs
 Docker, but no `.env` file and no approval for your own stack, which it does not touch. The last line is
 `DEMO RESULT: PASS` or `DEMO RESULT: FAIL`; details are in `build/demo-s03/`. Reading it, stopping it and starting again
 after a power cut work as described for the S02 demo above.
+
+## S04 demo (`make demo-s04`)
+
+Shows what S04 added: a goal is planned by a model, its tasks use only the tools that are allowed, a text that gives orders to the
+model gets nothing done, and the work stops when the money for the day is used up. The costs are shown in rupees and paise. The
+model is a mock: no AI provider is asked, and no real money is spent. All companies and goals in it are made up.
+
+```bash
+make bootstrap    # once
+make demo-s04     # 1 to 2 minutes
+```
+
+It starts its own throwaway database and Temporal (project `revenueos-demo-s04`) and removes them at the end. It needs
+Docker, but no `.env` file and no approval for your own stack, which it does not touch. The last line is
+`DEMO RESULT: PASS` or `DEMO RESULT: FAIL`; details are in `build/demo-s04/`. It does not start in the last 10 minutes before
+midnight in India, because the money of the day is counted anew then.
 
 ## Connecting
 
@@ -224,7 +244,7 @@ does not have them.
 
 ## S03: monitor role, Temporal and the workers
 
-S03 adds programs that work on goals: the relay, two Temporal workers and the monitor. They need Temporal and one more
+S03 adds programs that work on goals: the relay, two Temporal workers and the monitor. S04 adds a third worker, the agent worker. They need Temporal and one more
 database role, `revenueos_monitor`, which can read IDs, states and times of all tenants but no content.
 
 ### Once: the operator step and the migration
@@ -234,18 +254,20 @@ S03 pull request (`docs/decisions/S03-ratified.md`, section 2). Before that, `ma
 changed`, and the operator step prints `refused`. Both are right: your database keeps working as in S02. No program sets
 the approval for you.
 
-After you have approved it, follow [`docs/runbooks/S03_LOCAL_UPGRADE.md`](../../docs/runbooks/S03_LOCAL_UPGRADE.md), one step at a time.
+After you have approved it, and with this copy of the code, follow [`docs/runbooks/S04_LOCAL_UPGRADE.md`](../../docs/runbooks/S04_LOCAL_UPGRADE.md): it does S03 and S04 together.
 
 ### Every day: Temporal and the workers
 
 ```bash
 make up PROFILE=workflow    # PostgreSQL and Temporal
-make worker                 # relay, both workers and monitor, until Ctrl-C
+make worker                 # relay, the three workers and monitor, until Ctrl-C
 ```
 
-- `make worker` keeps the terminal busy and shows the lines of all four programs. Use a second terminal for the rest.
-- If one of the four ends by itself, `make worker` stops the others and says `FAILED`. The last line of that program says why.
+- `make worker` keeps the terminal busy and shows the lines of all five programs. Use a second terminal for the rest.
+- If one of the five ends by itself, `make worker` stops the others and says `FAILED`. The last line of that program says why.
 - `make: Temporal (local stack) is not running` means that the first command is missing.
+- `make worker: STOPPED, nothing was started: the database login revenueos_agent does not work yet` means that your database is
+  still the one of S03. Before your approval of S04 that is right. Afterwards follow [`docs/runbooks/S04_LOCAL_UPGRADE.md`](../../docs/runbooks/S04_LOCAL_UPGRADE.md).
 - After `make down`, goals, events and workflows are still there. Start both commands again.
 - To see Temporal's web page, use `make up PROFILE=workflow-ui` instead of `PROFILE=workflow`, then open
   `http://127.0.0.1:58233`. If Temporal is already running, stop the stack first with `make down`: both use the same port.
@@ -270,20 +292,32 @@ Migration 0005 needs the role and refuses with `target_role_missing` without it.
 pull request. Before that, `make migrate` and `make test` print `STOPPED, nothing was changed`, and the operator step prints
 `refused`. Both are right: your database keeps working as before. No program sets the approval for you.
 
-After you have approved it, do this once:
-
-| Order | Command | What |
-|---|---|---|
-| 1 | `make rotate-local-passwords` | Adds a random password for the new role to your `infra/local/.env`. Shows no password |
-| 2 | `infra/local/run-with-env.sh --stack local --dsns s04-operator infra/local/s04-operator.sh before-migration` | Refuses, and prints the same command with your approval in front. Copy that line and run it: it creates the role, without a right on any table |
-| 3 | `make migrate` | Migration 0005 creates the new tables and gives the role its rights |
-| 4 | the same as 2, with `after-migration` | Compares all roles and rights with the reviewed list. Changes nothing |
-
-Repeat 3 and 4 for the test database: `make migrate DB=test`, and `--db test` after `--stack local`. The role itself is needed only once
-for both. If the role of S03 is missing too, `make migrate` names both steps: do the one of S03 first.
+After you have approved it, follow [`docs/runbooks/S04_LOCAL_UPGRADE.md`](../../docs/runbooks/S04_LOCAL_UPGRADE.md). It works from S01, S02 and S03. `make upgrade-status`
+says where your databases are, and `make upgrade-local` does all missing steps in one go, but only after your approval. The guide says how.
 
 The order on every stack: stop the workers and the relay; `before-migration` of `s02-`, `s03-` and `s04-operator.sh`; migrate;
 `after-migration` of the same three; start the programs again.
+
+### S04: a terminal with the key of an AI provider
+
+**S04 has no connection to a real AI provider, and no switch for one (D-62).** The only model is the mock, a small program of our
+own. No key is needed, and none is ever used.
+
+If your terminal has a setting of an AI provider, for example `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` or `OPENAI_API_KEY`, **no worker
+starts**, also if the setting is empty. You see `startup_refused:config:` and the name of the setting, and `make worker` says `FAILED`.
+This is on purpose: a key in the terminal means that somebody expects a real model, or that a real key would get into a program that
+must not have it. The value is never shown. The API does not look at these settings.
+
+Start `make worker` without them. For example:
+
+```bash
+env -u ANTHROPIC_API_KEY -u ANTHROPIC_BASE_URL -u OPENAI_API_KEY make worker
+```
+
+This is only for this one command; the terminal keeps its settings. If it names another setting, add `-u` and that name. The full list
+is `PROVIDER_PREFIXES` and `PROVIDER_NAMES` in `apps/workers/src/revenueos_workers/config.py`.
+
+Budgets, goals that stand still, and the time zone of the money counters: `docs/runbooks/MODEL_CALLS_AND_BUDGETS.md`.
 
 ## Rotating local passwords (Q-83 (ADR 1), S01-ratified §8.4)
 

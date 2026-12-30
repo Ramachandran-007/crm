@@ -1,18 +1,31 @@
-"""What a history of the goal workflow may contain (design section 9), as a check for tests and for the recorder."""
+"""What a history of the goal workflow may contain (S03 design section 9, S04 design section 13), as a check for tests and
+for the recorder."""
 
 from __future__ import annotations
 
 import base64
 import json
+import re
 from collections.abc import Iterator
 from typing import Any
 
-from revenueos_contracts import GoalTransitionInput, Snapshot, SyntheticStepInput
+from revenueos_contracts import GoalTransitionInput, ModelCallInput, RunAnswer, Snapshot, SyntheticStepInput
 from revenueos_orchestrator.failures import ACTIVITY_FAILED, HIDDEN, INVALID_INPUT
 
-PAYLOAD_FIELDS = {*GoalTransitionInput.model_fields, *SyntheticStepInput.model_fields, *Snapshot.model_fields}
-# The last but one is a text of the server.
-FAILURE_TEXTS = {ACTIVITY_FAILED, INVALID_INPUT, HIDDEN, "not_this_goal", "activity StartToClose timeout", ""}
+MODELS = (GoalTransitionInput, SyntheticStepInput, Snapshot, ModelCallInput, RunAnswer)
+PAYLOAD_FIELDS = {field for model in MODELS for field in model.model_fields}
+FAILURE_TEXTS = {ACTIVITY_FAILED, INVALID_INPUT, HIDDEN, "not_this_goal", ""} | {
+    f"activity {kind} timeout" for kind in ("StartToClose", "ScheduleToStart", "Heartbeat")
+}  # the timeouts are texts of the server
+# Codes, IDs and times. A text of a person or of a model has a space or more characters.
+VALUE = re.compile(r"[A-Za-z0-9_:.+-]{1,64}")
+PATCH = re.compile(r"s04-plan-[0-9]{1,4}")  # the SDK writes it into a marker and into a search attribute
+
+
+def _is_patch(value: Any) -> bool:
+    if isinstance(value, dict):
+        return value.keys() == {"id", "deprecated"} and bool(PATCH.fullmatch(value["id"])) and value["deprecated"] is False
+    return isinstance(value, list) and all(isinstance(v, str) and PATCH.fullmatch(v) for v in value)
 
 
 def _walk(node: Any, key: str = "") -> Iterator[tuple[str, Any]]:
@@ -37,6 +50,10 @@ def problems(history: str) -> list[str]:
             value = json.loads(raw) if raw else None
             if len(raw) > 1024:
                 found.append("a payload of more than 1 KB")
+            if _is_patch(value):
+                continue
+            if isinstance(value, dict) and any(isinstance(v, str) and not VALUE.fullmatch(v) for v in value.values()):
+                found.append("a payload with a text")
             if isinstance(value, dict) and not value.keys() <= PAYLOAD_FIELDS:
                 found.append(f"payload fields {sorted(value.keys() - PAYLOAD_FIELDS)}")
             elif not isinstance(value, dict | int | None):

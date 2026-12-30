@@ -259,7 +259,7 @@ TABLE: dict[str, tuple[str | None, str, str, str]] = {
     "running": (None, "paused", "goal_not_paused", "cancelled"),
     "awaiting_approval": (None, "paused", "goal_not_paused", "cancelled"),
     "paused": ("running", "same", "running", "cancelled"),
-    "paused_budget": ("running", "paused_budget_pause_refused", "paused_budget_resume_unavailable", "cancelled"),
+    "paused_budget": ("running", "paused_budget_pause_refused", "budget_not_available", "cancelled"),
     "blocked": ("running", "paused", "goal_not_paused", "cancelled"),
     "completed": (None, "goal_closed", "goal_closed", "goal_closed"),
     "failed": (None, "goal_closed", "goal_closed", "goal_closed"),
@@ -352,7 +352,7 @@ def test_neg21_neg22_paused_budget_uses_database_time(api: Api, tenant: uuid.UUI
         for age in ("1 day", "7 days", "8 days")
     )
     err(api.send(own, fresh, command("resume", 5)), 409, "invalid_transition")
-    refused(api, tenant, "paused_budget_resume_unavailable", 1)
+    refused(api, tenant, "budget_not_available", 1)  # its own limit is 1 paisa
     err(api.send(own, due, command("resume", 5)), 409, "invalid_transition")
     refused(api, tenant, "auto_cancel_due", 2)
     for g in (fresh, late):

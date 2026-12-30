@@ -1,11 +1,14 @@
 """The ledger of model costs (docs/architecture/S04_PLANNER_DESIGN.md §5, §6 and §10; D-64, Q-85 to Q-87).
 
 A call is paid for before it starts: ``reserve`` books the full estimate, ``settle`` replaces it with what the call cost.
-Both run inside the caller's ``tenant_transaction`` as the app role, and book everything or, after a rollback, nothing. They
-never change a goal: the caller does that, in the same transaction, from their answer.
+``check_budget`` only answers whether an amount would fit now. All three run inside the caller's ``tenant_transaction`` as the
+app role, and book everything or, after a rollback, nothing. They never change a goal: the caller does that, in the same
+transaction, from their answer.
 
 **Lock order everywhere: goal, tenant (shared), tenant-day, month.** The month row is the same for all tenants, so it comes
 last and is held only for the last statements before the commit. That lock is what keeps 50 reservations at once under a cap.
+So each of the three needs a transaction of its own, and a second one in the same transaction is refused: around midnight
+``settle`` can hold the old day and the month, and asking for the new day after that would break the order.
 
 Amounts are whole paise. Nothing is clamped: an estimate above what is left is refused. An unknown outcome keeps the full
 estimate for good. Any exception from here means that nothing may be called or charged: the caller must roll back.
@@ -22,6 +25,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+import weakref
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -68,6 +72,7 @@ __all__ = [
     "Settlement",
     "SpendWindowConflictError",
     "WindowClosed",
+    "check_budget",
     "remaining",
     "reserve",
     "settle",
@@ -75,6 +80,7 @@ __all__ = [
 ]
 
 _log = logging.getLogger(__name__)
+_LAST_USE: Final = "revenueos_usage.last_use"  # in ``Connection.info``: the transaction that used the ledger last
 
 
 class LedgerError(RuntimeError):
@@ -126,7 +132,7 @@ class RunContract:
     rights: tuple[str, ...]
 
 
-# ---- answers of ``reserve`` ----
+# ---- answers of ``reserve``. ``check_budget`` gives ``Refused`` too ----
 
 
 @dataclass(frozen=True, slots=True)
@@ -321,6 +327,17 @@ def _ids(goal: GoalKey) -> dict[str, Any]:
     return {"tenant_id": goal.tenant_id, "goal_id": goal.goal_id}
 
 
+def _first_use(conn: Connection) -> None:
+    """Refuses a second use of the ledger in one transaction, before anything is locked. The two reads do not count."""
+    transaction = conn.get_transaction()
+    if transaction is None:
+        raise LedgerError("not in a transaction")
+    last = conn.info.get(_LAST_USE)
+    if last is not None and last() is transaction:
+        raise LedgerError("reserve, settle and check_budget need a transaction of their own")
+    conn.info[_LAST_USE] = weakref.ref(transaction)
+
+
 def _lock_goal(conn: Connection, goal: GoalKey) -> int:
     """The customer's limit. A lock that the caller has already is only confirmed."""
     row = conn.execute(_LOCK_GOAL_SQL, _ids(goal)).one_or_none()
@@ -404,6 +421,23 @@ def _lowest(left: dict[LimitKind, int]) -> int:
     return remaining_budget_minor(left[LimitKind.GOAL], left[LimitKind.TENANT_DAY], left[LimitKind.GLOBAL_MONTH])
 
 
+def _within_limits(
+    conn: Connection, goal: GoalKey, customer_limit: int, amount: int, tz: str
+) -> dict[str, Any] | Refused:
+    """The windows of now if ``amount`` fits into all three limits. The day and the month are locked then, in this order."""
+    windows = _windows(_database_time(conn), goal.tenant_id, tz)
+    goal_left = _goal_left(conn, goal, customer_limit)  # before the locks that others wait for
+    used = _lock_used(conn, windows)
+    if used is None:
+        ids = {"tenant_id": str(goal.tenant_id), "goal_id": str(goal.goal_id)}
+        _log.error("another time zone holds the spending window", extra={"event": "spend_window_conflict", **ids})
+        return Refused(LimitKind.WINDOW_CONFLICT)
+    left = _left(goal_left, *used)
+    if not reservation_allowed(amount, _lowest(left)):
+        return Refused(min(left, key=lambda kind: left[kind]))
+    return windows
+
+
 # ---- the ledger ----
 
 
@@ -446,6 +480,7 @@ def reserve(
     The caller comes from ``lock_goal_for_effect`` and has decided from status, deadline and earlier runs that this phase is
     due. It must commit before the call starts.
     """
+    _first_use(conn)
     parse_phase(phase)
     reservation_allowed(estimate, MAX_SAFE_INTEGER)  # refuses 0 and everything that is not a whole amount (Q-95)
     customer_limit = _lock_goal(conn, goal)
@@ -457,16 +492,9 @@ def reserve(
         return CallsUsedUp(earlier.calls)
     run_no = earlier.last_run_no + 1
 
-    windows = _windows(_database_time(conn), goal.tenant_id, tz)
-    goal_left = _goal_left(conn, goal, customer_limit)  # before the locks that others wait for
-    used = _lock_used(conn, windows)
-    if used is None:
-        ids = {"tenant_id": str(goal.tenant_id), "goal_id": str(goal.goal_id)}
-        _log.error("another time zone holds the spending window", extra={"event": "spend_window_conflict", **ids})
-        return Refused(LimitKind.WINDOW_CONFLICT)
-    left = _left(goal_left, *used)
-    if not reservation_allowed(estimate, _lowest(left)):
-        return Refused(min(left, key=lambda kind: left[kind]))
+    windows = _within_limits(conn, goal, customer_limit, estimate, tz)
+    if isinstance(windows, Refused):
+        return windows
     run = {
         "phase": phase, "run_no": run_no, "estimate": estimate, "agent": contract.agent,
         "agent_version": contract.agent_version, "model_id": contract.model_id, "prompt_revision": contract.prompt_revision,
@@ -477,12 +505,25 @@ def reserve(
     return Reserved(phase, run_no)
 
 
+def check_budget(conn: Connection, goal: LockedGoal, amount: int, *, tz: str) -> Refused | None:
+    """Would ``amount`` fit into all three limits now? ``None``: yes. Books nothing (§5.5, a plan that costs too much).
+
+    With the locks and the answers of ``reserve``. It holds no money back: after the commit others can spend it, and
+    ``reserve`` still decides for each call. The month is locked for all tenants until the caller commits, so call it last.
+    """
+    _first_use(conn)
+    reservation_allowed(amount, MAX_SAFE_INTEGER)  # as in ``reserve``: only a whole amount of at least 1 paisa
+    found = _within_limits(conn, goal, _lock_goal(conn, goal), amount, tz)
+    return found if isinstance(found, Refused) else None
+
+
 def settle(conn: Connection, goal: GoalKey) -> Settlement | NotYet | NothingOpen:
     """Settle the open call of the goal, whatever the state of goal and tenant is (§5.4). Locks the goal itself.
 
     A call that nobody claimed is closed for good and costs nothing. One that was claimed and has not finished is left alone
     until its limit has passed on database time; then nobody knows, and the full estimate stays charged.
     """
+    _first_use(conn)
     _lock_goal(conn, goal)
     run = conn.execute(_OPEN_RUN_SQL, _ids(goal)).one_or_none()
     if run is None:

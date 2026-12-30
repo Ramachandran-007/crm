@@ -172,7 +172,7 @@ class SystemReasonCode(StrEnum):
     MODEL_NOT_AVAILABLE = "model_not_available"
     CONTEXT_TOO_LARGE = "context_too_large"
     TASK_NOT_DONE = "task_not_done"
-    SPEND_CAP_REACHED = "spend_cap_reached"
+    BUDGET_NOT_AVAILABLE = "budget_not_available"  # used up, or not known at the moment
     COST_OVERRUN = "cost_overrun"
     BUDGET_PAUSE_EXPIRED = "budget_pause_expired"
 
@@ -229,7 +229,7 @@ class GoalBudgetPausedPayloadV1(ContractModel):
     goal_id: UUID
     from_status: Literal[_S.PLANNING, _S.RUNNING]
     to_status: Literal[_S.PAUSED_BUDGET]
-    reason_code: Literal[_SR.SPEND_CAP_REACHED, _SR.COST_OVERRUN]
+    reason_code: Literal[_SR.BUDGET_NOT_AVAILABLE, _SR.COST_OVERRUN]
 
 
 class GoalBudgetExpiredPayloadV1(ContractModel):

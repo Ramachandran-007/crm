@@ -240,6 +240,18 @@ def test_one_changed_byte_is_not_the_reviewed_release() -> None:
 
 
 @sec(14)
+def test_the_prompts_that_are_used_are_the_released_ones() -> None:
+    from revenueos_agents import prompt_hashes
+
+    hashes = dict(prompt_hashes())
+    RELEASE.check_prompts(hashes)
+    for agent in hashes:
+        for wrong in (hashes | {agent: "0" * 64}, {k: v for k, v in hashes.items() if k != agent}):
+            with pytest.raises(ReleaseError):
+                RELEASE.check_prompts(wrong)
+
+
+@sec(14)
 def test_nothing_can_be_registered_while_the_process_runs() -> None:
     for mapping in (RELEASE.tools, RELEASE.agents):
         with pytest.raises(TypeError):

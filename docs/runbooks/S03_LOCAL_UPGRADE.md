@@ -1,5 +1,7 @@
 # Runbook: bring your own local database from S02 to S03
 
+> **Note of 2026-12-30:** this page is only for a copy of the code that ends at S03. If `ls infra/local/s04-operator.sh` finds the file, your copy has S04. Then do not use this page: use [`S04_LOCAL_UPGRADE.md`](S04_LOCAL_UPGRADE.md), also if you have never done the upgrade to S03. With the code of S04, step 6 below stops, and the programs of step 9 do not start on a database at `0004`.
+
 **Only for after the owner's approval of the S03 pull request.** Until then, do nothing on this page. Your database keeps working as in S02 (`docs/decisions/S03-ratified.md`, section 2).
 
 **For:** the owner, on the computer where the local stack runs. You do this once. Your companies, goals and events stay.

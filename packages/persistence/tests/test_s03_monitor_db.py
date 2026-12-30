@@ -150,6 +150,16 @@ def test_the_step_goes_on_with_the_owners_word_and_on_other_stacks(stub: dict[st
     assert [c for c in calls if " exec " in c]
 
 
+@pytest.mark.parametrize("way", ["direct", "wrapper"])
+def test_the_step_does_not_reach_the_database_of_another_folder(stub: dict[str, str], way: str) -> None:
+    """SR-150: a second copy of the repository has the same local stack. Refused with the owner's word and the password there."""
+    env = stub | {"REVENUEOS_S03_MONITOR_APPROVED": "yes", "STUB_FACTS": "revenueos-local revenueos_local_pgdata", "STUB_FOLDER": "/another/copy/infra/local"}
+    r, calls = run_stubbed(env | ({} if way == "wrapper" else {"COMPOSE_PROJECT_NAME": "revenueos-local"}), *(WRAPPED if way == "wrapper" else DIRECT))
+    assert r.returncode == 2 and r.stdout == "", r.stderr
+    assert r.stderr.startswith("s03-operator: refused, nothing was changed: the stack revenueos-local belongs to the folder /another/copy/infra/local,")
+    assert len(calls) == 1 and calls[0].startswith("ps -a --filter "), "only the question whose stack it is"
+
+
 def test_no_program_of_the_repository_gives_the_owners_word() -> None:
     word = "REVENUEOS_S03_MONITOR_APPROVED"
     listed = subprocess.run(
@@ -160,6 +170,8 @@ def test_no_program_of_the_repository_gives_the_owners_word() -> None:
     # of S04 (as the wrong word) test it.
     allowed = {"infra/local/s03-operator.sh", "infra/local/.env.example", str(Path(__file__).relative_to(REPO))}
     allowed.add("packages/persistence/tests/test_s04_agent_db.py")
+    # Tests that look for the word, or give it to a stand-in only (S04 review 24.2). Another file needs a new ruling.
+    allowed |= {"tests/ci/test_s03_source_checks.py", "tests/ci/test_upgrade_local.py"}
     assert "infra/local/s03-operator.sh" in listed and set(listed) <= allowed, set(listed) - allowed
     for line in (LOCAL / ".env.example").read_text().splitlines():
         assert word not in line or line.startswith("#")

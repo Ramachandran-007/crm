@@ -297,6 +297,7 @@ STUB = """#!/usr/bin/env bash
 echo "$*" >>"$STUB_CALLS"
 case " $* " in
   *" ps -q postgres "*) echo 0123abcd ;;
+  " ps -a --filter "*) echo "$STUB_FOLDER|" ;;
   *" inspect "*) echo "$STUB_FACTS" ;;
   *) echo "stub: no database here" >&2; exit 1 ;;
 esac
@@ -311,6 +312,7 @@ def stub_env(tmp_path: Path, role: str) -> dict[str, str]:
     env = {k: v for k, v in clean_env().items() if k != "DOCKER_HOST"}
     return env | {
         "PATH": f"{tmp_path}:{env['PATH']}", "STUB_CALLS": str(tmp_path / "calls"), "STUB_FACTS": "",
+        "STUB_FOLDER": str(LOCAL),
         "REVENUEOS_ENV": "local", "REVENUEOS_COMPOSE_ENV_FILE": str(env_file),
         "REVENUEOS_DB": "revenueos", "REVENUEOS_TEST_DB": "revenueos_test",
         PASSWORD_VARS[role]: secrets.token_hex(16),

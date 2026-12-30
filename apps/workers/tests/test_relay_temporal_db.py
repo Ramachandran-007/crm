@@ -18,7 +18,8 @@ from temporalio.client import Client, WorkflowHandle
 from temporalio.service import RPCError, RPCStatusCode
 from workers_testkit import KILLED, FakeTemporal, Silent, Stack, wait_until
 
-from revenueos_persistence import tenant_transaction
+from revenueos_contracts import GOAL_WORKFLOW_ACTOR_ID
+from revenueos_persistence import new_id, tenant_transaction
 from revenueos_workers.config import RelaySettings
 from revenueos_workers.consumer import Refused
 from revenueos_workers.dispatcher import Dispatcher
@@ -105,6 +106,71 @@ def test_one_run_per_goal_with_ids_and_the_version_only(stack: Stack) -> None:
     assert not start.memo.fields and not start.search_attributes.indexed_fields and not start.header.fields
     assert not start.HasField("workflow_execution_timeout") or start.workflow_execution_timeout.ToSeconds() == 0
     assert mark not in str(history)
+
+
+# From each event to the next: type, state before, state after, reason. Two goals reach every event type of S04.
+SYSTEM_EVENTS = {
+    "goal.planning_started", "goal.plan_accepted", "goal.blocked", "goal.budget_paused", "goal.budget_expired", "goal.failed",
+}  # fmt: skip
+LIVES = [
+    [
+        ("goal.planning_started", "accepted", "planning", "workflow_started"),
+        ("goal.plan_accepted", "planning", "running", "plan_accepted"),
+        ("goal.budget_paused", "running", "paused_budget", "cost_overrun"),
+        ("goal.resumed", "paused_budget", "running", "operator_request"),
+        ("goal.blocked", "running", "blocked", "task_not_done"),
+        ("goal.failed", "blocked", "failed", "deadline_passed"),
+    ],
+    [
+        ("goal.planning_started", "accepted", "planning", "workflow_started"),
+        ("goal.budget_paused", "planning", "paused_budget", "budget_not_available"),
+        ("goal.budget_expired", "paused_budget", "cancelled", "budget_pause_expired"),
+    ],
+]
+
+
+def system_event(stack: Stack, tenant: uuid.UUID, goal: uuid.UUID, version: int, change: tuple[str, ...], **columns: Any) -> uuid.UUID:
+    kind, before, after, reason = change
+    actor = {"actor_type": "system", "actor_id": GOAL_WORKFLOW_ACTOR_ID} if kind in SYSTEM_EVENTS else {}
+    payload = {"from_status": before, "to_status": after, "reason_code": reason}
+    return stack.event(tenant, goal, version, payload, **({"event_type": kind, "causation_id": new_id()} | actor | columns))
+
+
+@pytest.mark.parametrize("life", LIVES, ids=["to failed", "to cancelled"])
+def test_every_event_of_s04_reaches_the_workflow_in_order(stack: Stack, life: list[tuple[str, ...]]) -> None:
+    tenant = stack.tenant()
+    goal = stack.goal(tenant)
+    events = [stack.event(tenant, goal)]
+    events += [system_event(stack, tenant, goal, n, change) for n, change in enumerate(life, 2)]
+    assert (run := stack.relay()).code == 0 and run.outcomes() == ["acknowledged"] * len(events)
+    assert stack.inbox() == events
+    assert signals(stack, tenant, goal) == [str(n).encode() for n in range(1, len(events) + 1)]
+    assert not any(word in run.out for word in ("cost_overrun", "budget_not_available", "task_not_done"))
+
+
+@pytest.mark.parametrize(
+    ("change", "columns"),
+    [
+        (("goal.plan_accepted", "planning", "running", "operator_request"), {}),
+        (("goal.plan_accepted", "running", "running", "plan_accepted"), {}),
+        (("goal.failed", "paused_budget", "failed", "deadline_passed"), {}),
+        (("goal.budget_expired", "paused_budget", "failed", "budget_pause_expired"), {}),
+        (("goal.plan_accepted", "planning", "running", "plan_accepted"), {"actor_type": "human", "actor_id": "synthetic-1"}),
+        (("goal.plan_changed", "planning", "running", "plan_accepted"), {}),
+    ],
+    ids=["reason", "from", "failed from a budget pause", "to", "a person", "type"],
+)  # fmt: skip
+def test_an_s04_event_that_the_contract_does_not_know_is_quarantined(
+    stack: Stack, change: tuple[str, ...], columns: dict[str, Any]
+) -> None:
+    tenant = stack.tenant()
+    goal = stack.goal(tenant)
+    stack.event(tenant, goal)
+    bad = system_event(stack, tenant, goal, 2, change, **({"actor_type": "system", "actor_id": GOAL_WORKFLOW_ACTOR_ID} | columns))
+    stack.relay()
+    row = stack.row(bad)
+    assert (row.quarantine_reason, row.last_error_code, row.attempts) == ("rejected", "event_invalid", 1)
+    assert signals(stack, tenant, goal) == [b"1"]
 
 
 def test_sec36_a_late_event_after_the_workflow_has_ended_is_success_without_a_new_run(stack: Stack) -> None:

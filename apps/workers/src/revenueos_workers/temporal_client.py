@@ -23,6 +23,7 @@ from temporalio.worker import Worker
 from revenueos_orchestrator.failures import DATA_CONVERTER
 
 from .config import Process
+from .process import StopFlag
 
 log = logging.getLogger("revenueos_workers.temporal")
 
@@ -64,7 +65,7 @@ def run_worker(
     address: str,
     process: Process,
     build: Callable[[Client], Worker],
-    stop: Callable[[], bool],
+    stop: StopFlag,
     *,
     profile: str,
     fault_inject: str | None = None,
@@ -73,7 +74,15 @@ def run_worker(
     later. An error that the SDK calls fatal ends the process."""
     said = {"component": process.name, "profile": profile, "fault_inject": fault_inject}
     log.info("worker started", extra={"event": "startup", **said})
-    asyncio.run(_work(address, process, build, stop))
+
+    async def work() -> None:
+        try:
+            await _work(address, process, build, stop)
+        except Exception as exc:
+            stop.failed(exc)  # ``asyncio.run`` first joins the threads, and one of them may wait for ever
+            raise
+
+    asyncio.run(work())
     log.info("worker stopped", extra={"event": "stop", "component": process.name})
     return 0
 

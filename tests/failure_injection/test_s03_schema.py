@@ -19,7 +19,7 @@ import pytest
 from security._db import run
 from security._rows import build_row
 from security._s02 import (
-    APP, MONITOR, MONITOR_READ, PURGE, RELAY, S02_GRANTS, S02_ROLE_POLICIES, S04_TABLES, live_grants, live_policies, pinned_problems,
+    AGENT, APP, MONITOR, MONITOR_READ, PURGE, RELAY, S02_GRANTS, S02_ROLE_POLICIES, S04_TABLES, live_grants, live_policies, pinned_problems,
     rolled_back,
 )
 from security._s02_checks import DENIED, expect
@@ -335,18 +335,24 @@ def test_no_login_role_creates_a_large_object(scratch, head, role) -> None:
 # ---------------------------------------------------------------------------
 # S03-SEC-07
 # ---------------------------------------------------------------------------
-def _view(db: Database) -> dict:
-    """What each S02 role sees in every S02 table, by role, context and table."""
+def _all_columns(db: Database) -> dict[str, str]:
+    """Every table and its columns of now, for a ``SELECT`` that a later migration's new columns don't change."""
+    return dict(db.sql("SELECT table_name, string_agg(quote_ident(column_name), ', ' ORDER BY ordinal_position) FROM information_schema.columns "
+                       "WHERE table_schema = 'public' GROUP BY table_name;"))
+
+
+def _view(db: Database, columns: dict[str, str], roles: tuple[str, ...]) -> dict:
+    """What each role sees in every table of ``columns``, by role, context and table."""
     seen = {}
-    for role in ("app", "relay", "purge"):
+    for role in roles:
         conn = db.connect(role)
         try:
             for context in (None, TA, TS):
-                for table in sorted(set(TABLES) - {"goal_operations", *S04_TABLES}):
-                    for what in ("tenant_id" if table not in ("tenants", "alembic_version") else "1", "id", "*"):
+                for table, every in sorted(columns.items()):
+                    for what in ("tenant_id" if table not in ("tenants", "alembic_version") else "1", "id", every):
                         with rolled_back(conn, context):
                             out = run(conn, f"SELECT {what} FROM {table}")
-                            seen[role, context, table, what] = out.sqlstate or sorted(map(str, out.rows))
+                            seen[role, context, table, "*" if what == every else what] = out.sqlstate or sorted(map(str, out.rows))
         finally:
             conn.close()
     return seen
@@ -356,17 +362,39 @@ def _view(db: Database) -> dict:
 def test_the_monitor_policies_change_nothing_for_the_other_roles(scratch, s02) -> None:
     """S03-SEC-07 (A-07): the same database before and after 0004. Every new policy is for the monitor alone."""
     db = scratch.new(s02.name)
-    before, old = _view(db), live_policies(db)
+    columns, roles = _all_columns(db), ("app", "relay", "purge")
+    assert set(columns) == set(TABLES) - {"goal_operations", *S04_TABLES}
+    before, old = _view(db, columns, roles), live_policies(db)
     assert len(before["app", TA, "goals", "id"]) == 1 and len(before["relay", None, "outbox_events", "id"]) == 3, "vacuous"
     assert before["app", None, "goals", "id"] == [] and before["purge", TA, "goal_requests", "id"] == DENIED
     p = db.migrate("upgrade", S03)
     assert p.returncode == 0, p.stderr[-600:]
-    after = _view(db)
+    after = _view(db, columns, roles)
     version = {k for k in before if k[2] == "alembic_version" and k[3] == "*"}  # the one row that 0004 changes
     assert {k: v for k, v in after.items() if k not in version} == {k: v for k, v in before.items() if k not in version}
     new = live_policies(db) - old
     assert {p[3] for p in new if p[0] != "goal_operations"} == {MONITOR} and len(new) == 13, new
     assert old <= live_policies(db)
+
+
+@sec(7)
+def test_the_policies_of_s04_change_nothing_for_the_older_roles(scratch, s02) -> None:
+    """The same comparison for 0004 and 0005 (S04 security review 18.2), and with the monitor, which now has rights of its own to lose or gain.
+    On the older tables every new policy is for the agent role alone."""
+    db = scratch.new(s02.name)
+    p = db.migrate("upgrade", S03)
+    assert p.returncode == 0, p.stderr[-600:]
+    columns, roles = _all_columns(db), ("app", "relay", "purge", "monitor")
+    assert set(columns) == set(TABLES) - set(S04_TABLES)
+    before, old = _view(db, columns, roles), live_policies(db)
+    assert len(before["app", TA, "goals", "*"]) == 1 and len(before["monitor", None, "goals", "id"]) == 3, "vacuous"
+    db.make_head()
+    after = _view(db, columns, roles)
+    version = {k for k in before if k[2] == "alembic_version" and k[3] == "*"}
+    assert {k: v for k, v in after.items() if k not in version} == {k: v for k, v in before.items() if k not in version}
+    new = live_policies(db) - old
+    assert old <= live_policies(db)
+    assert sorted((p[0], p[3]) for p in new if p[0] in columns) == [("goals", AGENT), ("tenants", AGENT)], new
 
 
 # ---------------------------------------------------------------------------

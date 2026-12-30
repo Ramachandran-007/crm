@@ -32,6 +32,7 @@ class FakeStore:
         self.records: dict[tuple[uuid.UUID, str], StoredRequest] = {}
         self.goals: dict[tuple[uuid.UUID, uuid.UUID], GoalReadV1] = {}
         self.status = {TENANT_A: "active", TENANT_S: "suspended"}
+        self.closed: Any = None  # the spend window that is closed (S04)
 
     def ping(self) -> None:
         self.calls.append("ping")
@@ -39,6 +40,12 @@ class FakeStore:
     def tenant_status(self, tenant_id: uuid.UUID) -> str | None:
         self.calls.append("tenant")
         return self.status.get(tenant_id)
+
+    def closed_spend_window(self, tenant_id: uuid.UUID) -> Any:
+        self.calls.append("spend")
+        if isinstance(self.closed, Exception):
+            raise self.closed
+        return self.closed
 
     def lookup_request(self, *, tenant_id: uuid.UUID, idempotency_key: str) -> StoredRequest | None:
         self.calls.append("lookup")
@@ -138,16 +145,16 @@ def test_contract_order_is_the_one_implemented() -> None:
 
 def test_happy_path_replay_conflict(env) -> None:
     store, client, token, _ = env
-    tok = token()
-    r1 = post(client, tok)
+    tok, sent = token(), goal_body()  # one body: its deadline depends on the second in which it is made
+    r1 = post(client, tok, sent)
     assert r1.status_code == 202, r1.text
     body = r1.json()
     assert set(body) == {"goal_id", "status", "event_id", "outbound_enabled", "next"}
     assert body["next"] == {"action": "poll", "href": f"/v1/goals/{body['goal_id']}"}
     store.calls.clear()
-    r2 = post(client, tok)
+    r2 = post(client, tok, sent)
     assert r2.status_code == 202 and r2.content == r1.content
-    assert store.calls == ["tenant", "lookup"]  # replay answered by the read-only lookup
+    assert store.calls == ["tenant", "spend", "lookup"]  # replay answered by the read-only lookup
     other = goal_body()
     other["success"]["qualified_accounts"] = 31
     c1 = err(post(client, tok, other), 409, "idempotency_key_conflict")
@@ -233,7 +240,7 @@ def test_pair_409_beats_validation_422(env) -> None:
     err(post(client, tok, bad, key="unit-key-v409"), 409, "idempotency_key_conflict")
     bad["goal_type"] = "book_meetings"
     err(post(client, tok, bad, key="unit-key-v409"), 409, "idempotency_key_conflict")
-    assert store.calls == ["tenant", "lookup", "tenant", "lookup"]
+    assert store.calls == ["tenant", "spend", "lookup"] * 2
 
 
 def test_validation_422s_on_fresh_keys(env) -> None:

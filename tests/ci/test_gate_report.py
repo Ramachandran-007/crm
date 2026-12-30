@@ -111,7 +111,10 @@ def _log(summary: str, listed: list[str] | None = None, count: int | None = None
 # A10 with SR-141, D-67 and the first tests of S04 add 567, with two modules: 3139 in 64 modules;
 # the decision about a tool and three smaller additions add 158, with one module: 3297 in 65 modules;
 # the operator steps of the agent role, SR-144 and the pending files add 32, the one-writer check 35: 3364 in 65 modules;
-# the test of the prompts in use waits for packages/agents (A6), one less: now 3363 in 65 modules. The SEC-79
+# the histories and patch names of S04 add 84: 3448 in 65 modules;
+# the module test_demo_s04.py adds 29: 3477 in 66 modules; who may run a step on the local stack adds 11: 3488;
+# the module test_local_stack_guard.py adds 108 and the make-worker tests 2: 3598 in 67 modules;
+# the module test_upgrade_local.py adds 25: now 3623 in 68 modules. The SEC-79
 # compensating testcases carry their real node ids (14 = all 10 of test_input_limits.py + the 4 named
 # test_error_precedence.py cases); every other testcase gets a synthetic name in its real module.
 REAL_SHAPE: dict[str, int] = {
@@ -131,13 +134,16 @@ REAL_SHAPE: dict[str, int] = {
     "tests/ci/test_fi_stack_refusals.py": 236,
     "tests/ci/test_demo_s02.py": 24,  # 9 until SR-125; 12 until the demo had its own Temporal (S03)
     "tests/ci/test_demo_s03.py": 24,
+    "tests/ci/test_demo_s04.py": 29,
     "tests/ci/test_gate_exclusions.py": 154,  # 48 until D-52; 54 until SR-106; 88 until SR-108; 115 until D-58
     "tests/ci/test_gate_report.py": 94,  # 27 at b3a77b9; 52 after SR-30 (§12.3 R3); 65 after SR-35/36; 73 after SR-105; 79 with S03
+    "tests/ci/test_local_stack_guard.py": 108,
     "tests/ci/test_p18_ci_profile.py": 12,
     "tests/ci/test_records_guard.py": 53,
     "tests/ci/test_s03_replay.py": 3,
-    "tests/ci/test_s03_source_checks.py": 499,
+    "tests/ci/test_s03_source_checks.py": 584,
     "tests/ci/test_s04_source_checks.py": 164,
+    "tests/ci/test_upgrade_local.py": 25,
     "tests/contract/test_contracts_s01.py": 232,
     "tests/contract/test_contracts_s02.py": 37,
     "tests/contract/test_contracts_s03.py": 12,
@@ -176,9 +182,9 @@ REAL_SHAPE: dict[str, int] = {
     "tests/security/test_tokens_helper.py": 9,
     "tests/security/test_validation_rules.py": 50,
     "tests/security/unit/test_s02_units.py": 13,
-    "tests/security/unit/test_s03_histscan.py": 12,
+    "tests/security/unit/test_s03_histscan.py": 24,
     "tests/security/unit/test_s04_answers.py": 399,
-    "tests/security/unit/test_s04_policy.py": 150,
+    "tests/security/unit/test_s04_policy.py": 151,
     "tests/security/unit/test_token_clock.py": 16,
 }
 _EP, _IL = "tests/acceptance/test_error_precedence.py", "tests/security/test_input_limits.py"
@@ -305,7 +311,7 @@ def _without(cases, drop: set[str], pad_module: str | None = None):
 
 def test_real_shape_is_the_reviewed_run_and_the_floor_is_defined_once() -> None:
     assert sum(REAL_SHAPE.values()) == cgr.S01_MIN_PASSED  # C1 / SR-35: the floor IS the reviewed count
-    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 65
+    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 68
     assert len(SEC79_ALL) == len(set(SEC79_ALL)) == 14 and len(SEC79_MODULE_REST) + 1 == REAL_SHAPE[_IL]
     refs = cgr.parse_node_refs(EXCL.entries[0].compensating_control)
     assert refs == [f"{_IL}::test_limit_counts_bytes_read", f"{_EP}::test_row1b_413_streaming",
@@ -535,15 +541,23 @@ def _fi_out(tmp_path: Path, cases, summary: str, part: str = "base") -> tuple[in
 
 # The REAL shape of the fi gate run (SR-105): PASSED testcases per module, from the JUnit of the reviewed run
 # (S02_SECURITY_REVIEW §21.1: `129 passed`) plus the 24 testcases of S02-T14 (153);
-# S03 adds 40 (193), and a second part with 95; the agent role of S04 adds 3 (196). Written out here as well, so a change of the pinned map alone fails.
+# S03 adds 40 (193), and a second part with 95; S04 adds 4 and 6 to these (197, 101), and a third part with 240. Written out here as well, so a change of the pinned map alone fails.
 FI_S03_SHAPE: dict[str, int] = {
     "tests/failure_injection/test_s03_activities.py": 12,
-    "tests/failure_injection/test_s03_kill.py": 29,
+    "tests/failure_injection/test_s03_kill.py": 35,
     "tests/failure_injection/test_s03_monitor.py": 8,
     "tests/failure_injection/test_s03_processes.py": 16,
     "tests/failure_injection/test_s03_relay.py": 30,
 }
-FI_S04_SHAPE: dict[str, int] = {}  # none is written yet: the part is red (test_fi_a_part_without_a_module_is_never_clean)
+FI_S04_SHAPE: dict[str, int] = {
+    "tests/failure_injection/test_s04_budget.py": 16,
+    "tests/failure_injection/test_s04_call.py": 20,
+    "tests/failure_injection/test_s04_gateway.py": 21,
+    "tests/failure_injection/test_s04_goal.py": 20,
+    "tests/failure_injection/test_s04_money.py": 54,
+    "tests/failure_injection/test_s04_plan_cost.py": 35,
+    "tests/failure_injection/test_s04_schema.py": 74,
+}
 FI_REAL_SHAPE: dict[str, int] = {
     "tests/failure_injection/test_atomic_rollback.py": 3,
     "tests/failure_injection/test_db_outage.py": 1,
@@ -552,7 +566,7 @@ FI_REAL_SHAPE: dict[str, int] = {
     "tests/failure_injection/test_s02_relay_crash.py": 17,
     "tests/failure_injection/test_s02_relay_delivery.py": 18,
     "tests/failure_injection/test_s02_scratch_cluster.py": 65,
-    "tests/failure_injection/test_s03_schema.py": 42,
+    "tests/failure_injection/test_s03_schema.py": 43,
     "tests/throwaway/test_srq3_indirect_superuser.py": 16,
 }
 _SC = "tests/failure_injection/test_s02_scratch_cluster.py"
@@ -565,9 +579,9 @@ F = len(FI_GOOD)
 
 def test_fi_real_shape_is_the_reviewed_run_and_every_module_is_pinned() -> None:
     assert cgr.FI_PARTS == {"base": FI_REAL_SHAPE, "s03": FI_S03_SHAPE, "s04": FI_S04_SHAPE}
-    assert sum(FI_REAL_SHAPE.values()) == cgr.FI_MIN_PASSED["base"] == F == 196
-    assert sum(FI_S03_SHAPE.values()) == cgr.FI_MIN_PASSED["s03"] == 95
-    assert sum(FI_S04_SHAPE.values()) == cgr.FI_MIN_PASSED["s04"] == 0
+    assert sum(FI_REAL_SHAPE.values()) == cgr.FI_MIN_PASSED["base"] == F == 197
+    assert sum(FI_S03_SHAPE.values()) == cgr.FI_MIN_PASSED["s03"] == 101
+    assert sum(FI_S04_SHAPE.values()) == cgr.FI_MIN_PASSED["s04"] == 240
     assert sorted([*FI_REAL_SHAPE, *FI_S03_SHAPE, *FI_S04_SHAPE]) == FI_MODULES  # exactly the modules on disk, each in one part
     assert {m.rsplit("/", 1)[0] for m in FI_REAL_SHAPE} == set(cgr.S01_IGNORED_DIRS)  # what gate-s01 leaves to gate-fi
 
@@ -651,14 +665,15 @@ def test_fi_bad_run_fails(tmp_path: Path, cases, summary: str, expect: str) -> N
 
 # ---- the parts of gate-fi: each is complete by itself, and nothing is in none
 FI_S03_GOOD = [(f"{m}::test_shape_{i}", "passed", "") for m, n in FI_S03_SHAPE.items() for i in range(n)]
+F_S03 = len(FI_S03_GOOD)
 
 
 def test_fi_a_run_counts_for_its_own_part_only(tmp_path: Path) -> None:
-    assert _fi_out(tmp_path, FI_S03_GOOD, "95 passed", "s03") == (0, [])
+    assert _fi_out(tmp_path, FI_S03_GOOD, f"{F_S03} passed", "s03") == (0, [])
     rc, fails = _fi_out(tmp_path, FI_GOOD, f"{F} passed", "s03")
     assert rc == 1 and sum("has 0 PASSED" in f for f in fails) == 5 and sum("is not in part s03" in f for f in fails) == 9
-    rc, fails = _fi_out(tmp_path, FI_S03_GOOD, "95 passed")
-    assert rc == 1 and sum("has 0 PASSED" in f for f in fails) == 9 and "95 passed < FI_MIN_PASSED 196" in fails[-1]
+    rc, fails = _fi_out(tmp_path, FI_S03_GOOD, f"{F_S03} passed")
+    assert rc == 1 and sum("has 0 PASSED" in f for f in fails) == 9 and f"{F_S03} passed < FI_MIN_PASSED {F}" in fails[-1]
 
 
 @pytest.mark.parametrize("part", ["base", "s03"])
@@ -695,6 +710,7 @@ def test_fi_modules_are_what_pytest_gets() -> None:
 def test_fi_a_part_without_a_module_is_never_clean(tmp_path: Path, monkeypatch) -> None:
     """Also with a run that is green in every other way, and with no run at all."""
     monkeypatch.setitem(cgr.FI_PARTS, "s04", {})
+    monkeypatch.setitem(cgr.FI_MIN_PASSED, "s04", 0)  # the count does not help either
     rc, fails = _fi_out(tmp_path, [], "0 passed", "s04")
     assert rc == 1 and fails == ["check-gate-report: FAIL: floor: part s04 of FI_PARTS names no module, so nothing was tested"]
     rc, out = _main(["fi-modules", "--part", "s04"])

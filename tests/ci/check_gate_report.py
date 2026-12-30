@@ -127,8 +127,13 @@ EXCLUDED_ID_RE = re.compile(r"^EXCLUDED (tests/\S+)$")
 #    Then from 3297 to 3329: ``test_s03_source_checks.py`` 446 -> 464 (operator steps of the agent role), ``test_s04_source_checks.py``
 #    151 -> 164 (SR-144), ``test_gate_report.py`` 93 -> 94 (the pending files of the tree).
 #    Then from 3329 to 3364: ``test_s03_source_checks.py`` 464 -> 499 (the one-writer check). Counted by collection (3367 - 3 exclusions).
-#    Then from 3364 to 3363: the test of ``test_s04_policy.py`` that compares the prompts in use with the release comes with the
-#    prompts themselves, in packages/agents (S04-A6); 151 -> 150 until then. Counted by collection (3366 - 3 exclusions).
+#    Then from 3364 to 3448: ``test_s03_source_checks.py`` 499 -> 571 (the histories and names of S04, the agent role before ``make worker``), ``test_s03_histscan.py`` 12 -> 24
+#    (the patch names of S04). Counted by collection (3451 - 3 exclusions).
+#    Then from 3448 to 3477: new module ``test_demo_s04.py`` 29. Counted by collection (3480 - 3 exclusions).
+#    Then from 3477 to 3488: ``test_s03_source_checks.py`` 571 -> 582 (who may run a step on the local stack, 11 negative cases).
+#    Then from 3488 to 3598: new module ``test_local_stack_guard.py`` 108; ``test_s03_source_checks.py`` 582 -> 584 (``make worker`` on the stack of
+#    another folder, and the stand-in for run-with-env.sh ends when it does not know a command).
+#    Then from 3598 to 3623: new module ``test_upgrade_local.py`` 25. Counted by collection (3626 - 3 exclusions).
 # 3. Compensating testcases: S01_COMPENSATING_CASES pins, per test reference, the exact number of PASSED
 #    testcases the Q-98 (SRQ-1) compensating control (S01-SEC-79) must have in the run (SR-36). The
 #    references parsed from every exclusion's ``compensating_control`` must EQUAL the map's keys (an
@@ -152,14 +157,17 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/ci/test_ci_test_parts.py",
     "tests/ci/test_demo_s02.py",
     "tests/ci/test_demo_s03.py",
+    "tests/ci/test_demo_s04.py",
     "tests/ci/test_fi_stack_refusals.py",
     "tests/ci/test_gate_exclusions.py",
     "tests/ci/test_gate_report.py",
+    "tests/ci/test_local_stack_guard.py",
     "tests/ci/test_p18_ci_profile.py",
     "tests/ci/test_records_guard.py",
     "tests/ci/test_s03_replay.py",
     "tests/ci/test_s03_source_checks.py",
     "tests/ci/test_s04_source_checks.py",
+    "tests/ci/test_upgrade_local.py",
     "tests/contract/test_contracts_s01.py",
     "tests/contract/test_contracts_s02.py",
     "tests/contract/test_contracts_s03.py",
@@ -203,7 +211,7 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/security/unit/test_s04_policy.py",
     "tests/security/unit/test_token_clock.py",
 )
-S01_MIN_PASSED = 3363
+S01_MIN_PASSED = 3623
 _EP = "tests/acceptance/test_error_precedence.py"
 S01_COMPENSATING_CASES: dict[str, int] = {
     "tests/security/test_input_limits.py::test_limit_counts_bytes_read": 1,
@@ -233,12 +241,15 @@ S01_COMPENSATING_CASES: dict[str, int] = {
 # scratch_cluster 48 -> 65, so 5 + 16 + 132 = 153 (collected; the run on the commit is in the S02 gate record).
 # S03: the new module test_s03_schema.py with 39 and one kill point more in relay_crash (16 -> 17): 153 + 40 = 193.
 # Then the five modules of the real S03 processes: 12 + 29 + 8 + 16 + 30 = 95, so 193 + 95 = 288.
-# S04: with the agent role and 0005 test_s03_schema.py has three more, 39 -> 42: 196 + 95 = 291.
+# S04: test_s03_schema.py 39 -> 43 (two more tables of the monitor, the agent role, the comparison of 0004 and 0005), so base is 197. The S03 modules run with a planner and an
+# agent worker: test_s03_kill.py 29 -> 35 (three goals begun under S03, one late attempt and two outages while the agent worker starts), so s03 is 101. The part s04:
+# test_s04_budget.py 16, test_s04_call.py 20, test_s04_gateway.py 21, test_s04_goal.py 20, test_s04_money.py 54,
+# test_s04_plan_cost.py 35 and test_s04_schema.py 74, so 240; together 538.
 #
 # Not detected: one testcase replaced by another in the same module. That stays with the review (as SR-40).
 # The gate runs in three parts, each on a throwaway stack of its own and as a hosted job of its own: ``base``, ``s03``
-# (the real S03 processes, killed and stopped) and ``s04`` (the model call). ``s04`` is empty until its first module is
-# written, and red until then. A module belongs to exactly one part.
+# (the real S03 processes, killed and stopped) and ``s04`` (the model call). A part without a module is red. A module belongs to
+# exactly one part.
 FI_PARTS: dict[str, dict[str, int]] = {
     "base": {
         "tests/failure_injection/test_atomic_rollback.py": 3,
@@ -248,19 +259,27 @@ FI_PARTS: dict[str, dict[str, int]] = {
         "tests/failure_injection/test_s02_relay_crash.py": 17,
         "tests/failure_injection/test_s02_relay_delivery.py": 18,
         "tests/failure_injection/test_s02_scratch_cluster.py": 65,
-        "tests/failure_injection/test_s03_schema.py": 42,
+        "tests/failure_injection/test_s03_schema.py": 43,
         "tests/throwaway/test_srq3_indirect_superuser.py": 16,
     },
     "s03": {
         "tests/failure_injection/test_s03_activities.py": 12,
-        "tests/failure_injection/test_s03_kill.py": 29,
+        "tests/failure_injection/test_s03_kill.py": 35,
         "tests/failure_injection/test_s03_monitor.py": 8,
         "tests/failure_injection/test_s03_processes.py": 16,
         "tests/failure_injection/test_s03_relay.py": 30,
     },
-    "s04": {},
+    "s04": {
+        "tests/failure_injection/test_s04_budget.py": 16,
+        "tests/failure_injection/test_s04_call.py": 20,
+        "tests/failure_injection/test_s04_gateway.py": 21,
+        "tests/failure_injection/test_s04_goal.py": 20,
+        "tests/failure_injection/test_s04_money.py": 54,
+        "tests/failure_injection/test_s04_plan_cost.py": 35,
+        "tests/failure_injection/test_s04_schema.py": 74,
+    },
 }
-FI_MIN_PASSED: dict[str, int] = {"base": 196, "s03": 95, "s04": 0}  # together 291
+FI_MIN_PASSED: dict[str, int] = {"base": 197, "s03": 101, "s04": 240}  # together 538
 
 # A test node named in an exclusion's ``compensating_control`` (SR-30): ``tests/<path>.py::name`` (a class
 # path ``::Class::name`` and a ``[param]`` suffix are allowed), a bare module ``tests/<path>.py`` (all of

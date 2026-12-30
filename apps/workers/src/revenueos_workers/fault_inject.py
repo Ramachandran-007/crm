@@ -15,6 +15,7 @@ from uuid import UUID
 
 from .config import (
     ACTIVITY_FAULT_POINTS,
+    AGENT_FAULT_POINTS,
     FAULT_EVENT_ENV,
     FAULT_INJECT_ENV,
     MONITOR_FAULT_POINTS,
@@ -23,18 +24,13 @@ from .config import (
 )
 from .faults import Faults
 
-_ALL = RELAY_FAULT_POINTS | PURGE_FAULT_POINTS | ACTIVITY_FAULT_POINTS | MONITOR_FAULT_POINTS
+_SLOW = frozenset(p for p in ACTIVITY_FAULT_POINTS if p.endswith("_slow"))
+_HOLD = frozenset(p for p in ACTIVITY_FAULT_POINTS if p.endswith("_hold_before_transaction"))
+_ALL = RELAY_FAULT_POINTS | PURGE_FAULT_POINTS | ACTIVITY_FAULT_POINTS | AGENT_FAULT_POINTS | MONITOR_FAULT_POINTS
 _NOT_KILLS = frozenset(
-    {
-        "relay_slow_past_lease",
-        "relay_error_before_signal",
-        "consumer_no_receipt",
-        "consumer_error",
-        "synthetic_step_slow",
-        "synthetic_step_hold_before_transaction",
-    }
+    {"relay_slow_past_lease", "relay_error_before_signal", "consumer_no_receipt", "consumer_error"}
 )
-_KILLS = _ALL - _NOT_KILLS
+_KILLS = _ALL - _NOT_KILLS - _SLOW - _HOLD
 SLOW_STEP_SECONDS = 2  # shorter than the transaction limit of an activity (5 s)
 HOLD_STEP_SECONDS = 12  # longer than start-to-close (10 s): the old attempt arrives after the new one
 
@@ -60,9 +56,9 @@ class InjectedFaults(Faults):
         elif point == "relay_slow_past_lease":
             self.point = None  # one long pause, not one per delivery
             time.sleep(self._lease_ms / 1000 + 0.5)
-        elif point == "synthetic_step_slow":
+        elif point in _SLOW:
             time.sleep(SLOW_STEP_SECONDS)
-        elif point == "synthetic_step_hold_before_transaction":
+        elif point in _HOLD:
             if subject not in self._held:  # one attempt per goal; the next one passes while this one sleeps
                 self._held.add(subject)
                 time.sleep(HOLD_STEP_SECONDS)

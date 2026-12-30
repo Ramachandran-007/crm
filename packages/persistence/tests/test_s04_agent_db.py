@@ -177,6 +177,16 @@ def test_the_step_goes_on_with_the_owners_word_and_on_other_stacks(stub: dict[st
     assert [c for c in calls if " exec " in c]
 
 
+@pytest.mark.parametrize("way", ["direct", "wrapper"])
+def test_the_step_does_not_reach_the_database_of_another_folder(stub: dict[str, str], way: str) -> None:
+    """SR-150: a second copy of the repository has the same local stack. Refused with the owner's word and the password there."""
+    env = stub | {"REVENUEOS_S04_AGENT_APPROVED": "yes", "STUB_FACTS": "revenueos-local revenueos_local_pgdata", "STUB_FOLDER": "/another/copy/infra/local"}
+    r, calls = run_stubbed(env | ({} if way == "wrapper" else {"COMPOSE_PROJECT_NAME": "revenueos-local"}), *(WRAPPED if way == "wrapper" else DIRECT))
+    assert r.returncode == 2 and r.stdout == "", r.stderr
+    assert r.stderr.startswith("s04-operator: refused, nothing was changed: the stack revenueos-local belongs to the folder /another/copy/infra/local,")
+    assert len(calls) == 1 and calls[0].startswith("ps -a --filter "), "only the question whose stack it is"
+
+
 def test_no_program_of_the_repository_gives_the_owners_word() -> None:
     word = "REVENUEOS_S04_AGENT_APPROVED"
     listed = subprocess.run(
@@ -185,6 +195,8 @@ def test_no_program_of_the_repository_gives_the_owners_word() -> None:
     ).stdout.split()  # fmt: skip
     # The script itself reads it and names it in its help; .env.example names it in a comment; this file tests it.
     allowed = {"infra/local/s04-operator.sh", "infra/local/.env.example", str(Path(__file__).relative_to(REPO))}
+    # Tests that look for the word, or give it to a stand-in only (S04 review 24.2). Another file needs a new ruling.
+    allowed |= {"tests/ci/test_s03_source_checks.py", "tests/ci/test_upgrade_local.py"}
     assert "infra/local/s04-operator.sh" in listed and set(listed) <= allowed, set(listed) - allowed
     for line in (LOCAL / ".env.example").read_text().splitlines():
         assert word not in line or line.startswith("#")
@@ -1177,6 +1189,53 @@ def test_catalog_check_names_each_change(head: Stack, mutation: str, named: str)
         assert any(named in d for d in changed), changed
     if "ROW LEVEL" in mutation or "POLICY" in mutation:
         assert problems, "the RLS check must see it too"
+
+
+@pytest.mark.parametrize(
+    ("sql", "name", "definition"),
+    [
+        ("CREATE INDEX extra ON spend_days (window_start)", "extra",
+         "CREATE INDEX extra ON public.spend_days USING btree (window_start)"),
+        ("CREATE UNIQUE INDEX extra ON spend_months ((1))", "extra",
+         "CREATE UNIQUE INDEX extra ON public.spend_months USING btree ((1))"),
+        ("ALTER TABLE spend_days ADD CONSTRAINT one_tenant UNIQUE (tenant_id)", "one_tenant",
+         "CREATE UNIQUE INDEX one_tenant ON public.spend_days USING btree (tenant_id)"),
+    ],
+)  # fmt: skip
+def test_an_extra_index_on_a_spend_table_is_named(head: Stack, sql: str, name: str, definition: str) -> None:
+    """Review 18.2 point 4. The app role's own start sees it; the relay, which has no right there, does not."""
+    with head.engines["owner"].connect() as c:
+        assert role_differences(c, "revenueos_app") == role_differences(c, "revenueos_relay") == []
+        c.execute(text(sql))
+        whole, app = catalog_differences(c, purge_granted=True), role_differences(c, "revenueos_app")
+        relay = role_differences(c, "revenueos_relay")
+        c.rollback()
+    assert whole == app == [f"unexpected index: {name} {definition}"]
+    assert relay == []
+
+
+@pytest.mark.parametrize(
+    ("table", "key", "found"),
+    [
+        ("spend_days", "tenant_id", "changed constraint: spend_days_pkey CREATE UNIQUE INDEX spend_days_pkey ON "
+         "public.spend_days USING btree (tenant_id) validated=True"),
+        ("spend_days", "window_start, tenant_id", "changed constraint: spend_days_pkey CREATE UNIQUE INDEX spend_days_pkey ON "
+         "public.spend_days USING btree (window_start, tenant_id) validated=True"),
+        ("spend_months", "window_start, used_minor", "changed constraint: spend_months_pkey CREATE UNIQUE INDEX "
+         "spend_months_pkey ON public.spend_months USING btree (window_start, used_minor) validated=True"),
+        ("spend_days", None, "missing constraint: spend_days_pkey"),
+        ("spend_months", None, "missing constraint: spend_months_pkey"),
+    ],
+)  # fmt: skip
+def test_another_primary_key_on_a_spend_table_is_named(head: Stack, table: str, key: str | None, found: str) -> None:
+    """Review note N24-1: the ledger books with ON CONFLICT on exactly this key."""
+    with head.engines["owner"].connect() as c:
+        c.execute(text(f"ALTER TABLE {table} DROP CONSTRAINT {table}_pkey"))
+        if key:
+            c.execute(text(f"ALTER TABLE {table} ADD PRIMARY KEY ({key})"))
+        whole, app = catalog_differences(c, purge_granted=True), role_differences(c, "revenueos_app")
+        c.rollback()
+    assert whole == app == [found]
 
 
 # ---- from 0004 with rows, and back ------------------------------------------------------------------------------

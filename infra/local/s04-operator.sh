@@ -120,6 +120,11 @@ before_migration() {
   for db in "${REVENUEOS_DB:-}" "${REVENUEOS_TEST_DB:-}"; do
     [[ "$db" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || refuse "REVENUEOS_DB and REVENUEOS_TEST_DB must be set to safe names"
   done
+  # The local stack of another copy of this repository is left alone, by the same check as in run-with-env.sh (SR-150).
+  if [[ "$COMPOSE_PROJECT_NAME" == revenueos-local ]]; then
+    . "$ROOT/infra/local/stack-folder.sh"
+    refuse_the_stack_of_another_folder "$ME" "$COMPOSE_PROJECT_NAME" "$ROOT/infra/local"
+  fi
   check_whose_database
   local S04_AGENT_VERIFIER
   S04_AGENT_VERIFIER="$(scram_verifier REVENUEOS_AGENT_PASSWORD)" || refuse "cannot compute the agent verifier"

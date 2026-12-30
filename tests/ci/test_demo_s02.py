@@ -1,8 +1,8 @@
 """The S02 demo script when things go wrong around it (SR-114): kill -9, a stack left behind, Docker not usable.
 
 The real ``infra/local/demo-s02.sh`` runs from a temporary folder with a stand-in ``docker`` that only keeps notes. No
-container is started here, and the repository's own ``build/demo-s02`` is not touched. ``test_demo_s03.py`` runs the same cases
-on the S03 demo.
+container is started here, and the repository's own ``build/demo-s02`` is not touched. ``test_demo_s03.py`` and ``test_demo_s04.py`` run
+the same cases on the demos of S03 and S04.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from free_test_port import free_test_ports  # noqa: E402  (shared with the scrip
 NEEDED = (
     *(f".venv/bin/{n}" for n in (
         "python", "revenueos-migrate", "revenueos-seed", "revenueos-api", "revenueos-dev-token", "revenueos-relay",
-        "revenueos-workflow-worker", "revenueos-activity-worker", "revenueos-monitor")),
+        "revenueos-workflow-worker", "revenueos-activity-worker", "revenueos-agent-worker", "revenueos-monitor")),
     "tests/fixtures/create_inspector_role.sh", "tests/fixtures/qa_gate_env.sh", "infra/local/s02-operator.sh",
     "infra/local/s03-operator.sh", "infra/local/s04-operator.sh",
 )
@@ -48,6 +48,10 @@ case "$*" in
   compose*" down "*) : >containers; : >networks ;;
 esac
 """
+# The hour in India is noon unless a test says otherwise: the demo of S04 does not start shortly before midnight there.
+FAKE_DATE = """#!/usr/bin/env bash
+if [[ "$*" == +%H%M && "$TZ" == Asia/Kolkata ]]; then echo "${QA_INDIA:-1200}"; else exec /usr/bin/date "$@"; fi
+"""
 
 
 @pytest.fixture
@@ -57,7 +61,7 @@ def demo() -> str:
 
 @pytest.fixture
 def folder(tmp_path: Path, demo: str) -> Path:
-    for name, body in {**dict.fromkeys(NEEDED, "#!/bin/sh\nexit 1\n"), "bin/docker": FAKE_DOCKER}.items():
+    for name, body in {**dict.fromkeys(NEEDED, "#!/bin/sh\nexit 1\n"), "bin/docker": FAKE_DOCKER, "bin/date": FAKE_DATE}.items():
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(body, encoding="utf-8")
         (tmp_path / name).chmod(0o755)

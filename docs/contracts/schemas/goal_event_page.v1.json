@@ -176,7 +176,7 @@
         "model_not_available",
         "context_too_large",
         "task_not_done",
-        "spend_cap_reached",
+        "budget_not_available",
         "cost_overrun",
         "budget_pause_expired"
       ],

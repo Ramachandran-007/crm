@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 import base64
+import contextlib
 import json
 import os
 import re
@@ -456,7 +457,11 @@ def test_one_writer_always_runs_in_ci_and_strictly_once_the_module_exists() -> N
 
 
 # ---- the states that the code writes (S03-SEC-18) --------------------------------------------------------------------
-WRITTEN = {"accepted", "planning", "paused", "cancelled", "failed"}  # design section 5 and D-57
+# S03 design section 5 and D-57; S04 design section 2 adds three. Nothing writes ``completed`` yet.
+WRITTEN = {"accepted", "planning", "running", "blocked", "paused_budget", "paused", "cancelled", "failed"}
+# The transitions of the workflow and where each goes, by hand (S04 design section 12)
+SYSTEM = {"goal.planning_started": "planning", "goal.plan_accepted": "running", "goal.blocked": "blocked", "goal.budget_paused": "paused_budget",
+          "goal.budget_expired": "cancelled", "goal.failed": "failed"}
 
 
 def _calls(name: str) -> list[tuple[str, ast.Call]]:
@@ -476,7 +481,8 @@ def test_states_every_path_that_writes_a_status_is_one_of_three() -> None:
     target = {path: ast.unparse(next(k.value for k in call.keywords if k.arg == "to_status")) for path, call in _calls("change_status")}
     assert len(_calls("change_status")) == 2 and target == {
         "apps/api/src/revenueos_api/store.py": "decision.to_status.value", f"{ORCH}/activities.py": "change.to_status.value"}
-    assert sorted(ast.unparse(call.args[2]) for _, call in _calls("_Transition")) == ["GoalStatus.FAILED", "GoalStatus.PLANNING"]
+    made = [(ast.literal_eval(call.args[1]), ast.unparse(call.args[2])) for _, call in _calls("_Transition")]
+    assert sorted(made) == sorted((event, f"GoalStatus.{status.upper()}") for event, status in SYSTEM.items())
     [decide] = _calls("decide_goal_command")
     assert decide[0] == "apps/api/src/revenueos_api/store.py"
     inserts = [m for p in sorted([*REPO.glob("apps/*/src/**/*.py"), *REPO.glob("packages/*/src/**/*.py")])
@@ -486,7 +492,7 @@ def test_states_every_path_that_writes_a_status_is_one_of_three() -> None:
 
 @pytest.mark.S03_SEC_18
 def test_states_that_a_goal_can_reach() -> None:
-    """From ``accepted``, with every command and both system transitions, again and again: exactly the five states."""
+    """From ``accepted``, with every command and every system transition, again and again: exactly the states above."""
     from revenueos_contracts import GoalCommand, GoalStatus, decide_goal_command, system_event_allowed_from
 
     now = datetime(2026, 1, 1, tzinfo=UTC)
@@ -494,16 +500,18 @@ def test_states_that_a_goal_can_reach() -> None:
     while new:
         status, interrupted = new.pop()
         seen.add((status, interrupted))
-        after = {(to, None) for event, to in (("goal.planning_started", GoalStatus.PLANNING), ("goal.failed", GoalStatus.FAILED))
+        after = {(GoalStatus(to), status if to in ("blocked", "paused_budget") else None) for event, to in SYSTEM.items()
                  if system_event_allowed_from(event, status)}
         for command in GoalCommand:
             d = decide_goal_command(command, expected_row_version=1, status=status, row_version=1, interrupted_status=interrupted,
-                                    status_entered_at=now, db_now=now)
+                                    status_entered_at=now, db_now=now, budget_remaining_minor=410)
             if d.to_status is not None:
                 after.add((d.to_status, d.interrupted_status if d.to_status != status else interrupted))
         new |= after - seen
     assert {s.value for s, _ in seen} == WRITTEN
-    assert {(s.value, i.value) for s, i in seen if i} == {("paused", "accepted"), ("paused", "planning")}
+    assert {(s.value, i.value) for s, i in seen if i} == {
+        *(("paused", before) for before in ("accepted", "planning", "running", "blocked")),
+        *((stop, before) for stop in ("blocked", "paused_budget") for before in ("planning", "running"))}
 
 
 # ---- histories -----------------------------------------------------------------------------------------------------
@@ -671,6 +679,151 @@ def test_history_a_patch_name_of_another_form_fails_even_if_the_code_has_it(repo
     assert code == 1 and "(SR-120)" in out and "4711" not in out, out
 
 
+# S04: the workflow asks for a patch of its own in every turn, so the name is made in the code and holds the number of the turn. Allowed
+# is exactly ``^s04-plan-[0-9]{1,4}$`` (S04 security review 2.3, S04-SEC-05), and the agent worker is one more fixed identity.
+S04_CODE = {
+    f"{ORCH}/goal_workflow.py": """from typing import Final
+from temporalio import workflow
+PATCH: Final = "s04-plan-"
+class W:
+    def turn(self):
+        self._s04 = workflow.patched(f"{PATCH}{self._turns}")
+"""
+}
+
+
+def _with_patches(*names: str) -> dict:
+    return {"searchAttributes": {"indexedFields": {"TemporalChangeVersion": _patches(json.dumps(names))}}}
+
+
+@pytest.mark.S04_SEC_05
+@pytest.mark.parametrize("names", [["s04-plan-1"], ["s04-plan-1", "s04-plan-2"], ["s04-plan-9999"]], ids=str)
+def test_history_the_patches_of_the_s04_turns_pass(repo: Path, names: list[str]) -> None:
+    _tree(repo, S04_CODE | {f"{HISTORIES}/0.6.0/new.json": _history(identity="revenueos-agent-worker", **_with_patches(*names))})
+    code, out = _histories(repo)
+    assert code == 0, out
+
+
+@pytest.mark.S04_SEC_05
+@pytest.mark.parametrize("name", ["s04-plan-", "s04-plan-12345", "s04-plan-1x", "s04-plan-x1", "s04-plan--1", "s04-plan-1.5", "s04-plan-\u0661",
+                                  "s04-plan-1\n", " s04-plan-1", "xs04-plan-1", "S04-plan-1", "s04_plan_1", "s04-other-1", "s05-plan-1",
+                                  "s04-plan-1 owner", "sleep_first"], ids=ascii)
+def test_history_another_patch_name_than_those_of_the_turns_fails(repo: Path, name: str) -> None:
+    """Alone, and behind a name that is allowed."""
+    for case, names in {"alone": [name], "second": ["s04-plan-1", name]}.items():
+        _tree(repo, S04_CODE | {f"{HISTORIES}/0.6.0/{case}.json": _history(**_with_patches(*names))})
+    code, out = _histories(repo)
+    for case in ("alone", "second"):
+        assert f"FINDING {HISTORIES}/0.6.0/{case}.json: " in out, out
+    assert code == 1 and out.count("(SR-120)") == 2 and "owner" not in out, out
+
+
+@pytest.mark.S04_SEC_05
+@pytest.mark.parametrize("line", ['"sleep_first"', '"s04-plan-x"', 'f"{PATCH}{self._turns}"', 'f"s05-plan-{self._turns}"'])
+def test_history_a_patch_of_a_turn_needs_its_line_in_the_code(repo: Path, line: str) -> None:
+    """Code without that patch, or with another prefix (here ``PATCH`` is another text), does not allow the names."""
+    text = S04_CODE[f"{ORCH}/goal_workflow.py"].replace('"s04-plan-"', '"other-"').replace('f"{PATCH}{self._turns}"', line)
+    _tree(repo, {f"{ORCH}/goal_workflow.py": text, f"{HISTORIES}/0.6.0/new.json": _history(**_with_patches("s04-plan-1"))})
+    code, out = _histories(repo)
+    assert code != 0, out
+
+
+@pytest.mark.S04_SEC_05
+@pytest.mark.parametrize("name", ["revenueos-agent-worker-x", "revenueos-agent-worker ", "revenueos-agent", "agent-worker", "Revenueos-agent-worker"])
+def test_history_a_name_like_the_agent_worker_fails(repo: Path, name: str) -> None:
+    _tree(repo, S04_CODE | {f"{HISTORIES}/0.6.0/new.json": _history(identity=name)})
+    code, out = _histories(repo)
+    assert code == 1 and "(SR-119)" in out, out
+
+
+@pytest.mark.S04_SEC_05
+@pytest.mark.parametrize("change", [_with_patches("s04-plan-1"), {"identity": "revenueos-agent-worker"}], ids=["patch", "identity"])
+def test_history_what_s04_allows_does_not_let_a_recorded_one_change(repo: Path, change: dict) -> None:
+    _tree(repo, S04_CODE | {CASE: _history(**change)})
+    code, out = _histories(repo)
+    assert code == 1 and f"FINDING {CASE}: a recorded history was changed" in out, out
+
+
+# ``workflow.patched`` also writes a marker into the history, and it is the only marker that may be in one. As recorded from a real run.
+def _marker(data: str = '{"id":"s04-plan-1","deprecated":false}', **attributes: object) -> dict:
+    payload = {"metadata": {"encoding": _b64("json/plain")}, "data": _b64(data)}
+    return {"eventId": "5", "eventType": "EVENT_TYPE_MARKER_RECORDED", "markerRecordedEventAttributes": {
+        "markerName": "core_patch", "details": {"patch-data": {"payloads": [payload]}}, "workflowTaskCompletedEventId": "4"} | attributes}
+
+
+def _marker_payloads(*payloads: object) -> dict:
+    return _marker(details={"patch-data": {"payloads": list(payloads)}})
+
+
+GOOD_PAYLOAD = _marker()["markerRecordedEventAttributes"]["details"]["patch-data"]["payloads"][0]
+GOOD_ATTRIBUTES = _marker()["markerRecordedEventAttributes"]
+BAD_MARKERS: dict[str, dict] = {
+    **{f"text-{n}": _marker(text) for n, text in enumerate([
+        '{"id":"s04-plan-","deprecated":false}', '{"id":"s04-plan-12345","deprecated":false}', '{"id":"s04-plan-1\\n","deprecated":false}',
+        '{"id":"s05-plan-1","deprecated":false}', '{"id":"sleep_first","deprecated":false}', '{"id":1,"deprecated":false}', '{"deprecated":false}',
+        '{"id":"s04-plan-1","deprecated":true}', '{"id":"s04-plan-1","deprecated":0}', '{"id":"s04-plan-1"}',
+        '{"id":"s04-plan-1","deprecated":false,"by":"owner"}', '{"id":"owner","id":"s04-plan-1","deprecated":false}',
+        '["s04-plan-1"]', '"s04-plan-1"', "", "{",
+    ])},
+    **{f"name-{name or 'empty'}": _marker(markerName=name) for name in ("core_local_activity", "Core_patch", "core_patch ", "")},
+    "not-base64": _marker_payloads(GOOD_PAYLOAD | {"data": "%%"}),
+    "two-payloads": _marker_payloads(GOOD_PAYLOAD, GOOD_PAYLOAD),
+    "no-payload": _marker_payloads(),
+    "key-in-the-payload": _marker_payloads(GOOD_PAYLOAD | {"by": "owner"}),
+    "key-in-the-metadata": _marker_payloads(GOOD_PAYLOAD | {"metadata": GOOD_PAYLOAD["metadata"] | {"by": "NDcxMQ=="}}),
+    "other-encoding": _marker_payloads(GOOD_PAYLOAD | {"metadata": {"encoding": _b64("binary/plain")}}),
+    "key-beside-the-payloads": _marker(details={"patch-data": {"payloads": [GOOD_PAYLOAD], "by": 1}}),
+    "key-in-the-details": _marker(details=GOOD_ATTRIBUTES["details"] | {"note": {"payloads": [GOOD_PAYLOAD]}}),
+    "no-details": _marker(details={}),
+    "key-in-the-attributes": _marker(note="owner"),
+    "failure": _marker(failure={"message": "owner"}),
+    "header": _marker(header={"fields": {"note": GOOD_PAYLOAD}}),
+    "task-as-word": _marker(workflowTaskCompletedEventId="owner"),
+    "task-as-number": _marker(workflowTaskCompletedEventId=4),
+    "no-attributes": {"eventId": "5", "eventType": "EVENT_TYPE_MARKER_RECORDED"},
+    "snake-case": {"eventId": "5", "event_type": "EVENT_TYPE_MARKER_RECORDED", "marker_recorded_event_attributes": GOOD_ATTRIBUTES},
+    "snake-case-beside": _marker() | {"marker_recorded_event_attributes": GOOD_ATTRIBUTES},
+    "name-somewhere-else": {"eventId": "5", "someEventAttributes": {"markerName": "core_patch"}},
+}
+
+
+def _with_event(event: dict) -> str:
+    history = json.loads(_history())
+    history["events"].append(event)
+    return json.dumps(history)
+
+
+@pytest.mark.S04_SEC_05
+def test_history_the_marker_of_a_patch_passes(repo: Path) -> None:
+    _tree(repo, S04_CODE | {f"{HISTORIES}/0.6.0/new.json": _with_event(_marker()),
+                            f"{HISTORIES}/0.6.0/last.json": _with_event(_marker('{"id":"s04-plan-9999","deprecated":false}'))})
+    code, out = _histories(repo)
+    assert code == 0, out
+
+
+@pytest.mark.S04_SEC_05
+@pytest.mark.parametrize("bad", BAD_MARKERS.values(), ids=BAD_MARKERS)
+def test_history_every_other_marker_fails(repo: Path, bad: dict) -> None:
+    _tree(repo, S04_CODE | {f"{HISTORIES}/0.6.0/new.json": _with_event(bad)})
+    code, out = _histories(repo)
+    assert code == 1 and "a marker that is not the one of a patch of ours" in out and "owner" not in out and "4711" not in out, out
+
+
+@pytest.mark.S04_SEC_05
+def test_history_the_marker_needs_its_line_in_the_code(repo: Path) -> None:
+    _tree(repo, {f"{HISTORIES}/0.6.0/new.json": _with_event(_marker())})
+    code, out = _histories(repo)
+    assert code == 1 and "a marker that is not the one of a patch of ours" in out, out
+
+
+@pytest.mark.S04_SEC_05
+def test_history_the_agent_worker_has_no_sticky_queue(repo: Path) -> None:
+    """It runs no workflow, so such a queue would mean that it has taken a workflow task."""
+    _tree(repo, S04_CODE | {f"{HISTORIES}/0.6.0/new.json": _history(taskQueue=STICKY | {"name": "revenueos-agent-worker-" + "0a" * 16})})
+    code, out = _histories(repo)
+    assert code == 1 and "a sticky task queue" in out, out
+
+
 @pytest.mark.S03_SEC_24
 @pytest.mark.parametrize("path,text", [("0.5.0/x.json", "{"), ("0.5.0/x.json", '{"events": []}'), ("x.json", _history()),
                                        ("0.5.0/x.txt", _history())])
@@ -744,7 +897,10 @@ def test_no_outbound_default_targets_name_every_member() -> None:
 # ---- make worker ---------------------------------------------------------------------------------------------------
 STUB_RUN = """#!/usr/bin/env bash
 if [[ "$1" == compose ]]; then case "$2" in ps) echo postgres ;; port) echo "${STUB_PORT:-127.0.0.1:1}" ;; esac; exit 0; fi
-while [[ "$1" != env ]]; do [[ "$1" != --dsns ]] || export STUB_DSNS="$2"; shift; done
+if [[ "$1" == check-folder ]]; then echo checked >>folder; exit "${STUB_FOLDER:-0}"; fi
+all="$*"
+while (($#)) && [[ "$1" != env ]]; do [[ "$1" != --dsns ]] || export STUB_DSNS="$2"; shift; done
+(($#)) || { echo "the stand-in for run-with-env.sh does not know: $all" >&2; exit 64; }
 exec "$@"
 """
 STUB_COMMAND = """#!/usr/bin/env bash
@@ -754,12 +910,29 @@ echo "$name $STUB_DSNS $REVENUEOS_TEMPORAL_ADDRESS" >>started
 echo $$ >>pids
 for _ in $(seq 1 300); do [[ ! -e "die-$name" ]] || exit 7; sleep 0.1; done
 """
-WANT = ["revenueos-activity-worker app 127.0.0.1:1", "revenueos-monitor monitor 127.0.0.1:1",
+WANT = ["revenueos-activity-worker app 127.0.0.1:1", "revenueos-agent-worker agent 127.0.0.1:1", "revenueos-monitor monitor 127.0.0.1:1",
         "revenueos-relay relay,app 127.0.0.1:1", "revenueos-workflow-worker none 127.0.0.1:1"]
 
 
+def _end_group(process: subprocess.Popen) -> None:
+    """Nothing that a target has started may outlive its test: the whole session gets SIGKILL, also after a timeout."""
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(process.pid, signal.SIGKILL)
+    process.wait()
+
+
+def _run_make(command: list[str], cwd: Path, env: dict[str, str], seconds: float = 30) -> subprocess.CompletedProcess:
+    process = subprocess.Popen(command, cwd=cwd, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    try:
+        out, err = process.communicate(timeout=seconds)
+    finally:
+        _end_group(process)
+    return subprocess.CompletedProcess(command, process.returncode, out, err)
+
+
 def _worker_tree(root: Path) -> list[str]:
-    _tree(root, {"infra/local/.env": "", "run": STUB_RUN, "bin/docker": "#!/bin/sh\n", "venv/python": "",
+    _tree(root, {"infra/local/.env": "", "run": STUB_RUN, "bin/docker": "#!/bin/sh\n",
+                 "venv/python": '#!/bin/sh\necho "$STUB_DSNS" >>asked; exit "${STUB_ROLE:-0}"\n',
                  **{f"venv/{w.split()[0]}": STUB_COMMAND for w in WANT}})
     for f in ("run", "bin/docker", *(f"venv/{p.name}" for p in (root / "venv").iterdir())):
         (root / f).chmod(0o755)
@@ -771,12 +944,39 @@ def _worker_tree(root: Path) -> list[str]:
 def test_make_worker_passes_no_address_beyond_loopback(tmp_path: Path, address: str) -> None:
     command = _worker_tree(tmp_path)
     env = {"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "STUB_PORT": address}
-    r = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30)
+    r = _run_make(command, tmp_path, env)
     assert r.returncode != 0 and "is not running" in r.stderr and not (tmp_path / "started").exists(), r.stdout + r.stderr
 
 
+def test_make_worker_starts_nothing_before_the_agent_role_is_there(tmp_path: Path) -> None:
+    """D-61: before the owner's approval the login does not work. Then all five are missing, not only the one that needs it."""
+    env = {"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "STUB_ROLE": "1"}
+    r = _run_make(_worker_tree(tmp_path), tmp_path, env)
+    assert r.returncode == 2 and "STOPPED, nothing was started" in r.stderr and "docs/runbooks/S04_LOCAL_UPGRADE.md" in r.stderr, r.stdout + r.stderr
+    assert (REPO / "docs/runbooks/S04_LOCAL_UPGRADE.md").is_file()
+    assert (tmp_path / "asked").read_text() == "agent\n" and not (tmp_path / "started").exists()
+
+
+def test_make_worker_starts_nothing_on_the_stack_of_another_folder(tmp_path: Path) -> None:
+    """SR-150: the check comes before the first question to the database, and its refusal ends the target."""
+    env = {"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "STUB_FOLDER": "2"}
+    r = _run_make(_worker_tree(tmp_path), tmp_path, env)
+    assert r.returncode != 0 and (tmp_path / "folder").read_text() == "checked\n", r.stdout + r.stderr
+    assert not (tmp_path / "asked").exists() and not (tmp_path / "started").exists()
+
+
+def test_a_stand_in_that_does_not_know_a_command_ends(tmp_path: Path) -> None:
+    """It once looked for ``env`` for ever when a target got a new command, and its processes outlived the test."""
+    _worker_tree(tmp_path)
+    r = _run_make(["./run", "something-new"], tmp_path, {"PATH": os.environ["PATH"]}, 5)
+    assert r.returncode == 64 and "does not know: something-new" in r.stderr
+    with pytest.raises(subprocess.TimeoutExpired):
+        _run_make(["bash", "-c", "sleep 60 & echo $! >child; wait"], tmp_path, {"PATH": os.environ["PATH"]}, 1)
+    assert not _alive([(tmp_path / "child").read_text().strip()]), "a child outlived the timeout"
+
+
 @pytest.mark.parametrize("end", ["asked", "one-dies", "make-killed"])
-def test_make_worker_runs_four_processes_with_their_own_urls_and_stops_them_together(tmp_path: Path, end: str) -> None:
+def test_make_worker_runs_five_processes_with_their_own_urls_and_stops_them_together(tmp_path: Path, end: str) -> None:
     command = _worker_tree(tmp_path)
     # An address in the caller's shell must not win over the one of the stack.
     process = subprocess.Popen(command, cwd=tmp_path, text=True,
@@ -787,26 +987,29 @@ def test_make_worker_runs_four_processes_with_their_own_urls_and_stops_them_toge
         f = tmp_path / name
         return sorted(f.read_text().splitlines()) if f.is_file() else []
 
-    deadline = time.monotonic() + 20
-    while len(lines("pids")) < 4 and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert lines("started") == WANT
-    if end == "asked":  # as Ctrl-C does: the whole foreground group
-        os.killpg(process.pid, signal.SIGINT)
-    elif end == "one-dies":
-        (tmp_path / "die-revenueos-monitor").touch()
-    else:
-        _kill_recipe_shell(process.pid)
-    out, _ = process.communicate(timeout=30)
-    names = [w.split()[0] for w in WANT]
-    if end == "one-dies":
-        names.remove("revenueos-monitor")
-        assert process.returncode != 0 and "FAILED: a process ended by itself (exit 7" in out, out
-    deadline = time.monotonic() + 10
-    while (lines("stopped") != names or _alive(lines("pids"))) and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert lines("stopped") == names, out
-    assert not _alive(lines("pids"))
+    try:
+        deadline = time.monotonic() + 20
+        while len(lines("pids")) < len(WANT) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert lines("started") == WANT
+        if end == "asked":  # as Ctrl-C does: the whole foreground group
+            os.killpg(process.pid, signal.SIGINT)
+        elif end == "one-dies":
+            (tmp_path / "die-revenueos-monitor").touch()
+        else:
+            _kill_recipe_shell(process.pid)
+        out, _ = process.communicate(timeout=30)
+        names = [w.split()[0] for w in WANT]
+        if end == "one-dies":
+            names.remove("revenueos-monitor")
+            assert process.returncode != 0 and "FAILED: a process ended by itself (exit 7" in out, out
+        deadline = time.monotonic() + 10
+        while (lines("stopped") != names or _alive(lines("pids"))) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert lines("stopped") == names, out
+        assert not _alive(lines("pids"))
+    finally:
+        _end_group(process)
 
 
 def _alive(pids: list[str]) -> list[str]:
@@ -823,7 +1026,7 @@ def _alive(pids: list[str]) -> list[str]:
 
 
 def _kill_recipe_shell(make_pid: int) -> None:
-    """kill -9 of the shell that ``make`` started: the four processes must not go on without it."""
+    """kill -9 of the shell that ``make`` started: the five processes must not go on without it."""
     children = Path(f"/proc/{make_pid}/task/{make_pid}/children").read_text().split()
     assert len(children) == 1
     os.kill(int(children[0]), signal.SIGKILL)
@@ -858,8 +1061,7 @@ def _make(root: Path, *args: str, role: int) -> tuple[int, str, list[str]]:
     for f in ("run", "bin/docker", "venv/python", "venv/pytest", "tests/.venv/bin/pytest", "tests/.venv/bin/python"):
         (root / f).chmod(0o755)
     env = {"PATH": f"{root / 'bin'}:{os.environ['PATH']}", "STUB_ROLE": str(role)}
-    r = subprocess.run(["make", "-s", "-f", str(REPO / "Makefile"), *args, "RUN=./run", "VENV=venv"], cwd=root, env=env,
-                       capture_output=True, text=True, timeout=60)
+    r = _run_make(["make", "-s", "-f", str(REPO / "Makefile"), *args, "RUN=./run", "VENV=venv"], root, env, 60)
     return r.returncode, r.stdout + r.stderr, (root / "calls").read_text(encoding="utf-8").splitlines()
 
 
@@ -925,14 +1127,68 @@ def test_disposable_stacks_run_the_operator_steps_in_order(script: str) -> None:
         assert "--stack gate" in code and "--stack local" not in code
 
 
-def test_only_the_message_names_the_step_for_the_local_stack() -> None:
-    """The steps themselves are not looked at: they refuse there without the owner's word (test_s03_monitor_db.py,
-    test_s04_agent_db.py). The one message takes the name of the step from the list of missing roles."""
-    steps = {"s03-operator.sh", "s04-operator.sh"}
-    scripts = [f for f in (REPO / "infra" / "local").glob("*.sh") if f.name not in steps]
-    files = [REPO / "Makefile", *scripts, *(REPO / ".github").rglob("*.yml")]
-    lines = [f"{f.name}: {line.strip()}" for f in files for line in f.read_text(encoding="utf-8").splitlines()]
-    named = [line for line in lines if "--stack local" in line and ("before-migration" in line or re.search("s0[34]-operator", line))]
-    assert len(named) == 1 and named[0].startswith("Makefile: echo ") and "--dsns $$step infra/local/$$step.sh" in named[0], named
-    # The owner's word stands in no program, not even in a message: only the refusal of the step itself says it.
-    assert not [line for line in lines if re.search("MONITOR_APPROVED|AGENT_APPROVED", line)]
+OWNERS_UPGRADE = "upgrade-local.sh"  # the one program that runs the two steps on the local stack (S04 security review, section 22)
+
+
+def _local_programs() -> dict[str, str]:
+    """The two steps themselves are not looked at: they refuse there without the owner's word (test_s03_monitor_db.py, test_s04_agent_db.py)."""
+    scripts = [f for f in (REPO / "infra" / "local").glob("*.sh") if f.name not in ("s03-operator.sh", "s04-operator.sh")]
+    return {f.name: f.read_text(encoding="utf-8") for f in (REPO / "Makefile", *scripts, *(REPO / ".github").rglob("*.yml"))}
+
+
+def _local_step_problems(programs: dict[str, str]) -> list[str]:
+    """Who runs an operator step on the local stack, other than the owner's upgrade; and what that one does beyond its two steps."""
+    found = []
+    for name, text in programs.items():
+        # The owner's word stands in no program, not even in a message: only the refusal of the step itself says it.
+        found += [f"{name}: the word: {line.strip()}" for line in text.splitlines() if re.search("MONITOR_APPROVED|AGENT_APPROVED", line)]
+        code = [line.strip() for line in text.replace("\\\n", " ").splitlines() if not line.lstrip().startswith("#")]
+        if name != OWNERS_UPGRADE:
+            calls = [c for c in code if "--stack local" in c and re.search("(before|after)-migration|-operator", c)]
+            # The message of `make` takes the name of the step from the list of missing roles.
+            found += [f"{name}: {c}" for c in calls if not (name == "Makefile" and c.startswith("echo ") and "--dsns $$step infra/local/$$step.sh" in c)]
+            found += [f"{name}: {c}" for c in code if OWNERS_UPGRADE in c and name != "Makefile"]
+            continue
+        found += [f"{name}: another stack: {c}" for c in code for stack in re.findall(r"(?:--stack[= ]|STACK=)(\S+)", c) if stack.strip("\"'") != "local"]
+        found += [f"{name}: another project: {c}" for c in code for project in re.findall(r"COMPOSE_PROJECT_NAME=(\S+)", c) if project != "revenueos-local"]
+        # A step is the last word of a call: of the script, or of the function `operator` around it, which passes on its third argument.
+        steps = [m for c in code for m in re.findall(r"""-operator\.sh"?\s+("?[\w$-]+"?)""", c) if m != "gave"]
+        steps += [m for c in code for m in re.findall(r"""\boperator (?:dev|"\$db") "\$stage" (\S+)""", c)]
+        found += [f"{name}: not the calls that this check knows: {steps}"] if len(steps) != 4 else []
+        found += [f"{name}: another step: {step}" for step in steps if step not in ("before-migration", "after-migration", '"$3"')]
+        calls = [c for c in code if re.search(r"\boperator (?!dev |\"\$db\" )", c) or ("-operator.sh" in c and not re.search(r"""-operator\.sh"?\s""", c))]
+        found += [f"{name}: a call of another form: {c}" for c in calls]
+    return found
+
+
+def test_only_the_owners_upgrade_runs_a_step_on_the_local_stack() -> None:
+    programs = _local_programs()
+    assert _local_step_problems(programs) == []
+    message = [line for line in programs["Makefile"].splitlines() if "--stack local" in line and "before-migration" in line]
+    assert len(message) == 1 and OWNERS_UPGRADE in programs, message
+
+
+@pytest.mark.parametrize("name, old, new", [
+    pytest.param("demo-s04.sh", None, "infra/local/run-with-env.sh --stack local --db dev --dsns s04-operator infra/local/s04-operator.sh before-migration",
+                 id="a-second-program"),
+    pytest.param("rotate-local-passwords.sh", None, 'infra/local/run-with-env.sh --stack local --db "$1" --dsns "$2-operator" "infra/local/$2-operator.sh" "$3"',
+                 id="a-second-program-with-the-same-function"),
+    pytest.param("gate-s01.sh", None, "infra/local/upgrade-local.sh run", id="a-program-that-starts-the-upgrade"),
+    pytest.param(OWNERS_UPGRADE, None, "REVENUEOS_S04_AGENT_APPROVED=yes", id="the-word"),
+    pytest.param(OWNERS_UPGRADE, None, "# say REVENUEOS_S03_MONITOR_APPROVED", id="the-word-in-a-comment"),
+    pytest.param(OWNERS_UPGRADE, "--stack local --db \"$1\" --dsns \"$2", "--stack gate --db \"$1\" --dsns \"$2", id="another-stack"),
+    pytest.param(OWNERS_UPGRADE, "migrate STACK=local", "migrate STACK=gate", id="another-stack-of-make"),
+    pytest.param(OWNERS_UPGRADE, "COMPOSE_PROJECT_NAME=revenueos-local", "COMPOSE_PROJECT_NAME=revenueos-gate", id="another-project"),
+    pytest.param(OWNERS_UPGRADE, 'operator "$db" "$stage" after-migration', 'operator "$db" "$stage" drop-role', id="another-step"),
+    pytest.param(OWNERS_UPGRADE, '-operator.sh" before-migration', '-operator.sh" --yes before-migration', id="another-step-in-the-question"),
+    pytest.param(OWNERS_UPGRADE, 'operator dev "$stage" before-migration', 'operator "$1" s04 before-migration', id="a-call-of-another-form"),
+])
+def test_another_way_to_a_step_on_the_local_stack_is_found(name: str, old: str | None, new: str) -> None:
+    programs = _local_programs()
+    text = programs.get(name, "")
+    if old is None:
+        text += f"\n{new}\n"
+    else:
+        assert text.count(old) == 1, "vacuous"
+        text = text.replace(old, new)
+    assert _local_step_problems(programs | {name: text})

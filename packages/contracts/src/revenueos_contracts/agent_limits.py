@@ -46,8 +46,8 @@ MAX_PLAN_CHAIN: Final = 4  # tasks that wait for each other, in a row
 MAX_TASK_CALLS: Final = 3
 MAX_TASK_TOOL_CALLS: Final = MAX_TASK_CALLS - 1  # the last call must be ``finish``
 MAX_COUNTED_ATTEMPTS: Final = 2  # per phase; then the goal is blocked (§5.5)
-# Every call of a phase that was started, whatever came of it (SR-143). It leaves room for calls that a person stopped,
-# and ``reserve`` enforces it, so no outcome that the agent process can choose makes the reservations go on.
+# Every call of a phase that was started since the goal last entered its state, whatever came of it (SR-143).
+# ``reserve`` enforces it, so no outcome that the agent process can choose makes the reservations go on.
 MAX_CALLS_PER_PHASE: Final = 5
 MAX_RUN_NO: Final = 999
 

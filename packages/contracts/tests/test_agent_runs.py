@@ -99,7 +99,7 @@ def test_run_answers_by_activity() -> None:
         "reserve_run": {"reserved", "ready", "call_open", "nothing_due", "paused_budget", "blocked"} | cannot,
         "call_model": {"valid", "invalid", "stopped", "not_claimed"},
         "settle_run": {"nothing_open", "not_yet", "measured", "not_started", "stopped", "overrun", "unknown", "goal_not_found"},
-        "use_run": {"used", "tool_due", "refused", "blocked", "nothing_due"} | cannot,
+        "use_run": {"used", "tool_due", "refused", "paused_budget", "blocked", "nothing_due"} | cannot,
         "run_tool": {"tool_done", "tool_denied", "nothing_due"} | cannot,
     }
     assert set().union(*values.values()) == {o.value for o in RunOutcome}
@@ -139,7 +139,7 @@ def test_value_lists_of_the_new_tables() -> None:
 def test_limits_have_the_reviewed_values() -> None:
     """A change needs a review (OD-10). ``MODEL_CALL_LIMIT_SECONDS`` and ``RUN_SECONDS`` are in migration 0005 too."""
     assert (rc.MAX_PLAN_TASKS, rc.MAX_PLAN_CHAIN, rc.MAX_TASK_CALLS, rc.MAX_TASK_TOOL_CALLS) == (12, 4, 3, 2)
-    assert (rc.MAX_COUNTED_ATTEMPTS, rc.MAX_RUN_NO, rc.MAX_CALLS_PER_AGENT_PROCESS) == (2, 999, 4)
+    assert (rc.MAX_COUNTED_ATTEMPTS, rc.MAX_CALLS_PER_PHASE, rc.MAX_RUN_NO, rc.MAX_CALLS_PER_AGENT_PROCESS) == (2, 5, 999, 4)
     assert (rc.MAX_ANSWER_BYTES, rc.MAX_STEP_ANSWER_BYTES, rc.MAX_ANSWER_DEPTH) == (16_384, 4_096, 8)
     assert (rc.MAX_INSTRUCTIONS_BYTES, rc.MAX_CONTEXT_BYTES, rc.MAX_OUTPUT_TOKENS, rc.MAX_TOOL_RESULT_BYTES) == (8_192, 16_384, 4_096, 4_096)
     assert (rc.MODEL_CALL_SECONDS, rc.MODEL_CALL_LIMIT_SECONDS, rc.RUN_SECONDS) == (120, 150, 450)

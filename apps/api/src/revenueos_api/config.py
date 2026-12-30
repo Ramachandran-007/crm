@@ -34,6 +34,7 @@ from .dev.synthetic_key import (
 from .spend_window import spend_window_tz_name
 
 __all__ = [
+    "AGENT_DSN_ENV",
     "APP_DSN_ENV",
     "APPLICATION_NAME",
     "AUDIENCE_ENV",
@@ -67,7 +68,8 @@ INSPECTOR_DSN_ENV: Final = "REVENUEOS_INSPECTOR_DATABASE_URL"  # guard: presence
 RELAY_DSN_ENV: Final = "REVENUEOS_RELAY_DATABASE_URL"  # guard: presence only, never read
 PURGE_DSN_ENV: Final = "REVENUEOS_PURGE_DATABASE_URL"  # guard: presence only, never read
 MONITOR_DSN_ENV: Final = "REVENUEOS_MONITOR_DATABASE_URL"  # guard: presence only, never read (S03, D-53)
-OTHER_PROCESS_DSN_ENVS: Final = (RELAY_DSN_ENV, PURGE_DSN_ENV, MONITOR_DSN_ENV)
+AGENT_DSN_ENV: Final = "REVENUEOS_AGENT_DATABASE_URL"  # guard: presence only, never read (S04, D-61)
+OTHER_PROCESS_DSN_ENVS: Final = (RELAY_DSN_ENV, PURGE_DSN_ENV, MONITOR_DSN_ENV, AGENT_DSN_ENV)
 FAULT_INJECT_ENV: Final = "REVENUEOS_FAULT_INJECT"
 
 # Pinned token identifiers (D-11). Outside local/test each must be set explicitly and must not be a

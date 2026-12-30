@@ -34,7 +34,8 @@ _CLOSED = dict.fromkeys(COMMANDS, "goal_closed")
 TABLE = {
     "accepted": _OPEN, "planning": _OPEN, "running": _OPEN, "awaiting_approval": _OPEN, "blocked": _OPEN,
     "paused": {"pause": "=", "resume": "+accepted", "cancel": "+cancelled"},
-    "paused_budget": {"pause": "paused_budget_pause_refused", "resume": "paused_budget_resume_unavailable", "cancel": "+cancelled"},
+    # S04-P3 lets an owner resume with budget (S04-SPEND-04). A fixture goal has a limit of 0, so here there is none
+    "paused_budget": {"pause": "paused_budget_pause_refused", "resume": "budget_not_available", "cancel": "+cancelled"},
     "completed": _CLOSED, "failed": _CLOSED, "cancelled": _CLOSED | {"cancel": "="},
 }
 REACHABLE = ("accepted", "paused", "cancelled")
@@ -191,7 +192,7 @@ def test_resume_follows_the_interrupted_status(env, cast: Cast, inspector, tenan
 
 
 @sec(32)
-@pytest.mark.parametrize(("days", "resume_reason"), [(1, "paused_budget_resume_unavailable"), (7.01, "auto_cancel_due"), (8, "auto_cancel_due")])
+@pytest.mark.parametrize(("days", "resume_reason"), [(1, "budget_not_available"), (7.01, "auto_cancel_due"), (8, "auto_cancel_due")])
 def test_paused_budget_exits(env, cast: Cast, inspector, tenants, days, resume_reason) -> None:
     """S02-SEC-32 (S01-ratified section 8.5, NEG-21, NEG-22) on fixture goals. The corrupt stored status and the moved
     host clock: see the module text."""

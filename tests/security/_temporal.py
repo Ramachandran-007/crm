@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Iterable, Iterator
@@ -35,12 +36,13 @@ from ._scratch import Scratch
 
 T = TypeVar("T")
 WORKFLOW_TYPE, TASK_QUEUE, SIGNAL, QUERY = "GoalWorkflow", "goal_control", "goal_changed", "state"
-IDENTITIES = frozenset(f"revenueos-{p}" for p in ("relay", "workflow-worker", "activity-worker", "monitor"))
+IDENTITIES = frozenset(f"revenueos-{p}" for p in ("relay", "workflow-worker", "activity-worker", "agent-worker", "monitor"))
 # The server's own names: on a workflow task that it repeats because a signal came in between, and on a run that a reset ends
 SERVER_IDENTITIES = {("EVENT_TYPE_WORKFLOW_TASK_FAILED", "history-service"), ("EVENT_TYPE_WORKFLOW_EXECUTION_TERMINATED", "history-resetter")}
 QA_IDENTITY = "revenueos-qa"  # what a test forges is recognisable, and row 48 can tell it from the product
-# Every field name that a history may hold (design section 9): inputs, answers, the query's answer
-ALLOWED_FIELDS = frozenset("tenant_id goal_id row_version step outcome status seconds_left steps_done parked".split())
+# Every field name that a history may hold (S03 design section 9, S04 design section 5): inputs, answers, the query's answer
+ALLOWED_FIELDS = frozenset("tenant_id goal_id row_version step outcome status seconds_left steps_done parked phase run_no seconds".split())
+PATCH_NAME = re.compile(r"s04-plan-[0-9]{1,4}")  # S04-SEC-05: the one search attribute and the one marker, both of ``workflow.patched``
 MAX_PAYLOAD_BYTES = 1024
 
 
@@ -395,16 +397,50 @@ def history_problems(events: Iterable[HistoryEvent], *, markers: Iterable[str] =
         where = f"event {e.event_id} ({EventType.Name(e.event_type)})"
         text = str(e) + "".join(p.data.decode(errors="replace") for _, p in _walk(e) if isinstance(p, Payload))
         problems += [f"{where}: a marker or secret is in it" for m in markers if m in text]
+        patch = _is_patch_marker(e)
+        if e.event_type == EventType.EVENT_TYPE_MARKER_RECORDED and not patch:
+            problems.append(f"{where}: a marker that is not the one of a patch")
         for name, value in _walk(e):
             if name == "identity" and value not in identities and (EventType.Name(e.event_type), value) not in SERVER_IDENTITIES:
                 problems.append(f"{where}: identity {value!r}")
-            elif isinstance(value, (Memo, SearchAttributes)) and value.ListFields():
+            elif isinstance(value, (Memo, SearchAttributes)) and value.ListFields() and not _names_patches(value):
                 problems.append(f"{where}: {name} is set")
-            elif isinstance(value, Payload):
+            elif isinstance(value, Payload) and not patch:
                 problems += [f"{where}: {problem}" for problem in _payload_problems(value)]
             elif isinstance(value, Failure) and not _is_code(value.message):
                 problems.append(f"{where}: failure text {value.message[:60]!r}")
     return problems
+
+
+def _names_patches(value: Message) -> bool:
+    """The search attribute that ``workflow.patched`` writes, alone."""
+    if not isinstance(value, SearchAttributes) or set(value.indexed_fields) != {"TemporalChangeVersion"}:
+        return False
+    try:
+        names = json.loads(value.indexed_fields["TemporalChangeVersion"].data)
+    except ValueError:
+        return False
+    return isinstance(names, list) and bool(names) and all(isinstance(n, str) and PATCH_NAME.fullmatch(n) for n in names)
+
+
+def _is_patch_marker(event: HistoryEvent) -> bool:
+    """Exactly what ``workflow.patched`` writes: one payload with the name, and nothing beside it."""
+    if event.event_type != EventType.EVENT_TYPE_MARKER_RECORDED:
+        return False
+    marker = event.marker_recorded_event_attributes
+    if marker.marker_name != "core_patch" or set(marker.details) != {"patch-data"} or marker.HasField("header") or marker.HasField("failure"):
+        return False
+    payloads = marker.details["patch-data"].payloads
+    if len(payloads) != 1:
+        return False
+    try:
+        pairs = json.loads(payloads[0].data, object_pairs_hook=list)
+    except ValueError:
+        return False
+    match pairs:
+        case [("id", str(name)), ("deprecated", False)]:
+            return PATCH_NAME.fullmatch(name) is not None
+    return False
 
 
 def _payload_problems(payload: Payload) -> list[str]:

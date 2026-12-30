@@ -64,7 +64,7 @@ S04_EVENTS: dict[str, tuple[set[str], str, set[str]]] = {
     "goal.plan_accepted": ({"planning"}, "running", {"plan_accepted"}),
     "goal.blocked": ({"planning", "running"}, "blocked", {
         "clarification_needed", "plan_not_usable", "model_not_available", "context_too_large", "task_not_done"}),
-    "goal.budget_paused": ({"planning", "running"}, "paused_budget", {"spend_cap_reached", "cost_overrun"}),
+    "goal.budget_paused": ({"planning", "running"}, "paused_budget", {"budget_not_available", "cost_overrun"}),
     "goal.budget_expired": ({"paused_budget"}, "cancelled", {"budget_pause_expired"}),
 }
 S04_REASONS = set().union(*[reasons for _, _, reasons in S04_EVENTS.values()])

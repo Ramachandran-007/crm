@@ -59,8 +59,8 @@ def run(command: str, env: dict[str, str | None], *args: str) -> tuple[int, str]
 
 
 ADDRESS = "REVENUEOS_TEMPORAL_ADDRESS"
-WITH_TEMPORAL = [config.RELAY, config.WORKFLOW_WORKER, config.ACTIVITY_WORKER, config.MONITOR]
-EVERY_DSN = {f"REVENUEOS_{n}_DATABASE_URL" for n in ("APP", "RELAY", "PURGE", "MONITOR", "MIGRATION", "INSPECTOR", "NEW")}
+WITH_TEMPORAL = [config.RELAY, config.WORKFLOW_WORKER, config.ACTIVITY_WORKER, config.AGENT_WORKER, config.MONITOR]
+EVERY_DSN = {f"REVENUEOS_{n}_DATABASE_URL" for n in ("APP", "RELAY", "PURGE", "MONITOR", "AGENT", "MIGRATION", "INSPECTOR", "NEW")}
 
 
 def by_name(process: config.Process) -> str:
@@ -296,6 +296,10 @@ def test_n63_no_network_model_or_api_import() -> None:
         "monitor.py": {"temporalio", "asyncio"},
         "workflow_worker.py": {"temporalio", "revenueos_orchestrator"},
         "activity_worker.py": {"temporalio", "revenueos_orchestrator", "concurrent"},
+        # S04: the agent package (with the mock, D-62) in the agent worker, and the release where it is checked.
+        "agent_worker.py": {"temporalio", "revenueos_orchestrator", "revenueos_agents"},
+        "release.py": {"revenueos_agents", "revenueos_policy"},
+        "process.py": {"threading"},  # SR-149: the end of a process whose main thread waits for a frozen server
     }
     for path in PKG.glob("*.py"):
         allowed = general | temporal.get(path.name, set())

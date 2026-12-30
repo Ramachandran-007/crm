@@ -221,7 +221,7 @@ def test_runtime_role_grants_are_exactly_the_reviewed_set(inspector, role) -> No
     nothing is granted to PUBLIC or to an unknown role."""
     live = live_grants(inspector)
     assert {g for g in live if g[0] == role} == {g for g in PINNED_GRANTS if g[0] == role}
-    assert {g[0] for g in live} == {APP, RELAY, PURGE, MONITOR, AGENT, AGENT}
+    assert {g[0] for g in live} == {APP, RELAY, PURGE, MONITOR, AGENT}
     assert {g for g in live if g[3] in ("DELETE", "TRUNCATE", "TRIGGER", "REFERENCES")} == {(PURGE, "goal_requests", "*", "DELETE")}
     for right, sql_text in {
         "CREATE on schema public": "SELECT has_schema_privilege(%s, 'public', 'CREATE')",

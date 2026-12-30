@@ -1,8 +1,8 @@
 # S04 Model gateway and planner: design
 
 - **Status:** accepted, 2026-12-27. The owner accepted the eight points of §22 (`docs/decisions/S04-ratified.md`, D-61 to D-68; ADR-014). Where the text says "S04-P1" to "S04-P8", read D-61 to D-68. The rights in §14 count as written in S04-ratified §2.
-- **Security review:** `S04_SECURITY_REVIEW.md` §1, §2, §4 and §5. The rule of "open" and the two tables of rights in §14 are confirmed (§4). Three conditions that §14 does not state are in SR-142 there; they belong to migration 0005. SR-137 and SR-138 are open with a due date, SR-139 blocks two packages (§23). §20 compares this text with `docs/security/S04_SECURITY_TEST_LIST.md` draft v0.3.
-- **What may start:** all packages except A8 and A9 (workflow, activities, relay, workers). Those wait until the root cause of SR-139 is reviewed. Migration 0005 (A3) may be written and tested on throwaway databases; the role is not created in the owner's local database before the pull request with S04-ratified §2 is approved.
+- **Security review:** `S04_SECURITY_REVIEW.md` §1, §2 and §4 to §9. The rule of "open" and the two tables of rights in §14 are confirmed (§4), migration 0005 is accepted with six departures from the first version of §16 (§8.4), and SR-142 is closed (§8.3). SR-137, SR-138 and SR-146 are open with a due date, the cause of SR-139 is fixed and needs no change of this design (review §10.7, §13). §20 compares this text with `docs/security/S04_SECURITY_TEST_LIST.md` draft v0.3.
+- **What may start:** all packages. A8 and A9 waited for the fix of SR-139, which is committed (ae2273a); each of them still needs its own review before its commit. A first version of A8 was written before the root cause was reviewed, by mistake; review §10.7 found that it needs no change because of SR-139. What §2, §5, §9 and §15 say about A8 is now in `packages/orchestrator`. The role is not created in the owner's local database before the pull request with S04-ratified §2 is approved.
 - **Contract 0.6.0 (A2)** is in `packages/contracts`. It fixes four details that this text left open: §3.1, §3.3, §5.4 and §12.
 - **Base:** `main` f8027e0 (S03 signed), working branch 3b026a0.
 - **Sources:** blueprint line 1223 (S04 row), §4 to §6, WF-02, WF-10, WF-13, §9, §11.2 to §11.4, §12.4, §14, §15, §17.2; adr-005, 007, 009, 010, 011, 013; `S01-ratified.md` §8; `S02-ratified.md`; `S03-ratified.md`; `STATE_MACHINES.md`; `S02_COMMAND_CONTRACT.md`; `S03_WORKFLOW_DESIGN.md`; `CAPABILITY_POLICY.md`; `PRIVACY_DATA_MAP.md`; `S01_SECURITY_TEST_LIST.md` §4.21; `ADVERSARIAL_TESTS.md`; `S03_SECURITY_REVIEW.md` §33. The roadmap on `origin/claude/roadmap-s02-plus` was read as a proposal only.
@@ -52,7 +52,8 @@ turn: read_goal                                        (S03, unchanged)
         call_open                                       -> settle_run
         ready                                           a settled, unused, valid answer exists: no new call
         reserved(phase, run_no)                         -> call_model, then ALWAYS settle_run
-     use_run(goal)                                      plan stored and goal running, or step used
+     use_run(goal)                                      plan stored and goal running, or step used,
+                                                        or paused_budget: the plan costs more than is left (§5.5)
      if use_run says tool_due: run_tool(goal)
 ```
 
@@ -62,7 +63,7 @@ turn: read_goal                                        (S03, unchanged)
 | `task:<n>:<step>`, n 1 to 12, step 1 to 3 | The specialist of task n | A tool request, or the end of the task |
 
 - **The workflow never says which phase or attempt is due.** `settle_run`, `use_run` and `run_tool` get only the goal and find the run in the database. A goal has at most one run without a settlement (one task at a time, and every reservation holds the goal's lock). Only `call_model` is told a run, by `reserve_run`, and the database checks it. So a forged workflow, a restarted one and the real one get the same answer. A workflow that was terminated after a paid answer was settled used that answer and did not pay again (P).
-- **The plan is accepted or rejected as a whole.** After two unusable answers the goal becomes `blocked` (§5.5).
+- **The plan is accepted or rejected as a whole.** After two unusable answers the goal becomes `blocked` (§5.5). A good plan that costs more than is left is no unusable answer: the goal pauses and keeps it (§5.5).
 - Tasks run **one at a time**, in the order of their numbers. The ledger is proven for 50 at once, but the workflow does not need it before S05.
 - After the last task the goal stays in `running` until a person cancels it or its deadline passes. There is no success to prove yet, so nothing writes `completed` (as D-57).
 - The three synthetic steps of S03 are no longer asked for. Their activity and keys stay, because old histories need them (§15).
@@ -118,7 +119,7 @@ One pure function in `packages/contracts`: bytes in, plan or a refusal code out.
 | 6 | Numbers 1, 2, 3 …; dependencies only backwards | `task_numbers`, `dependency_order` |
 | 7 | Longest chain at most 4 | `plan_too_deep` |
 | 8 | Each tool belongs to the agent of its task | `tool_not_allowed` |
-| 9 | Sum of the task budgets ≤ what the goal may still spend (§5.2) | `budget_exceeds_goal` |
+| 9 | Sum of the task budgets ≤ what the goal may still spend (§5.2). `use_run` judges this last, after step 10 and the gateway (§5.5) | `budget_exceeds_goal` |
 | 10 | Sum of the timeouts along the longest chain ends before the deadline | `deadline_too_short` |
 
 In step 10 the timeout of a task is `max_calls` × 150 s, the limit of a call (§5.4).
@@ -155,9 +156,9 @@ A switched-off adapter would need a key name, a dependency of tens of megabytes 
 
 ### 4.3 Mock adapter
 
-- **Deterministic:** the answer is a function of script name, phase, run number and the request. No clock, no random number, no hidden state. The same request gives the same bytes and the same token counts.
-- **Token counts** are the UTF-8 bytes of the request and of the answer. A token of a byte-level tokenizer covers at least one byte, so this is an upper bound for such models (U for any real provider).
-- **Scripts** are files in `packages/agents`. The default script plans two tasks. A test chooses another one with `REVENUEOS_MOCK_SCRIPT`. The goal's text never chooses a script.
+- **Deterministic:** the answer is a function of script name and the request. From the request the mock sees whether a plan or a step is wanted, and from the tool results which step. No clock, no random number, no hidden state. The same request gives the same bytes and the same token counts.
+- **Token counts** are the UTF-8 bytes of the request and of the answer, for the answer at most `max_output_tokens` (SR-143). A token of a byte-level tokenizer covers at least one byte, so this is an upper bound for such models (U for any real provider).
+- **Scripts** are files in `packages/agents`. The default script plans two tasks. A test chooses another one with `REVENUEOS_MOCK_SCRIPT`. The goal's text never chooses a script. A name that ends in `/plan` or `/task` answers only calls of that kind; the default script answers the others.
 - **Request record (`MOCKLOG`):** the mock appends every request to the file named in `REVENUEOS_MOCK_REQUEST_LOG`. It holds full prompts with goal text. Nowhere else is a prompt written down.
 - **Both settings are a refusal to start outside profile `test`** (SR-136), also when they are empty. The line names the setting, not its value.
 - **The file:** created by the mock with mode 0600 and `O_EXCL`, and only under the temporary directory of the test; any other path is a refusal to start. It is deleted with that directory. It is never copied into `docs/evidence`, a CI artifact or a report. The gate evidence states only the result of its scan.
@@ -172,7 +173,7 @@ A switched-off adapter would need a key name, a dependency of tens of megabytes 
 | `more` | Always asks for one more tool |
 | `slow`, `hang`, `drip` | Late, never, one byte at a time |
 | `error_429`, `error_500`, `drop` | Errors; an answer lost after the work was done |
-| `usage_none`, `usage_negative`, `usage_float`, `usage_huge` | A missing or wrong token count; more than a call can have |
+| `usage_none`, `usage_negative`, `usage_float`, `usage_zero`, `usage_above_limit`, `usage_huge` | A missing or wrong token count; 0; 4,097 tokens out; 10^9 both ways |
 
 ### 4.4 Context: what the model sees
 
@@ -222,7 +223,7 @@ One transaction, limit 5 s, as app role under the tenant.
 3. **Lock the tenant row**, `FOR SHARE` (§9.3). Not `active`: stop.
 4. An event of this goal is quarantined: stop with `held` (S03-SEC-68).
 5. Status not `planning` or `running`, or deadline passed: `stale`.
-6. Find the due phase. A run without settlement exists: nobody claimed it: return it (`reserved`, no second one); it is claimed: `call_open`, and no money is looked at. A settled, valid, unused one exists: `ready`. Two counted attempts were unusable, or five calls were started (§5.5): `running|planning → blocked`, commit.
+6. Find the due phase. A run without settlement exists: nobody claimed it: return it (`reserved`, no second one); it is claimed: `call_open`, and no money is looked at. A settled, valid, unused one exists: `ready`. Two counted attempts were unusable, or five calls were started in this state (§5.5): `running|planning → blocked`, commit.
 7. Take database time; calculate both windows with the pinned `tzdata`. Insert the counter rows if missing.
 8. **Lock the tenant-day row**, then **the month row**, `FOR UPDATE`. Read both numbers.
 9. `reservation_allowed(410, remaining)`.
@@ -276,11 +277,67 @@ The month row serialises all reservations of the installation, but only for the 
 
 ### 5.5 Attempts
 
-At most **2 counted attempts per phase**, each with its own reservation. Then `blocked` with a reason, never `failed`. `stopped` does not count, because a person or the system stopped it. `not_started` does not count, because nothing happened; if it follows a call that this workflow asked for, the workflow parks for 5 minutes. `run_no` is at most 999 in the database.
+At most **2 counted attempts per phase**, each with its own reservation. Then `blocked` with a reason, never `failed`. `stopped` does not count, because a person or the system stopped it. `not_started` does not count, because nothing happened; if it follows a call that this workflow asked for, the workflow waits for 5 minutes, or until a signal says that the goal has changed. `run_no` is at most 999 in the database.
 
-**A phase has at most 5 started calls,** whatever came of them (`MAX_CALLS_PER_PHASE`, SR-143). `reserve` counts every settled run of the phase except `not_started`, in its own transaction and under the goal lock, before it touches a counter. At the limit nothing is booked and the goal becomes `blocked`. So no outcome that the agent process can choose, such as `stopped`, `model_error` or a cost of 0, makes the reservations go on. A person who pauses five times during one step blocks the goal in this way too.
+**The reason of the block** comes from the last of the two counted attempts:
 
-Only the answer of a run whose settlement is `measured` is ever used.
+| Last counted attempt | Phase `plan` | Phase of a task |
+|---|---|---|
+| An answer that cannot be used: refused by the agent process, by the second validation or by the gateway, or not `measured` | `plan_not_usable` | `task_not_done` |
+| The tool failed (`ToolFailed`): its result could not be made or is too large | – | `task_not_done` |
+| No answer: `model_error`, `model_timeout`, or the call was lost | `model_not_available` | `model_not_available` |
+
+- One attempt is enough in four cases, because a second one cannot help: `context_too_large`; `needs_clarification` (`clarification_needed`); `cannot_plan` (`plan_not_usable`); `cannot_do` and a tool request in the last call (`task_not_done`).
+- An answer that was used up leaves the key `used:<phase>:<run_no>` in `goal_operations`, or its decision records if the gateway decided. Whether it was good follows from the stored answer and these records, so there is no second place that could say something else.
+
+**A good plan that costs more than is left** (coordinator's decision of 2026-12-30, option 1 of review §30.2 A). The plan is not the fault, so `plan_not_usable` would be a false reason, and a day limit that is full again tomorrow would end the goal for good. `use_run` looks at a plan in this order, all in one transaction:
+
+| | Check, on the state of this moment | If not |
+|---|---|---|
+| 1 | Goal and tenant locked; tenant `active`, no quarantined event, goal in `planning`, deadline not passed | `tenant_not_active`, `held`, `stale`: nothing changes |
+| 2 | A run of the phase `plan` that is settled as `measured`, has a valid answer and was never used | `nothing_due` |
+| 3 | The stored answer passes steps 1 to 8 of §3.3 again | Used up, counted attempt |
+| 4 | The gateway: release and prompt are the ones of the run, rights and tools (§7) | Its record uses the answer up: a counted attempt, or not counted if the release has changed |
+| 5 | Step 10: the plan ends before the deadline | Used up, counted attempt |
+| 6 | **Last, step 9:** the cost of the plan, `max_calls` of all tasks × 410, calculated by our code, is at most the lowest of the three limits | **Goal to `paused_budget`, `budget_not_available`. The answer is not used up** |
+| | All good | Key `used:plan:<n>`, plan stored, goal `running` |
+
+- **So a plan with any other fault goes the way of an unusable answer, also if it is too expensive as well.**
+- **One rule for all three limits, the goal's own included.** A goal with less than 410 paise of its own already pauses at the reservation, so two answers for one shortage would be odd, and `plan_not_usable` would name the wrong reason there too. Review §30.1 sees no safety reason against it.
+- **The locks are those of the reservation:** goal, tenant, tenant-day, month (§5.3). `usage.check_budget` reads the numbers under them, with the same code as `reserve`, and books nothing. `reserve`, `settle` and `check_budget` never share a transaction: around midnight `settle` can hold the old day and the month, and asking for the new day then would break the order of the locks. After the check come only the plan, the state and the event, because the month row stays locked until the commit.
+- **The check holds no money back.** It is true at that moment only. Afterwards other goals can use up the day or the month, and `reserve` still decides for each call. So a stored plan is not a paid plan.
+- If another process holds the day or the month in another time zone, what is left is not known. That is `budget_not_available` too, as at the reservation (§16). No counter changes.
+- At the pause: no plan is stored, no tool runs, the event is `goal.budget_paused` from `planning`, and `planning` is the stored state. No key `used:plan:<n>` is written, so the answer stays as it is in `model_calls`: paid, valid, unused.
+- **After a person's resume** `reserve_run` finds the unused answer and says `ready`, as after every other pause: **no new call, no new cost.** `use_run` then does all six checks again. Enough money: the same plan runs. Not enough: the same pause again, for 0 paise.
+- **It is no counted attempt.** The paid call is one of the 5 calls of the state in which it was made.
+- **The bound.** A resume that comes too early costs nothing, however often it is tried: one paid call in all. A new call comes only if the kept answer is no longer good for another reason, for example because the deadline is now too near or the release has changed. A counted reason counts together with the earlier attempts, so after the second one the goal is `blocked`. Every resume is an act of a person and starts the count of 5 again (below). So without a person the phase `plan` never has more than 2 counted attempts and 5 calls, and the goal's own limit ends everything.
+- **After the fifth call** of a state: if its plan is good and only too expensive, the goal pauses, because no call is needed to go on. If its plan is not good, the next `reserve_run` blocks as today.
+- **Exactly once.** Two `use_run` at the same moment wait for the lock of the goal. The second one finds the goal in `running` (nothing of the phase `plan` is due) or in `paused_budget` (`stale`). One that comes late, after the pause, gets `stale` too: only a person's resume leads back to `planning`. The primary key of `goal_operations` and the number of the plan refuse a second use in the database as well.
+- **A pause or cancel by a person that came first wins:** `use_run` finds another state and answers `stale`. If `use_run` was first, the person's command has an old version and is refused with 409 `version_conflict`.
+- **The price of this rule:** the goal keeps its one plan. If its own limit is too small for it, no resume helps, and only cancel is left. A new call might have brought a cheaper plan.
+- **Which limit was short** is in one place: the line of the activity worker, message `a plan costs more than is left`, with goal ID and `limit_kind` (`goal`, `tenant_day`, `global_month`, `window_conflict`). If two are short, it names the lowest. It holds no amount. It is not in the event, in Temporal or in an answer of the API (§6). If the line is gone, the operator can compare the amounts of the runbook's `calls_of` and `windows` with the limits.
+
+**A phase has at most 5 started calls since the goal last entered its state,** whatever came of them (`MAX_CALLS_PER_PHASE`, SR-143). `reserve` counts the settled runs of the phase except `not_started`, with `agent_runs.created_at >= goals.status_entered_at`, in its own transaction and under the goal lock, before it touches a counter. If `status_entered_at` is empty, all of them count. At the limit nothing is booked and the goal becomes `blocked` with `model_not_available`. Two counted attempts and three other calls fit in. So no outcome that the agent process can choose, such as `stopped`, `model_error` or a cost of 0, makes the reservations go on.
+
+- After a person's pause and resume the phase has 5 new calls, so stops that people cause do not block a goal. The goal's own cap still limits the total.
+- A stop caused by the suspension of a tenant counts, because a suspension changes no goal row.
+- `created_at` comes from the clock of the database, `status_entered_at` from the start of the transition's transaction. A run that is reserved while the transition waits for the lock counts for the new state too: one too many, never one too few.
+
+**The agent side cannot reset the count.** Its role cannot write to `goals`. It can only cause a transition indirectly, by its answers and by using up money. Every transition sets `status_entered_at`, so each one matters:
+
+| Transition | Who | Why it gives the agent side no new calls |
+|---|---|---|
+| `accepted → planning` | Workflow | Once: only a pause made in `accepted` leads back there, and no call was possible before it |
+| `planning → running` | Workflow, after a good plan | Once: nothing leads from `running` back to `planning`. The phase `plan` is over, and no task had a call before |
+| `→ blocked` | Workflow, also after bad answers | No call is due in `blocked`, and nobody can clear a block in S04. The transition table of the contracts allows `blocked → planning` and `running`, but no code of S04 uses that. A pause in `blocked` resumes to `blocked` |
+| `→ paused_budget` | Workflow, when the money is used up | No call is due there. The only way back is a person's resume (§11). The system only cancels, after 7 days |
+| `planning → paused_budget`, because the plan costs more than is left | Workflow, after a plan of the agent side | As the line above. A plan that is made too expensive on purpose stops the goal, and gains no call: after the resume the same answer is looked at again |
+| `→ paused`, and resume | A person | This is the reset that is wanted |
+| `→ cancelled`, `→ failed` | A person or the system | Final |
+
+So between two acts of a person the count starts again at most once, at `planning → running`, and that is for other phases. **A later stage that adds a way back by the system, such as a retry of blocked goals, must look at this table first.**
+
+**Only the answer of a run whose settlement is `measured` is ever used.** The settlement decides, never `model_calls.outcome`: a call can say `valid` beside a settlement that says `unknown`, if the answer came while the settlement was written. `use_run` and the gateway both look at the settlement.
 
 ### 5.6 Crash points
 
@@ -295,6 +352,7 @@ Every line was run with SIGKILL and a new process (P). The two lines with `unkno
 | `call_model`, after the result was stored | Result used, no second call | One call |
 | `settle_run`, before or after commit | Settled once | One call |
 | `use_run`, before or after commit | One plan, one event | One call |
+| `use_run`, before or after the commit of the pause for a plan that costs too much (U) | One event `goal.budget_paused`; the answer is still unused | One call |
 
 In all of them: one plan, both tasks done once, no goal lost.
 
@@ -337,21 +395,27 @@ Why not a signed token: it would have to travel through Temporal or a table to a
 
 One pure function in `packages/policy`: facts in, `allow` or `deny` with a reason code out. All facts come from the database or the release. Missing or unreadable means deny. The order:
 
-1. Run known, not expired, same release: else `run_not_valid`.
+1. Run known, not expired, belonging to a task of the plan and to its agent, with the released version, model and prompt: else `run_not_valid`. Another release hash: `release_changed`. For a plan the end time does not matter (§7.2).
 2. Tenant active, goal `running` (for a plan: `planning`), before the deadline, no quarantined event: else `goal_not_active`.
 3. Tool in the release, exact name: else `unknown_tool`.
 4. Tier R0: else `tier_not_allowed`. R4 is always denied, and no route leads to an approval in S04.
-5. The needed right is in **all** of: the rights of the person who made the goal, the agent's list, the task's tools, the policy: else `not_permitted`.
+5. The needed right is in **all** of: the rights of the person who made the goal, the agent's list, the task's tools, the policy; and this is not the last call of the task (§8): else `not_permitted`.
 6. Arguments fit the pinned schema: else `bad_arguments`.
 7. Allow.
 
 **The person's rights.** Until S09 no table says which roles a person has. So the API stores the known roles of the token in a new column `goals.requested_roles`, and the decision reads it every time. The app role can write the column when it makes the goal and never again: it gets no UPDATE on it, and no other role gets any right (P). A goal from before S04 has none; for it the rights are those that both creating roles share (`goal.read`, `evidence.read` and the others in both columns of the matrix).
 
-**Two records per tool call,** in `policy_decisions`, insert only: phase `request` in `use_run`, phase `pre_dispatch` in `run_tool`. The key is run and phase. Columns: tool (only if it is in the release, else empty), decision, reason, tier, `actor_type = agent`, agent principal, `on_behalf_of`, policy version, hash of the arguments, time. Agent version, model ID, prompt revision and release are in the run row, which the key points to. A plan that is refused for a right or a tool also gets a `request` record.
+**Two records per tool call,** in `policy_decisions`, insert only: phase `request` in `use_run`, phase `pre_dispatch` in `run_tool`. The key is run and phase. Columns: tool (only if it is in the release, else empty), decision, reason, tier, `actor_type = agent`, agent principal, `on_behalf_of`, policy version, hash of the arguments (empty if the contract refuses the stored answer), time. Agent version, model ID, prompt revision and release are in the run row, which the key points to. A plan that is refused here also gets a `request` record; a plan that passes gets none, because it permits no tool.
+
+**What a refusal means for the step:** `run_not_valid`, `release_changed` and `goal_not_active` say that the situation changed, so the step runs again and this is no counted attempt (`UNCOUNTED_REASONS`). The others say that the answer was unusable. A run with a refusal on record is spent in both cases. The limit of §5.5 counts all of them.
 
 ### 7.4 `run_tool`
 
-One transaction: locks and checks 2 to 4 of §5.3; the decision again; the `pre_dispatch` record; if allowed, the read and one row in `tool_calls` with the arguments and the result. If something changed since the request, only the deny is stored and the tool does not run. The key of the run makes a repeated activity harmless.
+One transaction: locks and checks 2 to 4 of §5.3; the decision again; the `pre_dispatch` record; if allowed, the read and one row in `tool_calls` with the arguments and the result. If something changed since the request, only the deny is stored and the tool does not run. A repeated activity gets the stored answer and does nothing.
+
+The gateway takes only the goal from its caller. It uses the **latest run** in the order of the work (plan, task, call, attempt), and only if its call is settled as `measured` with a valid answer. `run_tool` needs an allowed `request` record of the same run, tool and arguments; without one nothing is due and nothing is recorded. If the goal is not running when the request comes, there is no record either, so a short pause does not spend the run.
+
+**`valid` is only the word of the agent process** (review §8.4). Its role can store any JSON object up to the limit of the column, free text too. So the gateway and `use_run` read every stored answer again: compact, with `read_plan_answer` or `read_step_answer`, and so with the byte limits of the program. What the contract refuses is never used. A request with a readable tool name still gets its deny on record, with the reason and never with a text of the model. A refused stored answer is not logged and not returned.
 
 In S04 every tool is inside this transaction. The first tool with an effect outside the database (S07) needs the dispatch design of adr-005 and its own queue. It is not prepared here.
 
@@ -415,7 +479,7 @@ While the adapter works, `call_model` does two things every 5 s: it sends a hear
 | Workflow terminated, goal cancelled | Nobody is left to settle. The monitor starts a workflow, which settles and ends (§11.1; the start was made by hand, P) |
 | The month's money runs out meanwhile | The goal does not pause for budget while a call is open; after the settlement it does (P) |
 
-**The 7-day rule is not touched.** A goal gets to `paused_budget` only from `reserve_run`, which stops earlier if a call is open, or from the settlement of an overrun, after which none is open. So a goal in `paused_budget` never has an open call, and its 7 days start and end as ruled.
+**The 7-day rule is not touched.** A goal gets to `paused_budget` only from `reserve_run`, which stops earlier if a call is open, from the settlement of an overrun, after which none is open, or from `use_run`, which finds nothing due as long as a call is open. So a goal in `paused_budget` never has an open call, and its 7 days start and end as ruled.
 
 ### 9.2 Limits (S03-SEC-64)
 
@@ -459,7 +523,13 @@ All S03 effects use the same lock from S04 on. A model call is not covered by it
 
 - **Nothing resumes by itself**, not at midnight, not on the first of the month.
 - No budget: 409 `invalid_transition`; the record says `budget_not_available`. No right: 403, as for every resume. Supervisor: 403 until step-up exists (D-35). An agent: 403.
-- **A goal that has used up its own cap can only be cancelled.** The cap is for its whole life.
+- **A goal that has used up its own cap can only be cancelled.** The cap is for its whole life. The same holds for a goal whose plan costs more than is left of its own cap.
+- **This pause can come right after the first planning call,** when the plan costs more than is left (§5.5). Stored state, event, resume, 7 days and the monitor's findings are the same as for every other budget pause.
+- **The check for 410 paise at a resume stays,** also if the goal has a paid plan and needs no call. The smallest plan, one task with one call, costs 410 paise, so with less it could not run either. A resume with 410 or more, but less than the plan costs, is accepted, and the goal pauses again within seconds, at no cost. The API does not calculate the plan: it would have to read the answer of a model.
+- **Each new budget pause has its own 7 days,** as before. Only a person's resume can start them again. After a resume the deadline counts again.
+- **A paid, unused answer of a paused goal is no finding of the monitor.** The monitor does not read answers or keys; its question about calls is only whether a settlement is missing, and this run has one. A test runs the monitor on such a goal.
+- **If the goal is cancelled or its 7 days end with an unused answer:** nothing runs and nothing is given back. The call stays charged as measured, and the answer stays in `model_calls` as long as the goal (§13).
+- **The budget is not known** if a process with another time zone holds the day or the month (SR-146, §16): `remaining` raises `SpendWindowConflictError`, the resume is refused and nothing changes. The automatic cancel reads no budget, so it does not depend on this.
 - An invalid stored state refuses the resume and is reported by the monitor (§11.1). Cancel still works.
 - The workflow asks once per hour, so the cancel comes at most about one hour late. A resume is refused from the exact moment on, whether the workflow has asked or not. For a suspended tenant the cancel waits until it is active again (D-54).
 - The deadline does not end a goal in `paused_budget` (ruled). The monitor's finding `deadline_overdue` must leave this state out, or it reports every such goal.
@@ -475,7 +545,7 @@ An alert is not a log line. It is a finding that the monitor calculates from the
 | `cost_overrun` | A settlement with outcome `overrun`, as long as the goal is open and at least for 7 days | Alert | P |
 | `budget_pause_state_invalid` | A goal in `paused_budget` whose stored state is empty or not `planning` or `running` | Alert | P |
 | `budget_pause_overdue` | Active tenant, more than 7 days and 2 hours in `paused_budget` | Alert | U |
-| `settlement_missing` | A run without settlement more than 15 min after its end time, also of a closed goal | Start the workflow if none is open, and report. **Not for a goal with a quarantined event** (D-59): then only report; the estimate stays charged | U |
+| `settlement_missing` | A run without settlement more than 15 min after its end time, also of a closed goal | Start the workflow if none is open and none has completed, and report. **Not for a goal with a quarantined event** (D-59): then only report; the estimate stays charged | U |
 
 - The second one cannot happen today: a CHECK from S02 refuses such a row (P). The finding is there for the day when that CHECK is changed or a backup is wrong. Its test takes the CHECK away on a throwaway database.
 - The new columns and the new reason to start a workflow are listed in §14, for the owner's dated section (SR-140).
@@ -487,11 +557,13 @@ An alert is not a log line. It is a finding that the monitor calculates from the
 |---|---|---|
 | `planning → running` | `goal.plan_accepted` | `plan_accepted` |
 | `planning`, `running → blocked` | `goal.blocked` | `clarification_needed`, `plan_not_usable`, `model_not_available`, `context_too_large`, `task_not_done` |
-| `planning`, `running → paused_budget` | `goal.budget_paused` | `spend_cap_reached`, `cost_overrun` |
+| `planning`, `running → paused_budget` | `goal.budget_paused` | `budget_not_available`, `cost_overrun` |
 | `paused_budget → cancelled` (system) | `goal.budget_expired` | `budget_pause_expired` |
 | `paused_budget → planning`, `running` (person) | `goal.resumed`, now also from `paused_budget` | as today |
 | `running`, `blocked → failed` at the deadline | `goal.failed` | `deadline_passed` (S04-P5) |
 
+- **`budget_not_available` from `planning` has two causes:** no money for the next call (`reserve_run`), or a good plan that costs more than is left (`use_run`, §5.5). The event does not say which, and not which limit. `plan_not_usable` never means money any more.
+- The outcome `paused_budget`, until now only of `reserve_run`, is also one of `use_run` (`RUN_OUTCOMES`). Nothing else in the contract changes: no state, event, reason or schema.
 - `GOAL_TRANSITIONS` does not change. Payloads hold goal ID, both states and the reason. No plan, amount, cap or agent text.
 - `goal.budget_expired` is an event of its own, so that the rule "the system never writes `goal.cancelled`" stays true.
 - **Leaving `blocked`:** a person can pause or cancel; the deadline ends it. Nobody can clear a block in S04. Answering a clarification needs the conversation of S06; until then the person makes a new goal with a clearer text.
@@ -547,6 +619,8 @@ The next two tables were the text for the owner's dated section. It is S04-ratif
 
 **It never sees:** the text of a goal without an open run, who made a goal, a person's roles, what was spent, estimates, settlements, counters, decisions, events, the audit log, a stored model answer. The one amount it can see is the customer's own spending limit, because it is a part of `goal_spec`; it is not sent to the model (§4.4). For up to 450 s it can also see that a call was closed by a settlement without having been started (`claimed_by` = settlement). It has no other right on any table, and no DELETE.
 
+**A `valid` row in `model_calls` is not a usable answer.** An answer that is committed just after `settle_run` has read the call stands beside an `unknown` settlement with the full charge. The settlement stands. Every reader of the outcome, the answer or the token counts joins the settlement and takes only `measured` as used (§5.5, review §8.6). This holds for later reports and audits too.
+
 **A run is open** from the reservation until the call is finished, and at most until its limit: end time ahead, and no `model_calls` row that is finished, was written by a settlement, or is older than 150 s. All times are `clock_timestamp()`.
 
 **`revenueos_monitor`, the watcher from S03, string `REVENUEOS_MONITOR_DATABASE_URL`.** It keeps the limits of S03-ratified §2. SELECT only, rows of all tenants:
@@ -576,30 +650,56 @@ The next two tables were the text for the owner's dated section. It is S04-ratif
 - **Hold back** a goal: the limits of the role are defaults that a session can change, so a claim that is never committed makes `settle_run` wait until its limit of 5 s and try again later. No money is released, and `settlement_missing` reports it.
 - **Not:** see any goal without an open run, claim a run that is settled, expired or does not exist, change a finished answer, or write anything else.
 
-New app role rights: SELECT and INSERT on the seven tables `agent_runs`, `model_calls`, `usage_settlements`, `goal_plans`, `tool_calls`, `policy_decisions`, `spend_days` and on `spend_months`; for the two counters INSERT only of the key columns and UPDATE only of `used_minor`; UPDATE of `tenants.effect_lock`. No UPDATE or DELETE on the others, and no UPDATE of `goals.requested_roles` (P).
+**New rights of the app role.** SELECT on all eight new tables. INSERT only by column, never a time that the database sets (SR-145):
+
+| Table | INSERT | UPDATE |
+|---|---|---|
+| `agent_runs` | All except `expires_at`, `created_at` | – |
+| `model_calls` | Key, `claimed_by` | – |
+| `usage_settlements`, `goal_plans`, `tool_calls`, `policy_decisions` | All except `created_at` | – |
+| `spend_days`, `spend_months` | Only the key | `used_minor` |
+| `tenants` | – | `effect_lock`, a column that can only be false: PostgreSQL permits `FOR SHARE` only with such a right |
+
+No DELETE, and no UPDATE of `goals.requested_roles` (P). So no runtime role can write `started_at`, `created_at` or `expires_at`. The limits of the agent role are calculated from these times, and the others are evidence: a settlement with an older date would end the finding `cost_overrun` too early.
 
 ## 15. Workflow versions and replay of S03 histories
 
 1. The change of the workflow goes behind `workflow.patched`. Without it, 7 of the 8 recorded S03 histories no longer replay (P).
 2. **One fixed patch name is not enough.** The SDK remembers the first answer of `patched` for a whole run. A goal that S03 already brought to `planning` answers "old" while its history is replayed, and then stays old: after the new code was started, such a goal was **not** taken over in 25 s (P), and it would wait until its deadline.
 3. **So the name has the number of the turn in it:** `s04-plan-<turn>`, asked at the start of every turn. For turns in the history the answer stays "old", for the first turn after the deployment it is "new", and from then on the workflow does not ask again. All 8 histories replay, and goals that S03 had left in `planning` and in `paused` were taken over (P).
-4. Files under `histories/0.5.0` do not change. New ones go to `histories/0.6.0`: `plan_and_tasks`, `invalid_twice`, `budget_pause_and_resume`, `budget_expired`, `pause_in_call`, `heartbeat_lost`, `taken_over`, `cancelled_with_open_call`.
+4. Files under `histories/0.5.0` do not change. Those of S04 are in `histories/0.6.0`: `plan_and_tasks`, `invalid_twice`, `budget_pause_and_resume`, `budget_expired`, `pause_in_call`, `heartbeat_lost`, `taken_over`, `cancelled_with_open_call`.
 5. Only fixed codes, IDs and numbers come back from an activity, so no answer of a model can change the order of commands on replay.
 6. Going back to S03 code on an S04 history fails with `NondeterminismError` (P), as in S03: go forward, or terminate and let the monitor start the goals again.
 
-## 16. Migration 0005 in outline
+## 16. Migration 0005
+
+Written, and accepted by the reviewer (review §8). The file is `0005_s04_planner.py`; where this text and the file differ, the file counts.
 
 1. Precondition: role `revenueos_agent` exists with exactly the attributes of §14. Otherwise the migration refuses, as 0004 does for the monitor.
-2. New tables: `agent_runs`, `model_calls`, `usage_settlements`, `goal_plans`, `tool_calls`, `policy_decisions`, `spend_days`, `spend_months`. CHECKs on phase (`^(plan|task:([1-9]|1[0-2]):[1-3])$`), `run_no`, every code list, amounts ≥ 0, `octet_length` of each JSON column. Foreign keys with the tenant in them.
+2. New tables: `agent_runs`, `model_calls`, `usage_settlements`, `goal_plans`, `tool_calls`, `policy_decisions`, `spend_days`, `spend_months`. CHECKs on phase (`^(plan|task:([1-9]|1[0-2]):[1-3])$`), `run_no`, every code list, amounts ≥ 0, size of each JSON column. Foreign keys with the tenant in them.
 3. Row security enabled and forced on all eight. Seven have the standard tenant policy. `spend_months` has no tenant: one policy for the app role only, so every other role sees nothing even with a right given by mistake. The list of tables without a tenant in the A-07 test needs this one new entry.
 4. First revoke, then grant (S03 §11). The restrictive policies for the agent role on six tables (§14). For the monitor, on each of its two new tables the three policies that 0004 gives every table: one that shows all rows, two that take every write away. `check_migrations.py` compares the text of each one with its own copy.
 5. `goals.requested_roles text[] NULL`, only known role names, no UPDATE for any runtime role. `tenants.effect_lock`, no trigger. `usage_settlements` with the reserved amount, its foreign key and the `overrun` CHECK, and a foreign key to `model_calls` (§5.4). No other old column changes.
 6. The CHECK on `goal_operations.operation_key` gets the new forms: `plan_accepted`, `blocked`, `budget_paused`, `budget_expired`, each with the version before, and `used:<phase>:<run_no>`.
-7. `role_catalog.py` and `check_migrations.py` get the same entries, and the new file its pin.
+7. **One row per calendar day of a tenant and per calendar month, whatever the time zone** (SR-146): the unique indexes `spend_days_one_zone` and `spend_months_one_zone`. Two processes with different `REVENUEOS_SPEND_WINDOW_TZ` would otherwise count in two rows, each up to the cap.
+8. `role_catalog.py` and `check_migrations.py` get the same entries, and the new file its pin.
+
+**Departures from the first version of this section,** all accepted (review §8.4):
+
+| Departure | Why |
+|---|---|
+| No runtime role writes `started_at`, `created_at` or `expires_at` of a run or a call. After SR-145 also not `created_at` of settlements, plans, tool calls and decisions | §14 |
+| More CHECKs: `not_started` charges 0, `unknown` and `stopped` the full reservation; `allow` only for R0 with tool, tier and hash; the rights of a run only `goal.read` and `evidence.read` | The strict default. A new right or tier needs a migration |
+| The size of a stored JSON is limited to 24,576 bytes for an answer or a plan and 6,144 for tool data, 1.5 times the limits of the programs (16,384 and 4,096) | PostgreSQL measures its own text, with a space after each comma and colon. This is only the last line of defence: the programs measure again when they read (§7.4) |
+| The downgrade refuses more, see below | Money that was spent and new states never disappear silently |
+| The column is called `decision_phase`, not `phase` | The key has a `phase` already |
+| `rls_catalog_problems` is stricter | |
+
+**What remains of SR-146:** if two zones are configured, then at the start of a month, for up to 26 hours, one of them can still book in the old month and the other in the new one. What is spent too much is at most what was left in the old month. A process that meets a window of another zone books nothing: `reserve` answers `Refused` with the kind `window_conflict`, which is treated like every other refusal, and `remaining` and `window_closed` raise `SpendWindowConflictError`, so nobody reads "nothing used" by mistake.
 
 **Upgrade:** no goal is changed. Order: stop workers and relay, `s04-operator.sh before-migration`, migrate, `after-migration`, API and relay, then workers. Goals in `planning` are taken over (§15).
 
-**Downgrade** is refused if one of the new tables has a row, a goal is in `running`, `blocked` or `paused_budget`, or a new event type is in the ledger. Before that it is clean. **U**: the migration itself was not written; the probe used a scratch file with the main tables.
+**Downgrade** is refused if one of the eight tables has a row; if a goal is in `running`, `blocked` or `paused_budget`, or is paused and came from `running` or `blocked`; if the ledger has one of the four new event types, a `goal.resumed` from `paused_budget` or a `goal.failed` from `running` or `blocked`; or if one of the new operation keys is used. Before that it is clean.
 
 **Operator (local):** the owner adds `REVENUEOS_AGENT_PASSWORD` to their own `.env`, then the same steps as in S03. On the owner's own database the step refuses until the pull request with the dated section is approved, as in S03.
 
@@ -644,6 +744,20 @@ New app role rights: SELECT and INSERT on the seven tables `agent_runs`, `model_
 | N4-37 | Cancellation from Temporal during a call: terminate, reset, late heartbeat; orderly stop of the agent process | Call goes on, its own result counts; `stopped` | P for terminate and heartbeat, rest U |
 | N4-38 | Goal cancelled while its workflow was terminated during a call; the same with a quarantined event | Monitor reports and starts a workflow that only settles; reports only | P with a start by hand, rest U |
 | N4-39 | Tool request, pause longer than 450 s, resume | New call for the same step, not counted; the old request never runs | U |
+| N4-40 | The agent side always answers `stopped`, or with an error, or with a cost of 0; also after a good plan and after a budget pause | At most 5 started calls of a phase between two acts of a person, then `blocked`; no transition that the agent side causes starts the count of a phase again (§5.5). Test in A8 | U |
+| N4-41 | A plan of 2,460 paise and 414, 415, 2,464, 2,465 paise before a planning call of 5; each time for the goal's own limit, the tenant's day and the month as the lowest | The first three: `paused_budget`, `budget_not_available`, no plan, no tool, no `used:plan:1`; the last: `running` | U |
+| N4-42 | A plan that costs too much and has another fault: too late for the deadline, a tool or right refused by the gateway, a stored answer that the second validation refuses | Counted attempt, no budget pause; after the second one `blocked`, `plan_not_usable`. After a changed release: not counted, new call | U |
+| N4-43 | The same plan, 5 resumes on one day with 410 paise or more, but not enough | 5 more pauses, one paid call in all, spend and counters unchanged | U |
+| N4-44 | After N4-43 enough money, then resume | The same plan runs, no new call, `used:plan:1` once, one `goal.plan_accepted` | U |
+| N4-45 | After the pause the deadline comes too near, the release changes, or a right is missing; then resume with enough money | The kept plan does not run; the outcome of the check that fails; then a new call, within 2 attempts and 5 calls | U |
+| N4-46 | One bad answer, then a good plan that costs too much; the same as the fifth call of the state | `paused_budget`, not `blocked`; after a resume with enough money it runs | U |
+| N4-47 | Two `use_run` at once; one after the pause; one after the plan was accepted | One pause or one plan; `stale` or `nothing_due`; a paused goal never gets to `running` without a person | U |
+| N4-48 | Pause or cancel by a person before `use_run`, and at the same moment | The first one wins; one event for each change; the other gets `stale` or 409 | U |
+| N4-49 | Another goal reserves in the same tenant-day or month while `use_run` checks; the same without the locks (mutation) | `use_run` waits and sees the new number; the test turns red | U |
+| N4-50 | Another time zone holds the day or the month | `paused_budget`, `window_conflict` in the log, no counter changed | U |
+| N4-51 | Look for amounts and for the name of the limit in event, Temporal history and API; look into the log | Not there; the log has `limit_kind` and no amount | U |
+| N4-52 | The goal is cancelled, or its 7 days end, with an unused answer; the monitor looks at it before and after | Nothing runs, spend stays as measured, no finding | U |
+| N4-53 | Old histories with a budget pause, with the new code; the worker is killed at the pause in `use_run` | All replay; one pause, one event | U |
 | N4-29 | Settle an overrun as `measured`, or with a false reserved amount | Refused by the database | P |
 | N4-30 | Overrun; invalid stored state | Found by the monitor after a restart of all processes | P for the queries, rest U |
 | N4-31 | Mock settings in profile `local`; the request file in another directory, or already there | Refused to start | U |
@@ -691,18 +805,36 @@ The ten points of §5.6, plus the workflow worker during a call, plus Temporal w
 
 ```
 effect_guard.lock_goal_for_effect(conn, tenant_id, goal_id) -> LockedGoal | NotAllowed      A3
-usage.reserve(conn, goal, phase, estimate) -> Reserved | Existing | Refused                 A4
-usage.settle(conn, goal) -> Settlement | NotYet(seconds) | NothingOpen                      A4
-policy.decide(facts) -> Decision ;  policy.gateway.run_tool(conn, goal) -> Decision         A5
+usage.reserve(conn, goal: LockedGoal, phase, estimate, *, contract, tz)
+      -> Reserved(phase, run_no) | Existing(phase, run_no, claimed) | Refused(limit_kind) | CallsUsedUp(calls)   A4
+usage.settle(conn, goal) -> Settlement | NotYet(seconds) | NothingOpen ; GoalNotFoundError   A4
+usage.remaining(conn, goal: LimitedGoal, tz) -> paise ;  usage.window_closed(conn, tenant_id, tz)          A4
+usage.check_budget(conn, goal: LockedGoal, amount, *, tz) -> Refused(limit_kind) | None      A4
+policy.load_release() -> Release ;  policy.run_rights(release, agent, tools, roles)          A5
+policy.Gateway(release).request_tool | run_tool | review_plan (conn, GoalRef) -> GatewayAnswer   A5
 contracts.read_plan_answer(raw) -> PlanAnswerV1 | AnswerRefused(code)                       A2
 contracts.check_plan_limits(plan, remaining_minor, seconds_left) -> AnswerRefused | None    A2
 contracts.read_step_answer(raw) -> StepAnswerV1 | AnswerRefused(code)                       A2
 agents.CallModel(engine, adapter).call_model                                                A6
+orchestrator.activities.GoalActivities(engine, faults, *, release, tz).all()                 A8
+orchestrator.activities.FAULT_POINTS                                                         A8
 ```
+
+`contract` and `tz` of `reserve` have no default. `reserve` checks neither the goal's state nor its deadline: the activity does that first, on the goal from `lock_goal_for_effect`. `settle` locks the goal itself. `limit_kind` is for our own log only, `window_conflict` too (§16): the goal becomes `paused_budget` as with every other refusal. The month row stays locked from `reserve` to the commit, so `reserve` comes last in its transaction.
 
 `reserve` and `settle` work inside the caller's transaction and never change a goal; `settle` says `overrun`, and the activity pauses the goal. The activity in A8 changes the state through `goal_writes.py` in the same transaction. So the rule "one writer" stays, and `usage` and `policy` import neither Temporal nor each other.
 
-**Agents for the packages:** A4, A5, A6 and A7 are the four that run in parallel. A8 can start with stubs of the interfaces.
+**What A9 needs from A8:**
+
+- **Activity worker** (queue `goal_control`, app string): `GoalActivities(engine, faults, release=release, tz=tz).all()` gives all nine activities of this queue. `release` is the result of `load_release()`, after `release.check_prompts(prompt_hashes())`; `tz` is `REVENUEOS_SPEND_WINDOW_TZ`, the same value as in the API. Neither has a default, so nobody can forget one. `load_release()`, `check_prompts` and a time zone that cannot be loaded (in the constructor) raise, and then the process does not start. `faults`, the interceptor and the limits of the worker stay as in S03.
+- **Agent worker** (queue `agent_model`, agent string): only `CallModel(...).call_model`. No workflow and no other activity. It needs the same `DATA_CONVERTER` and `FixedErrorInterceptor` as the activity worker, because the rule about error texts in the history holds for it too.
+- **Workflow worker**: unchanged, `GoalWorkflow` and `set_timers`. There is no new timer.
+- **Fault points**: `FAULT_POINTS` has every name that `GoalActivities` can call: `<activity>_<moment>` with the moments `kill_before_transaction`, `hold_before_transaction`, `slow`, `kill_before_commit`, `kill_after_commit`. The last three are called only if the activity has changed something. `call_model` has its own list, `CALL_FAULT_POINTS`.
+- **Limits of `call_model`** (§9.2) are set by the workflow, not by the worker.
+- **A run that nobody claims** makes the workflow wait for its `park` time, 300 s by default (§5.5). A test that stops the agent process before the claim needs a shorter one.
+- **Log keys** of the activities: `event`, `tenant_id`, `goal_id`, `phase`, `run_no`, `outcome`, `reason_code`, `limit_kind`, `charged_minor`.
+
+**Agents for the packages:** A4, A5, A6 and A7 are the four that run in parallel. A8 and A9 started after SR-139 (§23).
 
 ## 19. Probes
 
@@ -1014,7 +1146,7 @@ All eight were accepted as recommended on 2026-12-27: S04-P1 is D-61, … S04-P8
 
 ## 23. Open risks
 
-1. **The gateway was not probed.** Registry, decisions, records and tools are design only (§19). The same holds for the 429, the resume, the 7-day cancel, the price table, the migration, the restart by the monitor and the stop of our own agent process.
+1. **The gateway was not probed.** Registry, decisions, records and tools are design only (§19). The same holds for the 429, the resume, the 7-day cancel, the price table, the restart by the monitor and the stop of our own agent process.
 2. **SR-137, open, due with the real adapter (row S04-SEC-20): the agent process counts the tokens.** If it is taken over, it can report too few, but not too many: a number that no call can have charges the full estimate and no more (SR-143). One goal still stays under its own cap, because the number of calls is bounded. The day and month caps are then not reliable. With the mock no money moves. Before a real adapter: the provider key is not in the agent process, a gateway enforces the claim, and the charge comes from the provider's own count or is the full estimate.
 3. **A stop can cost money.** Each pause during a call charges one full estimate. A person who pauses again and again uses up their own goal's limit, not more.
 4. **Every reservation of all tenants waits for one row.** Good for 50 at once on one computer. Not measured with network delay or under a slow disk.
@@ -1026,5 +1158,5 @@ All eight were accepted as recommended on 2026-12-27: S04-P1 is D-61, … S04-P8
 10. Not measured: the gate with all S04 rows; the cost of the open-run policies with many runs (they use primary keys).
 11. **SR-138, open, due before the S04 gate:** the eight new tables and `goals.requested_roles` are not in the data map: class, readers, retention, and what happens to them when a goal is deleted. Package A13. Before the first tool that can return personal data (S05) it must be decided for that tool too.
 12. A lost agent process now delays the next call of its goal by up to 150 s. Accepted as the price of SR-134.
-13. **SR-139, open, blocks A8 and A9:** the S03 gate failed on `main` in W9 (recovery after a frozen Temporal took longer than 120 s). If the cause is in the workflow, the activities or the relay, §2, §9 and §15 must be checked against the fix.
+13. **SR-139, fixed (ae2273a), closes with a green hosted S03 gate:** the S03 gate failed on `main` in W9 (recovery after a frozen Temporal took longer than 120 s). The cause was the start of a worker in `apps/workers`, not the workflow, the activities or the relay, so §2, §9 and §15 stay as they are.
 14. A process that takes over the agent role can hold back single goals (§14). The monitor shows it; an operator has to stop the process.

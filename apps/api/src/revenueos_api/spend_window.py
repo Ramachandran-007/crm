@@ -1,9 +1,10 @@
 """Spend-window time zone (Q-87 (Q-13), S01-ratified §8.4; tzdata ruling §8.5).
 
 The Q-70 (Q-8) spend caps use calendar windows in the deployment's time zone (default ``Asia/Kolkata``,
-configured per deployment with ``REVENUEOS_SPEND_WINDOW_TZ``). Enforcement ships in S04, but the
-owner ruled (§8.5 "tzdata") that the process must **refuse to start** in every profile if the
-configured zone cannot be loaded. The startup guard (``profile_safety``, check
+configured per deployment with ``REVENUEOS_SPEND_WINDOW_TZ``). From S04 on, ``GoalStore``
+passes this name to ``revenueos_usage``, which calculates the windows; the activity worker must have
+the same value. The owner ruled (§8.5 "tzdata") that the process must **refuse to start** in every
+profile if the configured zone cannot be loaded. The startup guard (``profile_safety``, check
 ``spend_window_tz``) calls ``load_spend_window_zone`` exactly once.
 
 The loader is the contracts one (``revenueos_contracts.load_spend_window_zone``, contracts

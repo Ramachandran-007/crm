@@ -8,6 +8,7 @@ name, free loopback ports and random passwords. Every client has one of the fixe
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import secrets
 import subprocess
@@ -16,12 +17,15 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import Engine, create_engine, pool, text
-from temporalio.client import Client, WorkflowHandle
+from temporalio.client import Client, WorkflowHandle, WorkflowHistory
 from temporalio.runtime import Runtime, TelemetryConfig
+from temporalio.service import RPCError, RPCStatusCode
+from temporalio.testing import ActivityEnvironment
 from temporalio.worker import Worker
 
 from revenueos_contracts import (
@@ -29,10 +33,13 @@ from revenueos_contracts import (
     GOAL_STATE_QUERY,
     GOAL_TASK_QUEUE,
     GOAL_WORKFLOW_TYPE,
+    SPEND_WINDOW_TZ,
     ActorType,
     EventEnvelopeV1,
     GoalRef,
+    GoalTransitionInput,
     GoalWorkflowState,
+    SyntheticStepInput,
     envelope_row,
     goal_workflow_id,
 )
@@ -42,17 +49,26 @@ from revenueos_orchestrator.goal_workflow import GoalWorkflow
 from revenueos_persistence import new_id, tenant_transaction
 from revenueos_persistence.dsn import to_sqlalchemy_url
 from revenueos_persistence.goal_writes import change_status, write_event
+from revenueos_policy import load_release
 
 REPO = Path(__file__).resolve().parents[3]
 LOCAL = REPO / "infra" / "local"
 sys.path.append(str(LOCAL))
 from free_test_port import free_test_ports  # noqa: E402  (shared with the scripts; path set just above)
 TEST_DB = "revenueos_test"
-OWNER, APP = "revenueos_owner", "revenueos_app"
+OWNER, APP, AGENT = "revenueos_owner", "revenueos_app", "revenueos_agent"
+PASSWORDS = {OWNER: "REVENUEOS_OWNER_PASSWORD", APP: "REVENUEOS_APP_PASSWORD", AGENT: "REVENUEOS_AGENT_PASSWORD"}
+RELEASE = load_release()
+SPEC = {
+    "goal_type": "research_accounts", "target": {"industry": "electronics_manufacturing", "region": "Synthetic State"},
+    "success": {"qualified_accounts": 5, "verified_meetings": 0},
+}  # fmt: skip
 SECRETS = ("POSTGRES_SUPERUSER_PASSWORD", "REVENUEOS_OWNER_PASSWORD", "REVENUEOS_APP_PASSWORD", "REVENUEOS_RELAY_PASSWORD",
            "REVENUEOS_PURGE_PASSWORD", "REVENUEOS_MONITOR_PASSWORD", "REVENUEOS_AGENT_PASSWORD")  # fmt: skip
+S04_TABLES = ("agent_runs", "model_calls", "usage_settlements", "goal_plans", "tool_calls", "policy_decisions")
 # The server suggests to continue as new after so many events (its default is 4096), so that a test can get there.
 SUGGEST_AFTER = 200
+ENDED = (RPCStatusCode.NOT_FOUND, "workflow execution already completed")
 RUNTIME = Runtime(telemetry=TelemetryConfig(logging=None), worker_heartbeat_interval=None, disable_environment_info=True)
 
 
@@ -64,6 +80,10 @@ def clean_env() -> dict[str, str]:
 class NoFaults:
     def at(self, point: str, subject: uuid.UUID | None = None) -> None:
         pass
+
+
+def activities_of(engine: Engine, faults: Any = None, tz: str = SPEND_WINDOW_TZ) -> GoalActivities:
+    return GoalActivities(engine, faults or NoFaults(), release=RELEASE, tz=tz)
 
 
 class Stack:
@@ -88,6 +108,7 @@ class Stack:
         self.env_file.write_text("".join(f"{k}={v}\n" for k, v in lines.items()))
         # The data in a volume of this project, because the crash tests need it after a stop.
         self.volume = f"{self.project}_data"
+        self.started: set[str] = set()
         self.override.write_text(f"""
 services:
   temporal:
@@ -101,10 +122,17 @@ volumes:
 """)
         self.owner = create_engine(to_sqlalchemy_url(self.dsn(OWNER)), poolclass=pool.NullPool)
         self.app = create_engine(to_sqlalchemy_url(self.dsn(APP)), pool_size=5, max_overflow=0, pool_pre_ping=True)
+        self.agent = create_engine(to_sqlalchemy_url(self.dsn(AGENT)), pool_size=4, max_overflow=0, pool_pre_ping=True)
+
+    def wide_engine(self, size: int) -> Engine:
+        """For many transactions at once, with every connection open already. The caller disposes of it."""
+        wide = create_engine(to_sqlalchemy_url(self.dsn(APP)), pool_size=size, max_overflow=0)
+        for connection in [wide.connect() for _ in range(size)]:
+            connection.close()
+        return wide
 
     def dsn(self, role: str) -> str:
-        password = self.pw["REVENUEOS_OWNER_PASSWORD" if role == OWNER else "REVENUEOS_APP_PASSWORD"]
-        return f"postgresql://{role}:{password}@127.0.0.1:{self.port}/{TEST_DB}"
+        return f"postgresql://{role}:{self.pw[PASSWORDS[role]]}@127.0.0.1:{self.port}/{TEST_DB}"
 
     def compose(self, *args: str) -> str:
         files = [LOCAL / "docker-compose.yml", LOCAL / "docker-compose.gate.yml", self.override]
@@ -140,6 +168,7 @@ volumes:
     def down(self) -> None:
         self.owner.dispose()
         self.app.dispose()
+        self.agent.dispose()
         self.compose("down", "--remove-orphans")  # never --volumes: the compose file names the developer's own ones
         self.remove_volume()
         self.env_file.unlink(missing_ok=True)
@@ -161,18 +190,21 @@ volumes:
         with tenant_transaction(self.owner, tenant) as c:
             c.execute(text("UPDATE tenants SET status = :s WHERE id = :i"), {"i": tenant, "s": status})
 
-    def goal(self, tenant: uuid.UUID | None = None, *, deadline: str = "30 days", intent: str = "synthetic goal") -> GoalRef:
+    def goal(
+        self, tenant: uuid.UUID | None = None, *, deadline: str = "30 days", intent: str = "synthetic goal", limit: int = 50_000,
+        roles: list[str] | None = None,
+    ) -> GoalRef:
         """A goal in ``accepted`` with its ``goal.created``, as the API writes them. ``deadline`` counts from now."""
         goal = GoalRef(tenant_id=tenant or self.tenant(), goal_id=new_id())
         with tenant_transaction(self.app, goal.tenant_id) as c:
             c.execute(
                 text(
                     "INSERT INTO goals (id, tenant_id, status, goal_type, industry_pack, requested_by, original_intent,"
-                    " goal_spec, max_model_spend_minor, currency, deadline, policy_version) VALUES (:g, :t, 'accepted',"
-                    " 'research_accounts', 'b2b_technology_services@0.1.0', 'synthetic-1', :i, '{}', 1, 'INR',"
-                    " now() + CAST(:d AS interval), 'policy@0.0.0-s01')"
+                    " goal_spec, max_model_spend_minor, currency, deadline, policy_version, requested_roles) VALUES (:g, :t,"
+                    " 'accepted', 'research_accounts', 'b2b_technology_services@0.1.0', 'synthetic-1', :i, CAST(:s AS jsonb), :m,"
+                    " 'INR', now() + CAST(:d AS interval), 'policy@0.0.0-s01', :r)"
                 ),
-                {"g": goal.goal_id, "t": goal.tenant_id, "i": intent, "d": deadline},
+                {"g": goal.goal_id, "t": goal.tenant_id, "i": intent, "d": deadline, "s": json.dumps(SPEC), "m": limit, "r": roles},
             )
             payload = {"goal_type": "research_accounts", "industry_pack": "b2b_technology_services@0.1.0",
                        "status": "accepted", "outbound_enabled": False}  # fmt: skip
@@ -204,12 +236,23 @@ volumes:
             self._event(c, goal, event_type, row.row_version + 1, payload)
 
     def force(self, goal: GoalRef, status: str) -> None:
-        """A state that S03 code cannot reach. Written by the owner."""
+        """A state that this goal cannot reach by itself. Written by the owner."""
         with tenant_transaction(self.owner, goal.tenant_id) as c:
             c.execute(
                 text("UPDATE goals SET status = :s, interrupted_status = :i WHERE id = :g"),
                 {"s": status, "g": goal.goal_id, "i": "planning" if status in ("paused", "paused_budget", "blocked") else None},
             )
+
+    def quarantine(self, goal: GoalRef) -> None:
+        with tenant_transaction(self.owner, goal.tenant_id) as c:
+            sql = """UPDATE outbox_events SET quarantined_at = now(), quarantine_reason = 'rejected'
+                      WHERE aggregate_id = :g AND aggregate_version = 1"""
+            assert c.execute(text(sql), {"g": goal.goal_id}).rowcount == 1
+
+    def set_goal(self, goal: GoalRef, sql: str, **values: Any) -> None:
+        """What an operator or a moved clock would do. ``sql`` is the list after SET."""
+        with tenant_transaction(self.owner, goal.tenant_id) as c:
+            c.execute(text(f"UPDATE goals SET {sql} WHERE id = :g"), {"g": goal.goal_id, **values})
 
     # -- reading ---------------------------------------------------------------------------------
     def rows(self, goal: GoalRef, sql: str) -> list[Any]:
@@ -238,7 +281,7 @@ volumes:
     def image(self, goal: GoalRef) -> list[Any]:
         """Everything an effect could change (NOEFFECT of the security test list)."""
         tables = ("goals WHERE id", "goal_operations WHERE goal_id", "domain_events WHERE aggregate_id",
-                  "outbox_events WHERE aggregate_id", "audit_log WHERE goal_id")  # fmt: skip
+                  "outbox_events WHERE aggregate_id", "audit_log WHERE goal_id", *(f"{t} WHERE goal_id" for t in S04_TABLES))  # fmt: skip
         return [self.rows(goal, f"SELECT x::text FROM {t} = :g ORDER BY 1".replace(" WHERE", " x WHERE")) for t in tables]
 
     # -- Temporal --------------------------------------------------------------------------------
@@ -247,14 +290,26 @@ volumes:
 
     async def start(self, goal: GoalRef, *, workflow_id: str | None = None) -> WorkflowHandle[Any, Any]:
         """As the relay does it: signal with start."""
+        workflow_id = workflow_id or goal_workflow_id(goal.tenant_id, goal.goal_id)
+        self.started.add(workflow_id)
         return await (await self.client()).start_workflow(
             GOAL_WORKFLOW_TYPE,
             goal,
-            id=workflow_id or goal_workflow_id(goal.tenant_id, goal.goal_id),
+            id=workflow_id,
             task_queue=GOAL_TASK_QUEUE,
             start_signal=GOAL_CHANGED_SIGNAL,
             start_signal_args=[1],
         )
+
+    async def end_workflows(self) -> None:
+        """After each test: the workers of the next one must find no work of this one (review N29-1)."""
+        client = await self.client()
+        while self.started:
+            try:
+                await client.get_workflow_handle(self.started.pop()).terminate()
+            except RPCError as e:
+                if (e.status, e.message) != ENDED:
+                    raise
 
     @asynccontextmanager
     async def workers(
@@ -266,6 +321,7 @@ volumes:
 
     @asynccontextmanager
     async def workflow_worker(self, workflow: type = GoalWorkflow) -> AsyncIterator[None]:
+        """``workflow`` may also be that of S03 (``s03_workflow.py``)."""
         async with Worker(await self.client("revenueos-workflow-worker"), task_queue=GOAL_TASK_QUEUE, workflows=[workflow]):
             yield
 
@@ -273,7 +329,7 @@ volumes:
     async def activity_worker(
         self, *, engine: Engine | None = None, faults: Any = None, activities: list[Callable[..., Any]] | None = None
     ) -> AsyncIterator[None]:
-        real = GoalActivities(engine or self.app, faults or NoFaults()).all()
+        real = activities_of(engine or self.app, faults).all()
         with ThreadPoolExecutor(5) as threads:
             async with Worker(
                 await self.client("revenueos-activity-worker"),
@@ -286,6 +342,18 @@ volumes:
                 yield
 
 
+def run_activity(
+    stack: Stack, name: str, goal: GoalRef, *, workflow_id: str | None = None, faults: Any = None, engine: Engine | None = None,
+    tz: str = SPEND_WINDOW_TZ, **more: int,
+) -> Any:
+    """One activity inside the workflow of ``goal``. ``more``: ``row_version`` or ``step``."""
+    env = ActivityEnvironment()
+    info = ActivityEnvironment.default_info()
+    env.info = replace(info, workflow_id=workflow_id or goal_workflow_id(goal.tenant_id, goal.goal_id), activity_type=name)
+    argument = {"row_version": GoalTransitionInput, "step": SyntheticStepInput}[next(iter(more))] if more else GoalRef
+    return env.run(getattr(activities_of(engine or stack.app, faults, tz), name), argument(**goal.model_dump(), **more))
+
+
 async def until(condition: Callable[[], Any], seconds: float = 30) -> None:
     """``condition`` may return an awaitable."""
     for _ in range(int(seconds / 0.05)):
@@ -296,14 +364,38 @@ async def until(condition: Callable[[], Any], seconds: float = 30) -> None:
     raise AssertionError("condition not reached")
 
 
+async def signal_the_end(handle: WorkflowHandle[Any, Any], version: int) -> None:
+    """``goal_changed`` after a change that ends the goal. A read that was due anyway may have seen the change already, and then the
+    workflow has ended in the right way before the signal. Only this answer is accepted; the caller still checks the end."""
+    try:
+        await handle.signal(GOAL_CHANGED_SIGNAL, version)
+    except RPCError as e:
+        if (e.status, e.message) != ENDED:
+            raise
+
+
 async def state(handle: WorkflowHandle[Any, Any]) -> GoalWorkflowState:
     return await handle.query(GOAL_STATE_QUERY, result_type=GoalWorkflowState)
 
 
-async def scheduled(handle: WorkflowHandle[Any, Any]) -> list[str]:
-    """The names of the activities in the history of the handle's run, in order."""
+def names(history: WorkflowHistory) -> list[str]:
+    """The activities that a history asked for, in order."""
     return [
         e.activity_task_scheduled_event_attributes.activity_type.name
-        for e in (await handle.fetch_history()).events
+        for e in history.events
         if e.HasField("activity_task_scheduled_event_attributes")
     ]
+
+
+async def scheduled(handle: WorkflowHandle[Any, Any]) -> list[str]:
+    """The names of the activities in the history of the handle's run, in order."""
+    return names(await handle.fetch_history())
+
+
+async def chain(stack: Stack, handle: WorkflowHandle[Any, Any], run_id: str) -> list[WorkflowHistory]:
+    """The histories from ``run_id`` on: one goes on where the one before continued as new."""
+    client, found = await stack.client(), []
+    while run_id:
+        found.append(await client.get_workflow_handle(handle.id, run_id=run_id).fetch_history())
+        run_id = found[-1].events[-1].workflow_execution_continued_as_new_event_attributes.new_execution_run_id
+    return found

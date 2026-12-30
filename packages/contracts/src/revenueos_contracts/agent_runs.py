@@ -214,7 +214,8 @@ RUN_OUTCOMES: Mapping[GoalActivity, frozenset[RunOutcome]] = MappingProxyType(
                 _O.NOT_STARTED, _O.STOPPED, _O.OVERRUN, _O.UNKNOWN,
             }
         ),
-        GoalActivity.USE_RUN: _NOT_NOW | {_O.NOTHING_DUE, _O.USED, _O.TOOL_DUE, _O.REFUSED, _O.BLOCKED},
+        GoalActivity.USE_RUN: _NOT_NOW
+        | {_O.NOTHING_DUE, _O.USED, _O.TOOL_DUE, _O.REFUSED, _O.PAUSED_BUDGET, _O.BLOCKED},
         GoalActivity.RUN_TOOL: _NOT_NOW | {_O.NOTHING_DUE, _O.TOOL_DONE, _O.TOOL_DENIED},
     }
 )

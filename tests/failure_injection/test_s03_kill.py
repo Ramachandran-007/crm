@@ -3,6 +3,9 @@
 Real processes, real PostgreSQL and a real Temporal dev server (S03_WORKFLOW_DESIGN section 12.1). A kill is SIGKILL, by the
 process itself at a fixed point (profile ``test`` only) or from outside. Every test ends with the checks of ``Stage.close``.
 W7 (replay) is a test without a server and lies with the history files.
+
+Since S04 a goal has real work: a plan and two tasks, five calls of the mock in all. ``use_run`` takes the place of the three synthetic steps:
+its effects are the plan (``used:plan:1``) and the end of each task. The kills around a model call itself are in ``test_s04_kill.py``.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ import time
 from collections import Counter
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
+from pathlib import Path
 
 import httpx
 import pytest
@@ -22,16 +26,21 @@ from security._proc import RUN_ENV
 from security._relay import KILLED, Run
 from security._s02 import Commands, applied, command_body
 from security._s03 import (
-    ACTIVITY, CLEAN, FAULT, FINDINGS, MONITOR, MONITOR_LIMIT, OPEN, PARK, READ_INTERVAL, REFUSAL_WAIT, RELAY, S03_ENV, STEPS, TC, WORKFLOW,
-    Stage, findings, kinds, settle,
+    ACTIVITY, CLEAN, FAULT, FINDINGS, MONITOR, MONITOR_LIMIT, OPEN, PARK, READ_INTERVAL, REFUSAL_WAIT, RELAY, TC, USED, WORKFLOW, findings,
+    kinds, settle, work,
 )
+from security._s04_stage import AGENT, S04_ENV, AgentStage
 from security._scratch import TA, TB, scratch_cluster
 from security._temporal import Temporal, until
 
-pytestmark = [pytest.mark.security, pytest.mark.failure_injection, pytest.mark.requires_env(*S03_ENV, *RUN_ENV)]
-EFFECTS = ("start_planning", "synthetic_step", "fail_goal")
-KEY = {"start_planning": "planning:1", "synthetic_step": "step:1", "fail_goal": "failed:1"}
-SLOW = {FAULT: "synthetic_step_slow"}  # each step holds its transaction for 2 s, so there is time to act in between
+pytestmark = [pytest.mark.security, pytest.mark.failure_injection, pytest.mark.requires_env(*S04_ENV, *RUN_ENV)]
+EFFECTS = ("start_planning", "use_run", "fail_goal")
+KEY = {"start_planning": "planning:1", "use_run": USED[0], "fail_goal": "failed:1"}
+# what an attempt says that did it, and one that finds it done: ``use_run`` looks for an unused answer, and there is none any more
+SAYS = {"start_planning": ("applied", "repeated"), "use_run": ("used", "nothing_due"), "fail_goal": ("applied", "repeated")}
+USES = ["used", "tool_due", "used", "tool_due", "used"]  # the answers of ``use_run`` for a plan and two tasks with a tool each
+SLOW = {FAULT: "use_run_slow"}  # each of them holds its transaction for 2 s, so there is time to act in between
+EVENTS = ["goal.created", "goal.planning_started", "goal.plan_accepted"]
 LEASE = "REVENUEOS_RELAY_TEST_LEASE_MS"
 
 
@@ -39,8 +48,21 @@ def sec(n: int):
     return getattr(pytest.mark, f"S03_SEC_{n:02d}")
 
 
-def _first_step(stage: Stage, goal: str) -> None:
-    until(lambda: "step:1" in stage.ops(goal), 30, "the first step")
+def _first_step(stage: AgentStage, goal: str) -> None:
+    until(lambda: USED[0] in stage.ops(goal), 30, "the plan")
+
+
+def _uses(stage: AgentStage, goal: str) -> list[tuple[int, str]]:
+    """(attempts, answer) of every finished ``use_run`` of the newest run."""
+    return [(seen, answer["outcome"]) for name, _, seen, answer in stage.temporal.activities(stage.workflow(goal)) if name == "use_run" and answer]
+
+
+def _paid_once(stage: AgentStage, *goals: str) -> None:
+    """No call was made or paid twice."""
+    for goal in goals:
+        assert [(r[0], r[1], r[5]) for r in stage.calls(goal)] == [
+            (phase, 1, "measured") for phase in ("plan", "task:1:1", "task:1:2", "task:2:1", "task:2:2")], goal
+    assert len(stage.asked()) == 5 * len(goals)
 
 
 # ---------------------------------------------------------------------------
@@ -49,12 +71,12 @@ def _first_step(stage: Stage, goal: str) -> None:
 @sec(9)
 @pytest.mark.parametrize("moment", ["before_transaction", "before_commit", "after_commit"])
 @pytest.mark.parametrize("activity", EFFECTS)
-def test_w1_w3_a_killed_activity_has_one_effect(stage: Stage, activity: str, moment: str) -> None:
+def test_w1_w3_a_killed_activity_has_one_effect(stage: AgentStage, activity: str, moment: str) -> None:
     """W1 (no commit) and W3 (commit, no answer): the second attempt applies it, or finds its key."""
     [goal] = stage.goals_of(TA)
     if activity == "fail_goal":
         stage.set_goal(goal, deadline="-1 second")
-    stage.fleet(RELAY, WORKFLOW)
+    stage.fleet(RELAY, WORKFLOW, AGENT)
     doomed = stage.start(ACTIVITY, **{FAULT: f"{activity}_kill_{moment}"})
     assert stage.end(doomed).rc == KILLED
     committed = moment == "after_commit"
@@ -65,39 +87,41 @@ def test_w1_w3_a_killed_activity_has_one_effect(stage: Stage, activity: str, mom
         assert stage.ops(goal) == ["failed:1"] and stage.events(goal) == ["goal.created", "goal.failed"]
     else:
         stage.wait_planned(goal)
-        assert stage.ops(goal) == ["planning:1", *STEPS] and stage.events(goal) == ["goal.created", "goal.planning_started"]
+        assert stage.ops(goal) == work() and stage.events(goal) == EVENTS
+        _paid_once(stage, goal)
     stage.consistent()
     until(lambda: all(answer for *_, answer in stage.temporal.activities(stage.workflow(goal))), 60, "the answer of the second attempt")
     again = [(name, seen, answer["outcome"]) for name, _, seen, answer in stage.temporal.activities(stage.workflow(goal)) if seen > 1]
-    assert again == [(activity, 2, "repeated" if committed else "applied")]
+    assert again == [(activity, 2, SAYS[activity][committed])]
 
 
 # ---------------------------------------------------------------------------
 # W2, W4, W4b: the workflow worker, the server, the server with its data
 # ---------------------------------------------------------------------------
 @sec(54)
-def test_w2_a_new_workflow_worker_repeats_no_step(stage: Stage) -> None:
-    """W2: killed while the steps run. After the restart every step has attempt 1, and none was asked for twice."""
+def test_w2_a_new_workflow_worker_repeats_no_step(stage: AgentStage) -> None:
+    """W2: killed while the goal is worked on. After the restart every use of an answer has attempt 1, none was asked for twice, and no
+    call was made again."""
     [goal] = stage.goals_of(TA)
-    stage.fleet(RELAY, WORKFLOW)
+    stage.fleet(RELAY, WORKFLOW, AGENT)
     stage.start(ACTIVITY, **SLOW)
     _first_step(stage, goal)
     stage.end_all(WORKFLOW)
-    settle(3)  # the running step ends without a workflow worker
-    assert "step:3" not in stage.ops(goal), "the steps were over before the kill"
+    settle(3)  # what is running ends without a workflow worker
+    assert USED[2] not in stage.ops(goal), "the work was over before the kill"
     stage.start(WORKFLOW)
     stage.wait_planned(goal)
-    steps = [(a["step"], seen, answer["outcome"]) for name, a, seen, answer in stage.temporal.activities(stage.workflow(goal))
-             if name == "synthetic_step"]
-    assert steps == [(n, 1, "applied") for n in (1, 2, 3)]
+    until(lambda: len(_uses(stage, goal)) == len(USES), 20, "the answer of the last one")
+    assert _uses(stage, goal) == [(1, outcome) for outcome in USES] and stage.ops(goal) == work()
+    _paid_once(stage, goal)
     assert len(stage.temporal.runs(stage.workflow(goal))) == 1
     stage.consistent()
 
 
 @sec(53)
-def test_w4_the_server_comes_back_with_its_data(stage: Stage) -> None:
+def test_w4_the_server_comes_back_with_its_data(stage: AgentStage) -> None:
     [goal] = stage.goals_of(TA)
-    stage.fleet(RELAY, WORKFLOW)
+    stage.fleet(RELAY, WORKFLOW, AGENT)
     stage.start(ACTIVITY, **SLOW)
     _first_step(stage, goal)
     runs = stage.temporal.runs(stage.workflow(goal))
@@ -105,14 +129,16 @@ def test_w4_the_server_comes_back_with_its_data(stage: Stage) -> None:
         settle(3)
     stage.wait_planned(goal)
     assert stage.temporal.runs(stage.workflow(goal)) == runs and len(runs) == 1
+    assert stage.ops(goal) == work()
+    _paid_once(stage, goal)
     stage.consistent()
 
 
 @sec(40)
-def test_w4b_the_server_loses_everything(stage: Stage) -> None:
+def test_w4b_the_server_loses_everything(stage: AgentStage) -> None:
     """W4b: every open goal gets exactly one workflow from the monitor, and nothing that was done is done again."""
     goals = stage.goals_of(TA, TB, TA)
-    stage.fleet(RELAY, WORKFLOW)
+    stage.fleet(RELAY, WORKFLOW, AGENT)
     stage.start(ACTIVITY, **SLOW)
     for goal in goals:
         _first_step(stage, goal)
@@ -128,9 +154,11 @@ def test_w4b_the_server_loses_everything(stage: Stage) -> None:
     first = {i: r for i, (r, _, _) in stage.temporal.open_workflows().items()}
     stage.once(MONITOR, **{MONITOR_LIMIT: 10})
     assert {i: r for i, (r, _, _) in stage.temporal.open_workflows().items()} == first, "the next round started another one"
+    stage.calls_are_lost(*goals)
     stage.fleet()
     stage.wait_planned(*goals)
     assert all(stage.ops(g)[:len(before[g])] == before[g] for g in goals)
+    assert all([k.rsplit(":", 1)[0] for k in stage.ops(g)] == [k.rsplit(":", 1)[0] for k in work()] for g in goals), "something was done again"
     stage.consistent()
     until(stage.delivered)
     settle(1)
@@ -138,7 +166,7 @@ def test_w4b_the_server_loses_everything(stage: Stage) -> None:
 
 
 @sec(40)
-def test_w12_the_monitor_dies_between_describe_and_start(stage: Stage) -> None:
+def test_w12_the_monitor_dies_between_describe_and_start(stage: AgentStage) -> None:
     goals = stage.goals_of(TA, TB)
     stage.once(RELAY, rc=0)
     stage.lose_everything()
@@ -155,7 +183,7 @@ def test_w12_the_monitor_dies_between_describe_and_start(stage: Stage) -> None:
 @sec(35)
 @pytest.mark.parametrize(("point", "receipts", "signals"),
                          [("relay_kill_after_signal", 0, 2), ("consumer_kill_before_commit", 0, 2), ("relay_kill_after_deliver", 1, 1)])
-def test_w5_relay_killed_between_the_parts(stage: Stage, point: str, receipts: int, signals: int) -> None:
+def test_w5_relay_killed_between_the_parts(stage: AgentStage, point: str, receipts: int, signals: int) -> None:
     [goal] = stage.goals_of(TA)
     assert stage.once(RELAY, **{FAULT: point}).rc == KILLED
     assert sum(stage.inbox().values()) == receipts and not stage.delivered()
@@ -167,7 +195,7 @@ def test_w5_relay_killed_between_the_parts(stage: Stage, point: str, receipts: i
     assert stage.temporal.runs(stage.workflow(goal)) == runs and len(runs) == 1
     seen = [e for e in stage.temporal.history(stage.workflow(goal)) if e.HasField("workflow_execution_signaled_event_attributes")]
     assert len(seen) == signals
-    stage.fleet(WORKFLOW, ACTIVITY)
+    stage.fleet(WORKFLOW, ACTIVITY, AGENT)
     stage.wait_planned(goal)
     stage.consistent()
 
@@ -178,63 +206,125 @@ def test_w5_relay_killed_between_the_parts(stage: Stage, point: str, receipts: i
 @sec(26)
 @sec(13)
 @pytest.mark.parametrize("command", ["pause", "cancel"])
-def test_w6_a_committed_command_stops_the_next_effect(stage: Stage, command: str) -> None:
-    """W6: no relay runs, so no signal arrives. The command waits for the running step, and no step comes after it. The lost
-    resume is found by the periodic read (5 s here, one hour by default)."""
+def test_w6_a_committed_command_stops_the_next_effect(stage: AgentStage, command: str) -> None:
+    """W6: no relay runs, so no signal arrives. The command waits for the running effect (the decision about the tool of task 1), and the
+    tool does not run after it. The lost resume is found by the periodic read (5 s here, one hour by default)."""
     [goal] = stage.goals_of(TA)
     stage.once(RELAY, rc=0)
+    stage.start(AGENT)
     stage.start(WORKFLOW, **{READ_INTERVAL: 5000})
     stage.start(ACTIVITY, **SLOW)
     _first_step(stage, goal)
+    until(lambda: stage.temporal.running(stage.workflow(goal)) == [("use_run", 1)], 20, "the decision about the tool")
     with stage.api() as cast:
-        applied(cast.own.send(goal, command_body(command, 2)), status="paused" if command == "pause" else "cancelled", version=3)
+        applied(cast.own.send(goal, command_body(command, 3)), status="paused" if command == "pause" else "cancelled", version=4)
         done = stage.ops(goal)
-        assert "step:3" not in done, "the steps were over before the command"
+        assert done == work()[:3], "more than the plan was done before the command"
         settle(8)
-        assert stage.ops(goal) == done and stage.state(goal)[1] == 3
-        late = stage.db.sql(f"SELECT o.operation_key FROM goal_operations o JOIN domain_events d ON d.aggregate_id = o.goal_id "
-                            f"AND d.aggregate_version = 3 WHERE o.goal_id = '{goal}' AND o.created_at > d.occurred_at + interval '2.5 seconds'")
-        assert late == [], "an operation began after the command"
-        refused = [answer["outcome"] for name, _, _, answer in stage.temporal.activities(stage.workflow(goal)) if name == "synthetic_step"]
-        assert refused == ["applied"] * (len(refused) - 1) + ["stale"], refused
+        assert stage.ops(goal) == done and stage.state(goal)[1] == 4
+        assert stage.db.one(f"SELECT count(*) FROM tool_calls WHERE goal_id = '{goal}'") == "0", "the tool ran after the command"
+        assert [r[0] for r in stage.calls(goal)] == ["plan", "task:1:1"], "a call was reserved after the command"
+        assert _uses(stage, goal) == [(1, "used"), (1, "tool_due")]
+        refused = [answer["outcome"] for name, _, _, answer in stage.temporal.activities(stage.workflow(goal)) if name == "run_tool"]
+        assert refused == ["stale"], refused  # design 5.3 step 5; the gateway has recorded why
+        assert stage.db.sql(f"SELECT decision_phase, decision, reason FROM policy_decisions WHERE goal_id = '{goal}' ORDER BY decision_phase") == [
+            ["pre_dispatch", "deny", "goal_not_active"], ["request", "allow", ""]]
         if command == "cancel":
             assert stage.temporal.status(stage.workflow(goal)) == "COMPLETED"
         else:
-            applied(cast.own.send(goal, command_body("resume", 3)), status="planning", version=4)
-            stage.wait_planned(goal, timeout=30)
-            assert stage.ops(goal) == ["planning:1", *STEPS]
+            applied(cast.own.send(goal, command_body("resume", 4)), status="running", version=5)
+            stage.wait_planned(goal, timeout=40)
+            assert stage.ops(goal) == work()
     stage.consistent()
 
 
 @sec(13)
-def test_a_late_attempt_finds_the_key(stage: Stage) -> None:
-    """Two activity workers. One attempt sleeps 12 s before its transaction, longer than start-to-close, so the server asks
-    for a second one, which is applied first. The answer of the late attempt is lost, so a trigger of the test counts who tried:
-    it fires before the key is compared, and its row stays only if that transaction commits."""
-    stage.db.sql("CREATE TABLE public.qa_tries (key text); CREATE FUNCTION public.qa_note() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER "
-                 "SET search_path = pg_catalog AS $$ BEGIN INSERT INTO public.qa_tries VALUES (NEW.operation_key); RETURN NEW; END $$; "
+@pytest.mark.parametrize("activity", ["start_planning", "use_run"])
+def test_a_late_attempt_finds_it_done(stage: AgentStage, activity: str) -> None:
+    """Two activity workers. One attempt sleeps 12 s before its transaction, longer than start-to-close, so the server asks for a second
+    one, which is applied first. The answer of the late attempt is lost, so a trigger of the test counts who tried: it fires before the key
+    is compared, and it counts with sequences, which a transaction that is rolled back does not turn back. ``start_planning`` tries its key
+    again and finds it. ``use_run`` looks for an answer that nobody has used, so it never tries a key twice."""
+    counter = {key: "public.qa_" + key.replace(":", "_") for key in work()}
+    stage.db.sql(" ".join(f"CREATE SEQUENCE {name};" for name in counter.values())
+                 + "CREATE FUNCTION public.qa_note() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$ "
+                 "BEGIN PERFORM nextval(('public.qa_' || translate(NEW.operation_key, ':', '_'))::regclass); RETURN NEW; END $$; "
                  "CREATE TRIGGER qa_note BEFORE INSERT ON goal_operations FOR EACH ROW EXECUTE FUNCTION public.qa_note();")
     [goal] = stage.goals_of(TA)
-    stage.fleet(RELAY, WORKFLOW)
-    held = stage.start(ACTIVITY, **{FAULT: "synthetic_step_hold_before_transaction"})
-    until(lambda: stage.temporal.runs(stage.workflow(goal)) and stage.temporal.running(stage.workflow(goal)) == [("synthetic_step", 1)],
+    stage.fleet(RELAY, WORKFLOW, AGENT)
+    held = stage.start(ACTIVITY, **{FAULT: f"{activity}_hold_before_transaction"})
+    until(lambda: stage.temporal.runs(stage.workflow(goal)) and stage.temporal.running(stage.workflow(goal)) == [(activity, 1)],
           30, "the held attempt")
+    since = time.monotonic()
     stage.start(ACTIVITY)
     stage.wait_planned(goal)
-    tries = "SELECT count(*) FROM public.qa_tries WHERE key = 'step:1'"
-    until(lambda: stage.db.one(tries) == "2", 20, "the held attempt has reached its transaction, and committed")
+    settle(max(0, since + 14 - time.monotonic()))  # the held attempt has reached its transaction
     assert stage.end(held, how="stop").rc == 0
-    assert stage.ops(goal) == ["planning:1", *STEPS]
-    first = next((seen, answer["outcome"]) for name, _, seen, answer in stage.temporal.activities(stage.workflow(goal)) if name == "synthetic_step")
-    assert first == (2, "applied")
+    tries = {key: int(stage.db.one(f"SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM {name}")) for key, name in counter.items()}
+    assert tries == dict.fromkeys(work(), 1) | ({"planning:1": 2} if activity == "start_planning" else {}), tries
+    assert stage.ops(goal) == work()
+    first = next((seen, answer["outcome"]) for name, _, seen, answer in stage.temporal.activities(stage.workflow(goal)) if name == activity)
+    assert first == (2, SAYS[activity][False])
+    _paid_once(stage, goal)
     stage.consistent()
+
+
+# ---------------------------------------------------------------------------
+# The upgrade: goals that the workflow of S03 has begun
+# ---------------------------------------------------------------------------
+STEPS = ["step:1", "step:2", "step:3"]
+# The workflow worker as S03 delivered it: the same process with the frozen copy of its workflow.
+OF_S03 = {"change": "import s03_workflow; m.GoalWorkflow = s03_workflow.GoalWorkflow",
+          "PYTHONPATH": Path(__file__).parents[2] / "packages/orchestrator/tests", READ_INTERVAL: 5000}
+
+
+@sec(13)
+@pytest.mark.parametrize("left", ["idle", "in-a-step", "paused"])
+def test_a_goal_that_s03_has_begun_goes_on_after_the_upgrade(stage: AgentStage, left: str) -> None:
+    """The workflow worker of S03 is killed and the new one starts: with all three steps done, during the second one, or with the goal
+    paused. The same run goes on. It ends what S03 had begun, repeats none of it, and then makes the plan and does the tasks."""
+    [goal] = stage.goals_of(TA)
+    stage.fleet(RELAY, AGENT)
+    stage.start(WORKFLOW, **OF_S03)
+    slow = stage.start(ACTIVITY, **({} if left == "idle" else {FAULT: "synthetic_step_slow"}))
+    until(lambda: (STEPS[2] if left == "idle" else STEPS[0]) in stage.ops(goal), 40, "the steps of S03")
+    paused = 0
+    if left == "paused":
+        with stage.api() as cast:
+            applied(cast.own.send(goal, command_body("pause", 2)), status="paused", version=3)
+        paused = 2
+    stage.end_all(WORKFLOW)
+    settle(3)
+    before, [run] = stage.ops(goal), stage.temporal.runs(stage.workflow(goal))
+    assert before == ["planning:1", *STEPS[:len(before) - 1]] and (len(before) == 4) == (left == "idle"), before
+    assert stage.calls(goal) == [] and stage.asked() == [], "this was not the workflow of S03"
+    stage.end(slow, how="stop")
+    stage.fleet(WORKFLOW, ACTIVITY, **{READ_INTERVAL: 5000})
+    if left == "paused":
+        settle(7)
+        assert stage.ops(goal) == before and stage.state(goal) == ("paused", 3) and stage.calls(goal) == []
+        with stage.api() as cast:
+            applied(cast.own.send(goal, command_body("resume", 3)), status="planning", version=4)
+    stage.wait_planned(goal)
+    # an idle turn or a paused one was over when S04 came; a turn in the middle of the steps is ended as it was begun
+    steps = before[1:] if left == "paused" else STEPS
+    assert stage.ops(goal) == ["planning:1", *steps, f"plan_accepted:{2 + paused}", *USED]
+    assert stage.events(goal) == [*EVENTS[:2], *["goal.paused", "goal.resumed"][:paused], EVENTS[2]]
+    assert stage.state(goal) == ("running", 3 + paused) and stage.temporal.runs(stage.workflow(goal)) == [run]
+    asked = Counter(a["step"] for name, a, _, answer in stage.temporal.activities(stage.workflow(goal))
+                    if name == "synthetic_step" and answer and answer["outcome"] == "applied")
+    assert asked == Counter(int(s[-1]) for s in steps), asked
+    _paid_once(stage, goal)
+    stage.consistent()
+    stage.match()
 
 
 # ---------------------------------------------------------------------------
 # S03-SEC-27, -28: somebody else resets, cancels or terminates the workflow
 # ---------------------------------------------------------------------------
 @sec(27)
-def test_a_reset_repeats_no_effect(stage: Stage) -> None:
+def test_a_reset_repeats_no_effect(stage: AgentStage) -> None:
+    """The new run reads the goal, finds no open call and nothing that is due. It knows this from the database, not from its history."""
     [goal] = stage.goals_of(TA)
     stage.fleet()
     stage.wait_planned(goal)
@@ -245,17 +335,19 @@ def test_a_reset_repeats_no_effect(stage: Stage) -> None:
         stage.temporal.forged = True
         stage.temporal.cli("workflow", "reset", "--workflow-id", identifier, "--type", "FirstWorkflowTask", "--reason", "sec-s03")
         until(lambda: len(stage.temporal.runs(identifier)) == 2 and
-              sum(answer is not None and name == "synthetic_step" for name, _, _, answer in stage.temporal.activities(identifier)) == 3, 60)
-        outcomes = Counter(answer["outcome"] for name, _, _, answer in stage.temporal.activities(identifier) if name != "read_goal")
-        assert set(outcomes) == {"repeated"} and outcomes["repeated"] >= 3
+              any(answer is not None and name == "reserve_run" for name, _, _, answer in stage.temporal.activities(identifier)), 60)
+        settle(3)
+        outcomes = {(name, answer["outcome"]) for name, _, _, answer in stage.temporal.activities(identifier) if name != "read_goal"}
+        assert outcomes == {("settle_run", "nothing_open"), ("reserve_run", "nothing_due")}, outcomes
+    _paid_once(stage, goal)
     stage.match()
 
 
 @sec(28)
 @pytest.mark.parametrize("how", ["cancel", "terminate"])
-def test_an_outside_stop_loses_no_goal(stage: Stage, how: str) -> None:
+def test_an_outside_stop_loses_no_goal(stage: AgentStage, how: str) -> None:
     [goal] = stage.goals_of(TA)
-    stage.fleet(RELAY, WORKFLOW)
+    stage.fleet(RELAY, WORKFLOW, AGENT)
     stage.start(ACTIVITY, **SLOW)
     _first_step(stage, goal)
     identifier = stage.workflow(goal)
@@ -266,7 +358,8 @@ def test_an_outside_stop_loses_no_goal(stage: Stage, how: str) -> None:
     assert ("missing_workflow", goal) in findings(report)
     assert stage.temporal.status(identifier) == "RUNNING" and len(stage.temporal.runs(identifier)) == 2
     stage.wait_planned(goal)
-    assert stage.ops(goal) == ["planning:1", *STEPS] and stage.state(goal) == ("planning", 2)
+    assert stage.ops(goal) == work() and stage.state(goal) == ("running", 3)
+    _paid_once(stage, goal)
     stage.consistent()
 
 
@@ -275,10 +368,10 @@ def test_an_outside_stop_loses_no_goal(stage: Stage, how: str) -> None:
 # ---------------------------------------------------------------------------
 @sec(32)
 @pytest.mark.parametrize("what", ["frozen", "killed", "database"])
-def test_w9_an_outage_quarantines_nothing(stage: Stage, what: str) -> None:
+def test_w9_an_outage_quarantines_nothing(stage: AgentStage, what: str) -> None:
     """W9 (SR-103). With waits of 1 s, eight counted attempts would take 8 s (killed) or 40 s (frozen, 4 s per call)."""
     waits = {"REVENUEOS_RELAY_BACKOFF_BASE_S": 1, "REVENUEOS_RELAY_BACKOFF_CAP_S": 1}
-    stage.fleet(WORKFLOW, ACTIVITY)
+    stage.fleet(WORKFLOW, ACTIVITY, AGENT)
     with stage.api() as cast:
         goals = [stage.goal(cast, t) for t in (TA, TB, TA)]
         if what == "database":  # away before a claim: the events become due during the second outage
@@ -306,6 +399,7 @@ def test_w9_an_outage_quarantines_nothing(stage: Stage, what: str) -> None:
         pauses = [r["wait_ms"] for r in stage.records(RELAY) if r["event"] == event]
         assert len(pauses) >= 3 and pauses == sorted(pauses) and all(1000 <= p <= 60_000 for p in pauses), pauses
         stage.wait_planned(*goals, timeout=120)
+        _paid_once(stage, *goals)
     until(stage.delivered, 90)
     # a claimed batch that loses the database is in ``test_the_database_lost_during_a_delivery_costs_one_attempt``
     assert {e.attempts for e in stage.queue().values()} == {1}, "an outage used up an attempt"
@@ -327,13 +421,13 @@ w.Worker.__init__ = held
 
 
 @sec(32)
-@pytest.mark.parametrize(("worker", "what", "seconds"), [(ACTIVITY, "frozen", 40), (WORKFLOW, "killed", 20)])
-def test_w9_an_outage_while_a_worker_starts(stage: Stage, worker: str, what: str, seconds: int) -> None:
+@pytest.mark.parametrize(("worker", "what", "seconds"), [(ACTIVITY, "frozen", 40), (WORKFLOW, "killed", 20), (AGENT, "frozen", 40), (AGENT, "killed", 20)])
+def test_w9_an_outage_while_a_worker_starts(stage: AgentStage, worker: str, what: str, seconds: int) -> None:
     """The server goes away after the worker has connected and before its first question is answered. The SDK gives up after 30 s
     (frozen) or about 10 s (killed) and ends its worker; the process must wait and go on by itself."""
     [goal] = stage.goals_of(TA)
     stage.once(RELAY, rc=0)
-    stage.start(WORKFLOW if worker == ACTIVITY else ACTIVITY)
+    stage.fleet(*{WORKFLOW, ACTIVITY, AGENT} - {worker})
     starting = stage.start(worker, change=HELD_START)
     starting.wait_for('"held"')
     with stage.temporal.stopped(what):
@@ -349,33 +443,44 @@ def test_w9_an_outage_while_a_worker_starts(stage: Stage, worker: str, what: str
 # ---------------------------------------------------------------------------
 # W8, W11: everything, with 50 goals in 3 tenants
 # ---------------------------------------------------------------------------
-def _steps_ran_once(stage: Stage, lost: dict[str, set[str]]) -> int:
-    """Design section 12.1 for the steps of all goals: in one run each step is finished once, it was applied once in all, and
-    ``repeated`` is only the answer to a second attempt or to a later run. ``lost``: goal -> its keys when Temporal lost its
-    histories. Returns the number of finished steps that were seen."""
+def _answers_used_once(stage: AgentStage, lost: dict[str, set[str]]) -> int:
+    """Design section 12.1 for the work on all goals: each phase of a goal was used once and paid once, no tool ran twice, and
+    the histories do not tell of more uses than there are keys. ``lost``: goal -> its keys when Temporal lost its histories. Returns the
+    number of uses that were seen in a history."""
+    twice = stage.db.sql(
+        "SELECT goal_id, regexp_replace(operation_key, ':[0-9]+$', '') FROM goal_operations WHERE operation_key ~ '^used:' GROUP BY 1, 2 "
+        "HAVING count(*) > 1 UNION ALL SELECT goal_id, phase FROM usage_settlements WHERE outcome IN ('measured', 'overrun') GROUP BY 1, 2 HAVING "
+        "count(*) > 1 "
+        "UNION ALL SELECT goal_id, phase FROM tool_calls GROUP BY 1, 2 HAVING count(*) > 1")
+    assert twice == [], f"used, paid or done twice: {twice[:5]}"
     seen = 0
     for goal in {g for (g,) in stage.db.sql("SELECT DISTINCT goal_id FROM goal_operations")}:
-        identifier, done = stage.workflow(goal), {k for k in lost.get(goal, set()) if k in STEPS}
-        for run in stage.temporal.runs(identifier):
-            finished = set()
-            for name, argument, attempts, answer in stage.temporal.activities(identifier, run):
-                if name != "synthetic_step" or answer is None or answer["outcome"] not in ("applied", "repeated"):
-                    continue
-                step = f"step:{argument['step']}"
-                assert step not in finished, f"{goal}: {step} was asked for again after it had finished"
-                assert (answer["outcome"] == "repeated") >= (step in done), f"{goal}: {step} was applied twice"
-                assert answer["outcome"] == "applied" or step in done or attempts > 1, f"{goal}: {step} repeated at its first attempt"
-                finished.add(step)
-                seen += 1
-            done |= finished
+        identifier = stage.workflow(goal)
+        used = sum(name == "use_run" and answer is not None and answer["outcome"] == "used" for run in stage.temporal.runs(identifier)
+                   for name, _, _, answer in stage.temporal.activities(identifier, run))
+        before = sum(k in USED for k in lost.get(goal, set()))
+        assert used <= sum(k.startswith("used:") for k in stage.ops(goal)) - before, f"{goal}: an answer was used twice"
+        seen += used
     return seen
 
 
-def _command(stage: Stage, cast, rng: random.Random, goals: list[str]) -> None:
+def _only_lost_calls(stage: AgentStage) -> str:
+    """Empty when the monitor finds nothing but ``model_calls_lost``, and that exactly as the database has it: this test kills the agent worker
+    during calls again and again, and 10 lost calls of one customer or 20 of all are an alert. Else what it said."""
+    run = stage.once(MONITOR, **{MONITOR_LIMIT: 2000})
+    lost = {tenant: int(n) for tenant, n in stage.db.sql("SELECT tenant_id, count(*) FROM usage_settlements WHERE outcome = 'unknown' GROUP BY 1")}
+    want = {(t, n) for t, n in lost.items() if n >= 10} | ({("", sum(lost.values()))} if sum(lost.values()) >= 20 else set())
+    got = {(r.get("tenant_id", ""), r["count"]) for r in run.records if r.get("finding") == "model_calls_lost"}
+    good = kinds(run) <= {"model_calls_lost"} and got == want and run.rc == (FINDINGS if want else CLEAN)
+    return "" if good else f"rc {run.rc}, lost calls {lost}, findings {findings(run)}"
+
+
+def _command(stage: AgentStage, cast, rng: random.Random, goals: list[str]) -> None:
     """One command of a person on a random goal, at the version that the database has now. It may lose against the workflow."""
     goal = rng.choice(goals)
     status, version = stage.state(goal)
-    command = {"paused": "resume", "accepted": "pause", "planning": rng.choice(["pause", "pause", "cancel"])}.get(status)
+    stops = rng.choice(["pause", "pause", "cancel"])
+    command = {"paused": "resume", "accepted": "pause", "planning": stops, "running": stops}.get(status)
     if command:
         own = Commands(cast.url, cast.token("business_owner", tenant=stage.tenant_of(goal)))
         assert own.send(goal, command_body(command, version)).status_code in (200, 409)
@@ -383,10 +488,10 @@ def _command(stage: Stage, cast, rng: random.Random, goals: list[str]) -> None:
 
 @sec(53)
 @sec(37)
-def test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated(stage: Stage) -> None:
+def test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated(stage: AgentStage) -> None:
     """The exit line of S03: all kills of this file one after the other, then five times all processes at once at a random point,
-    while people pause, resume and cancel. "All processes" are the API (with a command under way), the relay, both workers and the
-    monitor. At the end the monitor finds nothing, and no finished step has run again."""
+    while people pause, resume and cancel. "All processes" are the API (with a command under way), the relay, the three workers and
+    the monitor. At the end the monitor finds only the calls that were lost, and no finished work was done or paid again."""
     rng = random.Random(20261226)
     fast = {REFUSAL_WAIT: 1000, PARK: 2000, READ_INTERVAL: 10_000, LEASE: 5000}
     kills = [(ACTIVITY, f"{a}_kill_{m}") for a in EFFECTS for m in ("before_transaction", "before_commit", "after_commit")]
@@ -404,7 +509,7 @@ def test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated(stage: Stage) -> None:
             goals.extend(made)
             return made
 
-        for name in (RELAY, WORKFLOW, ACTIVITY):
+        for name in (RELAY, WORKFLOW, ACTIVITY, AGENT):
             restart(name)
         for name, point in kills:
             restart(name, **{FAULT: point})
@@ -431,7 +536,8 @@ def test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated(stage: Stage) -> None:
         stage.once(MONITOR, **{MONITOR_LIMIT: 1000})
     for _ in range(5):  # W11
         with stage.api() as cast, ThreadPoolExecutor(1) as person:
-            for name in (RELAY, WORKFLOW, ACTIVITY):
+            stage.calls_are_lost(*goals)
+            for name in (RELAY, WORKFLOW, ACTIVITY, AGENT):
                 restart(name)
             stage.start(MONITOR, **{MONITOR_LIMIT: 1000})
             new(3)
@@ -442,24 +548,29 @@ def test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated(stage: Stage) -> None:
             os.kill(cast.pid, signal.SIGKILL)
             stage.end_all()
             assert last.exception(60) is None or isinstance(last.exception(), httpx.TransportError), last.exception()
-    for name in (RELAY, WORKFLOW, ACTIVITY):
+    stage.calls_are_lost(*goals)
+    for name in (RELAY, WORKFLOW, ACTIVITY, AGENT):
         restart(name)
     with stage.api() as cast:
         new(50 - len(goals))
         assert len(goals) == 50 and {stage.tenant_of(g) for g in goals} == {str(t) for t in (TA, TB, TC)}
-        until(lambda: stage.delivered() and all(stage.state(g)[0] != "accepted" for g in goals) and
-              stage.once(MONITOR, **{MONITOR_LIMIT: 2000}).rc == CLEAN, 240, "the monitor finds nothing")
-    until(lambda: all(stage.planned(g) for g in goals if stage.state(g)[0] == "planning"), 60, "all steps")
+        said = ["not asked yet"]
+        end = time.monotonic() + 240
+        while said[-1]:
+            assert time.monotonic() < end, said[-1]
+            said.append(_only_lost_calls(stage) if stage.delivered() and all(stage.state(g)[0] != "accepted" for g in goals) else "not delivered")
+        print("lost calls by customer:", stage.db.sql("SELECT tenant_id, count(*) FROM usage_settlements WHERE outcome = 'unknown' GROUP BY 1"))
+    until(lambda: all(stage.planned(g) for g in goals if stage.state(g)[0] in ("planning", "running")), 120, "all the work")
     stage.match()
     stage.consistent()
     stage.inbox_is_exact()
     states = Counter(stage.state(g)[0] for g in goals)
-    assert set(states) <= {*OPEN, "cancelled", "failed"} and states["planning"] >= 20 and states["failed"] >= 3, states
+    assert set(states) <= {*OPEN, "cancelled", "failed"} and states["running"] >= 20 and states["failed"] >= 3, states
     # D-60: the version is the cursor. ``consistent`` compares it with the events 1 ... n of each goal.
     assert stage.db.one("SELECT count(*) FROM goals g WHERE row_version = (SELECT max(aggregate_version) FROM domain_events d "
                         "WHERE d.aggregate_id = g.id)") == "50"
     assert sum(run.rc == KILLED for _, run in stage.runs) >= len(kills) + 20
-    assert _steps_ran_once(stage, lost) >= 60
+    assert _answers_used_once(stage, lost) >= 60
     settle(1)
     # List section 7 rule 9: the output itself is evidence, so it is printed (``-rA`` puts it into the log of the gate). ``Run``
     # refuses a text with a password, a connection string, a token or the marker; ``once`` returns one, the operator's is checked here.
@@ -477,22 +588,25 @@ def test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated(stage: Stage) -> None:
 # ---------------------------------------------------------------------------
 def _w10() -> None:
     with scratch_cluster("w10") as scratch:
-        stage = Stage(scratch, scratch.new().make_empty_head().name, Temporal(scratch))
+        stage = AgentStage(scratch, scratch.new().make_empty_head().name, Temporal(scratch))
         try:
             [goal] = stage.goals_of(TA)
             identifier = stage.workflow(goal)
             stage.once(RELAY, rc=0)
             stage.start(WORKFLOW, **{PARK: 30_000})
+            stage.start(AGENT)
             stage.start(ACTIVITY, **SLOW)
             _first_step(stage, goal)
             scratch.ok("pg-kill")
             until(lambda: stage.temporal.state(identifier)["parked"], 420, "parked")
             failed = [(name, seen) for name, _, seen, answer in stage.temporal.activities(identifier) if answer is None and seen]
-            assert failed == [("synthetic_step", 10)], failed
+            # a call has one attempt and its settlement three; neither parks the workflow. One other activity used up its ten.
+            assert [seen for name, seen in failed if name not in ("call_model", "settle_run")] == [10], failed
+            assert set(failed) <= {("call_model", 1), ("settle_run", 3), failed[-1]}, failed
             scratch.ok("pg-start")
-            assert stage.state(goal) == ("planning", 2)
-            stage.wait_planned(goal, timeout=120)
-            assert stage.ops(goal) == ["planning:1", *STEPS] and stage.events(goal) == ["goal.created", "goal.planning_started"]
+            assert stage.state(goal) == ("running", 3)
+            stage.wait_planned(goal, timeout=300)  # a call that was under way when the server went counts as lost after 150 s
+            assert [k.rsplit(":", 1)[0] for k in stage.ops(goal)] == [k.rsplit(":", 1)[0] for k in work()] and stage.events(goal) == EVENTS
             assert len(stage.temporal.runs(identifier)) == 1 and not stage.temporal.state(identifier)["parked"]
             stage.once(RELAY, rc=0)
             stage.consistent()

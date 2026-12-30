@@ -19,7 +19,7 @@
     },
     "reason_code": {
       "enum": [
-        "spend_cap_reached",
+        "budget_not_available",
         "cost_overrun"
       ],
       "title": "Reason Code",

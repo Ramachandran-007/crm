@@ -1,4 +1,4 @@
-"""The four activities on a real PostgreSQL: first what they must refuse (design 4.2, 12.2)."""
+"""The activities of S03 on a real PostgreSQL: first what they must refuse (S03 design 4.2, 12.2). S04: test_model_activities_db.py."""
 
 from __future__ import annotations
 
@@ -9,44 +9,30 @@ import uuid
 from typing import Any
 
 import pytest
-from orchestrator_testkit import NoFaults, Stack
+from orchestrator_testkit import S04_TABLES, NoFaults, Stack, run_activity
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from temporalio.exceptions import ApplicationError
-from temporalio.testing import ActivityEnvironment
 
 from revenueos_contracts import (
     GOAL_TRANSITIONS,
     GoalRef,
     GoalStatus,
-    GoalTransitionInput,
     Snapshot,
-    SyntheticStepInput,
     goal_workflow_id,
 )
-from revenueos_orchestrator.activities import GoalActivities
 from revenueos_persistence import new_id, tenant_transaction
 
 STEP, PLAN, FAIL = "synthetic_step", "start_planning", "fail_goal"
 EFFECTS = (STEP, PLAN, FAIL)
-D65 = pytest.mark.xfail(strict=True, reason="D-65: deadline also from running and blocked; A8")
 
 
 def run(
     stack: Stack, name: str, goal: GoalRef, number: int = 1, *, workflow_id: str | None = None, faults: Any = None
 ) -> Snapshot:
     """One activity inside the workflow of ``goal``. ``number`` is the step or the row version."""
-    env = ActivityEnvironment()
-    env.info = ActivityEnvironment.default_info()
-    fields = {**env.info.__dict__, "workflow_id": workflow_id or goal_workflow_id(goal.tenant_id, goal.goal_id)}
-    env.info = type(env.info)(**fields)
-    ids = {"tenant_id": goal.tenant_id, "goal_id": goal.goal_id}
-    argument: GoalRef = goal
-    if name == STEP:
-        argument = SyntheticStepInput(**ids, step=number)
-    elif name != "read_goal":
-        argument = GoalTransitionInput(**ids, row_version=number)
-    answer: Snapshot = env.run(getattr(GoalActivities(stack.app, faults or NoFaults()), name), argument)
+    more = {} if name == "read_goal" else {"step" if name == STEP else "row_version": number}
+    answer: Snapshot = run_activity(stack, name, goal, workflow_id=workflow_id, faults=faults, **more)
     return answer
 
 
@@ -78,7 +64,7 @@ def test_another_tenants_goal_looks_like_no_goal(stack: Stack, name: str) -> Non
     crossed = GoalRef(tenant_id=stack.tenant(), goal_id=goal.goal_id)
     unknown = GoalRef(tenant_id=goal.tenant_id, goal_id=new_id())
     assert run(stack, name, crossed) == run(stack, name, unknown) == Snapshot(outcome="goal_not_found")
-    assert stack.image(goal) == before and stack.image(crossed) == stack.image(unknown) == [[], [], [], [], []]
+    assert stack.image(goal) == before and stack.image(crossed) == stack.image(unknown) == [[]] * (5 + len(S04_TABLES))
 
 
 @pytest.mark.parametrize("name", EFFECTS)
@@ -106,13 +92,13 @@ def test_planning_starts_only_from_accepted(stack: Stack, status: str) -> None:
     assert stack.image(goal) == before
 
 
-@pytest.mark.parametrize("status", [pytest.param(s, marks=D65) if s in ("running", "blocked") else s for s in GoalStatus])
-def test_the_deadline_fails_only_the_three_states_of_the_ruling(stack: Stack, status: str) -> None:
-    """D-56. The other states that the transition table allows belong to later stages."""
+@pytest.mark.parametrize("status", list(GoalStatus))
+def test_the_deadline_fails_only_the_five_states_of_the_rulings(stack: Stack, status: str) -> None:
+    """D-56 and D-65. Never ``paused_budget``, and ``awaiting_approval`` belongs to a later stage."""
     goal = in_state(stack, status, deadline="-1 second")
     before = stack.image(goal)
     answer = run(stack, FAIL, goal)
-    if status in ("accepted", "planning", "paused"):
+    if status in ("accepted", "planning", "paused", "running", "blocked"):
         assert GoalStatus.FAILED in GOAL_TRANSITIONS[GoalStatus(status)]
         assert (answer.outcome, answer.status, answer.row_version) == ("applied", "failed", 2)
         assert stack.events(goal) == ["1:goal.created", "2:goal.failed"]
@@ -188,12 +174,12 @@ def test_start_planning_once(stack: Stack) -> None:
 
 def test_a_step_leaves_only_its_key_and_digest(stack: Stack) -> None:
     goal = in_state(stack, "planning")
-    goals, _, *events = stack.image(goal)
+    goals, _, *others = stack.image(goal)
     assert [run(stack, STEP, goal, n).outcome for n in (1, 1, 2, 3, 3)] == ["applied", "repeated", "applied", "applied", "repeated"]
     rows = stack.rows(goal, "SELECT operation_key, result_digest FROM goal_operations WHERE goal_id = :g ORDER BY 1")
     assert rows == [(f"step:{n}", hashlib.sha256(f"{goal.goal_id}:{n}".encode()).hexdigest()) for n in (1, 2, 3)]
-    after_goals, _, *after_events = stack.image(goal)
-    assert (after_goals, after_events) == (goals, events)
+    after_goals, _, *after_others = stack.image(goal)
+    assert (after_goals, after_others) == (goals, others)
 
 
 @pytest.mark.parametrize("name", EFFECTS)
@@ -249,3 +235,33 @@ def test_the_fault_points_are_called_in_order(stack: Stack, name: str) -> None:
         ("kill_before_transaction", 0), ("hold_before_transaction", 0), ("slow", 0), ("kill_before_commit", 0),
         ("kill_after_commit", 1),
     ]  # fmt: skip
+
+
+# ---- the locks of S04 (S04 design sections 9.3 and 9.4) -------------------------------------------------
+
+
+@pytest.mark.parametrize("name", EFFECTS)
+def test_a_held_goal_is_not_started_but_ends_at_its_deadline(stack: Stack, name: str) -> None:
+    goal = in_state(stack, "planning" if name == STEP else "accepted", deadline="-1 second")
+    stack.quarantine(goal)
+    before = stack.image(goal)
+    if name == FAIL:
+        assert run(stack, name, goal).outcome == "applied"
+    else:
+        assert run(stack, name, goal).outcome == "held" and stack.image(goal) == before
+
+
+@pytest.mark.parametrize("name", EFFECTS)
+def test_an_effect_waits_for_a_suspension_and_then_does_nothing(stack: Stack, name: str) -> None:
+    """SR-122: before S04 the tenant was read without a lock."""
+    goal = in_state(stack, "planning" if name == STEP else "accepted", deadline="-1 second")
+    before = stack.image(goal)
+    answers: list[Snapshot] = []
+    effect = threading.Thread(target=lambda: answers.append(run(stack, name, goal)))
+    with tenant_transaction(stack.owner, goal.tenant_id) as c:
+        c.execute(text("UPDATE tenants SET status = 'suspended' WHERE id = :t"), {"t": goal.tenant_id})
+        effect.start()
+        effect.join(1)
+        assert effect.is_alive()
+    effect.join()
+    assert answers[0].outcome == "tenant_not_active" and stack.image(goal) == before

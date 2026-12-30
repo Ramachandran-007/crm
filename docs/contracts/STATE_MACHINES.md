@@ -46,10 +46,10 @@ stateDiagram-v2
     planning --> cancelled
 
     running --> awaiting_approval: action needs approval
-    planning --> paused_budget: spend cap reached (Q-70 (Q-8))
+    planning --> paused_budget: no budget available (Q-70 (Q-8))
 
     running --> paused: pause / kill switch
-    running --> paused_budget: spend cap reached (Q-70 (Q-8))
+    running --> paused_budget: no budget available (Q-70 (Q-8))
     running --> blocked: policy / compliance block
     running --> completed: explicit success predicate met
     running --> failed: deadline passed (system)
@@ -172,7 +172,7 @@ command and no person:
 | `accepted`, `planning`, `paused`, and from 0.6.0 `running`, `blocked` (D-65) → `failed` | `goal.failed` | `deadline_passed`, judged on database time |
 | `planning → running` (0.6.0) | `goal.plan_accepted` | `plan_accepted` |
 | `planning`, `running` → `blocked` (0.6.0) | `goal.blocked` | `clarification_needed`, `plan_not_usable`, `model_not_available`, `context_too_large`, `task_not_done` |
-| `planning`, `running` → `paused_budget` (0.6.0) | `goal.budget_paused` | `spend_cap_reached`, `cost_overrun` |
+| `planning`, `running` → `paused_budget` (0.6.0) | `goal.budget_paused` | `budget_not_available`, `cost_overrun` |
 | `paused_budget → cancelled` (0.6.0) | `goal.budget_expired` | `budget_pause_expired`, 7 × 24 h on database time |
 
 - All of these events need `actor_type = system`, `actor_id = goal-workflow` and a `causation_id`: the goal event

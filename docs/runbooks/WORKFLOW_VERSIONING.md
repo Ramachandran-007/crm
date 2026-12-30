@@ -34,7 +34,7 @@ else:
 3. Record a new history that takes the new way (section 3).
 4. Run the replay test. Old and new histories must pass.
 
-**Why the rule for names:** the SDK notes the name of each patch in the history, in the search attribute `TemporalChangeVersion`. `tests/ci/check_history_files.py` accepts this one attribute, and only with names of this form that it finds in a `workflow.patched("…")` of the orchestrator's code. Any other name or search attribute is a finding. Do not remove the attribute from the file by hand.
+**Why the rule for names:** the SDK notes the name of each patch in the history, in the search attribute `TemporalChangeVersion`. `tests/ci/check_history_files.py` accepts this one attribute, and only with names of this form that it finds in a `workflow.patched("…")` of the orchestrator's code. One change is an exception: S04 asks at every turn with a name that has the number of the turn in it, `s04-plan-1`, `s04-plan-2` and so on, up to four digits. These names are accepted as long as the code has the call that puts them together. Any other name, search attribute or marker is a finding. Do not remove the attribute from the file by hand.
 
 ## 3. Record and replay histories
 
@@ -119,12 +119,14 @@ Old code must not meet a history that newer code has written. So the open workfl
 
 ### Migration 0004
 
-It can be taken back only while no S03 work is in the database. If one step was done or one new kind of event was written, the command refuses and changes nothing. **Do not delete rows to make it work.** Then 0004 stays, and you go forward.
+If the database is already at 0005 (S04), first go back to 0004 as in `docs/runbooks/S04_LOCAL_UPGRADE.md`, "Going back".
+
+Migration 0004 can be taken back only while no S03 work is in the database. If one step was done or one new kind of event was written, the command refuses and changes nothing. **Do not delete rows to make it work.** Then 0004 stays, and you go forward.
 
 1. Stop everything: the API, and Ctrl-C in the terminal of `make worker` (UNVERIFIED).
 2. Run (UNVERIFIED on the local stack; the step itself is tested on throwaway stacks):
    ```bash
-   infra/local/run-with-env.sh --stack local --db dev --dsns migration .venv/bin/revenueos-migrate downgrade 0003
+   infra/local/run-with-env.sh --stack local check-folder && infra/local/run-with-env.sh --stack local --db dev --dsns migration .venv/bin/revenueos-migrate downgrade 0003
    infra/local/run-with-env.sh --stack local --db dev --dsns migration .venv/bin/revenueos-migrate current
    ```
 3. The role `revenueos_monitor` stays, and so does the closed right to write large objects. Neither harms S02.

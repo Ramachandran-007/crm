@@ -46,7 +46,9 @@ def ERR(resp: httpx.Response, status: int, code: str) -> dict:  # noqa: N802 - n
         assert resp.headers.get("www-authenticate", "").startswith("Bearer"), "401 without WWW-Authenticate: Bearer"
     if status in (429, 503):
         ra = resp.headers.get("retry-after", "")
-        assert ra.isdigit() and 1 <= int(ra) <= 300, f"Retry-After {ra!r}"
+        # Q-87: for a used-up spend window it is the time until the window ends, at most a month
+        most = 31 * 86_400 if code == "spend_cap_reached" else 300
+        assert ra.isdigit() and 1 <= int(ra) <= most, f"Retry-After {ra!r}"
     return data
 
 

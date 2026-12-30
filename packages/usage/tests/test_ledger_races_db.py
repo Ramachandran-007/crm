@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from conftest import Clock
 from sqlalchemy import exc, text
+from test_check_budget_db import check as check_plan
 from usage_testkit import EST, NOON, Stack, day_of, month_of, reserve_on, together
 
 from revenueos_contracts import (
@@ -148,7 +149,7 @@ def test_a_claim_and_a_settlement_at_once_exactly_one_wins(stack: Stack) -> None
     assert stack.day(tenant) == stack.ledger(tenant) == seen["claimed"] * EST
 
 
-@pytest.mark.parametrize("step", ["reserve", "settle"])
+@pytest.mark.parametrize("step", ["reserve", "settle", "check_budget"])
 def test_the_month_is_not_touched_while_the_day_is_waited_for(stack: Stack, step: str) -> None:
     """The lock order. Whoever waits for a day while it holds the month stops all tenants."""
     goal, other = stack.goal(), stack.goal()
@@ -156,7 +157,7 @@ def test_the_month_is_not_touched_while_the_day_is_waited_for(stack: Stack, step
         stack.reserve(goal)
         stack.claim(goal)
         stack.finish(goal)
-    stack.set_counters(goal.tenant_id, day=0 if step == "reserve" else EST)
+    stack.set_counters(goal.tenant_id, day=EST if step == "settle" else 0)
     waits = text("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()")
 
     def during() -> Any:
@@ -173,11 +174,13 @@ def test_the_month_is_not_touched_while_the_day_is_waited_for(stack: Stack, step
 
     def waiting() -> Any:
         time.sleep(0.2)
+        if step == "check_budget":
+            return check_plan(stack, goal)
         return stack.reserve(goal) if step == "reserve" else stack.settle(goal)
 
     free, done = together([during, waiting])
     assert free == 1
-    assert isinstance(done, Reserved if step == "reserve" else Settlement)
+    assert isinstance(done, {"reserve": Reserved, "settle": Settlement, "check_budget": type(None)}[step]), done
 
 
 def test_a_random_mix_ends_with_counters_equal_to_the_ledger(stack: Stack, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -215,9 +218,9 @@ def test_a_random_mix_ends_with_counters_equal_to_the_ledger(stack: Stack, monke
             goal = dice.choice(goals)
             steps: list[Callable[[], Any]] = [
                 partial(stack.reserve, goal, dice.choice(phases), dice.choice([EST, 100])),
-                partial(agent, goal, dice), partial(stack.settle, goal), partial(rolled_back, goal),
+                partial(agent, goal, dice), partial(stack.settle, goal), partial(rolled_back, goal), partial(check_plan, stack, goal),
             ]  # fmt: skip
-            step = dice.choices(steps, (3, 4, 1, 1))[0]
+            step = dice.choices(steps, (3, 4, 1, 1, 1))[0]
             try:
                 answer = step()
             except exc.DBAPIError as e:

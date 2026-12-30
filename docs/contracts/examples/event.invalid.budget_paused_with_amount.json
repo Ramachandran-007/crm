@@ -16,7 +16,7 @@
     "goal_id": "3f1c2a7e-5b8d-4e2f-9a61-0c4d8e7b1a01",
     "from_status": "running",
     "to_status": "paused_budget",
-    "reason_code": "spend_cap_reached",
+    "reason_code": "budget_not_available",
     "limit_kind": "global_month",
     "used_minor": 2500000
   }

@@ -294,6 +294,8 @@ exist. The constant `EVENT_SCHEMA_ID = "revenueos.event.v1"` remains as the enve
   Python values, and do not call `model_validate`: that skips size, nesting, duplicate keys and the task rules.
 - **Two times.** The agent process reads the answer before it stores it. `use_run` reads the stored bytes
   again and then calls `check_plan_limits(plan, remaining_minor=…, seconds_left=…)`. The second result counts.
+  There the money is judged last, under the locks of the ledger: a good plan that costs more than is left pauses
+  the goal (`paused_budget`) and is no unusable answer (design §5.5).
 - **No field holds free text.** What the server sets (tenant, budget, timeout, tier, rights) is not a field;
   sending it refuses the whole answer (`schema`).
 - **Codes,** in the order of the checks: `too_large`, `too_deep`, `not_json`, `duplicate_key`, `number_form`,
@@ -301,7 +303,8 @@ exist. The constant `EVENT_SCHEMA_ID = "revenueos.event.v1"` remains as the enve
   `budget_exceeds_goal`, `deadline_too_short`. Only the code may be stored or logged, never the answer.
 - `model_calls.refusal_code` has three more values, for calls without an answer to refuse:
   `context_too_large`, `model_error`, `model_timeout` (`CallFailureCode`).
-- **Started calls per phase:** at most `MAX_CALLS_PER_PHASE` (5), whatever came of them. `reserve` enforces it.
+- **Started calls per phase:** at most `MAX_CALLS_PER_PHASE` (5) since the goal last entered its
+  state, whatever came of them. `reserve` enforces it.
 - **Timeout of a task** = `max_calls` × `MODEL_CALL_LIMIT_SECONDS` (150 s). `plan_chain_seconds` is the longest
   chain of these. It does not include waiting for a worker or a second attempt.
 - `isinstance(answer, PlanAnswerV1)`, `StepAnswerV1` and `ToolRequestV1` work: they are unions of models.
@@ -396,6 +399,9 @@ new event types, a `goal.failed` from `running` or `blocked`, and a `goal.resume
 - **System events:** `goal.plan_accepted`, `goal.blocked`, `goal.budget_paused`, `goal.budget_expired`, with nine new
   `SystemReasonCode` values. `goal.failed` also from `running` and `blocked` (D-65). The event page shows them
   with `GoalSystemChangeEventDataV1`.
+- **`goal.budget_paused` has the reason `budget_not_available`**, not `spend_cap_reached` as in the first commit of 0.6.0,
+  which was never on `main`: it must also be true when the rest of the budget is not known (SR-146). The refused
+  resume uses the same word. The error code `spend_cap_reached` (429 for a new goal) is unchanged.
 - **Resume from `paused_budget` (D-63):** new optional argument `budget_remaining_minor` of `decide_goal_command`
   and the refusal reason `budget_not_available`. Without the argument nothing changes.
 - `SnapshotOutcome` has `held`: an event of the goal is quarantined (D-59).

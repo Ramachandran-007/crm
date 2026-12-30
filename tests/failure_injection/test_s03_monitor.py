@@ -16,12 +16,13 @@ from security._proc import RUN_ENV
 from security._relay import APP_DSN_ENV, RELAY_DSN_ENV
 from security._s02 import applied, command_body
 from security._s03 import (
-    CLEAN, FINDINGS, MONITOR, MONITOR_DSN_ENV, MONITOR_LIMIT, RELAY, S03_ENV, TC, UNCHECKED, WORKFLOW, Stage, findings,
+    CLEAN, FINDINGS, MONITOR, MONITOR_DSN_ENV, MONITOR_LIMIT, RELAY, TC, UNCHECKED, WORKFLOW, findings,
 )
+from security._s04_stage import S04_ENV, AgentStage
 from security._scratch import TA, TB
 from security._temporal import goal_ref, until
 
-pytestmark = [pytest.mark.security, pytest.mark.failure_injection, pytest.mark.requires_env(*S03_ENV, *RUN_ENV)]
+pytestmark = [pytest.mark.security, pytest.mark.failure_injection, pytest.mark.requires_env(*S04_ENV, *RUN_ENV)]
 READS_AND_START = {"get_system_info", "list_workflow_executions", "describe_workflow_execution", "start_workflow_execution"}
 
 
@@ -29,12 +30,12 @@ def sec(n: int):
     return getattr(pytest.mark, f"S03_SEC_{n:02d}")
 
 
-def _age(stage: Stage, *goals: str, minutes: int = 10) -> None:
+def _age(stage: AgentStage, *goals: str, minutes: int = 10) -> None:
     for goal in goals:
         stage.db.sql(f"UPDATE goals SET created_at = created_at - interval '{minutes} minutes' WHERE id = '{goal}';")
 
 
-def _delivered_goals(stage: Stage, *tenants) -> list[str]:
+def _delivered_goals(stage: AgentStage, *tenants) -> list[str]:
     """Goals whose first event is delivered. No worker runs, so each has an open workflow that does nothing."""
     goals = stage.goals_of(*tenants)
     stage.once(RELAY, rc=CLEAN)
@@ -42,7 +43,7 @@ def _delivered_goals(stage: Stage, *tenants) -> list[str]:
 
 
 @sec(8)
-def test_the_monitor_holds_its_own_string_only(stage: Stage) -> None:
+def test_the_monitor_holds_its_own_string_only(stage: AgentStage) -> None:
     stage.goals_of(TA)
     for extra in ({MONITOR_DSN_ENV: stage.dsn["app"]}, {MONITOR_DSN_ENV: stage.dsn["relay"]}, {APP_DSN_ENV: stage.dsn["app"]},
                   {RELAY_DSN_ENV: stage.dsn["relay"]}, {APP_DSN_ENV: stage.dsn["app"], RELAY_DSN_ENV: stage.dsn["relay"]}):
@@ -54,7 +55,7 @@ def test_the_monitor_holds_its_own_string_only(stage: Stage) -> None:
 
 
 @sec(36)
-def test_a_goal_with_a_quarantined_event_is_not_started(stage: Stage) -> None:
+def test_a_goal_with_a_quarantined_event_is_not_started(stage: AgentStage) -> None:
     """D-59: the monitor reports the event and starts no workflow, however old the goal is."""
     goal, = stage.goals_of(TA)
     event = stage.event_of(goal)
@@ -68,7 +69,7 @@ def test_a_goal_with_a_quarantined_event_is_not_started(stage: Stage) -> None:
 @sec(39)
 @sec(42)
 @sec(43)
-def test_every_finding_once_and_only_reads_and_starts(stage: Stage, tmp_path: Path) -> None:
+def test_every_finding_once_and_only_reads_and_starts(stage: AgentStage, tmp_path: Path) -> None:
     """Rows 39 and 42: one cause for each finding, and nothing else is reported. Row 43: every call to Temporal is recorded; the
     database is the same afterwards."""
     db, temporal = stage.db, stage.temporal
@@ -132,7 +133,7 @@ def test_every_finding_once_and_only_reads_and_starts(stage: Stage, tmp_path: Pa
 
 
 @sec(39)
-def test_exit_codes(stage: Stage) -> None:
+def test_exit_codes(stage: AgentStage) -> None:
     """No finding: 0. A finding: 4. The database or Temporal away: 1, also after a finding was reported."""
     goal, = _delivered_goals(stage, TA)
     assert findings(stage.once(MONITOR, rc=CLEAN)) == Counter()
@@ -154,7 +155,7 @@ def test_exit_codes(stage: Stage) -> None:
 
 @sec(41)
 @pytest.mark.parametrize(("kind", "queue"), [("QaOther", "goal_control"), ("GoalWorkflow", "qa_other")], ids=["type", "queue"])
-def test_a_foreign_workflow_under_a_goals_id(stage: Stage, kind: str, queue: str) -> None:
+def test_a_foreign_workflow_under_a_goals_id(stage: AgentStage, kind: str, queue: str) -> None:
     """N3-27: the relay's signal succeeds although no code of ours runs, so only the monitor can see it. It ends and starts nothing."""
     with stage.api() as cast:
         goal = stage.goal(cast)
@@ -178,7 +179,7 @@ def test_a_foreign_workflow_under_a_goals_id(stage: Stage, kind: str, queue: str
 
 
 @sec(67)
-def test_a_workflow_that_stands_still_is_reported(stage: Stage) -> None:
+def test_a_workflow_that_stands_still_is_reported(stage: AgentStage) -> None:
     """SR-129: (c) healthy, then (a) a worker with another definition, then (b) no worker."""
     goal, = stage.goals_of(TA)
     stage.fleet()
@@ -199,7 +200,7 @@ def test_a_workflow_that_stands_still_is_reported(stage: Stage) -> None:
 
 
 @sec(67)
-def test_an_input_that_cannot_be_decoded_is_reported(stage: Stage) -> None:
+def test_an_input_that_cannot_be_decoded_is_reported(stage: AgentStage) -> None:
     """SR-130, case (d): somebody else was faster and started ``GoalWorkflow`` under the ID of a real goal, with an input that is no
     goal. It has no effect and is reported; once it is terminated (runbook), the monitor starts the right one."""
     goal, = stage.goals_of(TA)

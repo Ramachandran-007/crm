@@ -33,7 +33,7 @@ NEW_EVENTS = {
     "goal.plan_accepted": {("planning", "running", "plan_accepted")},
     "goal.blocked": {(a, "blocked", r) for a in ("planning", "running") for r in (
         "clarification_needed", "plan_not_usable", "model_not_available", "context_too_large", "task_not_done")},
-    "goal.budget_paused": {(a, "paused_budget", r) for a in ("planning", "running") for r in ("spend_cap_reached", "cost_overrun")},
+    "goal.budget_paused": {(a, "paused_budget", r) for a in ("planning", "running") for r in ("budget_not_available", "cost_overrun")},
     "goal.budget_expired": {("paused_budget", "cancelled", "budget_pause_expired")},
 }
 

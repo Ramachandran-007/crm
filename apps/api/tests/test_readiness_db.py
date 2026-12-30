@@ -41,15 +41,15 @@ SET = "UPDATE alembic_version SET version_num = '{}'"
     ("sql", "reason"),
     [
         (SET.format("0003_s02_events"), "schema_revision"),  # the API is deployed before the migration
+        (SET.format("0004"), "schema_revision"),  # no counters, no requested_roles
         (SET.format("0006"), "schema_revision"),  # a schema this code does not know
-        (SET.format("0004x"), "schema_revision"),
         (SET.format("0005x"), "schema_revision"),
         (SET.format(""), "schema_revision"),
         ("DELETE FROM alembic_version", "schema_revision"),
         ("INSERT INTO alembic_version (version_num) VALUES ('0003_s02_events')", "schema_revision"),  # two heads
         ("REVOKE SELECT ON alembic_version FROM revenueos_app", "schema_unreadable"),
     ],
-    ids=["older", "newer", "similar to 0004", "similar to 0005", "blank", "none", "two", "no right to read it"],
+    ids=["much older", "older", "newer", "similar", "blank", "none", "two", "no right to read it"],
 )
 def test_another_schema_revision_is_not_ready(api: Api, owner, sql: str, reason: str) -> None:
     assert api.http.get("/health/ready").status_code == 200
@@ -64,8 +64,7 @@ def test_another_schema_revision_is_not_ready(api: Api, owner, sql: str, reason:
 
 
 def test_ready_again_after_the_migration(api: Api, owner) -> None:
-    owner(SET.format("0003_s02_events"))
+    owner(SET.format("0004"))
     assert api.http.get("/health/ready").status_code == 503
-    for revision in ("0004", "0005"):  # before and after migration 0005
-        owner(SET.format(revision))
-        assert api.http.get("/health/ready").json() == {"status": "ready"}, revision
+    owner(SET.format("0005"))
+    assert api.http.get("/health/ready").json() == {"status": "ready"}

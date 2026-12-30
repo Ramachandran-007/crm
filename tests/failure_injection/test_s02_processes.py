@@ -417,11 +417,11 @@ def test_corrupt_stored_status(bench: Bench, status: str) -> None:
 def test_a_wrong_api_clock_changes_no_paused_budget_exit(bench: Bench, tmp_path: Path, days: int) -> None:
     """S02-SEC-32 (NEG-21, NEG-22): the API's clock is 30 days wrong. The refusal of day 1 and of day 7, the cancels at 1 and at
     8 days, and every stored time follow the database. Judged by the API's clock, one of the two refusals would differ."""
-    ages = {"1 day": "paused_budget_resume_unavailable", "7 days": "auto_cancel_due", "8 days": "auto_cancel_due"}
+    ages = {"1 day": "budget_not_available", "7 days": "auto_cancel_due", "8 days": "auto_cancel_due"}
     with bench.api() as cast:
         goals = {age: cast.goal("a") for age in ages}
     for age, goal in goals.items():
-        bench.db.sql(f"UPDATE goals SET status = 'paused_budget', interrupted_status = 'running', "
+        bench.db.sql(f"UPDATE goals SET status = 'paused_budget', interrupted_status = 'running', max_model_spend_minor = 409, "
                      f"status_entered_at = now() - interval '{age}' WHERE id = '{goal}';")
     (tmp_path / "sitecustomize.py").write_text(CLOCK.format(shift=days * 86400), encoding="utf-8")
     with bench.api(PYTHONPATH=tmp_path) as cast:

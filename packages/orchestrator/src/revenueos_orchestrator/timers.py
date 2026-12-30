@@ -16,7 +16,7 @@ __all__ = ["GoalTimers", "current_timers", "set_timers"]
 @dataclass(frozen=True)
 class GoalTimers:
     read_interval_ms: int = 3_600_000  # the workflow reads the goal at least this often
-    park_ms: int = 300_000  # after the last attempt of an activity
+    park_ms: int = 300_000  # after the last attempt of an activity, or a model call that nobody began
 
     def __post_init__(self) -> None:
         if self.read_interval_ms < 1 or self.park_ms < 1:

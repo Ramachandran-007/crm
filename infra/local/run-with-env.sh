@@ -4,6 +4,7 @@
 #   infra/local/run-with-env.sh [--stack local|gate] [--db dev|test] [--profile local|test]
 #                               [--dsns LIST] [--] COMMAND [ARGS...]
 #   infra/local/run-with-env.sh [--stack local|gate] compose [DOCKER COMPOSE ARGS...]
+#   infra/local/run-with-env.sh [--stack local|gate] check-folder
 #
 # Database URLs, named by ROLE, never by environment: three from S01 (S01-ratified §8.2), two from
 # S02 (S02-ratified §5, D-27), one from S03 (S03-ratified §2, D-53) and one from S04 (S04-ratified §2.1, D-61):
@@ -53,6 +54,15 @@
 #                  named volume revenueos_local_pgdata.
 #          gate  = project revenueos-gate, + docker-compose.gate.yml (tmpfs data, connection
 #                  logging H-SEC-10), host port REVENUEOS_GATE_PG_PORT (default 25433).
+#
+# Two copies of the repository on one machine have the same project name, so `make up` or `make down` in the second copy
+# would replace or remove the containers of the first. `compose` therefore refuses on the LOCAL stack, before it changes
+# anything, if a container of the project was started from another folder. Only the subcommands of READS go through
+# unchecked. `check-folder` makes the same check and nothing else, for a command that reaches the database without `compose`:
+# every target of the Makefile that writes to a database begins with it, and so do the operator steps before a migration and the
+# rotation of the passwords (stack-folder.sh).
+# To let this folder take the stack over, name the other one, for that one command:
+#   REVENUEOS_REPLACE_STACK_OF=/the/other/copy/infra/local make up
 set -euo pipefail
 
 die() { echo "run-with-env: $*" >&2; exit 2; }
@@ -240,9 +250,28 @@ if ((want_s04op)); then
   export REVENUEOS_AGENT_PASSWORD="${cfg[REVENUEOS_AGENT_PASSWORD]}" REVENUEOS_OPERATOR_DB="$target_db"
 fi
 
+# Subcommands of docker compose that neither create, change nor remove a container. Anything else is checked, also one that is
+# new or that this loop does not recognise.
+READS=" config events exec images logs ls port ps stats top version "
+only_reads() { # $@ = the arguments of docker compose
+  local sub=""
+  while (($#)); do
+    case "$1" in --profile) shift; (($#)) || break ;; --profile=*) ;; *) sub="$1"; break ;; esac
+    shift
+  done
+  [[ -n "$sub" && "$READS" == *" $sub "* ]]
+}
+. infra/local/stack-folder.sh
+
+if [[ "$1" == check-folder ]]; then
+  (($# == 1)) || die "check-folder takes no arguments"
+  [[ "$stack" != local ]] || refuse_the_stack_of_another_folder run-with-env "$project" "$ROOT/infra/local"
+  exit 0
+fi
 if [[ "$1" == compose ]]; then
   shift
   command -v docker >/dev/null || die "docker not found (prerequisite: Docker Engine + Compose v2)"
+  [[ "$stack" != local ]] || only_reads "$@" || refuse_the_stack_of_another_folder run-with-env "$project" "$ROOT/infra/local"
   exec docker compose "${compose_files[@]}" --env-file "$ENV_FILE" "$@"
 fi
 exec "$@"

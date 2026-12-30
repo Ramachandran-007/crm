@@ -327,6 +327,8 @@ RECEIPT_CONSTRAINTS: dict[str, str] = {
 # ---- the spend counters of S04: one row per calendar window, whatever the zone (Q-87) --------
 # The app role's own startup check and ``catalog_differences`` read them.
 WINDOW_INDEXES: dict[str, str] = {
+    "spend_days_pkey": "CREATE UNIQUE INDEX spend_days_pkey ON public.spend_days USING btree (tenant_id, window_start)",
+    "spend_months_pkey": "CREATE UNIQUE INDEX spend_months_pkey ON public.spend_months USING btree (window_start)",
     "spend_days_one_zone": (
         "CREATE UNIQUE INDEX spend_days_one_zone ON public.spend_days USING btree (tenant_id, "
         "date_trunc('day'::text, ((window_start AT TIME ZONE 'UTC'::text) + '13:45:00'::interval)))"
@@ -404,7 +406,7 @@ _CONSTRAINTS_SQL = text(
     UNION ALL
     SELECT c.relname::text, pg_get_indexdef(i.indexrelid), i.indisvalid
       FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
-     WHERE i.indrelid IN (to_regclass('public.spend_days'), to_regclass('public.spend_months')) AND NOT i.indisprimary
+     WHERE i.indrelid IN (to_regclass('public.spend_days'), to_regclass('public.spend_months'))
     """
 )
 _ATTRIBUTES_SQL = text(
@@ -483,6 +485,13 @@ def _constraint_differences(live: _Live, reviewed: dict[str, str]) -> list[str]:
     return out
 
 
+def _window_index_differences(live: _Live) -> list[str]:
+    """The reviewed indexes of ``spend_days`` and ``spend_months``, the primary keys among them, and any other one.
+    An index is told from a constraint by its definition: only ``pg_get_indexdef`` starts with CREATE."""
+    extra = {n: d for n, (d, _) in live.constraints.items() if d.startswith("CREATE ") and n not in WINDOW_INDEXES}
+    return _constraint_differences(live, WINDOW_INDEXES) + [f"unexpected index: {n} {extra[n]}" for n in sorted(extra)]
+
+
 def _attribute_differences(role: str, row: Sequence[Any] | None) -> list[str]:
     if row is None:
         return [f"missing role: {role}"]
@@ -508,7 +517,7 @@ def attribute_differences(conn: Connection, role: str) -> list[str]:
 def _catalog_differences(live: _Live, purge_granted: bool) -> list[str]:
     out = _diff("grant", _wanted_grants(purge_granted), live.grants)
     out += _diff("policy", policies(), live.policies)
-    out += _constraint_differences(live, RECEIPT_CONSTRAINTS | WINDOW_INDEXES)
+    out += _constraint_differences(live, RECEIPT_CONSTRAINTS) + _window_index_differences(live)
     out += _diff("EXECUTE grant", frozenset(), live.functions)
     for role in ROLE_ATTRIBUTES:
         out += _attribute_differences(role, live.roles[role])
@@ -527,7 +536,7 @@ def catalog_differences(conn: Connection, *, purge_granted: bool) -> list[str]:
 def role_differences(conn: Connection, role: str, *, purge_granted: bool = True) -> list[str]:
     """Startup check for the process that connects as ``role``: its grants (and any grant to
     PUBLIC, large objects included), its attributes, every policy on the tables it can reach, for the relay the two
-    receipt constraints, and for the app role the two window indexes. Empty means equal; a process must refuse to start otherwise."""
+    receipt constraints, and for the app role the indexes of the two spend tables. Empty means equal; a process must refuse to start otherwise."""
     if role not in ROLE_ATTRIBUTES:
         return [f"unknown role: {role}"]
     live = _read(conn, [role])
@@ -544,7 +553,7 @@ def role_differences(conn: Connection, role: str, *, purge_granted: bool = True)
     if role == RELAY_ROLE:
         out += _constraint_differences(live, RECEIPT_CONSTRAINTS)
     if role == APP_ROLE:
-        out += _constraint_differences(live, WINDOW_INDEXES)
+        out += _window_index_differences(live)
     return out + _attribute_differences(role, live.roles[role])
 
 

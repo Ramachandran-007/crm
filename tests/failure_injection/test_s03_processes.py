@@ -23,21 +23,22 @@ from revenueos_testlib import report_blocked
 from security._proc import RUN_ENV, process_sockets
 from security._relay import MARKER, TEMPORAL_ENV
 from security._s03 import (
-    ACTIVITY, CLEAN, DSN_ENV, MONITOR, READ_INTERVAL, RELAY, S03_ENV, STRINGS, TC, WORKFLOW, Stage, settle,
+    ACTIVITY, CLEAN, DSN_ENV, MONITOR, READ_INTERVAL, RELAY, STRINGS, TC, USED, WORKFLOW, settle, work,
 )
+from security._s04_stage import AGENT, S04_ENV, AgentStage
 from security._scratch import TA, TB
 from security._temporal import IDENTITIES, decode, goal_ref, until, workflow_id
 from security.test_outbound_disabled import Sink, _is_loopback
 
-pytestmark = [pytest.mark.security, pytest.mark.failure_injection, pytest.mark.requires_env(*S03_ENV, *RUN_ENV)]
-PROCESSES = (RELAY, WORKFLOW, ACTIVITY, MONITOR)
+pytestmark = [pytest.mark.security, pytest.mark.failure_injection, pytest.mark.requires_env(*S04_ENV, *RUN_ENV)]
+PROCESSES = (RELAY, WORKFLOW, ACTIVITY, MONITOR)  # the agent worker has the same tests in ``test_s04_processes.py``
 
 
 def sec(n: int):
     return getattr(pytest.mark, f"S03_SEC_{n:02d}")
 
 
-def _reads(stage: Stage, goal: str) -> list[float]:
+def _reads(stage: AgentStage, goal: str) -> list[float]:
     """The times at which the workflow asked for a read."""
     return [e.event_time.seconds + e.event_time.nanos / 1e9 for e in stage.temporal.history(stage.workflow(goal))
             if e.activity_task_scheduled_event_attributes.activity_type.name == "read_goal"]
@@ -47,7 +48,7 @@ def _reads(stage: Stage, goal: str) -> list[float]:
 # S03-SEC-22, -29, -44: signals, queries, forged workflows
 # ---------------------------------------------------------------------------
 @sec(22)
-def test_the_content_of_a_signal_is_not_used(stage: Stage) -> None:
+def test_the_content_of_a_signal_is_not_used(stage: AgentStage) -> None:
     goal, = stage.goals_of(TA)
     stage.fleet()
     stage.wait_planned(goal)
@@ -66,11 +67,11 @@ def test_the_content_of_a_signal_is_not_used(stage: Stage) -> None:
     times = _reads(stage, goal)
     assert all(b - a >= 0.95 for a, b in zip(times, times[1:], strict=False)), "more than one read in a second"
     assert len([t for t in times if t >= start]) >= 3
-    assert stage.temporal.state(stage.workflow(goal))["status"] == "planning"
+    assert stage.temporal.state(stage.workflow(goal))["status"] == "running"
 
 
 @sec(22)
-def test_a_suspended_tenant_with_a_passed_deadline_makes_no_loop(stage: Stage) -> None:
+def test_a_suspended_tenant_with_a_passed_deadline_makes_no_loop(stage: AgentStage) -> None:
     """With the real read interval of an hour: one read for the start, whatever the deadline says. After it the workflow has
     asked for nothing but a timer of one hour, so no read can come in the ten minutes of the row (nor before the hour)."""
     stage.tenant(TC)
@@ -89,7 +90,7 @@ def test_a_suspended_tenant_with_a_passed_deadline_makes_no_loop(stage: Stage) -
 
 
 @sec(29)
-def test_queries_change_nothing_and_there_is_no_update(stage: Stage) -> None:
+def test_queries_change_nothing_and_there_is_no_update(stage: AgentStage) -> None:
     asked, control = stage.goals_of(TA, TA)
     stage.fleet()
     until(lambda: stage.temporal.runs(stage.workflow(asked)), 30, "the workflow")
@@ -105,7 +106,7 @@ def test_queries_change_nothing_and_there_is_no_update(stage: Stage) -> None:
 
 
 @sec(44)
-def test_nothing_in_temporal_carries_authority(stage: Stage) -> None:
+def test_nothing_in_temporal_carries_authority(stage: AgentStage) -> None:
     """Design section 9, from a separate client: each forged workflow ends by itself and changes nothing."""
     temporal = stage.temporal
     goal, other = stage.goals_of(TA, TB)
@@ -145,7 +146,7 @@ def sink():
     s.close()
 
 
-def _refused(stage: Stage, sink: Sink, name: str, line: str, rc: int, **extra) -> None:
+def _refused(stage: AgentStage, sink: Sink, name: str, line: str, rc: int, **extra) -> None:
     """Every string of the process and the Temporal address lead to a listener that counts connections."""
     def there(dsn: str) -> str:
         u = urlsplit(dsn)
@@ -159,7 +160,7 @@ def _refused(stage: Stage, sink: Sink, name: str, line: str, rc: int, **extra) -
 
 @sec(45)
 @pytest.mark.parametrize("name", PROCESSES)
-def test_only_a_loopback_temporal_and_a_local_profile(stage: Stage, sink: Sink, name: str) -> None:
+def test_only_a_loopback_temporal_and_a_local_profile(stage: AgentStage, sink: Sink, name: str) -> None:
     address = f"startup_refused:config:{TEMPORAL_ENV}"
     for value in ("10.0.0.1:7233", "[2001:db8::1]:7233", "[::1]:7233", "temporal.example:7233", "localhost:7233", "0.0.0.0:7233", "127.0.0.1",
                   "127.0.0.1:0x1c41", "127.0.0.1:70000", "127.0.0.1:7233,10.0.0.1:7233", "http://127.0.0.1:7233", " 127.0.0.1:7233", "", None):
@@ -171,7 +172,7 @@ def test_only_a_loopback_temporal_and_a_local_profile(stage: Stage, sink: Sink, 
 
 @sec(46)
 @pytest.mark.parametrize("name", PROCESSES)
-def test_every_process_holds_only_its_own_strings(stage: Stage, sink: Sink, name: str) -> None:
+def test_every_process_holds_only_its_own_strings(stage: AgentStage, sink: Sink, name: str) -> None:
     own = {DSN_ENV[s] for s in STRINGS[name]}
     foreign = {*DSN_ENV.values(), "REVENUEOS_MIGRATION_DATABASE_URL", "REVENUEOS_INSPECTOR_DATABASE_URL", "REVENUEOS_WORKER_DATABASE_URL",
                "REVENUEOS_DATABASE_URL"} - own
@@ -190,7 +191,7 @@ def test_every_process_holds_only_its_own_strings(stage: Stage, sink: Sink, name
 _MARKED = f"""
 CREATE FUNCTION public.qa_refuse() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'refused {MARKER}' USING DETAIL = 'row {MARKER}', HINT = '{MARKER}'; END $$;
-CREATE TRIGGER qa_refuse BEFORE INSERT ON goal_operations FOR EACH ROW WHEN (NEW.operation_key = 'step:2') EXECUTE FUNCTION public.qa_refuse();
+CREATE TRIGGER qa_refuse BEFORE INSERT ON goal_operations FOR EACH ROW WHEN (NEW.operation_key = '{USED[1]}') EXECUTE FUNCTION public.qa_refuse();
 """
 
 # A copy of the worker whose first statement fails with the marker among its parameters.
@@ -203,20 +204,20 @@ a._LIMIT_SQL = text("SELECT 1 / (length(CAST(:marker AS text)) * 0)").bindparams
 
 @sec(47)
 @sec(49)
-def test_no_content_reaches_a_history_or_a_log(stage: Stage) -> None:
+def test_no_content_reaches_a_history_or_a_log(stage: AgentStage) -> None:
     """The marker is in the goal's text (every goal of a stage has it), in the error text of a statement, in the parameters of
     another one, and in the input of a workflow that fails its task. An outage of Temporal is part of the run."""
     temporal = stage.temporal
     goal, = stage.goals_of(TA)
     stage.db.sql(_MARKED)
-    stage.fleet(RELAY, WORKFLOW)
+    stage.fleet(RELAY, WORKFLOW, AGENT)
     worker = stage.start(ACTIVITY, change=_MARKED_PARAMETER)
     until(lambda: any(n > 1 for _, n in stage.temporal.pending(stage.workflow(goal))), 30, "a second attempt")
     stage.end(worker, how="stop")
     stage.start(ACTIVITY)
-    until(lambda: "step:1" in stage.ops(goal), 30, "the first step")
+    until(lambda: any(name == "use_run" and n > 1 for name, n in stage.temporal.pending(stage.workflow(goal))), 30, "the refused statement")
     settle(4)
-    assert stage.ops(goal) == ["planning:1", "step:1"], "the statement was not refused"
+    assert stage.ops(goal) == work()[:3], "the statement was not refused"
     with temporal.stopped("killed"):
         settle(5)
     stage.db.sql("DROP TRIGGER qa_refuse ON goal_operations;")
@@ -241,28 +242,29 @@ def test_no_content_reaches_a_history_or_a_log(stage: Stage) -> None:
 
 
 @sec(48)
-def test_the_server_never_learns_the_name_of_this_computer(stage: Stage) -> None:
-    """The histories are scanned after every test. Here: the pollers of the queue, which are in no history."""
+def test_the_server_never_learns_the_name_of_this_computer(stage: AgentStage) -> None:
+    """The histories are scanned after every test. Here: the pollers of the two queues, which are in no history."""
     goal, = stage.goals_of(TA)
     stage.fleet()
     stage.wait_planned(goal)
 
-    async def pollers(client) -> set[str]:
+    async def pollers(client, queue: str) -> set[str]:
         out = set()
         for kind in (TaskQueueType.TASK_QUEUE_TYPE_WORKFLOW, TaskQueueType.TASK_QUEUE_TYPE_ACTIVITY):
             answer = await client.workflow_service.describe_task_queue(DescribeTaskQueueRequest(
-                namespace="default", task_queue=TaskQueue(name="goal_control"), task_queue_type=kind))
+                namespace="default", task_queue=TaskQueue(name=queue), task_queue_type=kind))
             out |= {p.identity for p in answer.pollers}
         return out
 
-    assert until(lambda: stage.temporal.call(pollers), 30) == {"revenueos-workflow-worker", "revenueos-activity-worker"} < IDENTITIES
+    for queue, names in (("goal_control", {"revenueos-workflow-worker", "revenueos-activity-worker"}), ("agent_model", {"revenueos-agent-worker"})):
+        assert until(lambda q=queue: stage.temporal.call(lambda c: pollers(c, q)), 30) == names < IDENTITIES
 
 
 # ---------------------------------------------------------------------------
 # S03-SEC-50, -51: ports and sockets
 # ---------------------------------------------------------------------------
 @sec(50)
-def test_only_the_grpc_port_is_published(stage: Stage) -> None:
+def test_only_the_grpc_port_is_published(stage: AgentStage) -> None:
     """The server of these tests is the service of the profile ``workflow``. The UI (8233) is not published at all."""
     project = os.environ["REVENUEOS_FI_PROJECT"] + "-s02"
     names = subprocess.run(["docker", "ps", "--filter", f"label=com.docker.compose.project={project}", "--format", "{{.Names}} {{.Ports}}"],
@@ -273,20 +275,20 @@ def test_only_the_grpc_port_is_published(stage: Stage) -> None:
 
 
 @sec(51)
-def test_connections_of_the_four_processes(stage: Stage, sink: Sink) -> None:
+def test_connections_of_the_five_processes(stage: AgentStage, sink: Sink) -> None:
     """A-03: only PostgreSQL and Temporal over loopback, no listener, no UDP, with every proxy variable pointing at a counting sink."""
     if not Path("/proc/self/net/tcp").exists():
         report_blocked("/proc/<pid>/net not available on this platform (socket sampling needs Linux)")
     proxy = {k: f"http://127.0.0.1:{sink.port}" for n in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "GRPC_PROXY") for k in (n, n.lower())}
     postgres, temporal = urlsplit(stage.dsn["app"]).port, int(stage.temporal.address.split(":")[1])
-    allowed = {RELAY: {postgres, temporal}, WORKFLOW: {temporal}, ACTIVITY: {postgres, temporal}, MONITOR: {postgres, temporal}}
-    seen: dict[str, set] = {name: set() for name in PROCESSES}
+    allowed = {name: {temporal} if name == WORKFLOW else {postgres, temporal} for name in (*PROCESSES, AGENT)}
+    seen: dict[str, set] = {name: set() for name in allowed}
     goals = stage.goals_of(TA, TB)
-    for name in PROCESSES:
+    for name in allowed:
         stage.start(name, **proxy, **({READ_INTERVAL: 1000} if name == WORKFLOW else {}))
     end = time.monotonic() + 60
-    while not (all(stage.planned(g) for g in goals) and all({s[4] for s in seen[n]} >= allowed[n] for n in PROCESSES)):
-        assert time.monotonic() < end, {n: sorted({s[4] for s in seen[n]}) for n in PROCESSES}
+    while not (all(stage.planned(g) for g in goals) and all({s[4] for s in seen[n]} >= allowed[n] for n in allowed)):
+        assert time.monotonic() < end, {n: sorted({s[4] for s in seen[n]}) for n in allowed}
         for name, process in stage.running:
             seen[name].update(process_sockets(process.popen.pid))
     assert sink.count == 0, f"the proxy sink received {sink.count} connection(s)"

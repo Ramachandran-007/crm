@@ -95,6 +95,10 @@ define find_temporal
 	[[ "$$temporal_address" =~ ^127\.0\.0\.1:[1-9][0-9]*$$ ]] \
 	  || { echo "make: Temporal ($(STACK) stack) is not running; run 'make up STACK=$(STACK) PROFILE=workflow'" >&2; exit 2; }
 endef
+# The local stack of another copy of this repository is not changed (SR-150). Before the first `compose exec` and the first file.
+define own_folder
+	$(if $(filter gate,$(STACK)),,$(RUN) check-folder)
+endef
 # An operator step with its SR-12 window from the container's clock; run opwin_bind first.
 # Arguments: window label, script (s02-operator: D-26, D-37; s03-operator: D-53; s04-operator: D-61), its step, database (dev|test).
 define operator
@@ -150,8 +154,8 @@ define after_migration
 	$(if $(filter gate,$(STACK)),$(call operator,s04-after,s04-operator,after-migration,$(1)))
 endef
 
-.PHONY: help bootstrap tools up down migrate check-events relay-once purge-keys seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-fi-base gate-fi-s03 gate-fi-s04 gate-down demo demo-s02 demo-s03 \
-        worker temporal-check lint typecheck sbom scan scan-source scan-one-writer scan-pins scan-secrets scan-deps audit-superuser rotate-local-passwords \
+.PHONY: help bootstrap tools up down migrate check-events relay-once purge-keys seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-fi-base gate-fi-s03 gate-fi-s04 gate-down demo demo-s02 demo-s03 demo-s04 \
+        worker temporal-check lint typecheck sbom scan scan-source scan-one-writer scan-pins scan-secrets scan-deps audit-superuser rotate-local-passwords upgrade-status upgrade-local \
         test-rotation
 
 help: ## List targets
@@ -201,6 +205,7 @@ migrate: ## Operator steps before, migrations as the owner role (DB=dev|test; mi
 	$(need_envfile)
 	$(need_venv)
 	$(need_docker)
+	$(own_folder)
 	$(need_postgres)
 	$(opwin_bind)
 	$(call before_migration,$(DB))
@@ -219,6 +224,7 @@ seed: ## Create/converge the synthetic tenants as the owner (DB=dev|test); ids -
 	$(need_envfile)
 	$(need_venv)
 	$(need_docker)
+	$(own_folder)
 	$(need_postgres)
 	mkdir -p infra/local/.state && chmod 700 infra/local/.state
 	$(RUN) --db $(DB) --dsns migration $(VENV)/revenueos-seed --env-file infra/local/.state/seed-$(STACK)-$(DB).env
@@ -227,6 +233,7 @@ seed: ## Create/converge the synthetic tenants as the owner (DB=dev|test); ids -
 inspector: ## Provision the D-06 read-only inspector on revenueos_test (Q-61 (ADR-Q2); after the LAST migration)
 	$(need_envfile)
 	$(need_docker)
+	$(own_folder)
 	$(need_postgres)
 	test -x tests/fixtures/create_inspector_role.sh || { echo "make: tests/fixtures/create_inspector_role.sh missing" >&2; exit 2; }
 	# SR-12: record the operator window from the container's clock for `make audit-superuser`, in the
@@ -242,6 +249,7 @@ api: ## Run the API (`revenueos-api` console script) as the app role against DB=
 	test -f apps/api/pyproject.toml || { echo "make: BLOCKED: apps/api does not exist yet" >&2; exit 2; }
 	test -x $(VENV)/revenueos-api || { echo "make: revenueos-api not installed; run 'make bootstrap'" >&2; exit 2; }
 	$(need_docker)
+	$(own_folder)
 	$(need_postgres)
 	$(RUN) --db $(DB) --dsns app $(VENV)/revenueos-api
 
@@ -249,6 +257,7 @@ relay-once: ## Deliver all waiting events once and stop (DB=dev|test); relay and
 	$(need_envfile)
 	$(need_venv)
 	$(need_docker)
+	$(own_folder)
 	$(need_postgres)
 	$(find_temporal)
 	$(RUN) --db $(DB) --profile $(if $(filter test,$(DB)),test,local) --dsns relay,app \
@@ -258,15 +267,22 @@ purge-keys: ## Delete expired idempotency keys (DB=dev|test); purge URL only
 	$(need_envfile)
 	$(need_venv)
 	$(need_docker)
+	$(own_folder)
 	$(need_postgres)
 	$(RUN) --db $(DB) --profile $(if $(filter test,$(DB)),test,local) --dsns purge $(VENV)/revenueos-purge
 
-worker: ## Run relay, both Temporal workers and monitor (DB=dev|test) until Ctrl-C; each gets only its own database URL
+worker: ## Run relay, the three Temporal workers and monitor (DB=dev|test) until Ctrl-C; each gets only its own database URL
 	$(need_envfile)
 	$(need_venv)
 	$(need_docker)
+	$(own_folder)
 	$(need_postgres)
 	$(find_temporal)
+	# Until the owner has approved S04 there is no role for the agent worker, and without that program every goal would wait for ever
+	# at its first question to the model. So ask first: all five programs start, or none.
+	$(RUN) --db $(DB) --dsns agent env PGCONNECT_TIMEOUT=10 $(VENV)/python -I -c \
+	  'import os, psycopg; psycopg.connect(os.environ["REVENUEOS_AGENT_DATABASE_URL"]).close()' 2>/dev/null \
+	  || { echo "make worker: STOPPED, nothing was started: the database login revenueos_agent does not work yet (the role, or REVENUEOS_AGENT_PASSWORD in infra/local/.env, is missing); what to do: docs/runbooks/S04_LOCAL_UPGRADE.md" >&2; exit 2; }
 	pids=()
 	stopping=0
 	# Started in the background, they do not see Ctrl-C; they are told here. If make itself is killed, the kernel tells them.
@@ -283,13 +299,14 @@ worker: ## Run relay, both Temporal workers and monitor (DB=dev|test) until Ctrl
 	start relay,app revenueos-relay
 	start none revenueos-workflow-worker
 	start app revenueos-activity-worker
+	start agent revenueos-agent-worker
 	start monitor revenueos-monitor
 	# One that ends by itself is a fault: stop the others and say so. They are only useful together.
 	rc=0
 	wait -n "$${pids[@]}" || rc=$$?
 	asked=$$stopping
 	stop_all
-	for _ in $$(seq 1 200); do
+	for _ in $$(seq 1 250); do
 	  alive=0
 	  for pid in "$${pids[@]}"; do if kill -0 "$$pid" 2>/dev/null; then alive=1; fi; done
 	  if [[ $$alive = 0 ]]; then break; fi
@@ -312,6 +329,7 @@ test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), ap
 	$(need_venv)
 	$(need_testvenv)
 	$(need_docker)
+	$(own_folder)
 	$(need_postgres)
 	mkdir -p $(ART)
 	$(opwin_bind)
@@ -387,6 +405,7 @@ test: ## Unit + integration: contracts, persistence (DB + throwaway role DB), ap
 test-security: ## Security + CI rows (tests/security, tests/ci) from the S01 security test list (GATE=1: gate mode)
 	$(need_envfile)
 	$(need_testvenv)
+	$(own_folder)
 	mkdir -p $(ART)
 	$(RUN) --db test --profile test --dsns app,inspector,relay,purge env $(GATE_FLAG) \
 	  tests/.venv/bin/pytest tests/security tests/ci -rA -p no:cacheprovider --junitxml=$(ART)/security-junit.xml 2>&1 \
@@ -446,12 +465,33 @@ demo-s02: ## S02 demo on its own THROWAWAY stack (blank in-memory DB, synthetic 
 	test -x infra/local/demo-s02.sh || { echo "make: infra/local/demo-s02.sh missing or not executable" >&2; exit 2; }
 	infra/local/demo-s02.sh
 
-demo-s03: ## S03 demo on its own THROWAWAY stack (blank in-memory DB and Temporal, synthetic tenants): goals worked on by themselves, crash, pause, deadline, monitor; always torn down
+demo-s03: ## S03 demo on its own THROWAWAY stack (blank in-memory DB and Temporal, synthetic tenants): goals worked on by themselves, crash, outage, pause, deadline, monitor; always torn down
 	@# quiet recipe (.ONESHELL: the prefix covers every line), as for demo
 	$(need_docker)
 	$(need_venv)
 	test -x infra/local/demo-s03.sh || { echo "make: infra/local/demo-s03.sh missing or not executable" >&2; exit 2; }
 	infra/local/demo-s03.sh
+
+demo-s04: ## S04 demo on its own THROWAWAY stack (blank in-memory DB and Temporal, synthetic tenants, mock model): plan, tool gateway, a hostile text, a money limit, costs; always torn down
+	@# quiet recipe (.ONESHELL: the prefix covers every line), as for demo
+	$(need_docker)
+	$(need_venv)
+	test -x infra/local/demo-s04.sh || { echo "make: infra/local/demo-s04.sh missing or not executable" >&2; exit 2; }
+	infra/local/demo-s04.sh
+
+upgrade-status: ## Say at which stage your own local databases are; changes nothing (docs/runbooks/S04_LOCAL_UPGRADE.md)
+	@$(need_envfile)
+	$(need_docker)
+	$(need_venv)
+	test "$(STACK)" = local || { echo "make: this is for the local stack only (STACK=local)" >&2; exit 2; }
+	infra/local/upgrade-local.sh status
+
+upgrade-local: ## Bring your own local databases to S04, from S02 or S03; needs the owner's approval (docs/runbooks/S04_LOCAL_UPGRADE.md)
+	@$(need_envfile)
+	$(need_docker)
+	$(need_venv)
+	test "$(STACK)" = local || { echo "make: this is for the local stack only (STACK=local)" >&2; exit 2; }
+	infra/local/upgrade-local.sh run
 
 rotate-local-passwords: ## Rotate stale role passwords in infra/local/.env and the running LOCAL cluster (Q-83 (ADR 1); ALL=1: every one)
 	$(need_docker)

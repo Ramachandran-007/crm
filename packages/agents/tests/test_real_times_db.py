@@ -77,6 +77,15 @@ def _key(run: ModelCallInput) -> dict[str, Any]:
     return {"tenant_id": run.tenant_id, "goal_id": run.goal_id, "phase": run.phase, "run_no": run.run_no}
 
 
+async def _all_transactions_have_ended(*engines: Engine) -> None:
+    """``call_model`` stops waiting a moment before the database ends the transaction, so its answer is no sign of that end.
+    A connection that is back in the pool is one."""
+    deadline = time.monotonic() + GIVE_UP
+    while sum(engine.pool.checkedout() for engine in engines):  # type: ignore[attr-defined]
+        assert time.monotonic() < deadline, "a transaction never ends"
+        await asyncio.sleep(0.1)
+
+
 # ---- the real times ---------------------------------------------------------------------------------
 
 
@@ -99,9 +108,12 @@ async def _real_times(stack: Stack, engine: Engine) -> dict[str, Seen]:
     hold(stack.app, claim.run, "INSERT INTO model_calls (tenant_id, goal_id, phase, run_no, claimed_by)"
          " VALUES (:tenant_id, :goal_id, :phase, :run_no, 'settlement')")  # fmt: skip
     long = asyncio.create_task(model.attempt(engine))
-    await asyncio.gather(claim.attempt(engine), store.attempt(engine))
-    for transaction, _ in held:
-        transaction.__exit__(None, None, None)
+    try:
+        await asyncio.gather(claim.attempt(engine), store.attempt(engine))
+        await _all_transactions_have_ended(engine)  # before that, a row that is free again would still be written
+    finally:
+        for transaction, _ in held:
+            transaction.__exit__(None, None, None)
     await long
     return {"model": model, "claim": claim, "store": store}
 
@@ -163,10 +175,7 @@ async def freeze(stack: Stack) -> dict[str, Seen]:
         await asyncio.wait(tasks, timeout=GIVE_UP)
         for seen in began.values():
             seen.seconds = seen.beats[-1] - moment
-        deadline = time.monotonic() + GIVE_UP
-        while used.pool.checkedout() + fresh.pool.checkedout():  # type: ignore[attr-defined]
-            assert time.monotonic() < deadline, "a transaction from before the thaw never ends"
-            await asyncio.sleep(0.1)
+        await _all_transactions_have_ended(used, fresh)
         for seen in calls.values():  # what the late transactions have left, and then a second attempt
             seen.row = await asyncio.to_thread(stack.stored, seen.run)
             seen.again = await Call(used, seen.adapter, seen.run).outcome()

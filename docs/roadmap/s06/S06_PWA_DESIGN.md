@@ -3,11 +3,11 @@
 | Field | Value |
 |---|---|
 | Status | **DRAFT, design only.** This file builds nothing. No work package below replaces the human gate of the stage before it |
-| Date | 2026-12-30 |
-| Base | Repository at `1e0df8d` (v0.1 used `0cc604e`; the two commits between them change CI and one test, nothing that is cited here). Paths such as `api/app.py:465` mean `apps/api/src/revenueos_api/app.py`; `contracts/goals.py` means `packages/contracts/src/revenueos_contracts/goals.py`. S05 is taken from its draft v0.2, so everything about S05 can still move |
-| Sources | Master blueprint v2, kickoff, `docs/product/UX_CONTRACT.md` (called **UX** below), ADR-001, 005, 008 to 011, `docs/security/*`, S01 to S04 ratified decisions, `S04_PLANNER_DESIGN.md`, and the independent review `S06_DESIGN_REVIEW_OF_V0.1.md` beside this file. `docs/roadmap/11` and `12` for ideas only: they are proposals, and they lie on the disk but **not in the commit** |
+| Date | 2026-12-30. v0.1 stands beside this file as `S06_PWA_DESIGN_v0.1.md` |
+| Base | Repository at `1e0df8d` (v0.1 used `0cc604e`; the two commits between them change CI and one test, nothing that is cited here). Paths such as `api/app.py:465` mean `apps/api/src/revenueos_api/app.py`; `contracts/goals.py` means `packages/contracts/src/revenueos_contracts/goals.py`. S05 is taken from its draft v0.2 (`scratchpad/s05/`), so everything about S05 can still move |
+| Sources | Master blueprint v2, kickoff, `docs/product/UX_CONTRACT.md` (called **UX** below), ADR-001, 005, 008 to 011, `docs/security/*`, S01 to S04 ratified decisions, `S04_PLANNER_DESIGN.md`, and the independent review `REVIEW.md` beside this file. `docs/roadmap/11` and `12` for ideas only: they are proposals, and they lie on the disk but **not in the commit** |
 | Decisions | `S06_DECISIONS.md` beside this file. IDs Q-217 to Q-240 are **proposed**, not registered. Q-187 belongs to S04 and Q-188 to Q-216 to S05, so every number of v0.1 moved up by two; the mapping is there |
-| Marks | **C** = checked by opening the code or document. **T** = run by the reviewer in Chrome 158 or, where it says so, by me. **X** = already so in the builder's tree `apps/web` (not in this repository yet); read, not run by me. **B** = MDN's browser compatibility data 8.1.14. **W** = from a web search result only. **U** = design or memory, not probed |
+| Marks | **C** = checked by opening the code or document. **T** = run by the reviewer in Chrome 158 or, where it says so, by me. **X** = already so in the builder's tree `s06/tree/apps/web`; read, not run by me. **B** = MDN's browser compatibility data 8.1.14. **W** = from a web search result only. **U** = design or memory, not probed |
 
 ---
 
@@ -156,7 +156,7 @@ Error order, `no-store` and the refusal records stay as they are. The field name
 | A1 | `GET /v1/goals?cursor=&limit=` | `{goals, next_cursor}`, newest first, 1 to 50, default 20. Item: `goal_id, short_text, status, reason, created_at, updated_at, row_version, allowed_commands, time_zone` | `goal.read` |
 | A2 | `GET /v1/goals/{id}` | The eight fields of today, the item of A1, and `text, industry, region, qualified_accounts, deadline, auto_cancel_at` | `goal.read` |
 | A3 | `GET /v1/goals/{id}/plan` | `goal_id, plan_no, accepted_at, made_by_test_model, tasks[{no, agent, tools, waits_for, state, reason}]`. 404 while there is no plan; the goal itself tells the two cases apart | `goal.read` |
-| A4 | `GET /v1/goals/{id}/costs` | `goal_id, currency, test_amounts, limit_minor, used_minor, reserved_minor, left_minor, tasks[{no, used_minor}]`, in paise | new `goal.costs.read`: owner and supervisor. **Q-219** |
+| A4 | `GET /v1/goals/{id}/costs` | `goal_id, currency, test_amounts, limit_minor, used_minor, reserved_minor, left_minor, tasks[{no, used_minor}]`, in paise. `left_minor` is never below 0, also when more was used than the limit | new `goal.costs.read`: owner and supervisor. **Q-219** |
 | S1 | `GET`, `POST`, `DELETE /session`, `POST /session/renew`, `GET /session/people` | §7. Not under `/v1`, not in the contract package: S09 replaces it | – |
 
 - **A2 stays `GoalReadV1`** (v0.1 wanted a V2). `docs/contracts/README.md` §3 calls new fields in an answer a compatible change. No field is removed and none changes its meaning.
@@ -238,6 +238,8 @@ S06b writes the missing **contract**: `GoalDraftAnswerV1`, closed, read as stric
 | `clarify` | One to three closed question codes | Our own text is shown, never the model's |
 | `wants_control` | `pause`, `stop`, `resume`, `status` | A card "Use these buttons" with the person's goals. **Nothing happens by itself** |
 | `cannot` | A closed reason, for example contacting people | Our own text: "Revenue OS can only research companies at this stage" |
+
+**One card kind comes from the server, never from the model:** `not_read`, when the reader gave up after its attempts. The person's message stays saved, nothing was started, and the card asks to write it again.
 
 So the model cannot invent a number, a date or a sum. It also cannot write free text onto the screen in S06.
 
@@ -353,10 +355,17 @@ apps/web-server/      the Python process `revenueos-web` (§7)
 | Unsent text | `sessionStorage`, key with tenant and person (Q-120) | Sent, signed out, tab closed. **At each sign-in every draft of another person is deleted** |
 | Session | HttpOnly cookie, not readable by script | Signed out, expired |
 | CSRF token, `session_ref` | Memory, from `GET /session` | Page reload fetches them again |
+| `session_ref` of a sign-out that the server has not confirmed | `localStorage`. It opens nothing without the cookie | The sign-out is confirmed |
+| How many pauses, stops and starts are not confirmed yet | `sessionStorage`, and `localStorage` for the notice after a sign-out; numbers only, no goal ID and no text | Confirmed, or the notice was closed |
+| Text of a message that the server has not confirmed | `sessionStorage`, per person and tab | Confirmed or taken back. If the session ends by itself, it joins the unsent text |
 | Language, reduced motion choice | `localStorage`, no personal data | Cleared by the person |
 
 - Sending is shown at once as "Sending…"; everything else is shown only after the server has answered.
 - **Nothing is sent again by itself after a lost answer.** The app asks the server what is true; only the person can press "Send again". Then the **same** `Idempotency-Key` goes out: one key per message text, one per proposal, not one per click (UX §5.1).
+- **A refusal (409, 429) is never stored under the idempotency key.** Only an accepted confirmation is. Otherwise a proposal that was refused once could never be started, because the app keeps one key per proposal (review D, for C4).
+- **A button that starts, approves or confirms something** takes a click only after it stood fully visible at the same place, with the same content, for 600 ms. A proposal whose values or hash change after it was drawn is locked, never updated in place (review D-01, D-02). Until it counts, the button looks not ready. "Stop goal" waits too, because a stop is final; "Pause" and "Pause all" do not.
+- **"Was not started" is never said while the request can still arrive.** The card says "We don't know yet whether the goal was started" until the server has answered under the same key, or the proposal is closed or has run out (review D-06).
+- **A list in a card that is cut off says so** and links to the whole list; "stop everything" shows the number of all goals that can be stopped (for C11).
 - **An answer never makes the screen older.** Per goal, an answer with a lower `row_version` is dropped; with the same version the later question wins.
 - **Pause that meets a moving goal.** A running workflow changes `row_version`, so a pause can get `version_conflict`. That is a clear "no", not a lost answer. The app reads the goal again and repeats **pause or stop once** with a new key if the command is still allowed. It never does that for resume or confirm: there the person must look again.
 
@@ -391,7 +400,7 @@ apps/web-server/      the Python process `revenueos-web` (§7)
 |---|---|
 | Cookie | Random session ID; `HttpOnly`, `SameSite=Strict`, `Path=/`, no `Domain`. With TLS also `Secure` and the `__Host-` name. On plain `http://localhost` without `Secure`, because Safari refuses such cookies there (W). The ID appears in no answer, no log and no script |
 | **`session_ref`** | A second random value **without any right**. The app sends it as `X-Revenueos-Session` with every request, and every answer repeats it. If it is missing or does not belong to the cookie: 401, and no data. Only `GET /session`, `GET /session/people` and `POST /session` work without it. So data of tenant B never travels to a tab of tenant A |
-| **Signing in** (`POST /session`) | There is no cookie and no CSRF token yet, so it has its own rule: exact `Origin`; `Sec-Fetch-Site: same-origin` if present; JSON; header `X-Revenueos-App`, which another website cannot send without being asked. A **new** session ID each time. While somebody is signed in: 403, sign out first (X) |
+| **Signing in** (`POST /session`) | There is no cookie and no CSRF token yet, so it has its own rule: exact `Origin`; `Sec-Fetch-Site: same-origin` if present; JSON; header `X-Revenueos-App`, which another website cannot send without being asked. A **new** session ID each time. While somebody is signed in: 403, sign out first (X). At most 5 sign-ins in one second, then 429 with `Retry-After`. At most 1,000 sessions; when full, a new sign-in ends the session unused for longest that never had an accepted command, otherwise the one unused for longest |
 | Every other change | Cookie, `session_ref`, `X-CSRF-Token`, exact `Origin`, content type (§8.3) |
 | **End** | 30 minutes after the person last **did** something, and never later than 8 hours after signing in. Doing means: an accepted request that is not `GET`, so a command, a message, a confirmation, or the button "Stay signed in" (`POST /session/renew`). **Reading does not count, so polling does not keep a session alive** |
 | Warning | Two minutes before the end: "Your session ends in 2 minutes", with the button while `can_renew` is true. A draft survives |

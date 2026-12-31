@@ -1,6 +1,6 @@
 # Revenue OS: S06 decisions (draft v0.2)
 
-Belongs to `S06_PWA_DESIGN.md` v0.2 (§ numbers refer to it). All IDs from Q-217 to Q-240 are **proposed** and not registered.
+Belongs to `S06_PWA_DESIGN.md` v0.2 (§ numbers refer to it). v0.1 stands beside this file. All IDs from Q-217 to Q-240 are **proposed** and not registered.
 
 **On the numbers:** Q-187 belongs to S04, Q-188 to Q-216 to S05. S06 starts at Q-217, without gaps. Every number of v0.1 moved up by two:
 
@@ -18,7 +18,7 @@ Belongs to `S06_PWA_DESIGN.md` v0.2 (§ numbers refer to it). All IDs from Q-217
 | Q-224 | **Q-226** | Required jobs | | Q-235 | **Q-237** | Order of S05 and S06 |
 | Q-225 | **Q-227** | People and devices | | new | **Q-238, Q-239, Q-240** | Two halves; answer envelope; questions to the agents |
 
-`S06_DESIGN_REVIEW_OF_V0.1.md` uses the numbers of v0.1.
+`REVIEW.md` uses the numbers of v0.1.
 
 ## Who decided what
 

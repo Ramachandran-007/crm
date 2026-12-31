@@ -101,21 +101,58 @@ def test_two_customers_two_plans_and_nothing_mixed(stage) -> None:
     assert len(canaries) == 10 and _sent(canaries, stage.asked()[len(asked):]) == [c[:24] for c in canaries], "vacuous: the search does not find them"
 
 
-# An index of the test, whose value takes half a second, in front of the keys of the two counters (PostgreSQL fills the indexes in the order of
-# their OIDs). So half a second passes between the look for a row of this day and the entry of the new one, and everybody who comes in this
-# time finds nothing and enters a row too. The sequences count the attempts, also those that are rolled back.
+# Two indexes of the test around those of the two counters (PostgreSQL fills the indexes in the order of their OIDs). The value of the first one
+# is only there when the transaction has met another one with the same row: both have looked for the row and found nothing, and now both enter it.
+# Who is there is read from advisory locks, so somebody who is gone does not count. One of the two then goes first, and the other one waits until
+# the value of the last index says that the row is in all of them. One meeting for each table is enough; after it nobody waits for another. The first
+# in the month is somebody who was the first of a meeting in a day, so its end leaves one refused booking in each of the two tables.
+# The activity worker has five places and there are three customers with four goals each: with five first bookings two are of one customer, and
+# at least one is of another. Who meets nobody within 4 of the 5 seconds of a transaction books nothing, and Temporal asks for the step again. After
+# 24 such ends they book alone, and then ``met`` is false and the test is red. With too few goals for so many ends the limit of 120 s for all the
+# work is over first, and the test is red without the message of the guard. The second try books each amount once: the last check of the test.
 _FIRST_ROWS_MEET = """
 CREATE SCHEMA qa_meet; GRANT USAGE ON SCHEMA qa_meet TO PUBLIC;
-CREATE SEQUENCE qa_meet.spend_days; CREATE SEQUENCE qa_meet.spend_months;
-CREATE FUNCTION qa_meet.slowly(name text, start timestamptz) RETURNS int LANGUAGE plpgsql IMMUTABLE SECURITY DEFINER SET search_path = pg_catalog AS
-  $$ BEGIN PERFORM nextval(('qa_meet.' || name)::regclass); PERFORM pg_sleep(0.5); RETURN 1; END $$;
-DO $$ DECLARE t text; pk text; zone text; BEGIN
+CREATE SEQUENCE qa_meet.spend_days; CREATE SEQUENCE qa_meet.spend_months; CREATE SEQUENCE qa_meet.nobody;
+CREATE SEQUENCE qa_meet.in_spend_days; CREATE SEQUENCE qa_meet.in_spend_months;
+CREATE FUNCTION qa_meet.present(place int, row_key int) RETURNS bigint LANGUAGE sql VOLATILE SET search_path = pg_catalog AS
+  $$ SELECT count(DISTINCT pid) FROM pg_locks WHERE locktype = 'advisory' AND granted AND (classid, objid, objsubid) = (place, row_key, 2)
+     AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) $$;
+CREATE FUNCTION qa_meet.met(name text) RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog AS
+  $$ DECLARE yes boolean; BEGIN EXECUTE format('SELECT is_called FROM qa_meet.%I', name) INTO yes; RETURN yes; END $$;
+CREATE FUNCTION qa_meet.key(name text, tenant text, start timestamptz) RETURNS int LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS
+  $$ SELECT hashtext(name || tenant || extract(epoch FROM start)) & 2147483647 $$;
+CREATE FUNCTION qa_meet.first(name text, tenant text, start timestamptz) RETURNS int LANGUAGE plpgsql IMMUTABLE SECURITY DEFINER
+  SET search_path = pg_catalog AS
+  $$ DECLARE k int := qa_meet.key(name, tenant, start); may_lead boolean; latest timestamptz := transaction_timestamp() + interval '4 seconds';
+  BEGIN
+    PERFORM pg_advisory_xact_lock_shared(7001, k);
+    WHILE NOT qa_meet.met(name) LOOP
+      IF qa_meet.present(7001, k) > 1 THEN PERFORM nextval(('qa_meet.' || name)::regclass);
+      ELSIF clock_timestamp() < latest THEN PERFORM pg_sleep(0.01);
+      ELSIF nextval('qa_meet.nobody') <= 24 THEN RAISE EXCEPTION 'no other first booking in %', name;
+      ELSE EXIT;
+      END IF;
+    END LOOP;
+    may_lead := name = 'spend_days' OR EXISTS (SELECT FROM pg_locks WHERE locktype = 'advisory' AND classid = 7004 AND pid = pg_backend_pid());
+    WHILE NOT (may_lead AND pg_try_advisory_xact_lock(7002, k)) AND qa_meet.present(7003, k) = 0 AND clock_timestamp() < latest LOOP
+      EXIT WHEN NOT may_lead AND qa_meet.met('in_spend_months');
+      PERFORM pg_sleep(0.01);
+    END LOOP;
+    IF name = 'spend_days' AND qa_meet.present(7001, k) > 1 THEN PERFORM pg_advisory_xact_lock_shared(7004, k); END IF;
+    RETURN 1;
+  END $$;
+CREATE FUNCTION qa_meet.last(name text, tenant text, start timestamptz) RETURNS int LANGUAGE plpgsql IMMUTABLE SECURITY DEFINER
+  SET search_path = pg_catalog AS
+  $$ BEGIN PERFORM pg_advisory_xact_lock_shared(7003, qa_meet.key(name, tenant, start)), nextval(('qa_meet.in_' || name)::regclass); RETURN 1; END $$;
+DO $$ DECLARE t text; pk text; zone text; tenant text; BEGIN
   FOREACH t IN ARRAY ARRAY['spend_days', 'spend_months'] LOOP
     SELECT pg_get_constraintdef(oid) INTO STRICT pk FROM pg_constraint WHERE conrelid = t::regclass AND conname = t || '_pkey';
     SELECT pg_get_indexdef((t || '_one_zone')::regclass) INTO STRICT zone;
+    tenant := CASE t WHEN 'spend_days' THEN 'tenant_id::text' ELSE quote_literal('all') END;
     EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', t, t || '_pkey'); EXECUTE format('DROP INDEX %I', t || '_one_zone');
-    EXECUTE format('CREATE INDEX %I ON %I (qa_meet.slowly(%L, window_start))', 'qa_' || t, t, t);
+    EXECUTE format('CREATE INDEX %I ON %I (qa_meet.first(%L, %s, window_start))', 'qa_first_' || t, t, t, tenant);
     EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I %s', t, t || '_pkey', pk); EXECUTE zone;
+    EXECUTE format('CREATE INDEX %I ON %I (qa_meet.last(%L, %s, window_start))', 'qa_last_' || t, t, t, tenant);
   END LOOP; END $$;
 """
 
@@ -139,9 +176,16 @@ def test_many_first_calls_at_the_same_moment(stage) -> None:
     said = [r.get("limit_kind", r["event"]) for r in stage.records(ACTIVITY) if "limit_kind" in r or r.get("event") == "spend_window_conflict"]
     assert (paused(), said) == ([], []), "a goal pauses, although there is money"
     for table in ("spend_days", "spend_months"):
-        rows, attempts = (int(stage.db.one(q)) for q in (f"SELECT count(*) FROM {table}", f"SELECT last_value FROM qa_meet.{table}"))
-        assert attempts > rows, f"vacuous: no two first bookings met in {table}"
+        assert stage.db.one(f"SELECT qa_meet.met('{table}')") == "t", f"vacuous: no two first bookings met in {table}"
     assert all(stage.state(g) == ("running", 3) for g in goals) and len(stage.asked()) == 60
+    counters = ("SELECT tenant_id::text, window_start, used_minor FROM spend_days "
+                "UNION ALL SELECT 'all', window_start, used_minor FROM spend_months")
+    paid = ("(SELECT r.*, s.charged_minor FROM agent_runs r JOIN usage_settlements s USING (tenant_id, goal_id, phase, run_no) "
+            "WHERE s.outcome = 'measured') paid")
+    calls = (f"SELECT tenant_id::text, day_start, sum(charged_minor) FROM {paid} GROUP BY 1, 2 "
+             f"UNION ALL SELECT 'all', month_start, sum(charged_minor) FROM {paid} GROUP BY 2")
+    booked, measured = (sorted(stage.ledger.rows(q)) for q in (counters, calls))
+    assert len(booked) == 4 and booked == measured, "an amount is not booked exactly once (three days and the month against the measured calls)"
 
 
 @sec(9)

@@ -1386,6 +1386,46 @@ def test_the_rights_step_fails_for_a_login_that_is_no_superuser(head: Stack, tmp
         assert head.s04("lock-rights").returncode == 0
 
 
+APP_LOCKS = """  pg_catalog.pg_advisory_xact_lock_shared(integer, integer), pg_catalog.pg_advisory_xact_lock(integer, integer)
+  TO revenueos_app;
+"""
+
+
+@pytest.mark.parametrize(
+    ("right", "wrong", "too_much"),
+    [
+        ("  pg_catalog.pg_try_advisory_lock(bigint), ", "  ", "PUBLIC may still execute pg_try_advisory_lock(bigint)"),
+        (APP_LOCKS, "  pg_catalog.pg_advisory_lock(integer, integer)," + APP_LOCKS, "revenueos_app may still execute pg_advisory_lock(integer,integer)"),
+        (APP_LOCKS, APP_LOCKS.replace(";", ", revenueos_agent;"),
+         "revenueos_agent may still execute pg_advisory_xact_lock(integer,integer); "
+         "revenueos_agent may still execute pg_advisory_xact_lock_shared(integer,integer)"),
+        (APP_LOCKS, APP_LOCKS.replace("  pg_catalog.pg_advisory_xact_lock_shared(integer, integer), ", "  "),
+         "revenueos_app may not execute pg_advisory_xact_lock_shared(integer,integer)"),
+    ],
+    ids=["one function forgotten", "a lock of the session for the app", "the agent too", "the app has less"],
+)  # fmt: skip
+def test_the_rights_step_refuses_its_own_mistake(head: Stack, tmp_path: Path, right: str, wrong: str, too_much: str) -> None:
+    """A copy of the step with a wrong list, on the rights of a new database. It reads them back, names exactly the wrong one,
+    and does not say "done"."""
+    copy = tmp_path / "infra/local/s04-operator.sh"
+    copy.parent.mkdir(parents=True)
+    step = S04_OPERATOR.read_text(encoding="utf-8")
+    assert step.count(right) == 1
+    copy.write_text(step.replace(right, wrong), encoding="utf-8")
+    copy.chmod(0o755)
+    lists = ", ".join(sorted(ADVISORY_LOCKS))
+    for database in ("revenueos", "revenueos_test"):
+        head.as_operator(f"GRANT EXECUTE ON FUNCTION {lists} TO PUBLIC; REVOKE EXECUTE ON FUNCTION {lists} FROM revenueos_app, revenueos_owner", database)
+    try:
+        r = head.script(copy, "lock-rights")
+        assert r.returncode == 1 and "lock-rights done" not in r.stdout, r.stderr
+        assert "the rights to advisory locks in database revenueos are wrong: " + too_much + "\n" in r.stderr, r.stderr
+    finally:
+        for database in ("revenueos", "revenueos_test"):
+            head.as_operator(f"REVOKE EXECUTE ON FUNCTION {lists} FROM PUBLIC, revenueos_app, revenueos_agent", database)
+        assert head.s04("lock-rights").returncode == 0
+
+
 def test_the_rights_step_names_a_role_with_too_much_and_closes_public(head: Stack) -> None:
     more = "EXECUTE ON FUNCTION pg_advisory_xact_lock_shared(integer,integer)"
     head.as_operator(f"GRANT {more} TO PUBLIC, revenueos_agent")

@@ -346,6 +346,24 @@ def test_stopped_when_the_swap_has_only_one_name(place: Place) -> None:
     assert place.content() == now and place.databases() == ["revenueos", DB]
 
 
+def test_the_second_name_cannot_be_given(place: Place) -> None:
+    """Both names or none: the present database has its own name again, with its rows, although it had given it up already."""
+    line = 'ALTER DATABASE "$NEW" RENAME TO "$DB";\n'
+    # The name is taken: another database stands there. The first statement is as it is in the program.
+    place.patch(line, line.replace("$DB", "revenueos"))
+    file = place.copy()
+    add_goal(place.stack, TENANT)
+    try:
+        place.nothing_changes(file, 1, "the names could not be swapped", f"Your present database {DB} is as it was")
+        assert 'database "revenueos" already exists' in (place.root / "build/put-back/log.txt").read_text(encoding="utf-8")
+        assert goals(place.stack) == 2
+    finally:
+        there = place.stack.as_operator("SELECT datname FROM pg_database", "postgres").split()
+        if DB not in there:  # then no other test finds its database
+            (old,) = (d for d in there if d.startswith(f"{DB}_old_"))
+            place.stack.as_operator(f'ALTER DATABASE "{old}" RENAME TO {DB}', "postgres")
+
+
 def test_stopped_while_the_program_waits_for_the_swap(place: Place) -> None:
     """The output goes to the log at this moment. Whichever way the swap ends, what the program says is what is there."""
     file, then = place.copy(), place.content()

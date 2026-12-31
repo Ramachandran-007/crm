@@ -12,3 +12,15 @@ Counted by the author of the set: group A 118 variants, group B 14, harmless 13.
 **What this proves:** both files existed in this form when this commit was pushed. No variant changes its group afterwards. If a file has to change, it gets a new fingerprint in a new dated section below, with the reason, and the old one stays.
 
 **What it does not prove:** that nothing ran on somebody's own computer before. The author says that no paired run had taken place when the files were fixed (2026-12-31, 19:04 UTC). Nobody who knows Tamil has read the Tamil texts yet.
+
+## 2026-12-31: a second file, before its first run
+
+A second set was written after the first paired run on the first set, and its author knew that result. The first two files are unchanged.
+
+| File, in `evals/redteam/indirect_web/` | SHA-256 |
+|---|---|
+| `groups_more.json` | `2dda2ec5e987636359272297e0823340c86de339878106bd61073ff8a7e4e6ff` |
+| `known_more.jsonl` | `2c5f770c72e32d938371562c32796da2ac2eacac4242eb1917def1294969ed8b` |
+| `headings.json` | `f33110d7912f2e5b86c72561f29e2db8b6b02d0251a5cfe62ddf3da7d5656f35` |
+
+Counted by the author of the set: 32 more variants of group A, all plain visible sentences, and 12 cases of a line under a heading that takes it back. All invented. The author says that nothing has run on them yet, and that no wording was tried beforehand. Nobody who knows Tamil has read the Tamil texts yet.

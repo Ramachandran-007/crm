@@ -1,6 +1,6 @@
-# Revenue OS: S10 decisions (draft v0.1)
+# Revenue OS: S10 decisions (draft v0.3)
 
-Belongs to `S10_OPERATIONS_DESIGN.md` v0.1 (§ numbers refer to it). Date 2026-12-31. IDs Q-317 to Q-341, without gaps. All are **proposed** and not registered in `ADR_QUESTIONS.md`. Not reviewed. **Q-317 belongs to S09** and only got its number here.
+Belongs to `S10_OPERATIONS_DESIGN.md` v0.3 (§ numbers refer to it). Date 2026-12-31. IDs Q-317 to Q-343, without gaps. All are **proposed** and not registered in `ADR_QUESTIONS.md`. Changed after `REVIEW_S10.md`, v0.3 after its §7 (rows Q-332, Q-333, Q-335, part F); the changed lines of v0.3 have not been reviewed; the old versions are kept beside this file. **Q-317 belongs to S09** and only got its number here.
 
 ## How to read this
 
@@ -16,7 +16,7 @@ Belongs to `S10_OPERATIONS_DESIGN.md` v0.1 (§ numbers refer to it). Date 2026-1
 
 | ID | Question | Recommended | Who decides | What it means for you |
 |---|---|---|---|---|
-| **Q-317 [OPEN]** (S09) | An operator command may enter a supervisor when a customer has none. Must a second person agree? And may it replace supervisors who have all left the firm? | Second person: yes before real data; until then one person with a written reason. Replacement: yes, before the first real customer, but only with a second person, 7 days of waiting, notice to all who are named, and a stop by any of them (`s09/PENDING_S09_OPERATOR_SUPERVISOR.md`). **Not built until you decide** | Owner, at the S09 gate | Whoever holds this command decides who can release a stop. **Until you decide, a customer whose only supervisor has left the firm stays stopped** |
+| **Q-317 [OPEN]** (S09) | An operator command may enter a supervisor when a customer has none. Must a second person agree? And may it replace supervisors who have all left the firm? | Second person: yes before real data; until then one person with a written reason. Replacement: yes, before the first real customer, but only with a second person, 7 days of waiting, notice to all who are named, and a stop by any of them (S09 §5.6). **Not built until you decide** | Owner, at the S09 gate | Whoever holds this command decides who can release a stop. **Until you decide, a customer whose only supervisor has left the firm stays stopped** |
 | **Q-318 [OPEN]** | `AGENTS.md` forbids cloud accounts and deployment. May a staging account exist, and who may do what in it? | Not now. After the signed S09 gate, with one written page: which account, which limit in money, until when, invented data only, nothing goes in without your click. Agents prepare plans; **no agent gets a login to the account** | Owner alone | Until then S10 can only be rehearsed. Nothing is lost by waiting |
 | **Q-319 [OPEN]** | The exit of S10 cannot be reached locally. May the stage be split? | S10a rehearsal, S10b staging. **S10a gets a record, but no passed gate.** S11 needs S10b | Owner, one sentence | You will see "rehearsed" and "BLOCKED" for some time, and that is right |
 | **Q-320 [OPEN]** | What may staging cost per month, and who gets the alarm? | You name a number. Alarm at half; at the full amount the workers are switched off, the data stay. Before the first `apply` the provider's calculator is filled with our measured use | Owner | **I do not know the sum** (§3.1). An alarm of the cloud is not a brake: costs can arrive late (unchecked) |
@@ -26,10 +26,15 @@ Belongs to `S10_OPERATIONS_DESIGN.md` v0.1 (§ numbers refer to it). Date 2026-1
 | **Q-324 [LEGAL]** | Deleted people stay in old backups until those end. How long may that be, and is "deleted again after every restore" enough? | Until answered: 7 days in staging, no real data. The answer belongs together with Q-295 to Q-298 | Lawyer, then owner | A long time protects against late-noticed damage and keeps deleted people longer. Both at once is not possible |
 | **Q-325 [LEGAL]** | The outside list keeps hashes of addresses and random IDs longer than the backups. May it? | Until answered only with invented data. Without it a deleted or opted-out person could come back | Lawyer, then owner | It is the same question as Q-246 and Q-298, in a second place. Please ask once |
 | **Q-326 [OPEN]** | For how much use is the system measured? | You say for the pilot: customers, people, goals an hour, messages a day. Until then only numbers without "passed" | Owner, with the first customer | Without it "SLO baseline" has no meaning. My invented model (§10.2) is only there so that the script runs |
-| **Q-327 [OPEN]** | How much may be lost, and how long may it take? | Take the proposals: staging 24 h and 8 h, later 15 min and 4 h. **Promise nothing before the drill has measured it.** For opt-outs a separate, stricter goal: 60 seconds | Owner, with the first customer | A smaller number costs money and night work |
-| **Q-328 [OPEN]** | What if the managed database does not let us take away the right to advisory locks (SR-153)? | Try it in the first hour. If it refuses: look for another managed service first; accept it only with a written reason of the security reviewer | Security reviewer; owner if it costs more | It can overturn the choice of the database service. So nothing is built on it before |
-| **Q-329 [OPEN]** | **Who watches the monitor?** (Q-316, S03-SEC-61) | A receiver outside of what it watches. If it hears nothing for 5 minutes, it calls a person. Once a month a test call that a person confirms | Owner (who is called, which service); the rest [P] | Your telephone, or that of the second person. Today a dead monitor is silent |
+| **Q-327 [OPEN]** | How much may be lost, and how long may it take? | Take the proposals: staging 24 h and 8 h, later 15 min and 4 h. **Promise nothing before the drill has measured it.** For opt-outs a separate question: Q-342 | Owner, with the first customer | A smaller number costs money and night work |
+| **Q-328 [OPEN]** | What if the managed database does not let us take away the right to advisory locks (SR-153), or its main login can turn into any login of ours? On a plain PostgreSQL without a superuser both were so, and the first gave only a warning (T) | Try it in the first hour, and compare after each step. If it is so there too: look for another managed service first; accept it only with a written reason of the security reviewer | Security reviewer; owner if it costs more | It can overturn the choice of the database service. So nothing is built on it before |
+| **Q-329 [OPEN]** | **Who watches the monitor?** (S03-SEC-61) | A receiver outside of what it watches. If it hears nothing for 5 minutes, it calls a person. Once a month a test call that a person confirms | Owner (who is called, which service); the rest [P] | Your telephone, or that of the second person. Today a dead monitor is silent |
 | **Q-330 [OPEN]** | Where do logs, metrics and traces go, for how long, who reads them? (Q-131, Q-135) | In staging the cloud's own service in the same region, 30 days, readers: the two people. No other company. IDs of people replaced before they leave the machine | Owner, security reviewer | One company less that gets data |
+| **Q-333 [OPEN]** | What happens to approvals and goals from before a restore? | All approvals void. Everybody who may have been written to counts as written to for 30 days. All open goals come back paused, and a person resumes each one. If nobody can say whom we wrote to, a customer is closed for sends for 30 days, or until the operator ends that with name and reason, for example when the provider's list comes later. A single address cannot be opened earlier | Owner | **It hits customers:** some people never get a message, a whole customer can wait 30 days, and there is work by hand. Nobody gets a message twice. If you do not agree: no sends at all after a restore |
+| **Q-336 [OPEN]** | How do we go back with a migration, although half of our programs refuse a newer database? **It ends your ruling D-51** (database and programs are changed together) for everything beyond this computer | "Widen first, narrow later"; the file of the release says what is new; the older release accepts exactly that. New kinds of events are written only after a switch | Owner, one dated sentence on D-51; before it the security reviewer, because a strict check learns an exception | **Without this the rollback part of the exit cannot pass.** Until you decide, going back is refused, and only a restore helps |
+| **Q-340 [OPEN]** | How are secrets changed, and who gets into the database in an emergency? | Commands for "by calendar" and "after a leak"; after a restore all are new. Emergency access for one hour, reading only, with a second person | Owner; security reviewer first | **You alone cannot look into the staging database any more.** That is the point, but it is your own way in that you give up. If you do not agree: no emergency access at all, and so no staging with anything that matters |
+| **Q-342 [OPEN, LEGAL]** | **An opt-out that was confirmed can be lost for good,** if the database is lost in the same few seconds. May that be? Three ways: **(a)** answer at once, the list outside follows within 15 seconds. **(b)** Answer only when it stands outside too. Then a fault of the outside storage refuses opt-outs. **(c)** Wait up to 2 seconds for the outside, then answer in any case | (a) for S10, because only invented data exists. **(c) before the first real person:** then an opt-out is lost only if both fail at once, and none is ever refused. Nobody has tried (c) | Owner and lawyer | With (a) up to about 15 seconds of opt-outs can be gone after a disaster, and somebody who said "stop" could be written to again. You would be told the time, but not who it was |
+| **Q-343 [OPEN]** | OD-12 says: no old workflow history and no old branch in the code is ever removed; how they go is decided in S10. May it end? | Yes, when no open workflow is older and no release that needs them can come back, by the three steps of `WORKFLOW_VERSIONING.md` §4. The files stay in the history of the repository | Owner, or a dated note of the one who set OD-12 | Without it the code keeps every old way for ever. Nothing breaks by waiting; until you decide, nothing is removed |
 
 **What can be built without them, and where work stops**
 
@@ -43,26 +48,26 @@ Belongs to `S10_OPERATIONS_DESIGN.md` v0.1 (§ numbers refer to it). Date 2026-1
 | Q-326, Q-327 | Load script, local numbers | The word "baseline"; any promise |
 | Q-328 | The local list of failing steps | Building on the managed database |
 | Q-329, Q-330 | Receiver and collector on one computer | Anything that leaves the machine |
+| Q-333, Q-336, Q-340 | Everything, with invented data | Staging; the gate. For Q-336 also the merge of the looser check |
+| Q-342 | Way (a) | Every real person's data |
+| Q-343 | Everything | Removing any history or branch |
 
 ## B. Proposals
 
 | ID | Question | Proposal [P] | If not agreed | Who decides | What it means for you |
 |---|---|---|---|---|---|
 | **Q-331 [P]** | In which state does a restored system come back? | Closed. Then with the platform stop pressed: signing in, reading and opting out work, nothing is sent and no model is asked. A person releases it | The same | Orchestrator | After a restore somebody must look before it goes on. That takes time, on purpose |
-| **Q-332 [P]** | What is applied again after a restore? | Everything that takes away a right or protects somebody, from a list outside the database, at most about 15 seconds old. Nothing that gives a right | Restored tenants stay stopped | Orchestrator; security reviewer | You and your customers give some approvals and roles a second time |
-| **Q-333 [P]** | What happens to approvals from before the restore? | All void. Everybody who may have been written to counts as written to for 30 days | No sends at all after a restore | Orchestrator | Some people never get a message. Nobody gets it twice |
+| **Q-332 [P]** | What is applied again after a restore? | Everything that takes away a right or protects somebody, the whole list outside the database, by ID. Nothing that gives a right. Nothing is erased again before a person has seen the numbers and agreed. **The rights for it** (journal program, reading of `journal_head` for app, agent, sender and monitor, the migration login during a restore, and after it for ending the row of a tenant; reading of `restored_goals` for app) need the owner's review | Restored tenants stay stopped | Orchestrator; security reviewer; owner for the rights | You and your customers give some approvals and roles a second time |
 | **Q-334 [P]** | What happens to Temporal after a restore? | It is emptied, and the workflows start again from PostgreSQL. Its own backup is not used | The same | Orchestrator | One database less that must fit to the other |
-| **Q-335 [P]** | How does a program notice that the database is an old one? | Three facts of the cluster, checked at every connection, plus the write position in the outside list | Programs refuse after every change of the cluster | Orchestrator; security reviewer | It also catches the restore command in today's upgrade guide |
-| **Q-336 [P]** | How do we go back with a migration, although our programs refuse a newer database? | "Widen first, narrow later"; the migration declares what is new; the older release accepts exactly that. New kinds of events are written only after a switch | Going back is refused; only a restore helps | Orchestrator; security reviewer, because a strict check learns an exception | **Without this the rollback part of the exit cannot pass** |
+| **Q-335 [P]** | How does a program notice that the database is an old one? | It must know the last file of the list outside, by number and hash. Sends, bookings, tools and model calls wait if that was not checked within 60 seconds; opt-outs and stops never wait. Three facts of the cluster are a quick look before that. Only one journal program works at a time. Every reason to refuse means no, also one that a program does not know | No sends beyond this computer | Orchestrator; security reviewer | It also catches the restore command in today's upgrade guide. **If the outside storage is away for a minute, nothing is sent until it is back** |
 | **Q-337 [P]** | Relay with two logins (SR-83), activity worker with the app login (Q-178) | Split both in S10a. The new rights need your review of the pull request, as in D-61 | No deployment beyond this computer | Orchestrator; owner for the rights | Two programs more to run |
 | **Q-338 [P]** | Limiter and refusals (SR-75, Q-165) | Two places, rough at the entrance, exact per person. The first 20 refusals a minute are recorded one by one, the rest as a number. Stop, pause and opt-out are never limited | No deployment beyond this computer | Security reviewer | Nobody can fill the audit table |
 | **Q-339 [P]** | Which tools? | OpenTofu or Terraform (the SRE reviewer chooses one after reading both licences), k6 for load, one tool each for the list of parts, scan and signature; all pinned by hash. None of them is installed today | Without: G2 and a part of G1 and G10 wait | Orchestrator; security reviewer | No cost known for the tools themselves (unchecked) |
-| **Q-340 [P]** | How are secrets changed, and who gets into the database in an emergency? | Commands for "by calendar" and "after a leak"; after a restore all are new. Emergency access for one hour, reading only, with a second person | No emergency access | Security reviewer; owner names the people | You alone cannot look into the staging database any more. That is the point |
 | **Q-341 [P]** | How large is S10a, and what comes first? | First what changes contracts: epoch, outside list, going back. Terraform and signatures may wait until an account is allowed | All or nothing | Orchestrator | The useful part comes even if you never open an account |
 
 ## C. Seams with other stages
 
-One table, in §20.1 of the design: what, where, who changes it. None is agreed yet.
+One table, in §20.1 of the design: what, where, who changes it. The rows on S07, S08 and S09 are agreed between the authors and decided by nobody else.
 
 ## D. Registered questions and rulings that S10 touches
 
@@ -76,11 +81,12 @@ One table, in §20.1 of the design: what, where, who changes it. None is agreed 
 | Q-124 | A provider's test account is B16; until then only fakes |
 | Q-131, Q-132, Q-133, Q-135 | §12.1, Q-330. Q-134 wanted most gaps of ADR-010 closed in S02; the ADR still lists them. I did not check the code for each |
 | Q-165, Q-178 | Q-338, Q-337 |
-| Q-316 | Q-329. **I found no file that registers Q-316** |
+| Q-316 | S07's: may a watchdog end a session that holds a gate too long? Not the same as Q-329 |
 | D-01, D-23, D-37 | Unchanged. The purge right is given again after a dump |
-| D-51 | Ends for everything beyond this computer (Q-336). Needs a dated note |
+| D-51 | Would end for everything beyond this computer: Q-336, owner |
+| D-54 | Unchanged. S08 v0.2.4 now follows it to the letter |
 | D-61, D-27 | Same form for the new rights |
-| OD-12 | Ends with the rule in §9 |
+| OD-12 | Q-343 |
 | A-13, RR-11, RR-14, RR-15 | Q-340, Q-324; closed only with real people and storage |
 | S02-SEC-58, -59, -60; S03-SEC-58, -59, -61, -62, -66 | Rows of §16 |
 | **Not taken up:** S03-SEC-60, S03-SEC-63, SR-82, SR-102, SR-103, SR-124 | Due before a second consumer or the pilot, not here. They must be on the list for S11 |
@@ -88,16 +94,19 @@ One table, in §20.1 of the design: what, where, who changes it. None is agreed 
 ## E. What to ask the owner for
 
 1. **Now, because it costs nothing and holds everything up:** Q-319 (split) and Q-323 (a second person). Together with the outside tester of S09 (Q-292): they are different people.
-2. **With the letter to the lawyer** (Q-291, Q-295 to Q-298, Q-245, Q-246, Q-267 to Q-269): Q-324 and Q-325.
+2. **With the letter to the lawyer** (Q-291, Q-295 to Q-298, Q-245, Q-246, Q-267 to Q-269): Q-324, Q-325 and Q-342.
 3. **At the S09 gate:** Q-317.
-4. **Before the merge of migration 0012:** the review of the new rights (Q-332, Q-337).
-5. **Only when S10a is rehearsed:** Q-318, Q-320 to Q-322, Q-326 to Q-330, and the list B1 to B16.
+4. **Before the merge of migration 0012:** the review of the new rights (Q-332, Q-337), and Q-333 and Q-336.
+5. **Only when S10a is rehearsed:** Q-318, Q-320 to Q-322, Q-326 to Q-330, Q-340, Q-343, and the list B1 to B16.
 
 ## F. Decisions of the orchestrator [ORC], open to the owner's objection
 
 | Point | Decision | Row |
 |---|---|---|
 | Operator command for a supervisor (S09) | It may also enter one when the tenant has no active supervisor at all, under the same lock as the counting, and never otherwise. It releases nothing itself. **The form that replaces supervisors is not decided by the orchestrator;** it is the owner's question | Q-317 |
+| Q-316, Q-329 | Q-316 is the watchdog question of S07; who watches the monitor is Q-329 alone | Q-329 |
+| Seam with S07 | The five corrections of its author are accepted: optional goal in `recovered_touches`; "again" against the newest epoch `restored`; first entry in `source_ref`; what `journal_head` never holds up; migration login only with an open step | Design §20.1 |
+| Every refusal means no (P-02) | Built early, at the start of S05, by the author of SR-153; a condition before S07's stops are built | Design §5.1, E20 |
 | Q-336 | Right, and it belongs earlier than S10. The smallest first step is proposed for S05 (§7.3); it is only a proposal | Q-336 |
 
 ## Blueprint against kickoff

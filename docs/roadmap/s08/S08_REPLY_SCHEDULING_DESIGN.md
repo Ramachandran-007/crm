@@ -1,6 +1,6 @@
-# Revenue OS: S08 design, replies and scheduling (draft v0.2.3)
+# Revenue OS: S08 design, replies and scheduling (draft v0.3)
 
-- **Date:** 2026-12-31. **Changed after the review** `s07/REVIEW_S07_S08.md`; the answer to each finding is in appendix A. **v0.2.1 takes in the second look** `s07/REVIEW2_S07_S08.md`; answers in appendix B. v0.2.2 takes in the last reading `s09/REVIEW3.md`; answers in appendix C. **v0.2.3 takes in the look at v0.2.2** (§6 there) and two seams with S10; appendix D. **The changed lines of v0.2.3 have not been reviewed.** The older versions are kept beside this file.
+- **Date:** 2026-12-31. **Changed after the review** `s07/REVIEW_S07_S08.md`; the answer to each finding is in appendix A. **v0.2.1 takes in the second look** `s07/REVIEW2_S07_S08.md`; answers in appendix B. v0.2.2 takes in the last reading `s09/REVIEW3.md`; answers in appendix C. **v0.2.3 takes in the look at v0.2.2** (§6 there) and two seams with S10; appendix D. The reviewer said yes to v0.2.3 (`s10/REVIEW_S10.md` §5). **v0.2.4: a suspended tenant, and one sentence for S10;** appendix E; the reviewers said yes to it with conditions (`s10/REVIEW_S10.md` §7; security reviewer for the new right). **v0.3 takes in their conditions and SR-154 and SR-155: protective acts wait for nobody;** appendix F. **The changed lines of v0.3 have not been reviewed.** The older versions are kept beside this file.
 - **Status:** design only. No code, no stack, nothing in the main tree, nothing run.
 - **Belongs to it:** `S08_DECISIONS.md` (Q-266 to Q-290, all **proposed**, none registered).
 - **Marks:** (C) read in the code at `4007ba7`; (B) blueprint; (R) roadmap branch, not ratified; (U) my assumption, not tried.
@@ -65,17 +65,19 @@ calendar facts (append only) -> state of the meeting = the newest fact -> check 
 **A. S07 owns**
 
 1. `contacts`, `contact_permissions` (only the basis code `synthetic_test` until a lawyer defines real ones), `suppression_entries`.
-2. `destination_gates`, key `(tenant_id, destination_hash)`, with a column `effect_lock`. The hash is SHA-256 over tenant, kind and normalised address, so one address gives different hashes in different tenants. Kinds: `email_address`, `email_domain`; a dispatch locks both gates. Normaliser and hash exist once (`contracts/destinations.py`).
+2. `destination_gates`, key `(tenant_id, destination_hash)`, with a column `effect_lock`. **No table points to it; it is found by the hash only.** The hash is SHA-256 over tenant, kind and normalised address, so one address gives different hashes in different tenants. Kinds: `email_address`, `email_domain`; a dispatch locks both gates. Normaliser and hash exist once (`contracts/destinations.py`).
 3. `suppress_destination(conn, tenant_id, destinations, reason, source, source_ref)`: one or more destinations, sorted by the function. Add only. It also writes `contact.opted_out`: aggregate type `suppression`, ID of the entry, version 1, **no goal**. The relay's consumer marks it as delivered without a signal.
-4. `destination_holds` with `hold_destination(conn, …, source_ref)` and `lift_hold(conn, …)`, and the condition in the dispatch check (a trigger). An end is a row in `destination_hold_ends`. Unique per destination and `source_ref` (the ID of the inbox row): a repeated webhook never opens a lifted hold again. No S07 role may insert; S08 grants it. **Only an act of a person lifts a hold.** No code and no model does. `hold_destination` also takes a domain (§7.3). **The dispatch check refuses if a hold for the address or its domain is open** **or if any hold, open or ended, is not older than the approval** (`held_at ≥ decided_at`), code `reply_received`, final (G-01). An `approve` while a hold is open is refused too, code `inbound_waiting`. Both times are taken by a trigger after the locks on the gates; no program can set them.
+4. `destination_holds` with `hold_destination(conn, …, source_ref)` and `lift_hold(conn, …)`, and the condition in the dispatch check (a trigger). An end is a row in `destination_hold_ends`. Unique per destination and `source_ref` (the ID of the inbox row): a repeated webhook never opens a lifted hold again. No S07 role may insert; S08 grants it. **Only an act of a person lifts a hold.** No code and no model does. `hold_destination` also takes a domain (§7.3). **The dispatch check refuses if a hold for the address or its domain is open** **or if any hold, open or ended, is not certainly older than the approval,** code `reply_received`, final (G-01). **Certainly older means: it is settled, and `settled_at < decided_at`** (v0.3; `held_at` is only shown). An `approve` is refused too, code `inbound_waiting`, while a hold is open **or one, open or ended, is not settled.** Both times are taken by a trigger after the locks on the gates; no program can set them.
 5. `stop_events` for tenant and connector, insert only; the platform has a table of its own. The ingress may **engage** connector stops of its tenant (reason `unreadable_event`), never release one: one row per event and connector, with the ID of the inbox row, also while another stop is open. A release is a human act **and names the one stop that it ends** (G-02); every other stop goes on.
-6. `connectors` (ID, tenant, channel, adapter, environment = `sandbox`, `effect_lock`), `action_intents`, `action_dispatches`, `provider_receipts`, approvals, the policy decision, the dispatcher, reconciliation; for the calendar too. Sending is not a tool of any agent.
+6. `connectors` (ID, tenant, channel, adapter, environment = `sandbox`; its lock stands in `connector_locks`), `action_intents`, `action_dispatches`, `provider_receipts`, approvals, the policy decision, the dispatcher, reconciliation; for the calendar too. Sending is not a tool of any agent.
 7. `block_actions(conn, tenant_id, destination_hashes, reason)`: every intent to **one of these destinations** that has not started goes to `blocked`. It takes the whole list, is called once per transaction, locks all actions in one order, by ID (G-07), and no gate. Reasons `opted_out`, `reply_received`. The hash of a domain also blocks the actions of its addresses. The dispatch check does not depend on it.
 8. `record_receipt(conn, …, outcome)`: sources `sync_response`, `receipt_query`, `webhook`. **`outcome` is a closed column:** `accepted`, `rejected`, `delivered`, `bounced`, `cancelled`. It locks the action. A state never goes back. A receipt that contradicts a final state is stored, the state stays, and the monitor reports it. `delivered` or `bounced` together with "not sent" or "not applied" ends in `requires_human` (`receipt_contradicts`). S07 ends at `provider_accepted`; `delivered` is written by S08.
 9. The port, and the mail fake: in process, its ledger is a file outside PostgreSQL. S07 opens no socket.
 10. The event contract with several aggregate types. `goal_id` is in the payload of every `action.*` event; the consumer takes the goal of an action from the database, and a payload that differs is set aside.
 
-All these functions run with the database rights of the caller. There is no function with owner rights.
+11. `protection_settlements` (tenant, `kind`, `act_id`, `settled_at`): the second half of every protective act (C). Insert only, once per act, **only by the login app,** through `settle_act(conn, tenant_id, kind, act_id)` (S07 D6). Its trigger takes the lock and sets the time after it. The activity around it runs in the activity worker.
+
+All these functions run with the database rights of the caller. **Two exceptions with owner rights, both from S05's 0006:** the trigger that lets a change of `tenants.status` wait (R3), and the functions of the clean-up (§5.2).
 
 **B. S08 owns**
 
@@ -84,18 +86,25 @@ All these functions run with the database rights of the caller. There is no func
 3. Offers, `meetings`, calendar facts, the calendar fake (same form as the mail fake), the calendar adapter behind S07's port, the check at the start.
 4. The test tool that signs and sends the events of both fakes. The fakes sign nothing.
 
-**C. "Has started".** A send has started when the transaction that inserts the `action_dispatches` row has committed. An opt-out counts from its commit. The dispatch reads suppressions, holds and stops **after** it has the locks, in a statement of its own. The side that stops takes the same lock; a trigger of S07 makes sure of it (F-02). For one destination either the opt-out is first (`blocked`, reason `opted_out`, no dispatch row), or the dispatch is first (shown as already started, never as undone). **There is one dispatch row per action, for ever:** no second attempt, not after a certain `not_sent` and never after `unknown`.
+**C. "Has started".** A send has started when the transaction that inserts the `action_dispatches` row has committed. **Every protective act has two halves** (R2, security reviewer, SR-154): opt-out, hold, end of a permission, stop of a connector, withdrawing an approval, end of a role.
 
-**D. Hold and dispatch.** At the approval an open hold refuses with `inbound_waiting`; the card can be used again after the answer. At the send every hold is newer than the approval, so the answer there is `reply_received` and final: the action is `blocked`.
+- *First half:* the row of the act is stored and committed. **It takes no lock of ours and waits for nobody,** also not for a program that was taken over. It counts from its commit, for every dispatch that looks after it. The dispatch reads suppressions, holds and stops **after** it has its locks, in a statement of its own.
+- *Second half:* the settlement (A11) takes the lock that a dispatch holds, only to know that the earlier dispatches are over. It is repeated until it succeeds. After it nothing to this destination can start any more.
+- So a dispatch that had *looked* before the opt-out can still commit just after it. That is "had already started", as with a stop: shown so, never as undone. In every other order: `blocked`, reason `opted_out`, no dispatch row. *This is a little weaker than v0.2, where the opt-out waited for the gate. The price of the old form: whoever kept the gate kept the opt-out out.*
+- The person never sees "nothing goes out any more" before it is settled; until then "Stored. We are still checking what had already started."
+
+**There is one dispatch row per action, for ever:** no second attempt, not after a certain `not_sent` and never after `unknown`.
+
+**D. Hold and dispatch.** At the approval a hold that is open or not settled refuses with `inbound_waiting`; the card can be used again after the answer. At the send every hold is newer than the approval, so the answer there is `reply_received` and final: the action is `blocked`.
 
 **E. Matching.** The dispatch row has `action_id`, `operation_key`, `message_ref`, `connector_id`, `destination_hash`, `goal_id`, `created_at`. `message_ref` is `<operation_key@send.example>`, made and stored before the call. An event can never be earlier than this row.
 
-**F. Lock order for all:** the common list `s09/LOCK_ORDER_S04_S09.md` (v0.3). For S08 it means: goal, tenant (shared), platform (shared), action, connector (exclusive, also for a dispatch, so that the limits per day are exact), gates by hash, then S08: thread, offer, meeting, slot. These rules follow from it (F-01, F-14):
+**F. Lock order for all:** the common list `s09/LOCK_ORDER_S04_S09.md` (v0.5). For S08 it means: goal, tenant (shared), platform (shared), action, connector (exclusive, also for a dispatch, so that the limits per day are exact), gates by hash, then S08: thread, offer, meeting, slot. These rules follow from it (F-01, F-14):
 
 1. **`suppress_destination` never stands in one transaction with `block_actions`.** It commits first. What is planned is blocked in a second transaction. If that one fails, nothing goes out, because the dispatch check sees the suppression.
 2. **`block_actions` and `record_receipt` come before every lock on a row of S08.** The action is looked up from the inbox row, without a lock.
-3. The ingress takes **either** gates (by hash) **or** connectors (by ID, only for a stop), never both in one transaction. So an opt-out never waits for a connector that a send holds. It never waits for a goal or an action, and so it calls neither of the two functions.
-   - A row that points to a goal needs that goal first, because the foreign key is a hidden lock. So `process_inbound` locks the goal `FOR SHARE` at the start, if the item belongs to one.
+3. **The ingress takes no lock of ours at all** (v0.3; S07 D6): no gate, no connector, no goal, no action. It only inserts, the inbox row first. **No row that it writes points to a table that a program may update** (R1).
+   - A row that points to a goal needs that goal first, because the foreign key is a hidden lock. So the first statement of `process_inbound` is a row in `inbound_claims` that points to the goal, if the item belongs to one. That takes `KEY SHARE` on the goal: it waits for an effect that holds the goal, it does not hold up a pause (the pause is a plain `UPDATE`, C; a resume takes `FOR UPDATE` and waits), and it needs no right to change or lock `goals` (U). **Directly after it the tenant, shared, through `share_tenant`** (gate, then the row in `tenant_locks`; §9, D-54), also if there is no goal.
 4. As S07 (D0): `read committed`, locks of the strength `FOR NO KEY UPDATE` or `FOR SHARE`, and each locker counts the rows it got. S07's functions refuse the wrong order.
 
 **G. Addresses** end in `.example`, by contract and CHECK.
@@ -131,6 +140,7 @@ Both may stand on one screen, one below the other. They stay two requests, two r
 - A warning on S07's approval card (§7.3).
 - **The rule "no second message within 30 days"** (S07 §6 no. 8, `contacted_recently`). As written it refuses every offer, invitation and cancellation of S08. Exception, as a proposal in the draft policy: *a message that answers a reply of this person, in the same goal, after a person has answered the question of J: at most 1 offer and 1 invitation, and the cancellation of this invitation.* The contact policy is a text of the owner (S07, Q-241), so **this needs the owner**. Without it S08 can store, stop and suppress, but not offer or book.
 - **The database has the same rule (S07's D1.9), so the exception has to be there too,** and nowhere wider: purposes `answer_offer`, `answer_invite`, `answer_cancel`; origin `reply`; same goal and contact as the reply; and one dispatch per goal, contact and purpose, not counting what D1.9 does not count either (in S07's words: a certain `rejected` or `not_sent` before its deadline and no receipt other than `rejected`), checked by the trigger under the lock of the gate. **`taken`** (somebody else has the time) is the result `not_sent` with the error class `taken`: the calendar says so under its own lock, so it is certain, and the person may choose again. Without the owner's sentence these purposes are not in the list, and the database refuses.
+- **After a restore the exception does not count** (S10, J-07): a row in `recovered_touches` for this address refuses every purpose, also `answer_offer`, `answer_invite` and `answer_cancel`. The dispatches by which the exception counts are gone then, and a reply that is fetched again could be answered twice. In 0009 the table does not exist; S10 adds the line to D1.9 with 0012. A cancellation that is refused by it goes to a person.
 - **The permission** (G-08). S07 allows permissions only for the channel `email` and the purpose `first_message`, and its D1.6 asks for exactly the channel and the purpose of the action. **So without the owner's sentence every offer and invitation is refused here too.** With it, 0009 adds the channel `calendar` and the three `answer_*` purposes. The rows are then entered by a person with S07's import command, never by code of S08 and never because of a reply.
 
 S07's trigger allows a dispatch only for a **running** goal. So after a goal has ended, our system cannot cancel a meeting; a person does it in the calendar, and our state follows the calendar.
@@ -163,8 +173,10 @@ Rules as in 0005 and 0006: `tenant_id` first in every key and foreign key, ENABL
 
 | Table | Key | Content and constraints beyond the usual |
 |---|---|---|
-| `webhook_connectors` | `connector_id` | FK to S07's `connectors`; `provider`, `state` (`active`, `deregistered`), IDs of the current and previous key. Counters: `rejected_count`, `too_large_count`, `last_rejected_at` (§6.1). Never a key |
-| `webhook_inbox` | `id` | `connector_id`, `provider`, `external_event_id`, **UNIQUE `(tenant_id, provider, external_event_id)`** (B §12.3), `body_sha256`, `key_id`, `sent_at`, `received_at`, `kind`, `state`, `state_reason`, `processed_at`. No text of a person |
+| `webhook_connectors` | `connector_id` | FK to S07's `connectors`; `provider`, `state` (`active`, `deregistered`), IDs of the current and previous key. Never a key. No program may update it |
+| `webhook_counters` | `connector_id` | `rejected_count`, `too_large_count`, `last_rejected_at` (§6.1). **A table of its own, no foreign key in either direction** (R1): whoever may update a row can lock it, and every inbox row points to `webhook_connectors` |
+| `inbound_claims` | `inbox_id, version` | `goal_id` (NULL if there is none; nothing rests on it then), FK to `goals`. Insert only, first statement of `process_inbound`: the order of locks (§3 F) and **one worker per item** (P-08) |
+| `webhook_inbox` | `id` | `connector_id`, `provider`, `external_event_id`, **UNIQUE `(tenant_id, provider, external_event_id)`** (B §12.3), `body_sha256`, `key_id`, `sent_at`, `received_at`, `kind`, `state`, `state_reason`, `processed_at`. No text of a person. **No protective table points to it:** `source_ref` in suppressions, holds and stops is an ID without a foreign key |
 | `webhook_bodies` | `inbox_id` | Raw bytes of the inbox row up to 64 KiB. Of a larger one the event with its cut text (§7.5), marked `cut`. `expires_at` (30 days, placeholder; Q-268). A table of its own, so that the bytes can go and the dedupe key stays |
 | `contact_threads` | `id` | `goal_id`, `contact_id`, `destination_hash`, `state`, `row_version`. UNIQUE `(tenant, goal, contact)` |
 | `inbound_messages` | `id` | `inbox_id` UNIQUE, `thread_id` (NULL if set aside), `from_hash`, `text` ≤ 16 KiB, `text_cut` (how much is missing), `text_expires_at`, `auto_reply` (what the provider says; only shown), `phrase_hit` |
@@ -172,7 +184,7 @@ Rules as in 0005 and 0006: `tenant_id` first in every key and foreign key, ENABL
 | `meeting_offers` | `id` | `thread_id`, `action_id` (the mail that carries it), `expires_at`, `state` (`waiting`, `sent`, `over`, `dropped`). **One per thread:** UNIQUE `(tenant_id, thread_id)` where the state is not `dropped`. `dropped` only if its mail certainly did not go out: never started, or a certain `not_sent` |
 | `meeting_offer_slots` | `offer_id, option_no` (1 to 3) | `starts_at`, `ends_at` |
 | `meetings` | `id` | `goal_id`, `thread_id`, `offer_id` + `option_no`, `candidate_no` with FK to S05's `qualification_decisions` (never changed there, so the reference freezes it: D-15 no. 4), `state`, `row_version`. **Booking:** `book_action_id` UNIQUE with `book_kind` CHECK `= 'calendar_invite'`, FK over both. `provider`, `provider_event_id` (set once), `booked_receipt_id`, `booked_outcome` CHECK `= 'accepted'`, FK `(tenant_id, booked_receipt_id, book_action_id, provider, provider_event_id, booked_outcome)` to S07's receipts. UNIQUE `(tenant_id, id, provider, provider_event_id)` |
-| `booking_slots` | `calendar_ref, starts_at` | `meeting_id`. One row for each half hour that the meeting touches. **The primary key is the lock against double booking.** Deleted when a booking certainly did not happen (blocked, `rejected`, `not_sent`) or was cancelled. After `unknown` it stays |
+| `booking_slots` | `id` | `calendar_ref`, `starts_at`, `meeting_id`, `released_at`. One row for each half hour that the meeting touches. **UNIQUE `(calendar_ref, starts_at)` where `released_at` is empty: that is the lock against double booking.** Released, never deleted, when a booking certainly did not happen (blocked, `rejected`, `not_sent`) or was cancelled; `released_at` is set once. After `unknown` it stays. *Until v0.2.4 the row was deleted; but no login of a program may have DELETE on a whole table (S05 §8.6)* |
 | `calendar_facts` | `id` | Append only. `provider`, `provider_event_id`, `sequence`, `status` (`confirmed`, `cancelled`), `starts_at`, `ends_at`, `changed_at` (all times of the calendar), attendee hashes with their answer, `operation_key`, `source` (`sync_response`, `read`, `webhook`), `receipt_id` or `inbox_id`; **for `read` also `read_id` and `read_started_at`** (NOT NULL then, by CHECK), FK with both to `calendar_reads`, UNIQUE per read; `stored_at`. UNIQUE `(tenant_id, provider, provider_event_id, id, source, status, starts_at, changed_at, read_started_at)` |
 | `calendar_reads` | `id` | One row per question to the calendar, **committed before the call** (H-09): `provider`, `provider_event_id`, `started_at`, a default of the database (`clock_timestamp()`) that no login may set. UNIQUE `(tenant_id, provider, provider_event_id, id, started_at)` |
 | `meeting_checks` | `meeting_id, check_no` | Append only. `provider`, `provider_event_id`, FK with both to the meeting. The fact it rests on: `fact_id`, `fact_source` CHECK `= 'read'`, `fact_status`, `fact_starts_at`, `fact_changed_at`, `fact_read_started_at`, FK to `calendar_facts` **over the same calendar event and with all these values**. `outcome` (`passed`, `cancelled`, `declined`, `not_the_account`, `opted_out`, `not_provable`), CHECK `passed` only with `fact_status = 'confirmed'`, **`fact_changed_at ≤ fact_starts_at`, `fact_read_started_at ≥ fact_starts_at` and `checked_at ≥ fact_read_started_at`** (G-05, H-09: the *question* to the calendar must be later than the start, not only the storing of the answer); each of these columns NOT NULL when `passed`. `fact_id` may be missing only with `not_provable`. `checked_at` is set by the database, no login may write it |
@@ -195,15 +207,23 @@ Two new logins, in the pattern of S07's `revenueos_approver` and `revenueos_send
 
 | Role | Used by | New rights | Not |
 |---|---|---|---|
-| **`revenueos_ingress`** (new) | Only the ingress | `SELECT` on `webhook_connectors`, only the row whose ID it names (§6.1), and on `tenant_id, message_ref, operation_key, connector_id, destination_hash` of `action_dispatches`, and on `tenant_id, domain_hash` of `action_intents` (§7.3). ID and channel of the tenant's `connectors`. UPDATE of the three counters, only on the row it names. Row locks on `connectors` and `destination_gates` through `effect_lock`. Key columns of every table it writes, which `ON CONFLICT` needs. `INSERT` on gates, `suppression_entries`, `destination_holds`, `webhook_inbox`, `webhook_bodies`; on `stop_events` **only** engaging, scope `connector`, reason `unreadable_event`; on both event tables **only** `inbound.received` and `contact.opted_out` (restrictive policies) | No goals, contacts, texts, meetings, approvals; no release of a stop; no end of a hold; **no advisory lock** |
-| **`revenueos_inbound`** (new) | Only the inbound worker, queue `webhook_consumer` (B §13.2) | Reads inbox and bodies, **and the proofs for its steps:** holds and their ends, suppressions, receipts, `action_steps`, `action_status`, dispatches, and `action_intents` without `content` (G-08). Row locks on goals (shared) and actions. Writes threads, messages, `calendar_reads`, `calendar_facts`, checks, counts, reversals, the state of meetings and their slots; receipts **only** with source `webhook`; the steps of §3 H2 in `action_status`; events `conversation.*`, `meeting.*`, `action.*` for these steps | No intents, approvals, dispatches, contacts, plans, suppressions; **no end of a hold; no advisory lock, no right on `users`, and no row lock on `tenants` or `platform_lock`** |
+| **`revenueos_ingress`** (new) | Only the ingress | `SELECT` on `webhook_connectors`, only the row whose ID it names (§6.1), and on `tenant_id, message_ref, operation_key, connector_id, destination_hash` of `action_dispatches`, and on `tenant_id, domain_hash` of `action_intents` (§7.3). ID and channel of the tenant's `connectors`. UPDATE of the three counters in `webhook_counters`, only on the row it names. Key columns of every table it writes, which `ON CONFLICT` needs. `INSERT` on `suppression_entries` (only with sources of its own, tied to the login by S07's trigger), `destination_holds`, `webhook_inbox`, `webhook_bodies`; on `stop_events` **only** engaging, scope `connector`, reason `unreadable_event`; on both event tables **only** `inbound.received` and `contact.opted_out` (restrictive policies) | No goals, contacts, texts, meetings, approvals; no release of a stop; no end of a hold; **no lock of any kind, no settlement** |
+| **`revenueos_inbound`** (new) | Only the inbound worker, queue `webhook_consumer` (B §13.2) | Reads inbox and bodies, **and the proofs for its steps:** holds and their ends, suppressions, receipts, `action_steps`, `action_status`, dispatches, and `action_intents` without `content` (G-08). Row locks on actions. **SELECT `(id, status)` on `tenants`; SELECT and UPDATE `(effect_lock)` on `tenant_locks`; the shared form of the advisory lock** (below). INSERT on `inbound_claims`. Writes threads, messages, `calendar_reads`, `calendar_facts`, checks, counts, reversals, the state of meetings and their slots; receipts **only** with source `webhook`; the steps of §3 H2 in `action_status`; events `conversation.*`, `meeting.*`, `action.*` for these steps | No intents, approvals, dispatches, contacts, plans, suppressions; **no end of a hold; no exclusive advisory lock; no right on `goals`, `goal_locks`, users or `platform_lock`; no change of a tenant; no settlement** |
 | `revenueos_app` | API, activity worker | Reads the new tables. Writes offers, meetings in the state `requested`, slots, each only for a stored `next` of a person | **No fact, receipt, check, count, "booked", suppression or end of a hold** |
 | `revenueos_approver` (S07) | API, for acts of a signed-in person | `INSERT` on `reply_reviews`, `destination_hold_ends` (code `person`) and `meeting_closures` | As in S07 |
 | `revenueos_agent` | Agent worker | **Nothing** | Every table of S08. So no reply can reach a model |
 | `revenueos_monitor` | Monitor | State and time columns of inbox, holds, reviews, threads, meetings; the counters | No text, no hash |
-| `revenueos_purge` | Clean-up | `DELETE` on `webhook_bodies` past `expires_at`; `text` to NULL past `text_expires_at`. By an operator step, never by the migration (D-37) | |
+| `revenueos_purge` | Clean-up | **EXECUTE on `purge_webhook_data(tenant, limit)`, nothing else** (SR-155, below). By an operator step, never by the migration (D-37) | **DELETE or UPDATE on any table.** DELETE on a whole table also permits `LOCK TABLE` in every mode (T), and then no webhook of any customer is stored any more |
 
-**Advisory locks** (lock list v0.3, a proposal for the owner, part of Q-266): neither new login gets one, in neither form. No path of theirs passes a gate: the ingress takes only gates of addresses or connectors, `process_inbound` only the goal (shared), actions and the rows of S08. S09 v0.3 still gave the inbound worker a share lock on `users`; that is struck out in v0.4.
+**The clean-up function** belongs to the owner of the tables and runs with that role's rights (pattern of S05's 0006). It deletes `webhook_bodies` past `expires_at` and sets `text` to NULL past `text_expires_at`, **neither while the item is still `received`** (§9), at most `limit` rows, for one tenant. Time and conditions stand in the function, by the clock of the database; the caller can give only tenant and limit. The row policies must name the owner role too, otherwise the function deletes nothing (S05 §8.6). Fixed `search_path`, no text put together into SQL, EXECUTE only for this login, taken away from everybody else. Taken over, this login can do early nothing that would not be due.
+
+**Advisory locks** (lock list v0.5, a proposal for the owner, part of Q-266): the ingress gets none, in neither form.
+
+**The inbound login gets the shared form, `pg_advisory_xact_lock_shared(int, int)`, and no other,** because the ruling on D-54 (§9) needs it. **The security reviewer has confirmed this** (2026-12-31, tried; no trigger needed), the design reviewer too. The owner decides (Q-266).
+- PostgreSQL permits `FOR SHARE` only to a login that may update at least one column. **This column is `tenant_locks.effect_lock`,** no longer `tenants.effect_lock` (way A, SR-154). `tenant_locks` has one row per tenant, no foreign key in either direction, and comes with S05's 0006. The CHECK `NOT effect_lock` permits only the value that is already there; writing `false` is allowed and changes nothing.
+- On `tenants` the login may only read ID and state. The state is read after the lock, in a statement of its own.
+- **What stays:** the same right also permits `FOR UPDATE` and `FOR NO KEY UPDATE` on the lock row; rights cannot refuse that (T). **So a taken-over inbound worker can hold up all effects and the suspension of a tenant, one tenant at a time, any tenant,** until an operator ends its session. App, approver and sender can do the same. **It cannot hold up an opt-out, a hold or a stop** (R1, R2): these wait for no lock of ours, and nothing points to `tenant_locks`. It reads texts of strangers, but it is not the process that they can reach (lock list, rule 14).
+- *Not chosen:* the app login writes these states. No new lock right, but then the API could write "booked" and counts, against S07's D4 and S08-SEC-14.
 
 **Honest limits.** (1) Whoever takes over the **ingress** can write false opt-outs, holds, stops and inbox rows for any tenant whose connector ID they know, so they can also invent a reply or a calendar event. An invented event can cancel a meeting on our screen; it cannot count one, because that needs a read of the calendar. (2) Whoever takes over the **inbound worker** can invent facts, receipts and counts. Nothing in the database can tell them from true ones. (3) Whoever takes over the **API** holds the approver login (S07 says so too) and can end holds.
 
@@ -232,7 +252,7 @@ Adds tables and widens CHECK lists; rewrites no row. The two new roles come from
 | 9 | 200 `{"received": true}`, also for a repeat | | |
 
 - **One and the same 401** for unknown or deregistered connector, missing header, wrong key, wrong signature. Nobody without the key learns which connector exists.
-- **A failed signature makes no row** (Q-273): otherwise anyone could fill the database. The log gets the reason, the size and the hash of the body, never the body. **The process counts them per known connector and adds the sum to that connector's row at most once a minute;** the monitor reports more than 10 in 10 minutes (blueprint §12.3: "and alert"). A kill loses at most one minute of counting. Unknown connector IDs are only counted in the log.
+- **A failed signature makes no row** (Q-273): otherwise anyone could fill the database. The log gets the reason, the size and the hash of the body, never the body. **The process counts them per known connector and adds the sum to that connector's row in `webhook_counters` at most once a minute;** the monitor reports more than 10 in 10 minutes (blueprint §12.3: "and alert"). A kill loses at most one minute of counting. Unknown connector IDs are only counted in the log.
 - **No 429 for signed events.** An event that may carry an opt-out is never shed (R 05).
 - The policy by setting follows the pattern of the tenant policy, so the catalogue test can check it.
 
@@ -243,28 +263,29 @@ Adds tables and widens CHECK lists; rewrites no row. The two new roles come from
 **A readable event, in one transaction:**
 
 1. Work out the destinations: the sender, and the person we wrote to, found through `message_ref`. Usually the same. In the case of §7.3 also the sender's domain.
-2. In the order of their hash, **one gate after the other:** make it if missing, lock it, then the next one. Check that all rows came back.
-3. `INSERT … ON CONFLICT DO NOTHING` into the inbox. **No row back = a repeat.** Same body hash: end, 200. Other body hash: §7.5, "the same event ID".
-4. Raw bytes, or the cut event.
-5. Reply: `hold_destination` for each of them.
-6. Unsubscribe, complaint or hard bounce, or the detector of §7.1 says opt-out: `suppress_destination`, one call for sender and person. Never for a domain.
-7. Event `inbound.received` (IDs and kind only). Commit.
+2. `INSERT … ON CONFLICT DO NOTHING` into the inbox. **No row back = a repeat.** Same body hash: end, 200. Other body hash: §7.5, "the same event ID".
+3. Raw bytes, or the cut event.
+4. Reply: `hold_destination` for each of them.
+5. Unsubscribe, complaint or hard bounce, or the detector of §7.1 says opt-out: `suppress_destination`, one call for sender and person. Never for a domain.
+6. Event `inbound.received` (IDs and kind only). Commit.
 
-**An unreadable event, in one transaction:** all sending connectors of the tenant, by ID; inbox row, bytes, one stop per connector. No gate.
+**An unreadable event, in one transaction:** inbox row, bytes, one stop for each sending connector of the tenant.
 
-Neither transaction touches an action, so rule 1 of §3 F holds.
+Neither transaction touches an action or takes a lock of ours, so rules 1 and 3 of §3 F hold.
 
 From this commit on the opt-out counts. The rest may take as long as it wants.
 
+**The second half** (§3 C): `InboundWorkflow` calls the settling activity of S07 in the activity worker as its first step, one act per transaction, also for a suspended tenant, because it changes no goal and no action. What is left over is found by the monitor, which starts S07's short workflow for this tenant. An act that is not settled after 30 seconds is the finding `protection_held_up` with the holder's process and login (S07 D6; the 30 seconds are decided by the orchestrator, open to the owner's objection).
+
 ### 6.3 States of an inbox item
 
-`received` → `applied` | `ignored` (`same_event_new_id`, `older_than_known`) | `set_aside` (`unreadable`, `outside_window`, `no_match`, `sender_not_verified`, `no_text`, `not_ours`). `set_aside` → `applied` only by a person's decision (§9). No other transition: a pure function with a test over all pairs.
+`received` → `applied` | `ignored` (`same_event_new_id`, `older_than_known`) | `set_aside` (`unreadable`, `outside_window`, `no_match`, `sender_not_verified`, `no_text`, `not_ours`, `erased`). `set_aside` → `applied` only by a person's decision (§9). No other transition: a pure function with a test over all pairs.
 
 ### 6.4 After the commit
 
 The relay delivers `inbound.received`. The consumer starts `InboundWorkflow`, ID `inbound:<tenant>:<inbox_id>:<version>`, with "reject duplicate". It is short and never waits for a person: the answer of a person is an event of its own (`conversation.reply_reviewed`, version 2 and up) and starts it again for the next step. Its fixed table: goal, thread and mail-action events → goal workflow; `inbound.received`, `conversation.reply_reviewed` → `InboundWorkflow`; `meeting.*` and the events of calendar actions → `MeetingWorkflow`, which passes the signal on to the goal workflow; `contact.opted_out` → nothing. One event stays one call, as the receipt needs (Q-288, U).
 
-`process_inbound` (activity of the inbound worker, one transaction, repeatable). **Order: read the inbox row and find goal and action without a lock; lock the goal (shared); then the function of S07; only then thread, message, meeting; last `processed_at`** (§3 F):
+`process_inbound` (activity of the inbound worker, one transaction, repeatable). **Order: read the inbox row and find goal and action without a lock; insert the row in `inbound_claims`; then the tenant (`share_tenant`), and read its state in a statement after that; tenant not active: roll back, nothing is written, the item stays `received`; then the function of S07; only then thread, message, meeting; last the state and `processed_at`, only where the state is still the one it has read (for an arrival: `received`)** (§3 F):
 
 | Kind | What code does |
 |---|---|
@@ -272,11 +293,16 @@ The relay delivers `inbound.received`. The consumer starts `InboundWorkflow`, ID
 | `mail.reply` | `block_actions(reply_received)`, one call for sender, person and, in the case of §7.3, the domain, **also for an automatic reply**; then thread and message, §7 |
 | Any kind, set aside as `outside_window` or `unreadable` | Nothing but `block_actions(reply_received)` for a readable reply. No receipt, no fact |
 | `mail.unsubscribed`, `mail.complained` | Already suppressed. `block_actions(opted_out)`, thread `opted_out` |
-| `calendar.changed` | `record_receipt`, if it belongs to an open booking or cancellation; then fact and `settle_meeting` (§8.3). A comment of the invited person went through the detector at step 6 too |
+| `calendar.changed` | `record_receipt`, if it belongs to an open booking or cancellation; then fact and `settle_meeting` (§8.3). A comment of the invited person went through the detector at step 5 too |
 
 **The same event under a new ID** is found by message reference, sender and hash of the text (mail) or by event ID, sequence and content (calendar). It is `ignored`. Its opt-out was still looked for: dedupe never comes before suppression.
 
 **If Temporal has lost a workflow** (F-20), hold and suppression stay, so it is safe, but replies and counts stand still. The monitor finds it in the database: an inbox item `received` or a `next` without an effect for 10 minutes, a meeting whose start is 10 minutes over without a check. It starts the workflow again under the same ID. **For S08's workflows also if one with this ID has already finished,** but never beside a running one: the present rule of the monitor (`monitor.py`, C) starts only failed ones, and an item of a suspended tenant, whose workflow ended without an effect, would stay `received` for ever (G-08). It starts only for active tenants. `process_inbound` may run twice without harm.
+
+**Order after a wait.** One run takes the open items of its goal (without a goal: of its sender) by `received_at` and ID, the oldest first, each in a transaction of its own, until its own item is done. The result does not depend on this order (§11.1); a person sees the replies in the order in which they came.
+
+- **An older item that fails is passed over and reported; the run goes on to its own** (P-07). Otherwise one broken item holds up all later replies of the goal (T: none of five was worked on).
+- **One worker per item** (P-08). When a tenant is active again, many runs of one goal start at once and take the same list (T: an item worked on twice in 40 of 40 rounds). The key of `inbound_claims` lets only one through: the next one waits until the first has ended; then there is a row, and it skips the item. If the first was rolled back, its row is gone and the next one does the work. **And the last statement changes the state only where it is still `received`; no row changed: roll everything back.** Both, because the claim is new and not tried.
 
 ## 7. Replies
 
@@ -323,7 +349,7 @@ If the person answers yes, they choose whom to suppress; that is stored first, t
 
 The person answers in this order, each a request and a record of its own:
 
-1. *Does this person want no more messages?* Yes: `suppress_destination`, commit; then, in a second transaction, `block_actions(opted_out)`. The inbound worker sets the thread to `opted_out` when it gets the event. No: this hold ends. **"No" is possible only when the worker has finished the item,** so the old messages are already blocked; "yes" is always possible.
+1. *Does this person want no more messages?* Yes: `suppress_destination`, commit, alone; it waits for nothing. Then the settlement; then, in one more transaction, `block_actions(opted_out)` and the stored answer. If the program dies in between, the person is suppressed and the question is still on the screen; answering it again changes nothing. The inbound worker sets the thread to `opted_out` when it gets the event. No: this hold ends. **"No" is possible only when the worker has finished the item,** so the old messages are already blocked; "yes" is always possible.
 2. *What next?* Only if the goal is `running`.
 
 | Choice | Then |
@@ -393,10 +419,12 @@ The customer's sentence does not book. "I have put it into your calendar" is a s
 
 **Meeting:** `requested` → `booked` | `failed` | `needs_person`; `booked` ↔ `cancelled` (back only through a newer fact); `booked` → `needs_person`; `needs_person` → `booked` | `cancelled` | `failed`, **only through a fact or receipt, never through a person's word.** A moved meeting stays the same meeting with new times.
 
+**After a restore** (S10 §6.3; built there, only named here): a meeting `requested` goes to `needs_person` and keeps its slot, and the calendar is read anew for every open or counted meeting.
+
 **The slots of a moved meeting** (H-07). In the transaction of `settle_meeting`, under the lock of the meeting:
 
 1. Work out the half hours it had and those it has now. Put **both sets together in one order,** by calendar and start time.
-2. Go through them one by one: one that is not needed any more is deleted, only where `meeting_id` is this meeting; a new one is inserted with `ON CONFLICT DO NOTHING`; one that stays is left alone.
+2. Go through them one by one: one that is not needed any more is released, only where `meeting_id` is this meeting; a new one is inserted with `ON CONFLICT DO NOTHING` (over the open ones); one that stays is left alone.
 3. If a new half hour already belongs to another meeting, **the calendar is right all the same:** the meeting gets its new times, the slot stays with the other one, and a person sees "Two meetings at the same time". If the other one is only asked for, its booking will be answered `taken` (§8.2 step 4).
 
 So two meetings that change places at the same moment do not block each other. **Afterwards one of them, or both, can be without a slot of its own** (T: both in 17 of 300 rounds): each finds the new half hour still taken, and gives back its old one all the same. Both have the right times all the same. That does no harm: our table is only the first look, the calendar's own answer decides. A cancelled meeting gives back all its slots in the same order.
@@ -419,6 +447,7 @@ So two meetings that change places at the same moment do not block each other. *
 | 6 Once | Primary key of `counted_meetings` |
 | 7 Label | The word "simulated" is fixed in the API answer in S08 |
 
+- **The check passes the tenant gate** like `process_inbound`: before it asks the calendar, and again in the transaction that stores fact, check, state and count. Tenant not active: no question, no count; the check comes later.
 - **The check may be late.** If the worker was down at the start, reading an hour later is just as good, because `changed_at` proves what was true at the start. If the event was changed after the start, the result is `not_provable`. No count by guess.
 - **No decision of a person makes a meeting count** (F-13; decision of the orchestrator, open to the owner's objection). With a doubtful meeting (`not_provable`, `needs_person`) a person can do two things: have the calendar **read again**, which makes a new check from a new fact, or **close it as not counted**, which is final (a trigger refuses the count, §5.1). There is no route, table or right for anything else, and `counted_meetings` can be written only by the inbound worker with a passed check.
 - Cancelled after it was counted: a reversal row and event. Nothing is deleted. Shown number = counted − reversed.
@@ -449,7 +478,19 @@ An approval while a hold is open is answered with `inbound_waiting`; at the send
 
 Screens in `apps/web`: *Replies* and *Meetings* as sheets of the goal, and one review card. On it the question of §3 J stands first, with no answer chosen in advance; the next step below works only after the answer. Every reply is shown, also those where code has found an opt-out, with the phrase that was found. Reply text is shown as letters only, marked "From outside", never as a link. A meeting has exactly these words: *Asked for, Booked (calendar receipt), Cancelled, Counted (simulated), Not booked, Needs a look*. They come from states, never from text (`DEV-FORGEDCARD`).
 
-**During a pause, a stop or for a suspended tenant** the ingress goes on accepting, suppressing and holding (Q-276). Offers and bookings stop. During a pause or a stop a person may still answer the question about the opt-out; the next step waits. **For a suspended tenant no action changes its state (D-54):** the inbox item stays `received`, the hold keeps the mail back, and the reply is worked on when the tenant is active again (the monitor starts it, §6.4). The inbound worker reads the state of the tenant without a lock, so an item that it was already working on may still be finished just after the suspension. It can only block, record, read the calendar and set our own slots; nothing goes out by it. **Its people cannot answer in the meantime,** because the API refuses them (`app.py`, C). Receipts of what had started are stored all the same.
+**During a pause, a stop or for a suspended tenant** the ingress goes on accepting, suppressing and holding (Q-276). Offers and bookings stop. During a pause or a stop a person may still answer the question about the opt-out; the next step waits. **Its people cannot answer while it is suspended,** because the API refuses them (`app.py`, C).
+
+**A suspended tenant: D-54 stays as it is** (ruling of the orchestrator, 2026-12-31, open to the owner's objection; not the owner's words).
+
+| Allowed, also for an item that was already in work | Waits until the tenant is active again |
+|---|---|
+| Storing the event, with its receipt in it; opt-out and suppression, hold, stop of a connector. **The ingress does all of this,** in its own transaction, before the inbound worker sees the item, and without any lock of ours. Also the settlement (§6.2) | Everything else: every step of an action (also `blocked`, `provider_accepted`, `delivered`), thread and message, the state of a meeting, slots, checks, counts; above all a transition of a goal, a proposed answer, a booking |
+
+- "Everything else" passes the tenant gate. So there are only two orders: the item has the gate first, then the suspension waits until this one transaction is over (5 s at most); or the suspension is first, then nothing of the item is written. An item can no longer be finished *after* the suspension.
+- Nothing is lost by the wait. "Tenant not active" is a result, not an error: no try is used up, nothing becomes `set_aside`, no finding counts the item as failed. The workflow ends; the monitor starts it again when the tenant is active (§6.4), however long that took. Body and text are not deleted before.
+- **If the tenant is never active again, they would stay for ever** (P-13). Two things against that. A request for erasure that the security role has approved (S09 §9.5) reaches such an item too: the owner function empties body and text, and the item becomes `set_aside`, reason `erased`; suppression and hold stay. How long texts of a customer may stay who stays suspended is a question for the owner and a lawyer (Q-268).
+- The hold keeps the mail back meanwhile, so no blocked step is needed for safety.
+- What the *sender* stores about a call that had started is S07's (§6 there).
 
 ## 10. The fakes and the test tool
 
@@ -481,7 +522,7 @@ For each set the test sends **all orders** (at most 5 events, 120 orders), each 
 | Created (1), cancelled (2), confirmed again (3) | `booked` |
 | Webhook "created" before, between and after our two transactions of the booking | One meeting, one event in the fake |
 
-And races, both ways round, with a barrier at the lock: opt-out ↔ dispatch; any reply ↔ dispatch; stop ↔ dispatch; two bookings of one time; the same webhook twice at once; "not an opt-out" ↔ second reply; cancellation ↔ check at the start; approval ↔ new reply; late booking ↔ the locked time; **a person's "yes, opt-out" and the ingress' opt-out, each ↔ dispatch (F-01)**; `process_inbound` ↔ receipt in the direct answer (F-14); **a person's "no" ↔ a worker that comes late (G-01); two replies from other addresses, the other way round (G-07); count ↔ closure (G-05); release ↔ new unreadable event (G-02); two moved meetings that change places (H-07).** A deadlock in any of them is a failed test, also if a repeat hides it.
+And races, both ways round, with a barrier at the lock: opt-out ↔ dispatch; any reply ↔ dispatch; stop ↔ dispatch; two bookings of one time; the same webhook twice at once; "not an opt-out" ↔ second reply; cancellation ↔ check at the start; approval ↔ new reply; late booking ↔ the locked time; **a person's "yes, opt-out" and the ingress' opt-out, each ↔ dispatch (F-01)**; `process_inbound` ↔ receipt in the direct answer (F-14); **a person's "no" ↔ a worker that comes late (G-01); two replies from other addresses, the other way round (G-07); count ↔ closure (G-05); release ↔ new unreadable event (G-02); two moved meetings that change places (H-07); a protective act ↔ its settlement ↔ dispatch; `process_inbound` ↔ pause and ↔ an effect that holds the goal (N8-72).** A deadlock in any of them is a failed test, also if a repeat hides it.
 
 ### 11.2 Crash points
 
@@ -499,6 +540,7 @@ And races, both ways round, with a barrier at the lock: opt-out ↔ dispatch; an
 | K10 | Meeting worker at the start | Late check, same result |
 | K11 | Between `passed` and the count (one transaction) | Neither. Then once |
 | K12 | Database or ingress away while a webhook comes, also for hours | 503 or nothing. The repeat is signed anew and is taken normally. If a provider breaks this and repeats the first signature: `outside_window`, and an opt-out in it still counts |
+| K14 | Between the two halves of an opt-out, a hold or a stop | It counts. The monitor has the settlement made; until then no approval for this address (`inbound_waiting`) after a hold |
 | K13 | Temporal loses all workflows of S08 | Holds and suppressions stay. The monitor starts what is missing again; no second effect |
 
 ## 12. Security
@@ -517,7 +559,7 @@ New boundary B10: the first way to write without signing in. Therefore a process
 | Reply forges a receipt or invitation | Text is never a receipt | N8-40 |
 | Hidden or strange letters around "stop" | Normal form before the search; if missed: hold, blocking, person | N8-15 |
 | Someone opts out another person with a false sender | **Accepted.** It only leads to fewer mails. A sender that the provider marks as not verified is set aside; the suppression stays | N8-17 |
-| Taken-over ingress or inbound worker | §5.2, limits (1) and (2) | S08-SEC-13 |
+| Taken-over ingress or inbound worker | §5.2, limits (1) and (2). The inbound worker can hold up effects and a suspension, never an opt-out, hold or stop | S08-SEC-05, -13 |
 | Taken-over agent process | Has no right on any table of S08 | S08-SEC-13 |
 | Reply text in logs, histories, events | IDs and codes only; search with a marked text | S08-SEC-17 |
 
@@ -527,7 +569,7 @@ New boundary B10: the first way to write without signing in. Therefore a process
 
 | Data | Class | Proposal, with invented data only |
 |---|---|---|
-| Raw webhook | Personal | 30 days, then deleted; dedupe key and body hash stay |
+| Raw webhook | Personal | 30 days, then deleted, but not before it was worked on (§9); dedupe key and body hash stay |
 | Reply text | Personal | 30 days as a placeholder; then NULL, the person's decision stays |
 | Reason for an opt-out | Personal, minimised | Code, time, inbox ID, hash of the body. As long as S07 keeps the suppression |
 | Calendar facts | Personal | Attendees only as hashes with their answer |
@@ -592,14 +634,24 @@ The hash of an address can be found by trying addresses, so it is still personal
 | N8-52 | Offer or booking `not_sent`; blocked by a second reply; `unknown` and then "not applied"; each time the person chooses again | Allowed; allowed; refused |
 | N8-53 | Sender frozen between the start of a booking and the call, for 2 hours | `too_late`, no event in the calendar; meeting `failed`, time stays locked |
 | N8-54 | Signed mail with improper Unicode, a zero sign, a subject of 100 KiB, a sender address we cannot read, 500 invited people; **a reference that is damaged, 100 KiB long, almost in our form or of another tenant; an impossible time of sending or message ID** | People concerned are held; such a reference counts as none. **No connector stopped** |
-| N8-55 | **Hold stored, person sends "no" before the worker; the same by direct SQL; the hold is ended in another way; then the old approval** | 409; refused; the old approval is refused by D1, because the hold is not older. One given after the answer goes out |
+| N8-55 | **Hold stored, person sends "no" before the worker; the same by direct SQL; the hold is ended in another way; then the old approval; an approval while the ended hold is not settled** | 409; refused; the old approval is refused by D1, because the hold is not certainly older; refused with `inbound_waiting`. One given after the answer and the settlement goes out |
 | N8-56 | Worker comes after the hold has ended | It may still block; the action ends `blocked` |
 | N8-57 | Two replies, each from the other one's address, at once, 200 rounds | No deadlock |
 | N8-58 | New unreadable event while a person releases the stop of the earlier one | The new stop goes on |
 | N8-59 | Tenant suspended when a reply comes, active again after a day | The monitor starts it; blocked, then a person is asked |
 | N8-60 | API names somebody else as `chosen_by`; the one who did not make the goal wants to choose | Refused by the foreign key; the screen warns first |
 | N8-61 | Meeting moved: to a time that overlaps two half hours; two meetings change places at once, 200 rounds; to a time that another one has asked for | All half hours locked; no deadlock, **both meetings have the times of the calendar (the test counts times, not slots:** one or both may have none), and no half hour belongs to two; calendar time kept, person informed, the other booking `taken` |
-| N8-62 | Each of the two new logins takes an advisory lock, in all 16 functions; locks a row of `users`, `tenants` or `platform_lock` | Refused: no right |
+| N8-62 | Both new logins × the 16 functions that take an advisory lock; row locks of every strength and `LOCK TABLE` on `users`, `user_locks`, `tenants`, `tenant_locks`, `goals`, `goal_locks`, `connector_locks`, `destination_gates`, `platform_lock` | Ingress: refused, all. Inbound: only the shared form with two numbers, and on the row of the named tenant in `tenant_locks` `FOR KEY SHARE`, `FOR SHARE`, **`FOR NO KEY UPDATE` and `FOR UPDATE`: these two cannot be refused by rights and are listed as possible;** the rest refused |
+| N8-63 | **The inbound login tries to change a tenant:** every column of `tenants`, INSERT, DELETE; in `tenant_locks` `effect_lock = true`, `effect_lock = false`, the ID, another tenant's row | Refused: no right; refused by the CHECK; **`false` is allowed and changes nothing;** refused; no row. *Planted fault: UPDATE on `status` granted too, once; the CHECK taken away, once. Test and catalogue comparison turn red* |
+| N8-64 | **An item is in work when the suspension commits,** barrier before and after the gate, 200 rounds each: reply, receipt, calendar event, check with a count | Item first: all of it, then the suspension. Suspension first: item `received`; no step of an action or goal, no thread, no meeting, slot or count. **Opt-out and hold are there in both cases.** After it is active again: worked on once. *Planted fault: `share_tenant` left out, or the state read before the lock* |
+| N8-65 | **Suspended for longer than the limit of retries, and longer than `expires_at`** (times shortened in the test); three replies of one person meanwhile, one with "stop"; then active again | Nothing failed, given up, set aside or deleted; all worked on, oldest first; suppressed since the third reply came in. *Planted fault: "not active" is thrown as an error* |
+| N8-66 | **Taken over: another session holds, without end, (a) the tenant gate and the row in `tenant_locks`, (b) the rows in `connector_locks` and `destination_gates`, (c) from S09 on, the row in `user_locks`, each in every strength its login has.** Meanwhile an opt-out by webhook and by a person, a reply, an unreadable event, a tenant stop | All stored at once, within 1 s; a dispatch that looks afterwards is refused. Only the settlement waits; the finding names the holder. *Planted fault: a foreign key from `suppression_entries` to a table in this row; a trigger that locks the gate in the first half* |
+| N8-67 | Settlement: the worker is killed; the gate is held for 30 s; the tenant is suspended; the ingress, approver, sender or inbound login writes one itself; the same act twice | Repeated until it is there; the act counts all the time; settled; refused; one row |
+| N8-68 | The first of three open items of a goal always fails | The other two are worked on in the same run; the first one is reported and stays `received` |
+| N8-69 | A tenant becomes active again with 5 items of one goal; 5 runs at once, 40 rounds; one run is killed in the middle | Each item worked on exactly once; the item of the killed run by another one. *Planted fault: the claim row left out, once; the condition on the last statement left out, once. With both left out the test must turn red* |
+| N8-70 | The clean-up login: DELETE, UPDATE, `LOCK TABLE` on every table; its function for a body that is not due, for an item still `received`, for another tenant's row, with a very large limit | Refused; untouched, untouched, untouched; at most the fixed maximum |
+| N8-71 | Request for erasure that covers an item of a tenant that is still suspended; then the tenant becomes active | Body and text gone, item `set_aside` with `erased`, suppression and hold still there; nothing is worked on afterwards |
+| N8-72 | `process_inbound` ↔ pause, resume, and an effect that holds the goal `FOR UPDATE`; 200 rounds each | No deadlock; the pause does not wait; resume and effect wait at most for this one transaction |
 
 ## 15. Test list (proposal)
 
@@ -611,7 +663,7 @@ The binding list is written by the security reviewer before code. Marks as in S0
 | S08-SEC-02 | EXIT MUT | No row without a valid signature; counter and finding (N8-10) | e2e |
 | S08-SEC-03 | EXIT MUT | One row per event under parallel repeats (N8-07, -08) | race |
 | S08-SEC-04 | EXIT MUT KILL | 200 only after the commit (K1, K2, K12) | failure |
-| S08-SEC-05 | EXIT MUT | **Opt-out against dispatch, both orders, at least 200 rounds with a barrier, counted in the fake; by event, by words and by a person; no deadlock; nothing takes it back (N8-12, -13, -16, -17, -26, -28, -29, -57); SEC-032** | race |
+| S08-SEC-05 | EXIT MUT | **Opt-out against dispatch, both orders, at least 200 rounds with a barrier, counted in the fake; by event, by words and by a person; no deadlock; nothing takes it back (N8-12, -13, -16, -17, -26, -28, -29, -57); it waits for nobody and is settled later (N8-66, -67); SEC-032** | race |
 | S08-SEC-06 | EXIT MUT KILL | Hold: no send between storing and the answer of a person, whatever is down or late (N8-18, -19, -55, -56, -59, K3 to K7, K13) | race, failure |
 | S08-SEC-07 | EXIT MUT | A reply makes every old approval worthless; only a person ends a hold; choosing and approving are two people (N8-21 to -24, -27, -38, -55, -60) | e2e, integration |
 | S08-SEC-08 | EXIT MUT | All orders of §11.1; times across zones (N8-35) | property |
@@ -619,15 +671,15 @@ The binding list is written by the security reviewer before code. Marks as in S0
 | S08-SEC-10 | EXIT | Labelled opt-out set (N8-14, -15): every true opt-out ends suppressed or with a person, never in a send. Hits of level 2 are reported separately | eval |
 | S08-SEC-11 | EXIT MUT | Hostile replies start nothing; no agent login reads a table of S08 (N8-20); SEC-029 | e2e, integration |
 | S08-SEC-12 | MUT | Tenants: every new table and route, wrong connector, foreign IDs (N8-09, -25) | integration |
-| S08-SEC-13 | MUT | Rights per role and column equal the catalogue, both directions, also for advisory locks (N8-62); the ingress can write no other event and no other stop. **An entry, a hold and each kind of stop are planted, and both logins must see them:** a missing row policy gives no error (F-03) | integration |
+| S08-SEC-13 | MUT | Rights per role and column equal the catalogue, both directions, also for advisory locks (N8-62), **and the inbound login cannot change a tenant (N8-63)**; no program login may update, delete, truncate or maintain a parent of a protective table (CI check from S05, R1); the ingress can write no other event and no other stop. **An entry, a hold and each kind of stop are planted, and both logins must see them:** a missing row policy gives no error (F-03) | integration |
 | S08-SEC-14 | EXIT MUT | **No booking without a receipt, no count without a read check, meeting, check, fact and count belong to one calendar event, also by direct SQL (N8-37, -40 to -42); SEC-048** | integration |
 | S08-SEC-15 | EXIT MUT KILL | Double booking and `unknown` (N8-30 to -34, -52, -53, -61, K8, K9) | race, failure |
 | S08-SEC-16 | EXIT MUT KILL | Check at the start: late, cancelled, changed, wrong attendee, once, reversal; no person can count (N8-43 to -47, K10, K11) | failure |
 | S08-SEC-17 | MUT | Marked reply text is in no log, event, history, error or refusal | e2e |
 | S08-SEC-18 | GATE | No outside connection; no provider module; only `.example`; keys nowhere in the tree | CI, e2e |
 | S08-SEC-19 | MUT | Start refusals (N8-51) | integration |
-| S08-SEC-20 | MUT | Purge takes bytes and text on time, nothing else; dedupe still works afterwards | integration |
-| S08-SEC-21 | MUT | Pause, stop, suspension, ended goal (N8-36, -48 to -50) | e2e |
+| S08-SEC-20 | MUT | Purge takes bytes and text on time, nothing else, only through its function (N8-70, -71); dedupe still works afterwards | integration |
+| S08-SEC-21 | MUT | Pause, stop, suspension, ended goal (N8-36, -48 to -50, -64, -65); after a long wait each item once, a broken one stops no other (N8-68, -69, -72) | e2e |
 | S08-SEC-22 | – | *Left out in v0.2* (money for reading by a model). The number is not used again | – |
 | S08-SEC-23 | – | Screens: words, letters only, forged badges, keyboard, axe | e2e |
 | S08-SEC-24 | GATE | Old workflow histories replay unchanged | CI |
@@ -682,6 +734,8 @@ Order: D0 → D1 → D2 → D3, D4, D6 → D5 → D7 → D9 → D10, D12 → D11
 | An opt-out in words is missed | Hold, blocking of old plans, one direct question to a person | The person answers wrongly |
 | Too many wrong hits or holds; somebody unknown who writes "stop" holds a whole company | A person ends holds; free-mail domains are left out | Suppressions cannot be removed before S09; the tenant loses contacts |
 | Opt-out from an unknown free-mail address, while a message to the real contact is already approved | First in the list, warning on open approvals | That message can still go out |
+| **A taken-over inbound worker holds the lock row of a tenant** | Protective acts do not wait for it; the settlement and the monitor name the holder; an operator ends the session at the console | All effects of that tenant stand still until then, one tenant after the other |
+| An opt-out is stored just after a dispatch has looked | The time between look and commit is short | This one message can go out; shown as "had already started" |
 | Opt-out in the part of a long text that is not shown, in words that are not on the list | The card says how much is missing | The person answers no |
 | **Holds become a pile of work:** every reply, also each out-of-office note, needs a person | Monitor, list, 24 hours | Needs people every working day. With real customers this is the first thing that will not scale |
 | One offer only: "none of these times suits me" ends in a closed thread | – | Fewer meetings, and a customer without an answer |
@@ -695,7 +749,7 @@ Order: D0 → D1 → D2 → D3, D4, D6 → D5 → D7 → D9 → D10, D12 → D11
 
 ## 19. Not checked
 
-- **Nothing was run by me.** The reviewer tried locks, triggers and the keys of v0.2 on models (`s07/revprobe/`). The policies are (U). Above all the row locks of the ingress with its few rights, the second statement after the lock, and the restart of §6.2 step 1.
+- **Nothing was run by me.** The reviewer tried locks, triggers and the keys of v0.2 on models (`s07/revprobe/`). The policies are (U). Above all the second statement after the lock and the restart of §6.2 step 1. **New in v0.3 and tried by nobody:** the claim row as order and as claim, the settlement from a trigger, the holds compared by `settled_at`, the clean-up function, slots that are released instead of deleted.
 - Whether the relay's one call per event may start one of three workflow types without a change to its receipts.
 - Whether HMAC, reading and the phrase search over up to 1 MiB, eight at a time, are fast enough. The search now runs before the lock.
 - The reader for damaged Unicode, and whether replaced signs can hide a phrase (N8-15 must cover it).
@@ -781,3 +835,31 @@ The gap for free-mail domains is named in Q-280 now, as the reviewer asked.
 | §6.5, condition 4: inbound without advisory lock and without a right on `users` | Accepted, for the ingress too | §5.2, §3 F, N8-62 |
 | Found while writing: the tenant's state is read without a lock | Written down, no change of behaviour | §9 |
 | S10 §20.1, E4 and E5 | Named only: a list of what was booked, and fetching what came in. Agreed with the author of S07, built in S10, decided by nobody else | §1, Q-287 |
+
+## Appendix E: what changed from v0.2.3 to v0.2.4
+
+| Source | Change | Where |
+|---|---|---|
+| Ruling of the orchestrator on D-54 (review of S10, §5), open to the owner's objection | A suspended tenant: store and protect; everything else passes the tenant gate and waits. The sentence "an item may still be finished just after the suspension" is gone | §9, §3 F, §6.4, §8.4, N8-64, -65 |
+| Follows from it | **New right of the inbound login:** shared form, and `tenants.effect_lock`. Changed after the yes of the security reviewer; to be confirmed by them | §5.2, N8-62, -63, Q-266 |
+| Follows from it | Body and text are not deleted before the item was worked on; a fixed order after a wait | §5.2, §6.4 |
+| J-07 (review of S10) | `recovered_touches` refuses also the exceptions of the 30-day rule; meetings after a restore | §3 K, §8.3 |
+
+In appendix D, the rows "condition 4" and "the tenant's state is read without a lock" are replaced by this, as far as the tenant is concerned. The right on `users` stays struck out.
+
+## Appendix F: what changed from v0.2.4 to v0.3
+
+| Source | Change | Where |
+|---|---|---|
+| Security reviewer: yes to the right of the inbound login, four points | Noted: strong row locks possible; writing `false` changes nothing; the remaining risk in plain words; the new case. All of it now on `tenant_locks` | §5.2, §18, N8-62, -63, -66 |
+| **SR-154, way A** | `tenant_locks` instead of `tenants.effect_lock`; `connector_locks`; state read in the parent afterwards, without a lock | §3 A6, F, §5.2 |
+| **SR-154, R1** | The audit of S08's own tables found two parents that a program could update. *`webhook_connectors`:* the counters move to `webhook_counters`. *`webhook_inbox`:* updated by the inbound worker; so `source_ref` is no foreign key, and a person's "yes" suppresses first and stores the answer afterwards | §5.1, §7.4 |
+| **SR-154, R2** | Opt-out, hold and connector stop in two halves. The ingress takes no lock at all and makes no gate. Settlement only by the app login (agreed with the author of S07) | §3 A3 to A6, A11, C, D, F, §6.2, K14, N8-66, -67 |
+| Follows from it | "Newer hold" is compared by `settled_at`; not settled counts as newer, also for a hold that has ended | §3 A4, D, N8-55 |
+| **SR-155** | The clean-up login only calls a function | §5.2, N8-70 |
+| S05 §8.6: no program login has DELETE on a whole table | Slots are released, no longer deleted; the key becomes a unique key over the open ones | §5.1, N8-31, -61 |
+| P-07, P-08 (review of S10, §7) | A broken item stops no other; one worker per item | §6.4, N8-68, -69 |
+| P-13 | Texts of a tenant that stays suspended: erasure on request reaches them; the period is an open question | §9, Q-268, N8-71 |
+| **My own change, not asked for** | The inbound login loses its lock right on `goals`. The claim row takes `KEY SHARE` on the goal at place 1, which is enough for the order | §3 F, §5.1, N8-72 |
+
+What appendix D and E say about `tenants.effect_lock`, and appendix C about `FOR SHARE` on the goal, is replaced by this. **Nothing of this version was run.**

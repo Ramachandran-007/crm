@@ -2,8 +2,8 @@
 
 - **Source:** the owner, in the working session on 2026-12-30, in the owner's words: "take your own decision and take over this entire build! dont ask me anything". On that instruction the orchestrator decided the points of section 2.
 - **What the owner did not say:** the instruction names none of the points below. **No row here is the owner's own words, and none is a ruling of the owner.** So this file is not called "ratified" and gives no D-numbers.
-- **Status:** section 1 **OPEN**. Section 2 **decided by the orchestrator under the owner's instruction of 2026-12-30, open to the owner's objection at the S04 or S05 gate**. Section 3 **OPEN**. Section 4 **PROPOSAL** until the owner's approving review. Section 5 decided by the orchestrator on 2026-12-31 in the same way as section 2.
-- **Written by:** the orchestrator, from `docs/architecture/S05_RESEARCH_DESIGN.md` v0.4.1 (the § numbers refer to it) and the independent review of that design (its Appendix A).
+- **Status:** section 1 **OPEN**. Section 2 **decided by the orchestrator under the owner's instruction of 2026-12-30, open to the owner's objection at the S04 or S05 gate**. Section 3 **OPEN**. Section 4 **PROPOSAL** until the owner's approving review. Sections 5 and 6 decided by the orchestrator on 2026-12-31 in the same way as section 2.
+- **Written by:** the orchestrator, from `docs/architecture/S05_RESEARCH_DESIGN.md` v0.4.3 (the § numbers refer to it) and the independent review of that design (its Appendix A).
 - **Binding for:** every agent working on S05. `S01-ratified.md` to `S04-ratified.md` (D-01 to D-68) stay in force. Where a row here and a ruling of the owner say different things, the ruling counts.
 - **Growth rule:** append-only (S01-ratified §8.6). Nothing below is edited after it is committed. An objection or a ruling of the owner is appended with its date.
 
@@ -16,7 +16,7 @@
 | **Q-192** | The blueprint wants 200 profiles labelled by people. Is generator truth plus 30 accounts, judged by the owner and one domain reviewer, enough for S05? Who is that reviewer? | Yes, because only the mock model runs. Both also mark each decisive quote as "says it" or "does not say it". 200 human labels before any real model | Everything, also the label sheets and the drawing of the 30 accounts | The human part, before the S05 gate. Without a named reviewer it is BLOCKED, never passed. No agent fills in a label |
 | **Q-193** | Who gives the value that creates the test part of the evaluation? | The owner: at least 8 random digits, not a word, one value per freeze. In an unedited comment from the owner's own account that also names the freeze commit, written after the hosted run on that commit has started. How to get the digits: start and stop the stopwatch on your phone 8 times without looking, and each time write down the last digit | Generator, hidden templates with their hash, dev part, freeze file | After the freeze commit. No agent chooses, suggests or sees the value before that |
 | **Q-196** | The data-source review that must come before S05 (blueprint, row S05) | The owner approves the SHA-256 of the source register, with only the invented source, on GitHub | Port, adapter, invented documents, address rules, all tests in profile `test` | Every run outside profile `test`: the start check refuses a register without a review file. The check does not prove the review (section 5, row 2) |
-| **Q-199** | New rights in the database | Section 4 | Migration 0006 and the code on top of it, on a branch and on throwaway databases | The merge of migration 0006 and of everything that needs its tables, and any upgrade of a database that is kept |
+| **Q-199** | New rights in the database, **and three that are taken away or changed (4.2a)** | Section 4 | Migration 0006 and the code on top of it, on a branch and on throwaway databases | The merge of migration 0006 and of everything that needs its tables, and any upgrade of a database that is kept |
 
 ## 2. Decided by the orchestrator
 
@@ -57,7 +57,7 @@
 |---|---|---|---|
 | **Q-215** | The blueprint gives evidence a trust score (§6.4, §9.1). Is it kept? | Leave it out in S05: no source wins by rank, so no rule would use it | It is left out. That decides nothing for later stages |
 
-## 4. New rights in the database (Q-199), proposal of 2026-12-30
+## 4. New rights in the database (Q-199), proposal of 2026-12-30, 4.2a added on 2026-12-31
 
 No new role, no new login, no new connection string.
 
@@ -79,7 +79,7 @@ Rows of its own tenant only (`tenant_id` in the policy, row security forced).
 | `qualification_decisions` | all columns | `tenant_id`, `goal_id`, `candidate_no`, `rubric_version`, `release_hash`, `result`, `score`, `reasons`, `valid_until`, `evidence_snapshot_sha256`, `id`, run |
 | `rubric_criteria` (has no tenant) | all columns | **none** |
 
-**No UPDATE and no DELETE on any of the nine tables.**
+**No UPDATE and no DELETE on any of the nine tables.** `tenant_locks` is not one of them: see 4.2a.
 
 Three rules of the database go beyond the tenant:
 
@@ -92,8 +92,19 @@ Three rules of the database go beyond the tenant:
 | Role | New right |
 |---|---|
 | `revenueos_agent` | **None.** It reads documents and facts only as before: as tool results of a goal with an open run (D-61) |
-| `revenueos_monitor`, `revenueos_relay`, `revenueos_purge` | **None** |
+| `revenueos_monitor`, `revenueos_relay` | **None** |
+| `revenueos_purge` | Changed, see 4.2a |
 | `revenueos_qa_inspector` | SELECT, test databases only |
+
+### 4.2a Rights that change, so that no program can hold up a protecting act (design §8.6)
+
+| Who | Taken away | Given instead |
+|---|---|---|
+| `revenueos_app` | `UPDATE (effect_lock)` on `tenants`. With it the program could lock the customer's row, and every new row of that customer would wait | `SELECT` and `UPDATE (effect_lock)` on the new table `tenant_locks`, rows of the own tenant. The column can hold one value only |
+| `revenueos_purge` | `DELETE` on the whole table `goal_requests`. With it the program could lock the whole table for everybody (SR-155) | `EXECUTE` on the function `purge_goal_requests()`, which deletes only expired keys. **Given by the operator step, as D-37 says; the form of that right changes, so it needs your review** |
+| `revenueos_app` | The default: three rights on each new table, without anybody asking | Nothing. Each migration names what it gives |
+| Every program login | Nothing today | **Rule from now on:** none has UPDATE, DELETE, TRUNCATE or MAINTAIN on a whole table, nor any of them on a table to which a protecting table points. Only the app login may update `goals`. CI checks it |
+| Owner of the tables (operator commands; no running program has it) | Nothing | Three functions run with its rights: the clean-up, one before a customer's state changes, one that makes the row in `tenant_locks`. Only the clean-up may be called by a program. The two clean-up policies on `goal_requests` name this role |
 
 ### 4.3 What these rights do not prevent
 
@@ -101,6 +112,8 @@ Three rules of the database go beyond the tenant:
 - **The value of a fact is not checked by the database.** A broken program with this role could store "400 employees" beside the quote "We have 40 employees". Our code reads the value again before it is used or shown (§6.4).
 - `qualified` with 0 points, and one fact used for both need criteria, are accepted by the database. Only code refuses them.
 - **Whoever takes over the agent worker** can read the names of companies and the passages of every goal with an open run, of any customer whose ID they know. The same was true for tool results in S04.
+- **A taken-over API or activity worker can still hold up effects and the suspension of a customer** through `tenant_locks` or the queue lock, and a pause through the goal itself. It can no longer hold up new rows of the customer. From S07 on a stop counts at once in any case. The hold ends only when an operator ends the session.
+- The owner of the tables can switch off the guard on a customer's state. CI and the monitor look whether it is on.
 - The owner of the tables is not bound by rule 1. No running program has that login.
 
 **Form.** As in S04-ratified §2: this section is in force only with the owner's approving review of the pull request that carries it. Until then it is a proposal, and the instruction of 2026-12-30 does not replace that review. Migration 0006 may be written and tested on throwaway databases before that. It is not run on the owner's local database and not merged.
@@ -126,3 +139,16 @@ The security reviewer's draft list (`docs/security/S05_SECURITY_TEST_LIST.md`, �
 | 13 | Q-193 | The owner's value must not be guessable, or the freeze commit could be chosen to suit it. The recommendation of Q-193 is changed accordingly: at least 8 random digits (§11.3) | Recommendation of the orchestrator. **Who gives the value stays the owner; Q-193 stays open** |
 
 Row 13 and the additions to rows 3, 4 and 6 come from the security reviewer's answer to design v0.4 (draft list v0.2, §3). The orchestrator took them over on 2026-12-31, in the same way as the rows above.
+
+## 6. Locks and acts that protect, 2026-12-31
+
+The security reviewer found that a taken-over program could hold up opt-outs, holds and stops, and proposed the rules below. The orchestrator accepted them in full on 2026-12-31, under the owner's instruction of 2026-12-30, **open to the owner's objection at the S05 gate.** They get no new question number; the rights in 4.2a wait for the owner's review (Q-199).
+
+| # | Rule for the work | Built in |
+|---|---|---|
+| 1 | R1: lock columns stand in tables to which nothing points. No program has a strong right on a table to which a protecting table points. CI checks it | S05 (`tenant_locks`), S07 (`connector_locks`), S09 (`user_locks`) |
+| 2 | R2: every protecting act that would wait for such a lock is stored first, without waiting, and settled afterwards; a worker repeats that | S07 to S09 |
+| 3 | R3: a trigger lets every change of a customer's state wait for the running effects, also a change by hand | S05 |
+| 4 | SR-155: the clean-up deletes through a function; default rights grant nothing | S05 |
+| 5 | Only the app login may update `goals`. A pause that it holds up is bounded by the tenant stop | S05 (check), S07 |
+| 6 | SR-156: every refusal of an effect means no, also one with a reason that the code does not know | Correction of S04's code, at the start of S05 |

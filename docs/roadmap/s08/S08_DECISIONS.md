@@ -1,6 +1,6 @@
-# Revenue OS: S08 decisions (draft v0.2.3)
+# Revenue OS: S08 decisions (draft v0.3)
 
-Belongs to `S08_REPLY_SCHEDULING_DESIGN.md` v0.2.3 (§ numbers refer to it). Date 2026-12-31, changed after the review `s07/REVIEW_S07_S08.md`; v0.2.1 takes in the second look `s07/REVIEW2_S07_S08.md`; v0.2.2 the last reading `s09/REVIEW3.md`; v0.2.3 its §6 (rows Q-266 and Q-287); the older versions are kept beside this file. IDs Q-266 to Q-290, without gaps. All are **proposed** and not registered in `ADR_QUESTIONS.md`.
+Belongs to `S08_REPLY_SCHEDULING_DESIGN.md` v0.3 (§ numbers refer to it). Date 2026-12-31, changed after the review `s07/REVIEW_S07_S08.md`; v0.2.1 takes in the second look `s07/REVIEW2_S07_S08.md`; v0.2.2 the last reading `s09/REVIEW3.md`; v0.2.3 its §6 (rows Q-266 and Q-287); v0.2.4 a ruling on suspended tenants (row Q-266 and the note below it); **v0.3 the security reviewer's SR-154 and SR-155 (rows Q-266 and Q-268);** the older versions are kept beside this file. IDs Q-266 to Q-290, without gaps. All are **proposed** and not registered in `ADR_QUESTIONS.md`.
 
 ## How to read this
 
@@ -15,9 +15,9 @@ Belongs to `S08_REPLY_SCHEDULING_DESIGN.md` v0.2.3 (§ numbers refer to it). Dat
 
 | ID | Question | Recommended | What it means for you |
 |---|---|---|---|
-| **Q-266 [OPEN]** | New database rights (§5.2): two new logins (ingress, inbound worker) and small additions for five roles. Neither new login may take an advisory lock (lock list v0.3) | As listed. In force only with your approving review of the pull request that carries the dated section (form of D-61) | The part that anyone can reach can stop mail, but cannot read a stored reply, send, book or count. The part that records facts of the calendar cannot approve or send |
+| **Q-266 [OPEN]** | New database rights (§5.2): two new logins (ingress, inbound worker) and small additions for five roles. The ingress may take no advisory lock. **Changed since you may have read it:** the inbound worker gets the shared form and UPDATE on the one column `tenant_locks.effect_lock`, a table that holds nothing but locks, so that a suspension also stops what it has in work. It cannot change a tenant with it. The security reviewer has tried and confirmed this. The ingress takes no lock of any kind any more, and the clean-up login may only call a function | As listed. In force only with your approving review of the pull request that carries the dated section (form of D-61) | The part that anyone can reach can stop mail, but cannot read a stored reply, send, book or count. The part that records facts of the calendar cannot approve or send. **What stays:** if somebody takes over that part, they can hold up sends and the suspension of a customer, one customer after the other, until an operator ends its session, as with the sender. Opt-outs, holds and stops are stored at once all the same |
 | **Q-267 [LEGAL]** | What counts as an objection under the law, how far does it reach (address, person, company; mail, phone, calendar), how fast must it work, and must or may it be confirmed? | Until then: this address, whole tenant, all channels, at once, **no** confirmation mail | We stop more than we may have to. S07 owns the rule of reach, so please answer once for both |
-| **Q-268 [LEGAL]** | How long may replies, raw webhooks and the proof of an opt-out be kept? What must people be told whose data comes to us through a reply? | Until then: invented data only; 30 days for texts; proof only as code, time and hash | No real reply may enter this system yet |
+| **Q-268 [LEGAL]** | How long may replies, raw webhooks and the proof of an opt-out be kept? What must people be told whose data comes to us through a reply? **And how long may texts stay that nobody has worked on, because the customer stays suspended?** | Until then: invented data only; 30 days for texts; proof only as code, time and hash | No real reply may enter this system yet |
 | **Q-269 [OPEN, LEGAL]** | Someone with a booked meeting opts out. Leave the meeting, or cancel it (that is a message to them)? | Send nothing, leave it in the calendar, mark it. It never counts (Q-284) | Such cases land on your desk. They should be rare |
 | **Q-270 [OPEN]** | Who writes and checks the opt-out sentences, and in which languages? | At least 200 invented sentences, marked by two people who speak the language, a part of them unseen by the builders. English first; name the second language now (Q-117) | A list that only a model wrote proves nothing. Please look for the people now |
 
@@ -33,6 +33,8 @@ Belongs to `S08_REPLY_SCHEDULING_DESIGN.md` v0.2.3 (§ numbers refer to it). Dat
 | Q-269 | Everything, in the recommended state | A button "cancel anyway" for such meetings |
 | **Q-281** | Everything, without a model | The gate waits for your sentence |
 | Q-270 | Detector, tests with a small sample | Row S08-SEC-10 of the gate. It is BLOCKED, never passed, until people have marked the set |
+
+**Suspended tenant [ORC], 2026-12-31, open to your objection.** D-54 stays as it is. While a customer is suspended the inbound worker may store what comes in and do what protects people (opt-out, hold, stop). Everything else waits until the customer is active again, also for an item that was already in work. Nothing gets lost by that (§9 of the design).
 
 ## B. Proposals
 

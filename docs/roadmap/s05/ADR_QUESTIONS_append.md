@@ -16,7 +16,7 @@
 | Q-196 | `S05_RESEARCH_DESIGN.md` §5.2; blueprint line 1224 | Who does the data-source review that S05 depends on, and with which result? | **Open.** Counts only as an act of the owner on GitHub. Until then nothing runs outside profile `test`. | OWN |
 | Q-197 | `S05_RESEARCH_DESIGN.md` §13 | What happens to a document with contact data? | Orchestrator: refused as a whole, only a code is kept. | ORC |
 | Q-198 | `S05_RESEARCH_DESIGN.md` §13; `PRIVACY_DATA_MAP_S05.md` | How long do documents, facts and decisions stay? | Orchestrator: as long as a goal uses them, for invented data. Periods for real data stay open. | OWN |
-| Q-199 | `S05_RESEARCH_DESIGN.md` §8.3; `S05-decisions.md` section 4 | Does the app role get SELECT and INSERT on the new tables, and no other role anything? | **Open.** In force only with the owner's approving review (form of D-61). | OWN |
+| Q-199 | `S05_RESEARCH_DESIGN.md` §8.3; `S05-decisions.md` section 4 | Does the app role get SELECT and INSERT on the new tables, and no other role anything? And may three rights change so that no program can hold up a protecting act (section 4.2a: `tenants`, clean-up, default rights)? | **Open.** In force only with the owner's approving review (form of D-61). | OWN |
 | Q-200 | `S05_RESEARCH_DESIGN.md` §7.1 | When are two companies the same? | Orchestrator: same register number or same domain only. | ORC |
 | Q-201 | `S05_RESEARCH_DESIGN.md` §7.2 | Which numbers does the rubric have? | Orchestrator: §7.2, a proposal without data. | OWN |
 | Q-202 | `S05_RESEARCH_DESIGN.md` §4.2, §7.3; WF-04 | How much may the model decide about an account? | Orchestrator: it picks passages and may doubt; code decides. | ORC |

@@ -899,7 +899,7 @@ STUB_RUN = """#!/usr/bin/env bash
 if [[ "$1" == compose ]]; then case "$2" in ps) echo postgres ;; port) echo "${STUB_PORT:-127.0.0.1:1}" ;; esac; exit 0; fi
 if [[ "$1" == check-folder ]]; then echo checked >>folder; exit "${STUB_FOLDER:-0}"; fi
 all="$*"
-while (($#)) && [[ "$1" != env ]]; do [[ "$1" != --dsns ]] || export STUB_DSNS="$2"; shift; done
+while (($#)) && [[ "$1" != env && "$1" != venv/python ]]; do [[ "$1" != --dsns ]] || export STUB_DSNS="$2"; shift; done
 (($#)) || { echo "the stand-in for run-with-env.sh does not know: $all" >&2; exit 64; }
 exec "$@"
 """
@@ -932,7 +932,7 @@ def _run_make(command: list[str], cwd: Path, env: dict[str, str], seconds: float
 
 def _worker_tree(root: Path) -> list[str]:
     _tree(root, {"infra/local/.env": "", "run": STUB_RUN, "bin/docker": "#!/bin/sh\n",
-                 "venv/python": '#!/bin/sh\necho "$STUB_DSNS" >>asked; exit "${STUB_ROLE:-0}"\n',
+                 "venv/python": '#!/bin/sh\necho "$STUB_DSNS" >>asked; [ "$STUB_DSNS" != app ] || exit "${STUB_RIGHTS:-0}"; exit "${STUB_ROLE:-0}"\n',
                  **{f"venv/{w.split()[0]}": STUB_COMMAND for w in WANT}})
     for f in ("run", "bin/docker", *(f"venv/{p.name}" for p in (root / "venv").iterdir())):
         (root / f).chmod(0o755)
@@ -955,6 +955,15 @@ def test_make_worker_starts_nothing_before_the_agent_role_is_there(tmp_path: Pat
     assert r.returncode == 2 and "STOPPED, nothing was started" in r.stderr and "docs/runbooks/S04_LOCAL_UPGRADE.md" in r.stderr, r.stdout + r.stderr
     assert (REPO / "docs/runbooks/S04_LOCAL_UPGRADE.md").is_file()
     assert (tmp_path / "asked").read_text() == "agent\n" and not (tmp_path / "started").exists()
+
+
+@pytest.mark.parametrize("rights", ["1", "2"], ids=["missing", "no-answer"])
+def test_make_worker_starts_nothing_before_the_rights_to_advisory_locks_are_there(tmp_path: Path, rights: str) -> None:
+    """SR-153: every program would refuse by itself. Better one clear line, and nothing half started."""
+    env = {"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "STUB_RIGHTS": rights}
+    r = _run_make(_worker_tree(tmp_path), tmp_path, env)
+    assert r.returncode == 2 and "make worker: STOPPED, nothing was changed or started" in r.stderr, r.stdout + r.stderr
+    assert (tmp_path / "asked").read_text() == "agent\napp\n" and not (tmp_path / "started").exists()
 
 
 def test_make_worker_starts_nothing_on_the_stack_of_another_folder(tmp_path: Path) -> None:
@@ -1039,6 +1048,7 @@ def _kill_recipe_shell(make_pid: int) -> None:
 # On the owner's own database a person runs them, after the approval. Only disposable stacks run them by themselves.
 COMMANDS = {s: f"infra/local/run-with-env.sh --stack local --dsns {s}-operator infra/local/{s}-operator.sh before-migration"
             for s in ("s03", "s04")}
+# How the question "are the rights to advisory locks as reviewed?" ends (SR-153): 0 yes, 1 no, 2 no answer.
 # What the question "are the roles there?" ends with -> the stages whose role is missing. 0 is "both are there".
 MISSING = {4: ["s03"], 5: ["s04"], 6: ["s03", "s04"]}
 STUB_OPERATOR_RUN = """#!/usr/bin/env bash
@@ -1048,6 +1058,7 @@ case "$*" in
   "compose ps -q"*) echo 0123456789abcdef ;;
   "compose port temporal 7233") echo 127.0.0.1:1 ;;
   *" date "*) echo 2026-01-01T00:00:00.000Z ;;
+  *'"lock-rights"'*) python3 -I -c 'import sys; compile(sys.argv[1], "Makefile", "exec")' "${@: -1}" || exit 9; exit "$STUB_RIGHTS" ;;
   *"venv/python -I -c"*) python3 -I -c 'import sys; compile(sys.argv[1], "Makefile", "exec")' "${@: -1}" || exit 9; exit "$STUB_ROLE" ;;
 esac
 """
@@ -1056,14 +1067,14 @@ IN_ORDER = ["s02-operator.sh before-migration", "s03-operator.sh before-migratio
             "s02-operator.sh after-migration", "s03-operator.sh after-migration", "s04-operator.sh after-migration"]
 
 
-def _make(root: Path, *args: str, role: int) -> tuple[int, str, list[str]]:
+def _make(root: Path, *args: str, role: int, rights: int = 0) -> tuple[int, str, list[str]]:
     """Runs a target with a stand-in for run-with-env.sh. ``role``: what the question "are the roles there?" ends with."""
     _tree(root, {"infra/local/.env": "", "run": STUB_OPERATOR_RUN, "calls": "",
                  **dict.fromkeys(("bin/docker", "venv/python", "venv/pytest", "tests/.venv/bin/pytest", "tests/.venv/bin/python"),
                                  "#!/bin/sh\n")})
     for f in ("run", "bin/docker", "venv/python", "venv/pytest", "tests/.venv/bin/pytest", "tests/.venv/bin/python"):
         (root / f).chmod(0o755)
-    env = {"PATH": f"{root / 'bin'}:{os.environ['PATH']}", "STUB_ROLE": str(role)}
+    env = {"PATH": f"{root / 'bin'}:{os.environ['PATH']}", "STUB_ROLE": str(role), "STUB_RIGHTS": str(rights)}
     r = _run_make(["make", "-s", "-f", str(REPO / "Makefile"), *args, "RUN=./run", "VENV=venv"], root, env, 60)
     return r.returncode, r.stdout + r.stderr, (root / "calls").read_text(encoding="utf-8").splitlines()
 
@@ -1079,6 +1090,16 @@ def test_local_stack_stops_before_it_changes_anything_if_a_role_is_not_there(
         named = [command in out, f"{stage.upper()}-ratified.md section 2" in out]
         assert named == [stage in MISSING.get(role, [])] * 2, out
     assert role != 6 or out.index(COMMANDS["s03"]) < out.index(COMMANDS["s04"]), out
+    assert not [c for c in calls if "operator" in c or "revenueos-migrate" in c or "pytest" in c], calls
+
+
+@pytest.mark.parametrize("args", [("migrate",), ("migrate", "DB=test"), ("migrate", "STACK=local"), ("test",)], ids=" ".join)
+@pytest.mark.parametrize("rights", [1, 2], ids=["missing", "no-answer"])
+def test_local_stack_stops_before_it_changes_anything_if_the_rights_are_not_there(tmp_path: Path, args: tuple[str, ...], rights: int) -> None:
+    """Both roles are there, but the step ``lock-rights`` has not run."""
+    code, out, calls = _make(tmp_path, *args, role=0, rights=rights)
+    assert code != 0 and "make: STOPPED, nothing was changed or started" in out, out
+    assert sum('"lock-rights"' in c for c in calls) == 1, calls
     assert not [c for c in calls if "operator" in c or "revenueos-migrate" in c or "pytest" in c], calls
 
 
@@ -1109,12 +1130,12 @@ def test_relay_once_gets_the_address_of_the_stack(tmp_path: Path) -> None:
 
 
 def test_gate_stack_runs_the_operator_steps_in_order(tmp_path: Path) -> None:
-    code, out, calls = _make(tmp_path, "migrate", "STACK=gate", role=3)
+    code, out, calls = _make(tmp_path, "migrate", "STACK=gate", role=3, rights=1)  # it asks neither question: its own steps come first
     steps = [s for c in calls for s in IN_ORDER if s in c]
     assert code == 0 and steps == IN_ORDER, out + "\n".join(calls)
     for step in ("s02-operator", "s03-operator", "s04-operator"):
         assert all(f"--dsns {step} " in c for c in calls if f"{step}.sh" in c), calls
-    _, out, calls = _make(tmp_path / "suites", "test", "STACK=gate", role=3)
+    _, out, calls = _make(tmp_path / "suites", "test", "STACK=gate", role=3, rights=1)
     steps = [s for c in calls for s in IN_ORDER if s in c]
     assert steps == [s for s in IN_ORDER if "upgrade" not in s], out + "\n".join(calls)
 
@@ -1130,36 +1151,38 @@ def test_disposable_stacks_run_the_operator_steps_in_order(script: str) -> None:
         assert "--stack gate" in code and "--stack local" not in code
 
 
-OWNERS_UPGRADE = "upgrade-local.sh"  # the one program that runs the two steps on the local stack (S04 security review, section 22)
+OWNERS_UPGRADE = "upgrade-local.sh"  # the one program that runs the operator steps on the local stack (S04 security review, section 22)
+# Its calls: the two functions that pass a step on, and each call of them (SR-153 added ``lock-rights``).
+OWNERS_STEPS = sorted(['"$2"', '"$3"', '"$stage" before-migration', "s04 lock-rights",
+                       '"$stage" before-migration', "s04 lock-rights", '"$stage" after-migration'])
 
 
 def _local_programs() -> dict[str, str]:
-    """The two steps themselves are not looked at: they refuse there without the owner's word (test_s03_monitor_db.py, test_s04_agent_db.py)."""
+    """The operator scripts themselves are not looked at: they refuse there without the owner's word (test_s03_monitor_db.py, test_s04_agent_db.py)."""
     scripts = [f for f in (REPO / "infra" / "local").glob("*.sh") if f.name not in ("s03-operator.sh", "s04-operator.sh")]
     return {f.name: f.read_text(encoding="utf-8") for f in (REPO / "Makefile", *scripts, *(REPO / ".github").rglob("*.yml"))}
 
 
 def _local_step_problems(programs: dict[str, str]) -> list[str]:
-    """Who runs an operator step on the local stack, other than the owner's upgrade; and what that one does beyond its two steps."""
+    """Who runs an operator step on the local stack, other than the owner's upgrade; and what that one does beyond its own steps."""
     found = []
     for name, text in programs.items():
         # The owner's word stands in no program, not even in a message: only the refusal of the step itself says it.
-        found += [f"{name}: the word: {line.strip()}" for line in text.splitlines() if re.search("MONITOR_APPROVED|AGENT_APPROVED", line)]
+        found += [f"{name}: the word: {line.strip()}" for line in text.splitlines() if re.search("(MONITOR|AGENT|RIGHTS)_APPROVED", line)]
         code = [line.strip() for line in text.replace("\\\n", " ").splitlines() if not line.lstrip().startswith("#")]
         if name != OWNERS_UPGRADE:
-            calls = [c for c in code if "--stack local" in c and re.search("(before|after)-migration|-operator", c)]
+            calls = [c for c in code if "--stack local" in c and re.search("(before|after)-migration|lock-rights|-operator", c)]
             # The message of `make` takes the name of the step from the list of missing roles.
             found += [f"{name}: {c}" for c in calls if not (name == "Makefile" and c.startswith("echo ") and "--dsns $$step infra/local/$$step.sh" in c)]
             found += [f"{name}: {c}" for c in code if OWNERS_UPGRADE in c and name != "Makefile"]
             continue
         found += [f"{name}: another stack: {c}" for c in code for stack in re.findall(r"(?:--stack[= ]|STACK=)(\S+)", c) if stack.strip("\"'") != "local"]
         found += [f"{name}: another project: {c}" for c in code for project in re.findall(r"COMPOSE_PROJECT_NAME=(\S+)", c) if project != "revenueos-local"]
-        # A step is the last word of a call: of the script, or of the function `operator` around it, which passes on its third argument.
+        # A step is the last word of a call: of the script, or of the functions `operator` and `ask_operator` around it, which pass it on.
         steps = [m for c in code for m in re.findall(r"""-operator\.sh"?\s+("?[\w$-]+"?)""", c) if m != "gave"]
-        steps += [m for c in code for m in re.findall(r"""\boperator (?:dev|"\$db") "\$stage" (\S+)""", c)]
-        found += [f"{name}: not the calls that this check knows: {steps}"] if len(steps) != 4 else []
-        found += [f"{name}: another step: {step}" for step in steps if step not in ("before-migration", "after-migration", '"$3"')]
-        calls = [c for c in code if re.search(r"\boperator (?!dev |\"\$db\" )", c) or ("-operator.sh" in c and not re.search(r"""-operator\.sh"?\s""", c))]
+        steps += [m for c in code for m in re.findall(r"""\b(?:ask_operator|operator (?:dev|"\$db")) ((?:"\$stage"|s04) [^\s)"]+)""", c)]
+        found += [f"{name}: not the calls that this check knows: {sorted(steps)}"] if sorted(steps) != OWNERS_STEPS else []
+        calls = [c for c in code if re.search(r"\b(?:operator (?!dev |\"\$db\" )|ask_operator (?!\"\$stage\" |s04 ))", c) or ("-operator.sh" in c and not re.search(r"""-operator\.sh"?\s""", c))]
         found += [f"{name}: a call of another form: {c}" for c in calls]
     return found
 
@@ -1179,12 +1202,18 @@ def test_only_the_owners_upgrade_runs_a_step_on_the_local_stack() -> None:
     pytest.param("gate-s01.sh", None, "infra/local/upgrade-local.sh run", id="a-program-that-starts-the-upgrade"),
     pytest.param(OWNERS_UPGRADE, None, "REVENUEOS_S04_AGENT_APPROVED=yes", id="the-word"),
     pytest.param(OWNERS_UPGRADE, None, "# say REVENUEOS_S03_MONITOR_APPROVED", id="the-word-in-a-comment"),
+    pytest.param(OWNERS_UPGRADE, None, "REVENUEOS_SR153_RIGHTS_APPROVED=yes", id="the-word-for-the-rights"),
+    pytest.param("demo-s04.sh", None, "infra/local/run-with-env.sh --stack local --db dev --dsns s04-operator infra/local/s04-operator.sh lock-rights",
+                 id="a-second-program-for-the-rights"),
+    pytest.param(OWNERS_UPGRADE, "operator dev s04 lock-rights", "operator dev s04 before-migration", id="another-step-than-the-rights"),
     pytest.param(OWNERS_UPGRADE, "--stack local --db \"$1\" --dsns \"$2", "--stack gate --db \"$1\" --dsns \"$2", id="another-stack"),
     pytest.param(OWNERS_UPGRADE, "migrate STACK=local", "migrate STACK=gate", id="another-stack-of-make"),
     pytest.param(OWNERS_UPGRADE, "COMPOSE_PROJECT_NAME=revenueos-local", "COMPOSE_PROJECT_NAME=revenueos-gate", id="another-project"),
     pytest.param(OWNERS_UPGRADE, 'operator "$db" "$stage" after-migration', 'operator "$db" "$stage" drop-role', id="another-step"),
-    pytest.param(OWNERS_UPGRADE, '-operator.sh" before-migration', '-operator.sh" --yes before-migration', id="another-step-in-the-question"),
+    pytest.param(OWNERS_UPGRADE, 'ask_operator "$stage" before-migration', 'ask_operator "$stage" --yes', id="another-step-in-the-question"),
+    pytest.param(OWNERS_UPGRADE, '"infra/local/$1-operator.sh" "$2"', '"infra/local/$1-operator.sh" --yes "$2"', id="another-word-in-the-question"),
     pytest.param(OWNERS_UPGRADE, 'operator dev "$stage" before-migration', 'operator "$1" s04 before-migration', id="a-call-of-another-form"),
+    pytest.param(OWNERS_UPGRADE, None, 'ask_operator "$1" lock-rights', id="a-question-of-another-form"),
 ])
 def test_another_way_to_a_step_on_the_local_stack_is_found(name: str, old: str | None, new: str) -> None:
     programs = _local_programs()

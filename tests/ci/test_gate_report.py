@@ -115,7 +115,7 @@ def _log(summary: str, listed: list[str] | None = None, count: int | None = None
 # the module test_demo_s04.py adds 29: 3477 in 66 modules; who may run a step on the local stack adds 11: 3488;
 # the module test_local_stack_guard.py adds 108 and the make-worker tests 2: 3598 in 67 modules;
 # the module test_upgrade_local.py adds 25: 3623 in 68 modules; the parts of the database suites, 0005 and two source
-# checks add 13: 3636 in 68 modules; the module test_scratch_identity.py adds 3: now 3639 in 69 modules. The SEC-79
+# checks add 13: 3636 in 68 modules; the module test_scratch_identity.py adds 3: 3639 in 69 modules; SR-153 adds 105 with the module test_shared_rows.py: 3744 in 70 modules; J-12 adds 2: now 3746. The SEC-79
 # compensating testcases carry their real node ids (14 = all 10 of test_input_limits.py + the 4 named
 # test_error_precedence.py cases); every other testcase gets a synthetic name in its real module.
 REAL_SHAPE: dict[str, int] = {
@@ -142,9 +142,10 @@ REAL_SHAPE: dict[str, int] = {
     "tests/ci/test_p18_ci_profile.py": 12,
     "tests/ci/test_records_guard.py": 53,
     "tests/ci/test_s03_replay.py": 3,
-    "tests/ci/test_s03_source_checks.py": 585,
+    "tests/ci/test_s03_source_checks.py": 600,
     "tests/ci/test_s04_source_checks.py": 165,
-    "tests/ci/test_upgrade_local.py": 25,
+    "tests/ci/test_shared_rows.py": 79,
+    "tests/ci/test_upgrade_local.py": 38,
     "tests/contract/test_contracts_s01.py": 232,
     "tests/contract/test_contracts_s02.py": 37,
     "tests/contract/test_contracts_s03.py": 12,
@@ -313,7 +314,7 @@ def _without(cases, drop: set[str], pad_module: str | None = None):
 
 def test_real_shape_is_the_reviewed_run_and_the_floor_is_defined_once() -> None:
     assert sum(REAL_SHAPE.values()) == cgr.S01_MIN_PASSED  # C1 / SR-35: the floor IS the reviewed count
-    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 69
+    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 70
     assert len(SEC79_ALL) == len(set(SEC79_ALL)) == 14 and len(SEC79_MODULE_REST) + 1 == REAL_SHAPE[_IL]
     refs = cgr.parse_node_refs(EXCL.entries[0].compensating_control)
     assert refs == [f"{_IL}::test_limit_counts_bytes_read", f"{_EP}::test_row1b_413_streaming",
@@ -543,7 +544,7 @@ def _fi_out(tmp_path: Path, cases, summary: str, part: str = "base") -> tuple[in
 
 # The REAL shape of the fi gate run (SR-105): PASSED testcases per module, from the JUnit of the reviewed run
 # (S02_SECURITY_REVIEW §21.1: `129 passed`) plus the 24 testcases of S02-T14 (153);
-# S03 adds 40 (193), and a second part with 95; S04 adds 4 and 7 to these (197, 102), and a third part with 301. Written out here as well, so a change of the pinned map alone fails.
+# S03 adds 40 (193), and a second part with 95; S04 adds 4 and 7 to these (197, 102), and a third part with 318. Written out here as well, so a change of the pinned map alone fails.
 FI_S03_SHAPE: dict[str, int] = {
     "tests/failure_injection/test_s03_activities.py": 12,
     "tests/failure_injection/test_s03_kill.py": 36,
@@ -562,6 +563,7 @@ FI_S04_SHAPE: dict[str, int] = {
     "tests/failure_injection/test_s04_plan_cost.py": 36,
     "tests/failure_injection/test_s04_processes.py": 15,
     "tests/failure_injection/test_s04_schema.py": 74,
+    "tests/failure_injection/test_s04_suspension.py": 17,
 }
 FI_REAL_SHAPE: dict[str, int] = {
     "tests/failure_injection/test_atomic_rollback.py": 3,
@@ -586,7 +588,7 @@ def test_fi_real_shape_is_the_reviewed_run_and_every_module_is_pinned() -> None:
     assert cgr.FI_PARTS == {"base": FI_REAL_SHAPE, "s03": FI_S03_SHAPE, "s04": FI_S04_SHAPE}
     assert sum(FI_REAL_SHAPE.values()) == cgr.FI_MIN_PASSED["base"] == F == 197
     assert sum(FI_S03_SHAPE.values()) == cgr.FI_MIN_PASSED["s03"] == 102
-    assert sum(FI_S04_SHAPE.values()) == cgr.FI_MIN_PASSED["s04"] == 301
+    assert sum(FI_S04_SHAPE.values()) == cgr.FI_MIN_PASSED["s04"] == 318
     assert sorted([*FI_REAL_SHAPE, *FI_S03_SHAPE, *FI_S04_SHAPE]) == FI_MODULES  # exactly the modules on disk, each in one part
     assert {m.rsplit("/", 1)[0] for m in FI_REAL_SHAPE} == set(cgr.S01_IGNORED_DIRS)  # what gate-s01 leaves to gate-fi
 

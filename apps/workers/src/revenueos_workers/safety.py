@@ -14,7 +14,7 @@ from revenueos_contracts import SPEND_WINDOW_TZ, SpendWindowZoneError, load_spen
 from revenueos_contracts.columns import WORKFLOW_STARTER_CONSUMER
 from revenueos_persistence import UnsafeDatabaseRoleError, assert_db_role_safe, resolve_migration_role
 from revenueos_persistence.dsn import ForbiddenDatabaseUserError, assert_dsn_user_allowed
-from revenueos_persistence.role_catalog import role_differences
+from revenueos_persistence.role_catalog import LOCK_RIGHTS_MISSING, lock_rights_differences, role_differences
 
 from .config import (
     FAULT_EVENT_ENV,
@@ -112,6 +112,8 @@ def _check_role(conn: Connection, role: str, env: Mapping[str, str]) -> None:
     if differences:  # the names are in the catalog test; here the number is enough
         log.error("role differs from the catalog", extra={"event": "startup_check", "check": "db_role",
                                                           "count": len(differences)})
+        if lock_rights_differences(conn):  # the newer code on a database without the newer rights: say what is missing
+            log.error(LOCK_RIGHTS_MISSING, extra={"event": "startup_check", "check": "db_role"})
         raise SafetyError("db_role")
 
 

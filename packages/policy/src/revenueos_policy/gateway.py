@@ -44,7 +44,6 @@ from .tools import ToolFailed, goal_summary, synthetic_accounts
 __all__ = ["Gateway", "GatewayAnswer"]
 
 _O = RunOutcome
-_NOT_ALLOWED: Final = {"goal_not_found": _O.GOAL_NOT_FOUND, "tenant_not_active": _O.TENANT_NOT_ACTIVE, "held": _O.HELD}
 
 # The latest run of the goal in the order of the work: the plan, then task, call and attempt. No clock decides.
 _LATEST_RUN_SQL: Final = text(
@@ -109,7 +108,7 @@ class Gateway:
         """
         goal = lock_goal_for_effect(conn, ref.tenant_id, ref.goal_id)
         if isinstance(goal, NotAllowed):
-            return GatewayAnswer(_NOT_ALLOWED[goal.reason])
+            return GatewayAnswer(RunOutcome(goal.outcome))
         if goal.status != "running" or goal.seconds_left <= 0:
             return GatewayAnswer(_O.STALE)
         run = _latest_answer(conn, goal)
@@ -156,7 +155,7 @@ class Gateway:
         if made.decision is PolicyDecision.DENY:
             outcome = _O.TOOL_DENIED
             if made.reason is PolicyReasonCode.GOAL_NOT_ACTIVE:
-                outcome = _O.STALE if refusal is None else _NOT_ALLOWED[refusal.reason]
+                outcome = _O.STALE if refusal is None else RunOutcome(refusal.outcome)
             return _answer(outcome, run, made.reason)
 
         arguments = asked[1]
@@ -174,7 +173,7 @@ class Gateway:
         """
         goal = lock_goal_for_effect(conn, ref.tenant_id, ref.goal_id)
         if isinstance(goal, NotAllowed):
-            return GatewayAnswer(_NOT_ALLOWED[goal.reason])
+            return GatewayAnswer(RunOutcome(goal.outcome))
         if goal.status != "planning" or goal.seconds_left <= 0:
             return GatewayAnswer(_O.STALE)
         run = _latest_answer(conn, goal)
@@ -270,7 +269,6 @@ def _stored(record: Row[Any]) -> tuple[PolicyDecision, PolicyReasonCode | None]:
 def _facts(
     goal: LockedGoal, refusal: NotAllowed | None, run: Row[Any], plan: PlanV1 | None, tool: object = None, arguments: object = None
 ) -> Facts:
-    reason = None if refusal is None else refusal.reason
     return Facts(
         run=RunFacts(
             phase=run.phase,
@@ -282,8 +280,7 @@ def _facts(
             expires_at=run.expires_at,
         ),
         db_now=goal.db_now,
-        tenant_active=reason != "tenant_not_active",
-        held=reason == "held",
+        effect_allowed=refusal is None,
         goal_status=goal.status,
         seconds_left=goal.seconds_left,
         requested_roles=goal.requested_roles,

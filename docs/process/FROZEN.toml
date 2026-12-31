@@ -84,6 +84,13 @@ commit = "f9f6d5a"
 sha256 = "4ebc2b28421c06e0dbaa20d12ee887a8f7b84656eaaf6eb24884af7b25f64cbe"
 ruling = "S01-ratified §8.6: signed gate (owner's approving review, its §12)"
 
+[[record]]
+path = "docs/evidence/S04_GATE.md"
+mode = "frozen"
+commit = "8d45635"
+sha256 = "6ce97859336a40054efecb63465fc91a57213aaf8afdfe18b59f5c6ae8a92263"
+ruling = "S01-ratified §8.6: signed gate (owner's approving review, its §12)"
+
 # ---- Decision records: grow only by appended, dated sections ----
 
 [[record]]
@@ -147,9 +154,9 @@ ruling = "S01-ratified §8.6: review sections already issued; header of the file
 [[record]]
 path = "docs/evidence/S04_SECURITY_REVIEW.md"
 mode = "append_only"
-commit = "d157e35"
-bytes = 373306
-sha256 = "b353c7a623d6d2969537ee334711a94d625e5c5ad188aaebbfe57fb95ddaf412"
+commit = "9a1291b"
+bytes = 405613
+sha256 = "d2dbfbbeaed67012c2bff39211df2b61def91da97ad5b752d9f6f43c65e757db"
 ruling = "S01-ratified §8.6: review sections already issued; header of the file"
 
 # ---- Test plan ----

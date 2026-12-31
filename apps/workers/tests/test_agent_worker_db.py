@@ -12,9 +12,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from test_monitor_db import once as monitor_once
 from test_worker_processes_db import command_line_is_clean, identities, new_goal, sockets, start, stop
 from test_worker_processes_db import quiet as quiet  # a fixture
-from workers_testkit import KILLED, Stack, wait_until
+from workers_testkit import KILLED, LOCAL, Stack, wait_until
 
 from revenueos_agents import MOCK_REQUEST_LOG_ENV, MOCK_SCRIPT_ENV
 from revenueos_persistence import tenant_transaction
@@ -102,6 +103,33 @@ def test_a_role_with_one_more_right_refuses_the_start(stack: Stack) -> None:
         with stack.engines["owner"].begin() as c:
             c.exec_driver_sql("REVOKE UPDATE (used_minor) ON spend_days FROM revenueos_agent")
     assert (run.code, run.err) == (3, "profile_safety_refused:db_role\n")
+
+
+def test_no_program_starts_on_a_database_without_the_rights_to_advisory_locks(quiet: Stack) -> None:
+    """SR-153: newer code, older rights. Each one says what is missing before it does anything, so no effect fails half way."""
+    tenant = quiet.tenant()
+    goal = quiet.goal(tenant)
+    event = quiet.event(tenant, goal)
+    quiet.key(tenant, goal, "-1 second")
+    psql = 'exec psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d revenueos_test -c "$1"'
+    quiet.compose("exec", "-T", "postgres", "bash", "-c", psql, "_", "GRANT EXECUTE ON FUNCTION pg_advisory_lock(bigint) TO PUBLIC")
+    try:
+        runs = {
+            "relay": quiet.relay(),
+            "purge": quiet.purge(),
+            "monitor": monitor_once(quiet),
+            "activity worker": quiet.finish(start(quiet, "activity_worker")),
+            "agent worker": quiet.finish(start(quiet, "agent_worker", **{AGENT_URL: quiet.dsn("agent")})),
+        }
+    finally:
+        done = quiet.script(LOCAL / "s04-operator.sh", "lock-rights")
+    assert done.returncode == 0, done.stderr
+    for name, run in runs.items():
+        assert (run.code, run.err) == (3, "profile_safety_refused:db_role\n"), name
+        [line] = [r["msg"] for r in run.records if "s04-operator.sh lock-rights" in r["msg"]]
+        assert "docs/runbooks/S04_LOCAL_UPGRADE.md" in line, name
+    assert quiet.row(event).attempts == 0 and len(quiet.rows("SELECT id FROM goal_requests")) == 1
+    assert quiet.relay().code == 0
 
 
 # -- the three workers together ------------------------------------------------------------------------------------

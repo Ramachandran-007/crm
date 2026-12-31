@@ -9,7 +9,7 @@ import logging
 import threading
 import uuid
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from policy_facts import BOTH, RELEASE, plan, task
@@ -32,10 +32,11 @@ from revenueos_contracts import GoalRef
 from revenueos_contracts import PolicyReasonCode as R
 from revenueos_contracts import RunOutcome as O
 from revenueos_persistence import tenant_transaction
+from revenueos_persistence.effect_guard import NotAllowed, NotAllowedReason, lock_goal_for_effect
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from revenueos_policy import Gateway, GatewayAnswer, ToolFailed
+from revenueos_policy import Gateway, GatewayAnswer, ToolFailed, gateway
 from revenueos_policy.decision import decide
 
 GATEWAY = Gateway(RELEASE)
@@ -277,6 +278,50 @@ def test_a_change_after_the_first_yes_stops_the_tool(stack: Stack, tenant: uuid.
     as_owner(stack, tenant, "UPDATE outbox_events SET quarantined_at = NULL, quarantine_reason = NULL")
     assert call(stack, "run_tool", run) == GatewayAnswer(O.TOOL_DENIED, reason, run.phase, run.no)
     assert len(decisions(stack, run)) == 2 and not rows(stack, "tool_calls", run)
+
+
+# ---- SR-156: every refusal means no, also one that this code does not know ---------------------------------------------
+
+UNKNOWN = ("nobody_knows_this", "stopped")  # ``stopped`` is an outcome too, and means something else there
+REASONS = (*get_args(NotAllowedReason), *UNKNOWN)
+
+
+def refuse_with(monkeypatch: pytest.MonkeyPatch, reason: Any) -> O:
+    """From now on the effect guard says no, after its real locks. Returns the outcome that the caller must give."""
+
+    def refused(*args: Any) -> NotAllowed:
+        locked = lock_goal_for_effect(*args)
+        goal = locked.goal if isinstance(locked, NotAllowed) else locked
+        return NotAllowed(reason, None if reason == "goal_not_found" else goal)
+
+    monkeypatch.setattr(gateway, "lock_goal_for_effect", refused)
+    return O.HELD if reason in UNKNOWN else O(reason)
+
+
+@pytest.mark.parametrize("reason", REASONS)
+def test_no_tool_runs_after_any_refusal(stack: Stack, tenant: uuid.UUID, monkeypatch: pytest.MonkeyPatch, reason: str) -> None:
+    run = allowed(stack, tenant)
+    outcome = refuse_with(monkeypatch, reason)
+    answer = call(stack, "run_tool", run)
+    assert not rows(stack, "tool_calls", run), "the tool has run"
+    first = ("request", "allow", None)
+    if reason == "goal_not_found":
+        assert answer == GatewayAnswer(outcome) and decisions(stack, run) == [first]
+    else:
+        assert answer == GatewayAnswer(outcome, R.GOAL_NOT_ACTIVE, run.phase, run.no)
+        assert decisions(stack, run) == [first, ("pre_dispatch", "deny", "goal_not_active")]
+
+
+@pytest.mark.parametrize("reason", REASONS)
+@pytest.mark.parametrize("what", ["request_tool", "review_plan"])
+def test_a_first_decision_waits_after_any_refusal(
+    stack: Stack, tenant: uuid.UUID, monkeypatch: pytest.MonkeyPatch, what: str, reason: str
+) -> None:
+    run = asked(stack, tenant) if what == "request_tool" else planned(stack, tenant, PLAN)
+    outcome = refuse_with(monkeypatch, reason)
+    assert call(stack, what, run) == GatewayAnswer(outcome) and nothing(stack, run)
+    monkeypatch.undo()
+    assert call(stack, what, run).outcome == (O.TOOL_DUE if what == "request_tool" else O.READY)  # it was only a wait
 
 
 def test_another_release_between_the_two_decisions(stack: Stack, tenant: uuid.UUID) -> None:

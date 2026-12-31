@@ -15,6 +15,13 @@
 #   migrate-no-copy-policies DB
 #                             upgrade to head from a scratch COPY of the package whose migration 0003 lacks the
 #                             two m0003_backfill policies (S02-SEC-14). The repository is not changed.
+#   seed DB ARGS...           the real revenueos-seed, as the owner role (tenants, set-tenant-status ID STATUS). Its output and exit code.
+#   seed-without-gate DB ARGS...
+#                             the same program, but every statement that takes an advisory lock is left out (mutation of SR-153). The last
+#                             line on stderr says how many. The repository is not changed.
+#   seed-killed gate|update DB ARGS...
+#                             the same program, ended by SIGKILL: 2 s after it has asked for the gate, or after its UPDATE and before the
+#                             commit. Exit code 137.
 #   drop-s02-roles            remove the relay and purge roles from the whole cluster ("step A was never run").
 #   step-a DB | step-b DB | check-events DB
 #                             the real infra/local/s02-operator.sh, unchanged.
@@ -122,12 +129,50 @@ remove_volume() { # $1 name: only a volume of this project
   docker volume rm "$1" >/dev/null
 }
 temporal() { compose --profile workflow "$@" >/dev/null 2>&1 || die "Temporal of $PROJECT: $1 failed"; }
-migrate() { # $1 database, $2 PYTHONPATH or "", then the arguments
+as_owner() { # $1 database, $2 PYTHONPATH or "", then the arguments of python
   local dsn db="$1" path="$2"; shift 2
   dsn="$(url revenueos_owner "$(cfg REVENUEOS_OWNER_PASSWORD)" "$db")"
   env -i PATH="$PATH" HOME="${HOME:-/root}" LANG="${LANG:-C.UTF-8}" REVENUEOS_ENV=test PYTHONPATH="$path" PYTHONDONTWRITEBYTECODE=1 \
-    REVENUEOS_MIGRATION_DATABASE_URL="$dsn" .venv/bin/python -m revenueos_persistence.cli "$@"
+    REVENUEOS_MIGRATION_DATABASE_URL="$dsn" .venv/bin/python "$@"
 }
+migrate() { # $1 database, $2 PYTHONPATH or "", then the arguments
+  local db="$1" path="$2"; shift 2
+  as_owner "$db" "$path" -m revenueos_persistence.cli "$@"
+}
+WITHOUT_GATE='
+import sys
+from sqlalchemy import Engine, event
+from revenueos_persistence import seed
+left_out = 0
+def leave_out(conn, cursor, statement, parameters, context, executemany):
+    global left_out
+    if "pg_advisory" not in statement:
+        return statement, parameters
+    left_out += 1
+    return "SELECT 1", {}
+event.listen(Engine, "before_cursor_execute", leave_out, retval=True)
+code = seed.main(sys.argv[1:])
+print(f"left out: {left_out}", file=sys.stderr)
+sys.exit(code)
+'
+KILLED='
+import os, signal, sys, threading
+from sqlalchemy import Engine, event
+from revenueos_persistence import seed
+at = sys.argv.pop(1)
+def kill(when):
+    print(f"killed {when}", file=sys.stderr, flush=True)
+    os.kill(os.getpid(), signal.SIGKILL)
+def before(conn, cursor, statement, parameters, context, executemany):
+    if at == "gate" and "pg_advisory" in statement:
+        threading.Timer(2, kill, ["2 s after it asked for the gate"]).start()
+def after(conn, cursor, statement, parameters, context, executemany):
+    if at == "update" and statement.startswith("UPDATE tenants"):
+        kill(f"after the UPDATE of {cursor.rowcount} row")
+event.listen(Engine, "before_cursor_execute", before)
+event.listen(Engine, "after_cursor_execute", after)
+sys.exit(seed.main(sys.argv[1:]))
+'
 
 case "$CMD" in
   up)
@@ -197,6 +242,17 @@ EOF
     need_db "${1:-}"; need_state
     [[ "${2:-}" == upgrade || "${2:-}" == downgrade ]] && [[ "${3:-}" =~ ^[a-z0-9_]+$ ]] || die "usage: migrate DB upgrade|downgrade REVISION"
     migrate "$1" "" "$2" "$3"
+    ;;
+  seed|seed-without-gate)
+    need_db "${1:-}"; need_state
+    db="$1"; shift
+    if [[ "$CMD" == seed ]]; then as_owner "$db" "" -m revenueos_persistence.seed "$@"; else as_owner "$db" "" -c "$WITHOUT_GATE" "$@"; fi
+    ;;
+  seed-killed)
+    [[ "${1:-}" == gate || "${1:-}" == update ]] || die "usage: seed-killed gate|update DB ARGS..."
+    need_db "${2:-}"; need_state
+    at="$1" db="$2"; shift 2
+    as_owner "$db" "" -c "$KILLED" "$at" "$@"
     ;;
   migrate-no-copy-policies)
     need_db "${1:-}"; need_state

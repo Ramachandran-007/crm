@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Revenue OS — operator steps for the S04 role revenueos_agent (D-61, S04-ratified §2.1). LOCAL and TEST only.
+# Revenue OS — operator steps for the S04 role revenueos_agent (D-61, S04-ratified §2.1) and for the rights to advisory
+# locks (SR-153, S04 design §24.1). LOCAL and TEST only.
 #
 #   infra/local/s04-operator.sh before-migration   create the role revenueos_agent
+#   infra/local/s04-operator.sh lock-rights        only the app and the owner role may take advisory locks
 #   infra/local/s04-operator.sh after-migration    compare the whole role catalog with the database; changes nothing
 #
 # The owner's own database (stack `local`): before-migration refuses there, because docs/decisions/S04-ratified.md §2
@@ -9,8 +11,12 @@
 # sets REVENUEOS_S04_AGENT_APPROVED=yes for this one command. No target, script or test sets it. "The owner's
 # database" means the project name revenueos-local OR a container that uses the data volume revenueos_local_pgdata,
 # whatever the project is called. Throwaway test stacks may run the step at any time.
+# lock-rights refuses there in the same way, because docs/architecture/S04_PLANNER_DESIGN.md §24.1 changes rights in the
+# database and is a proposal until the owner has approved the pull request that carries it. It has a word of its own,
+# REVENUEOS_SR153_RIGHTS_APPROVED=yes: the word for the agent role is not the word for this step.
 #
-# Order: stop workers and relay; s02-, s03- and s04-operator.sh before-migration; migrate; s02-, s03- and
+# Order: stop workers and relay; s02-, s03- and s04-operator.sh before-migration; s04-operator.sh lock-rights (on a
+#        throwaway stack before-migration does that itself); migrate; s02-, s03- and
 #        s04-operator.sh after-migration; start API and relay, then the workers.
 #
 # before-migration: psql as the superuser over the container's Unix socket (Q-61 (ADR-Q2) operator path). The role
@@ -19,11 +25,20 @@
 #   direction, ownership, a privilege it must not have), the step refuses, names the difference and changes
 #   nothing: remove it by hand, or drop the role, then repeat. If it is as it must be, only its password is set
 #   again. Only a SCRAM verifier is sent, never the password.
+# lock-rights: over the same socket, in both databases, because PostgreSQL keeps these rights in each one. By default every
+#   role may take every advisory lock, and no timeout ends one that a busy session holds. So any program of ours, taken
+#   over, could hold a tenant's gate without end: no effect and no suspension of that tenant any more. The step takes the
+#   16 functions away from PUBLIC and gives back what the product uses. It never gives pg_signal_backend to a role of
+#   ours. It can run again at any time. Then it reads the rights back and fails if one is too many or too few, because
+#   without the right to change them PostgreSQL only warns. A right that somebody gave to another role is named, not
+#   removed.
+#   No migration and no downgrade changes these rights. After a restore or an upgrade of PostgreSQL run after-migration,
+#   and this step again if it finds a difference.
 # after-migration: reads the live catalog over the same socket and compares it with
 #   packages/persistence/src/revenueos_persistence/role_catalog.py, every role included. No connection string is
 #   used, so no process here holds the agent string.
 #
-# Env: REVENUEOS_AGENT_PASSWORD (before-migration only), REVENUEOS_DB, REVENUEOS_TEST_DB, REVENUEOS_OPERATOR_DB
+# Env: REVENUEOS_AGENT_PASSWORD (before-migration only; lock-rights needs no password), REVENUEOS_DB, REVENUEOS_TEST_DB, REVENUEOS_OPERATOR_DB
 #      (after-migration only), COMPOSE_PROJECT_NAME, REVENUEOS_COMPOSE_FILE, REVENUEOS_COMPOSE_ENV_FILE.
 #      run-with-env.sh --dsns s04-operator sets them all.
 # Exit: 0 done; 1 a step failed or the catalog differs; 2 refused before connecting.
@@ -34,16 +49,34 @@ refuse() { echo "$ME: refused: $*" >&2; exit 2; }
 fail() { echo "$ME: FAILED: $*" >&2; exit 1; }
 usage() {
   cat <<'HELP'
-usage: s04-operator.sh before-migration | after-migration
+usage: s04-operator.sh before-migration | lock-rights | after-migration
   before-migration  create the role revenueos_agent (no table privilege yet), or refuse if it differs
+  lock-rights       only the app and the owner role may take advisory locks, in both databases (before-migration does
+                    this too, but never on the owner's own database)
   after-migration   compare every role, privilege and policy with the reviewed catalog; changes nothing
 Do NOT run before-migration on the owner's own database (stack `local`) before the owner has approved the pull
 request that carries docs/decisions/S04-ratified.md section 2: the step refuses there without the owner's
 REVENUEOS_S04_AGENT_APPROVED=yes. Throwaway test stacks may run it at any time.
+The same holds there for lock-rights, before the owner has approved the pull request that carries
+docs/architecture/S04_PLANNER_DESIGN.md section 24.1: it refuses without REVENUEOS_SR153_RIGHTS_APPROVED=yes.
 HELP
 }
-approved() { [[ "${REVENUEOS_S04_AGENT_APPROVED:-}" == yes ]]; }
+approved() {
+  if [[ "$STEP" == lock-rights ]]; then [[ "${REVENUEOS_SR153_RIGHTS_APPROVED:-}" == yes ]]
+  else [[ "${REVENUEOS_S04_AGENT_APPROVED:-}" == yes ]]; fi
+}
 refuse_unapproved() {
+  if [[ "$STEP" == lock-rights ]]; then
+    cat >&2 <<EOF
+$ME: refused: $1.
+  This step changes who may take advisory locks: from then on only the roles revenueos_app and revenueos_owner. The owner
+  has not said yet that the pull request of SR-153 is approved, and the rights may change here only after that. Nothing was
+  changed.
+  Owner, after you have approved the pull request of SR-153, run:
+    REVENUEOS_SR153_RIGHTS_APPROVED=yes infra/local/run-with-env.sh --stack local --dsns s04-operator infra/local/s04-operator.sh lock-rights
+EOF
+    exit 2
+  fi
   cat >&2 <<EOF
 $ME: refused: $1.
   This step creates the role revenueos_agent, which can read the text of every goal whose model call is open, of any
@@ -59,7 +92,7 @@ EOF
 case "${1:-}" in -h|--help|help) usage; exit 0 ;; esac
 (($# == 1)) || { usage >&2; refuse "exactly one step is needed"; }
 STEP="$1"
-case "$STEP" in before-migration|after-migration) ;; *) usage >&2; refuse "unknown step '$STEP'" ;; esac
+case "$STEP" in before-migration|lock-rights|after-migration) ;; *) usage >&2; refuse "unknown step '$STEP'" ;; esac
 case "${REVENUEOS_ENV:-production}" in
   local|test) ;;
   *) refuse "REVENUEOS_ENV='${REVENUEOS_ENV:-}' (local and test only; unset means production)" ;;
@@ -86,16 +119,33 @@ psql_socket() {
 
 # Which container would answer, and is it the owner's? The project name alone does not say it: the compose file without
 # the gate override uses the same data volume under every project name.
+OWNERS_DATABASE=yes
 check_whose_database() {
   local container facts
   container="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" ps -q postgres)" \
-    || fail "before-migration: docker compose does not answer; nothing was changed"
-  [[ "$container" =~ ^[0-9a-f]+$ ]] || fail "before-migration: no single running postgres container in project $COMPOSE_PROJECT_NAME; nothing was changed"
+    || fail "$STEP: docker compose does not answer; nothing was changed"
+  [[ "$container" =~ ^[0-9a-f]+$ ]] || fail "$STEP: no single running postgres container in project $COMPOSE_PROJECT_NAME; nothing was changed"
   facts="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}{{range .Mounts}} {{.Name}}{{end}}' "$container")" \
-    || fail "before-migration: the container cannot be inspected; nothing was changed"
-  if [[ " $facts " == *" revenueos-local "* || " $facts " == *" revenueos_local_pgdata "* ]] && ! approved; then
+    || fail "$STEP: the container cannot be inspected; nothing was changed"
+  if [[ " $facts " != *" revenueos-local "* && " $facts " != *" revenueos_local_pgdata "* ]]; then
+    OWNERS_DATABASE=no
+  elif ! approved; then
     refuse_unapproved "this container holds the owner's own database"
   fi
+}
+
+# What must hold before a step changes anything: the owner's word if it is needed, two safe names, and our own stack.
+may_change_the_databases() {
+  local db
+  for db in "${REVENUEOS_DB:-}" "${REVENUEOS_TEST_DB:-}"; do
+    [[ "$db" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || refuse "REVENUEOS_DB and REVENUEOS_TEST_DB must be set to safe names"
+  done
+  # The local stack of another copy of this repository is left alone, by the same check as in run-with-env.sh (SR-150).
+  if [[ "$COMPOSE_PROJECT_NAME" == revenueos-local ]]; then
+    . "$ROOT/infra/local/stack-folder.sh"
+    refuse_the_stack_of_another_folder "$ME" "$COMPOSE_PROJECT_NAME" "$ROOT/infra/local"
+  fi
+  check_whose_database
 }
 
 # The SCRAM-SHA-256 verifier of the password in variable $1, computed by the rotation script's own function.
@@ -117,15 +167,7 @@ before_migration() {
     || refuse "REVENUEOS_AGENT_PASSWORD is not set. The owner adds it to infra/local/.env (make rotate-local-passwords does), then repeat"
   [[ "$REVENUEOS_AGENT_PASSWORD" =~ ^[A-Za-z0-9._-]{12,128}$ ]] \
     || refuse "REVENUEOS_AGENT_PASSWORD must match ^[A-Za-z0-9._-]{12,128}\$"
-  for db in "${REVENUEOS_DB:-}" "${REVENUEOS_TEST_DB:-}"; do
-    [[ "$db" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || refuse "REVENUEOS_DB and REVENUEOS_TEST_DB must be set to safe names"
-  done
-  # The local stack of another copy of this repository is left alone, by the same check as in run-with-env.sh (SR-150).
-  if [[ "$COMPOSE_PROJECT_NAME" == revenueos-local ]]; then
-    . "$ROOT/infra/local/stack-folder.sh"
-    refuse_the_stack_of_another_folder "$ME" "$COMPOSE_PROJECT_NAME" "$ROOT/infra/local"
-  fi
-  check_whose_database
+  may_change_the_databases
   local S04_AGENT_VERIFIER
   S04_AGENT_VERIFIER="$(scram_verifier REVENUEOS_AGENT_PASSWORD)" || refuse "cannot compute the agent verifier"
   export S04_AGENT_VERIFIER
@@ -219,7 +261,72 @@ SQL
 GRANT USAGE ON SCHEMA public TO revenueos_agent;
 SQL
   done
-  echo "$ME: before-migration done: revenueos_agent exists (no table privilege given); next: migrate"
+  if [[ "$OWNERS_DATABASE" == no ]]; then
+    lock_rights
+    echo "$ME: before-migration done: revenueos_agent exists (no table privilege given); next: migrate"
+  else
+    echo "$ME: before-migration done: revenueos_agent exists (no table privilege given); next: lock-rights, then migrate"
+  fi
+}
+
+lock_rights() {
+  local db
+  for db in "$REVENUEOS_DB" "$REVENUEOS_TEST_DB"; do
+    psql_socket "$db" <<'SQL' || fail "lock-rights in database $db: the rights to advisory locks are NOT as they must be there (the line above says why). Put that right and repeat the step"
+BEGIN;
+DO $$ DECLARE n int; BEGIN
+  SELECT count(*) INTO n FROM pg_proc
+   WHERE pronamespace = 'pg_catalog'::regnamespace AND proname LIKE '%advisory%' AND proname NOT LIKE '%unlock%';
+  IF n <> 16 THEN
+    RAISE EXCEPTION 'refused: this PostgreSQL has % functions that take an advisory lock, and 16 were reviewed', n; END IF;
+END $$;
+SELECT pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname = current_database() \gset
+REVOKE EXECUTE ON FUNCTION
+  pg_catalog.pg_advisory_lock(bigint), pg_catalog.pg_advisory_lock(integer, integer),
+  pg_catalog.pg_advisory_lock_shared(bigint), pg_catalog.pg_advisory_lock_shared(integer, integer),
+  pg_catalog.pg_advisory_xact_lock(bigint), pg_catalog.pg_advisory_xact_lock(integer, integer),
+  pg_catalog.pg_advisory_xact_lock_shared(bigint), pg_catalog.pg_advisory_xact_lock_shared(integer, integer),
+  pg_catalog.pg_try_advisory_lock(bigint), pg_catalog.pg_try_advisory_lock(integer, integer),
+  pg_catalog.pg_try_advisory_lock_shared(bigint), pg_catalog.pg_try_advisory_lock_shared(integer, integer),
+  pg_catalog.pg_try_advisory_xact_lock(bigint), pg_catalog.pg_try_advisory_xact_lock(integer, integer),
+  pg_catalog.pg_try_advisory_xact_lock_shared(bigint), pg_catalog.pg_try_advisory_xact_lock_shared(integer, integer)
+  FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION
+  pg_catalog.pg_advisory_xact_lock_shared(integer, integer), pg_catalog.pg_advisory_xact_lock(integer, integer)
+  TO revenueos_app;
+GRANT EXECUTE ON FUNCTION pg_catalog.pg_advisory_xact_lock(integer, integer) TO :"owner";
+COMMIT;
+-- Read them back. Without the right to change them PostgreSQL only warns, and psql ends with 0. After the commit, so that a
+-- right too many for one role does not leave PUBLIC with all of them.
+DO $$ DECLARE found text; BEGIN
+  WITH live AS (
+    SELECT coalesce(g.rolname::text, 'PUBLIC') AS who,
+           p.oid::regprocedure::text || CASE WHEN x.is_grantable THEN ' with grant option' ELSE '' END AS what
+      FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x
+           LEFT JOIN pg_roles g ON g.oid = x.grantee
+     WHERE p.pronamespace = 'pg_catalog'::regnamespace AND x.grantee <> p.proowner
+       AND p.proname LIKE '%advisory%' AND p.proname NOT LIKE '%unlock%'
+  ), wanted (who, what) AS (
+    SELECT pg_get_userbyid(datdba)::text, 'pg_advisory_xact_lock(integer,integer)' FROM pg_database WHERE datname = current_database()
+    UNION ALL VALUES ('revenueos_app', 'pg_advisory_xact_lock(integer,integer)'),
+                     ('revenueos_app', 'pg_advisory_xact_lock_shared(integer,integer)')
+  )
+  SELECT string_agg(line, '; ' ORDER BY line) INTO found FROM (
+    SELECT format('%s may still execute %s', who, what) FROM (TABLE live EXCEPT TABLE wanted) a
+    UNION ALL SELECT format('%s may not execute %s', who, what) FROM (TABLE wanted EXCEPT TABLE live) b) c (line);
+  IF found IS NOT NULL THEN
+    RAISE EXCEPTION 'the rights to advisory locks in database % are wrong: %', current_database(), found
+      USING HINT = 'Only a superuser can change them. A right that a role has too much: find out who gave it, and take it away by hand.'; END IF;
+END $$;
+SQL
+  done
+}
+
+lock_rights_step() {
+  [[ "$COMPOSE_PROJECT_NAME" != revenueos-local ]] || approved || refuse_unapproved "revenueos-local is the owner's own database"
+  may_change_the_databases
+  lock_rights
+  echo "$ME: lock-rights done: in databases $REVENUEOS_DB and $REVENUEOS_TEST_DB only the app and the owner role may take advisory locks"
 }
 
 after_migration() {
@@ -239,5 +346,6 @@ sys.exit(main(sys.argv[1:]))'
 
 case "$STEP" in
   before-migration) before_migration ;;
+  lock-rights) lock_rights_step ;;
   after-migration) after_migration ;;
 esac

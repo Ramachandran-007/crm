@@ -59,15 +59,19 @@ from stack_testkit import (
     run_stubbed,
     stub_env,
 )
-from test_s03_monitor_db import content, every_column, s02_rows
+from test_s03_monitor_db import as_monitor, content, every_column, s02_rows
 
-from revenueos_persistence import assert_db_role_safe, rls_catalog_problems, tenant_transaction
+from revenueos_persistence import assert_db_role_safe, rls_catalog_problems, role_catalog, seed, tenant_transaction
 from revenueos_persistence.role_catalog import (
+    ADVISORY_LOCKS,
+    ADVISORY_RIGHTS,
+    ADVISORY_UNLOCKS,
     AGENT_COLUMNS,
     AGENT_ROLE,
     MONITOR_COLUMNS,
     MONITOR_ROLE,
     catalog_differences,
+    lock_rights_differences,
     role_differences,
 )
 
@@ -185,6 +189,46 @@ def test_the_step_does_not_reach_the_database_of_another_folder(stub: dict[str, 
     assert r.returncode == 2 and r.stdout == "", r.stderr
     assert r.stderr.startswith("s04-operator: refused, nothing was changed: the stack revenueos-local belongs to the folder /another/copy/infra/local,")
     assert len(calls) == 1 and calls[0].startswith("ps -a --filter "), "only the question whose stack it is"
+
+
+RIGHTS_STEP = (str(S04_OPERATOR), "lock-rights")
+
+
+@pytest.mark.parametrize("said", [{}, {"REVENUEOS_SR153_RIGHTS_APPROVED": "YES"}, {"REVENUEOS_S04_AGENT_APPROVED": "yes"}], ids=["no", "YES", "agent"])
+@pytest.mark.parametrize("facts", [None, f"another-project {LOCAL_VOLUME}", "revenueos-local x"], ids=["direct", "same volume", "same project"])
+def test_the_rights_step_is_refused_on_the_owners_database_without_its_own_word(
+    stub: dict[str, str], facts: str | None, said: dict[str, str]
+) -> None:
+    where = {"COMPOSE_PROJECT_NAME": "revenueos-local"} if facts is None else {"COMPOSE_PROJECT_NAME": "another-project", "STUB_FACTS": facts}
+    r, calls = run_stubbed(stub | where | said, *RIGHTS_STEP)
+    assert r.returncode == 2 and r.stdout == "", r.stderr
+    assert "the pull request of SR-153 is approved" in r.stderr and "REVENUEOS_SR153_RIGHTS_APPROVED=yes infra/local/" in r.stderr
+    assert not [c for c in calls if " exec " in c], "the database was reached"
+
+
+@pytest.mark.parametrize("facts", ["revenueos-local revenueos_local_pgdata", "revenueos-gate"])
+def test_the_rights_step_goes_on_with_its_word_and_on_other_stacks(stub: dict[str, str], facts: str) -> None:
+    local = facts.startswith("revenueos-local")
+    env = stub | {"COMPOSE_PROJECT_NAME": facts.split()[0], "STUB_FACTS": facts} | ({"REVENUEOS_SR153_RIGHTS_APPROVED": "yes"} if local else {})
+    r, calls = run_stubbed(env, *RIGHTS_STEP)
+    assert r.returncode == 1 and "the rights to advisory locks are NOT as they must be there" in r.stderr
+    assert [c for c in calls if " exec " in c]
+
+
+def test_the_rights_step_does_not_reach_the_database_of_another_folder(stub: dict[str, str]) -> None:
+    env = stub | {"REVENUEOS_SR153_RIGHTS_APPROVED": "yes", "COMPOSE_PROJECT_NAME": "revenueos-local",
+                  "STUB_FACTS": "revenueos-local revenueos_local_pgdata", "STUB_FOLDER": "/another/copy/infra/local"}  # fmt: skip
+    r, calls = run_stubbed(env, *RIGHTS_STEP)
+    assert r.returncode == 2 and "belongs to the folder /another/copy/infra/local," in r.stderr and len(calls) == 1
+
+
+def test_no_program_of_the_repository_gives_the_word_for_the_rights() -> None:
+    listed = subprocess.run(
+        ["git", "grep", "--untracked", "-lI", "REVENUEOS_SR153_RIGHTS_APPROVED", "--", ":!docs", ":!infra/local/.env"],
+        cwd=REPO, capture_output=True, text=True, check=False,
+    ).stdout.split()  # fmt: skip
+    allowed = {"infra/local/s04-operator.sh", str(Path(__file__).relative_to(REPO)), "tests/ci/test_upgrade_local.py", "tests/ci/test_s03_source_checks.py"}
+    assert "infra/local/s04-operator.sh" in listed and set(listed) <= allowed, set(listed) - allowed
 
 
 def test_no_program_of_the_repository_gives_the_owners_word() -> None:
@@ -1236,6 +1280,210 @@ def test_another_primary_key_on_a_spend_table_is_named(head: Stack, table: str, 
         whole, app = catalog_differences(c, purge_granted=True), role_differences(c, "revenueos_app")
         c.rollback()
     assert whole == app == [found]
+
+
+# ---- SR-153: who may take an advisory lock ------------------------------------------------------------------------
+
+
+def call_of(function: str) -> str:
+    """``f(integer,integer)`` as a statement that would take the lock."""
+    name, _, kinds = function.partition("(")
+    return f"SELECT {name}({', '.join('7' for _ in kinds.split(','))})"
+
+
+def test_only_the_reviewed_roles_may_take_an_advisory_lock(head: Stack) -> None:
+    """Tried, not read: all 16 functions with each role. The owner of the database is the migration role."""
+    assert len(ADVISORY_LOCKS) == 16 and len(ADVISORY_UNLOCKS) == 5
+    names = {"owner": role_catalog.DATABASE_OWNER}
+    may = set()
+    for name in ("owner", "app", "relay", "purge", "monitor", "agent", "inspector"):
+        for function in sorted(ADVISORY_LOCKS):
+            said = as_monitor(head.engines[name], call_of(function))
+            assert said in ("42501", "rowcount=1"), (name, function, said)
+            may |= {(names.get(name, ROLES[name]), function)} if said != "42501" else set()
+        assert as_monitor(head.engines[name], "SELECT pg_advisory_unlock_all()") == "rowcount=1"
+    assert may == ADVISORY_RIGHTS == {
+        ("revenueos_app", "pg_advisory_xact_lock_shared(integer,integer)"),
+        ("revenueos_app", "pg_advisory_xact_lock(integer,integer)"),
+        ("the owner of the database", "pg_advisory_xact_lock(integer,integer)"),
+    }
+
+
+def test_no_role_of_ours_may_end_other_sessions(head: Stack) -> None:
+    sql = "SELECT count(*) FROM pg_auth_members WHERE roleid = 'pg_signal_backend'::regrole"
+    assert head.as_operator(sql).strip() == "0"
+
+
+@pytest.mark.parametrize("database", ["revenueos", "revenueos_test"])
+def test_postgresql_has_exactly_the_reviewed_advisory_functions(head: Stack, database: str) -> None:
+    sql = "SELECT p.oid::regprocedure FROM pg_proc p WHERE pronamespace = 'pg_catalog'::regnamespace AND proname LIKE '%advisory%'"
+    assert set(head.as_operator(sql, database).split()) == ADVISORY_LOCKS | ADVISORY_UNLOCKS
+
+
+def test_a_new_function_of_postgresql_is_a_difference(head: Stack, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Our list without one function is the same as a PostgreSQL with one more."""
+    one = "pg_try_advisory_lock(bigint)"
+    monkeypatch.setattr(role_catalog, "ADVISORY_LOCKS", ADVISORY_LOCKS - {one})
+    with head.engines["owner"].connect() as c:
+        for found in (catalog_differences(c, purge_granted=True), role_differences(c, A), lock_rights_differences(c)):
+            assert found == [f"unexpected function of PostgreSQL: {one}"]
+
+
+@pytest.mark.parametrize(
+    ("change", "back", "line", "who_sees_it"),
+    [
+        ("GRANT EXECUTE ON FUNCTION pg_advisory_lock(bigint) TO PUBLIC", "REVOKE EXECUTE ON FUNCTION pg_advisory_lock(bigint) FROM PUBLIC",
+         "unexpected EXECUTE grant: PUBLIC pg_advisory_lock(bigint)", {"app", "relay", "purge", "monitor", "agent"}),
+        *(
+            (f"GRANT EXECUTE ON FUNCTION {f} TO {ROLES[name]}", f"REVOKE EXECUTE ON FUNCTION {f} FROM {ROLES[name]}",
+             f"unexpected EXECUTE grant: {ROLES[name]} {f}", {name} - {"inspector"})
+            for name, f in (("agent", "pg_try_advisory_xact_lock_shared(integer,integer)"), ("app", "pg_advisory_lock(integer,integer)"),
+                            ("inspector", "pg_advisory_xact_lock(bigint)"))
+        ),
+        ("GRANT EXECUTE ON FUNCTION pg_advisory_xact_lock(integer,integer) TO revenueos_app WITH GRANT OPTION",
+         "REVOKE GRANT OPTION FOR EXECUTE ON FUNCTION pg_advisory_xact_lock(integer,integer) FROM revenueos_app",
+         "unexpected EXECUTE grant: revenueos_app pg_advisory_xact_lock(integer,integer) WITH GRANT OPTION", {"app"}),
+        ("REVOKE EXECUTE ON FUNCTION pg_advisory_xact_lock_shared(integer,integer) FROM revenueos_app",
+         "GRANT EXECUTE ON FUNCTION pg_advisory_xact_lock_shared(integer,integer) TO revenueos_app",
+         "missing EXECUTE grant: revenueos_app pg_advisory_xact_lock_shared(integer,integer)", {"app"}),
+        ("REVOKE EXECUTE ON FUNCTION pg_advisory_xact_lock(integer,integer) FROM revenueos_owner",
+         "GRANT EXECUTE ON FUNCTION pg_advisory_xact_lock(integer,integer) TO revenueos_owner",
+         "missing EXECUTE grant: the owner of the database pg_advisory_xact_lock(integer,integer)", set()),
+    ],
+    ids=["PUBLIC", "agent", "app", "inspector", "grant option", "app has less", "owner has less"],
+)  # fmt: skip
+def test_a_wrong_right_to_advisory_locks_is_found(head: Stack, change: str, back: str, line: str, who_sees_it: set[str]) -> None:
+    head.as_operator(change)
+    try:
+        after = head.s04("after-migration")
+        assert after.returncode == 1 and line in after.stderr, after.stderr
+        for name in ("app", "relay", "purge", "monitor", "agent"):
+            with head.engines[name].connect() as c:
+                found = role_differences(c, ROLES[name])
+            assert (line in found) == (name in who_sees_it), (name, found)
+    finally:
+        head.as_operator(back)
+    assert head.s04("after-migration").returncode == 0
+
+
+def test_the_rights_step_fails_for_a_login_that_is_no_superuser(head: Stack, tmp_path: Path) -> None:
+    """J-11: PostgreSQL only warns then, and psql ends with 0. A copy of the step, as the owner role, on open rights."""
+    copy = tmp_path / "infra/local/s04-operator.sh"
+    copy.parent.mkdir(parents=True)
+    step = S04_OPERATOR.read_text(encoding="utf-8")
+    assert step.count('"${POSTGRES_USER:?}"') == 1
+    copy.write_text(step.replace('"${POSTGRES_USER:?}"', "revenueos_owner"), encoding="utf-8")
+    copy.chmod(0o755)
+    lists = ", ".join(sorted(ADVISORY_LOCKS))
+    for database in ("revenueos", "revenueos_test"):
+        head.as_operator(f"GRANT EXECUTE ON FUNCTION {lists} TO PUBLIC", database)
+    try:
+        r = head.script(copy, "lock-rights")
+        assert r.returncode == 1 and "lock-rights done" not in r.stdout, r.stderr
+        assert "PUBLIC may still execute pg_try_advisory_lock(bigint)" in r.stderr and "NOT as they must be" in r.stderr
+        assert "WARNING" in r.stderr, "without the reading back this run would have ended with 0"
+    finally:
+        assert head.s04("lock-rights").returncode == 0
+
+
+APP_LOCKS = """  pg_catalog.pg_advisory_xact_lock_shared(integer, integer), pg_catalog.pg_advisory_xact_lock(integer, integer)
+  TO revenueos_app;
+"""
+
+
+@pytest.mark.parametrize(
+    ("right", "wrong", "too_much"),
+    [
+        ("  pg_catalog.pg_try_advisory_lock(bigint), ", "  ", "PUBLIC may still execute pg_try_advisory_lock(bigint)"),
+        (APP_LOCKS, "  pg_catalog.pg_advisory_lock(integer, integer)," + APP_LOCKS, "revenueos_app may still execute pg_advisory_lock(integer,integer)"),
+        (APP_LOCKS, APP_LOCKS.replace(";", ", revenueos_agent;"),
+         "revenueos_agent may still execute pg_advisory_xact_lock(integer,integer); "
+         "revenueos_agent may still execute pg_advisory_xact_lock_shared(integer,integer)"),
+        (APP_LOCKS, APP_LOCKS.replace("  pg_catalog.pg_advisory_xact_lock_shared(integer, integer), ", "  "),
+         "revenueos_app may not execute pg_advisory_xact_lock_shared(integer,integer)"),
+    ],
+    ids=["one function forgotten", "a lock of the session for the app", "the agent too", "the app has less"],
+)  # fmt: skip
+def test_the_rights_step_refuses_its_own_mistake(head: Stack, tmp_path: Path, right: str, wrong: str, too_much: str) -> None:
+    """A copy of the step with a wrong list, on the rights of a new database. It reads them back, names exactly the wrong one,
+    and does not say "done"."""
+    copy = tmp_path / "infra/local/s04-operator.sh"
+    copy.parent.mkdir(parents=True)
+    step = S04_OPERATOR.read_text(encoding="utf-8")
+    assert step.count(right) == 1
+    copy.write_text(step.replace(right, wrong), encoding="utf-8")
+    copy.chmod(0o755)
+    lists = ", ".join(sorted(ADVISORY_LOCKS))
+    for database in ("revenueos", "revenueos_test"):
+        head.as_operator(f"GRANT EXECUTE ON FUNCTION {lists} TO PUBLIC; REVOKE EXECUTE ON FUNCTION {lists} FROM revenueos_app, revenueos_owner", database)
+    try:
+        r = head.script(copy, "lock-rights")
+        assert r.returncode == 1 and "lock-rights done" not in r.stdout, r.stderr
+        assert "the rights to advisory locks in database revenueos are wrong: " + too_much + "\n" in r.stderr, r.stderr
+    finally:
+        for database in ("revenueos", "revenueos_test"):
+            head.as_operator(f"REVOKE EXECUTE ON FUNCTION {lists} FROM PUBLIC, revenueos_app, revenueos_agent", database)
+        assert head.s04("lock-rights").returncode == 0
+
+
+def test_the_rights_step_names_a_role_with_too_much_and_closes_public(head: Stack) -> None:
+    more = "EXECUTE ON FUNCTION pg_advisory_xact_lock_shared(integer,integer)"
+    head.as_operator(f"GRANT {more} TO PUBLIC, revenueos_agent")
+    try:
+        r = head.s04("lock-rights")
+        assert r.returncode == 1 and "revenueos_agent may still execute pg_advisory_xact_lock_shared(integer,integer)" in r.stderr
+        assert "PUBLIC may" not in r.stderr
+    finally:
+        head.as_operator(f"REVOKE {more} FROM revenueos_agent")
+    assert head.s04("lock-rights").returncode == 0
+
+
+def test_the_command_without_the_right_to_the_gate_says_so(
+    head: Stack, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("REVENUEOS_ENV", "test")
+    monkeypatch.setenv(seed.OWNER_DSN_ENV, head.dsn("owner"))
+    right = "EXECUTE ON FUNCTION pg_advisory_xact_lock(integer,integer)"
+    head.as_operator(f"REVOKE {right} FROM revenueos_owner")
+    try:
+        assert seed.main([]) == 2
+    finally:
+        head.as_operator(f"GRANT {right} TO revenueos_owner")
+    said = capsys.readouterr()
+    assert said.out == "" and "was not changed, nothing was stored: database error 42501" in said.err
+    assert "seed: the rights to advisory locks in this database are not the reviewed ones" in said.err
+    assert seed.main([]) == 0
+
+
+def test_a_database_from_before_the_step(head: Stack, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """Newer code, older rights: every program finds it at its start, one command says what is missing, and the step repairs it."""
+    monkeypatch.setenv("REVENUEOS_APP_DATABASE_URL", head.dsn("app"))
+    assert role_catalog.main(["lock-rights"]) == 0 and capsys.readouterr() == ("", "")
+    lists = ", ".join(sorted(ADVISORY_LOCKS))
+    for database in ("revenueos", "revenueos_test"):
+        head.as_operator(f"GRANT EXECUTE ON FUNCTION {lists} TO PUBLIC", database)
+        head.as_operator(f"REVOKE EXECUTE ON FUNCTION {lists} FROM revenueos_app, revenueos_owner", database)
+    try:
+        for name in ("app", "relay", "purge", "monitor", "agent"):
+            with head.engines[name].connect() as c:
+                assert len([d for d in role_differences(c, ROLES[name]) if " PUBLIC pg_" in d]) == 16
+        assert role_catalog.main(["lock-rights"]) == 1
+        said = capsys.readouterr()
+        assert said.out == "" and "'s04-operator.sh lock-rights' has not run here" in said.err and "S04_LOCAL_UPGRADE.md" in said.err
+        assert len(said.err.splitlines()) == 1
+    finally:
+        done = head.s04("lock-rights")
+    assert done.returncode == 0 and "lock-rights done" in done.stdout, done.stderr
+    assert role_catalog.main(["lock-rights"]) == 0
+    assert head.s04("after-migration").returncode == 0
+    assert head.s04("lock-rights").returncode == 0  # again: no harm
+    test = "SELECT count(*) FROM pg_proc p, aclexplode(p.proacl) x WHERE proname LIKE '%advisory%' AND proname NOT LIKE '%unlock%' AND x.grantee = 0"
+    assert head.as_operator(test, "revenueos").strip() == "0"  # the other database too
+    monkeypatch.setenv("REVENUEOS_APP_DATABASE_URL", head.dsn("app").replace(f":{head.port}/", ":1/"))  # nobody answers
+    capsys.readouterr()
+    assert role_catalog.main(["lock-rights"]) == 2
+    said = capsys.readouterr()
+    assert said.err and head.pw["app"] not in said.out + said.err
 
 
 # ---- from 0004 with rows, and back ------------------------------------------------------------------------------

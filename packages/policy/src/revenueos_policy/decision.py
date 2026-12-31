@@ -68,8 +68,7 @@ class RunFacts:
 class Facts:
     run: RunFacts | None
     db_now: datetime | None
-    tenant_active: bool
-    held: bool
+    effect_allowed: bool  # ``False`` for every refusal of ``lock_goal_for_effect``, whatever its reason is
     goal_status: str
     seconds_left: int
     requested_roles: Collection[str] | None  # ``None``: a goal from before S04
@@ -202,8 +201,7 @@ def _task(plan: PlanV1 | None, phase: TaskPhase | None) -> PlanTaskV1 | None:
 
 def _goal_is_active(facts: Facts, status: str) -> bool:
     return (
-        facts.tenant_active is True
-        and facts.held is False
+        facts.effect_allowed is True
         and facts.goal_status == status
         and type(facts.seconds_left) is int
         and facts.seconds_left > 0

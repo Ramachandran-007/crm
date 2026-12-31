@@ -4319,3 +4319,618 @@ The failure-injection total is 197 + 102 + 301 = 600, as pinned.
    - QA's repeats and sweeps are QA's runs.
    - The check of 49.5 is by names.
    - The 2 skips in my local EXIT run passed on the FI stack, and the hosted gate-s01 ran them in gate mode.
+
+## 50. SR-153: a suspension can wait without end behind new effects (2026-12-31)
+
+*Text for the first commit after the S04 merge, appended after §49. Nothing above this section changes. It does not change the verdict of §49.*
+
+### 50.1 What was asked, and on what it was run
+
+The S07/S08 review (F-15) found that new `FOR SHARE` locks pass a `FOR UPDATE` that is already waiting. The question: is the same true of the S04 suspension, and is what the S04 records say about suspension still true?
+
+- **Code:** commit `4007ba7`, as a `git archive` copy (tree `86c34cd8…`). The main tree was clean at `4007ba7`.
+- **Database:** a throwaway cluster of my own, compose project `revenueos-fi-s03review-s02`, image `postgres:17.12-bookworm` (17.12), 2 cores. It is removed at the end of each run (`down` rc 0). Nothing ran on the local, gate or FI stacks.
+- **Schema:** the repository's own `tests/fixtures/s02_scratch.sh`: the operator steps, the real migrations to `0005` and the after-steps. Then the real seed (`revenueos-seed tenants`, owner role).
+- **Effects:** the real `lock_goal_for_effect` on the real app engine (`create_app_engine`, `lock_timeout` 5 s per connection). Each effect ran in a `tenant_transaction` with the same `SET LOCAL transaction_timeout = '5s'` that `activities.py` uses. Each effect had its own goal of tenant R, and the effects ran in a loop.
+- **Suspension:** the real `seed.set_tenant_status(R, "suspended")` (owner role). As a second form, the same `UPDATE` with `SET LOCAL lock_timeout = '5s'`.
+- **Files:** in `scratchpad/s03review/s04lock/`:
+
+| File | sha256 |
+|---|---|
+| `probe.py` | `0e930b7d…` |
+| `probe_fix.py` | `5ce73fee…` |
+| `run.sh` | `89adba5f…` |
+| `run_fix.sh` | `36f2eeea…` |
+| `full.out` (70 runs) | `263e9fd4…` |
+| `fix.out` (32 runs) | `3f4bbeda…` |
+
+### 50.2 Which locks, and who suspends
+
+- **The guard** (`effect_guard.py`) locks the goal `FOR UPDATE`, then the tenant row `FOR SHARE`, then reads the rest in a statement of its own. It is called by `activities.py`, `gateway.py` and the ledger. The API takes no lock on `tenants`.
+- **The suspension** is `UPDATE tenants SET status = …` (`seed._SET_STATUS`). That is a row lock that conflicts with `FOR SHARE`.
+- **Who writes it today:** only the operator command `revenueos-seed set-tenant-status` (owner role; profiles `local` and `test`; only the seeded IDs), or direct SQL by an operator. There is no route. Nothing else in the product writes `tenants`.
+- **Time limits:** the owner session had `lock_timeout = 0`, so the command waits without a limit. The app session had 5 s.
+
+### 50.3 How long a suspension waits
+
+These are seconds until the suspension committed. Effects ran back to back, except in the last column. "≥30" means it did not commit within my 30 s limit; it committed only after I stopped the effects.
+
+| Effects at once | 10 ms each | 50 ms each | 10 ms each, 20 ms gap |
+|---|---|---|---|
+| 1 | 0.04, 0.04, 0.05 | 0.06, 0.07, 0.07 | 0.03, 0.04, 0.04 |
+| 4 | 0.08, **8.2**, 0.05 | 1.4, 0.04, 0.26 | 0.05, 0.04, 0.03 |
+| 5 | 3.5, 0.7, 2.1 | 2.3, **4.6**, 3.7 | 0.05, 0.05, 0.03 |
+| 8 | **15.4, ≥30, ≥30** | **≥30, ≥30, ≥30** | 0.03, 0.24, 0.06 |
+| 16 | 7.6, **23.9**, 3.7 | **≥30, ≥30, ≥30** | 1.8, 0.5, 4.7 |
+| 32 | **≥30**, 1.2, **≥30** | **≥30, ≥30, ≥30** | **≥30, ≥30, ≥30** |
+
+- While the suspension waited, up to 14,893 effects got their lock and were allowed.
+- **`lock_timeout = 5s` does not end the wait.** Of 16 runs, none ended with a lock timeout. Four committed after more than 5 s (11.3, 17.7, 20.5 and 21.4 s), and six reached my limit. Each single wait is short; the sum is not limited.
+- A transaction that only takes the locks took 3.9 ms (median) and at most 19 ms.
+- **Realistic load today:** one activity worker runs 5 activities at once (`AT_ONCE`), for all tenants together. So at most 5 effects of one tenant run at once. Between two activities of one goal, Temporal adds a round trip; the 20 ms gap is my assumption of that, not a measurement. Under that load, with the 20 ms gap, the wait stayed at 0.05 s or less. Back to back, with 4 or 5 effects at once, it was up to 8.2 s (one run of 4 at 10 ms), so "at most 5 s" is not true even at today's load. From 8 effects at once it can be without end.
+
+### 50.4 Can an effect start after the suspension has committed?
+
+**No.** In all 102 runs:
+- 0 effects were allowed after the suspension had committed;
+- every later effect was refused with `tenant_not_active`;
+- there were 0 errors.
+
+One limit: an effect that took its lock between the commit and the return of the command cannot be told apart in the log. PostgreSQL rules it out, because `FOR SHARE` waits for the `UPDATE` and then sees the new row.
+
+### 50.5 Are the S04 records still true?
+
+- **`S04_GATE.md`, row SR-122** ("A suspension that is committed first is never followed by an effect in the database"): **true as written** (50.4).
+- **`S04-ratified.md`:** says nothing about suspension.
+- **§49.8 point 4** ("No open finding blocks the gate"): stays true; see 50.6.
+- **Not true as written:** S04 design §9.3, "a suspension waits for the running effect (at most 5 s)". That holds for one effect. From 4 effects at once it can be longer, and from 8 it can be without end. The same goes for the docstring of `effect_guard.py`, "one that comes later waits until the effect is committed": it waits until *no* effect holds the row, and new ones keep taking it.
+
+### 50.6 SR-153 (medium, does not block the S04 gate)
+
+**SR-153: a suspension of a tenant can wait without end while effects of that tenant keep running, and `lock_timeout` does not bound it.**
+
+**Why medium:** the suspension is a safety control. Its delay has no upper bound, and the operator command neither ends nor says why it waits.
+
+**Why it does not block the S04 gate:**
+1. The gate's statement holds: once the suspension is committed, no effect follows.
+2. In S04, no effect leaves the system: the model is the mock, the data is synthetic, and there are no sends.
+3. With one activity worker of 5 and a short gap between activities, the measured wait stayed at 0.05 s or less; back to back it reached 8.2 s once, and it always ended.
+4. The command never reports a suspension that has not happened; it waits visibly.
+
+**Due:** before the first of these:
+- a second activity worker, or more than 5 activities at once;
+- any effect that leaves the system (S07);
+- a route or screen that suspends.
+
+S07's `platform_lock` stop (F-15 of the S07/S08 review) has the same cause and needs the same correction.
+
+**Correction (tried in my copy only, not repository code):** a fair gate in front of the row lock.
+- Effects: between the goal lock and the tenant `FOR SHARE`, take `pg_advisory_xact_lock_shared(N, h)`, where `h` is from the tenant ID.
+- The suspension: take `pg_advisory_xact_lock(N, h)` in its own transaction, then the same `UPDATE`.
+- Heavyweight locks wait in order, so a new effect waits behind a waiting suspension.
+- `N` must not be 5001 (S05). A shared `h` of two tenants only makes one wait briefly for the other.
+- The gate must come before the tenant row lock. In the other order, an effect holds the row and waits for the gate while the suspension holds the gate and waits for the row: a deadlock.
+
+**Measured with the gate:**
+- 32 runs, with 5, 8, 16 and 32 effects at once, back to back, of 10 and 50 ms each, with and without `lock_timeout`.
+- The longest wait was 0.083 s.
+- 0 effects were allowed after the commit; 0 errors; 0 deadlocks.
+
+**Also:**
+- The operator command gets its own `lock_timeout` (for example 10 s). With the gate, the wait is bounded by `transaction_timeout` (5 s), so a timeout means something is wrong, and the command says so.
+- A test with at least 16 effects at once, back to back: the suspension commits within 1 s, and no effect is allowed after it. Planted fault: without the gate, this test must turn red (50.3 shows it would).
+- The S04 design §9.3 gets a dated addition in place of "at most 5 s", and the `effect_guard.py` docstring is corrected with the code.
+
+**Not run:** the gate on the real workers under Temporal, and more than one worker process. Times come from 2 cores with the database on the same 2 cores; on other machines they differ, but the starvation does not depend on speed.
+
+Next finding ID: SR-154.
+
+## 51. Three weaknesses of a taken-over program: SR-154, SR-155, SR-156 (2026-12-31)
+
+*Text for the first commit after the S04 merge, appended after §50. Nothing above this section changes. It does not change the verdict of §49. All three were named to the owner in the text of PR 4 before the signature.*
+
+### 51.1 What was asked, and on what it was run
+
+The orchestrator asked about three things found while S07 to S10 were being designed:
+- whether a lock right can hold up protective acts through foreign keys;
+- whether a whole-table right lets a login lock a whole table;
+- whether the tool gateway can say yes to a refusal it does not know.
+
+**Run:** model tables on my own throwaway PostgreSQL 17.12 (2 cores; removed). These were models, not the migrations. Each part was run once; the SR-122 part had 30 rounds per form.
+
+**Read:** the code of 4007ba7 (`effect_guard.py`, `gateway.py`, `decision.py`, `activities.py`, `role_catalog.py`, the migrations, `infra/local/db/init/10-roles-and-databases.sh`, `s02-operator.sh`). I did not migrate a database to read its rights; the exact-catalogue test compares them and was green at the gate.
+
+### 51.2 SR-154 (medium, does not block the S04 gate): a lock right permits every row lock
+
+**The weakness.** The app role has `UPDATE (effect_lock)` on `tenants` so that it can take `FOR SHARE` (SR-122, OD-17). PostgreSQL ties all four row-lock modes to an UPDATE right on any column, so the same right permits `FOR UPDATE`. Every table with a foreign key to `tenants` takes a key lock on the tenant's row at each insert, and `FOR UPDATE` blocks that.
+
+| Held on the parent row | Insert with a foreign key to it |
+|---|---|
+| `FOR UPDATE` | 55P03 at lock_timeout 1 s |
+| `FOR NO KEY UPDATE` | done |
+| `FOR UPDATE` on a separate lock table that no foreign key names | done |
+
+The same holds for `users`. A stop that names a user waited while the users row was held `FOR UPDATE`; a stop without a user was stored.
+
+**In S04.** The app sets its tenant itself, so a taken-over app can do this to any tenant. It holds up:
+- other logins' inserts under that tenant, such as the agent's model-call claims;
+- the suspension. The `FOR SHARE` that the design wants already does that (§50).
+
+It cannot do anything here that it could not already stop another way: it starts the work, it holds the goal rows, and it has no connection limit. No data becomes wrong or leaks.
+
+**From S07 on** it matters. Opt-outs, holds and stops are written by other logins, under parents that a taken-over login could lock.
+
+**What closes it** (accepted by the orchestrator; in the first migration after S04, S05's 0006):
+- **A.** The lock column moves to `tenant_locks`, one row per tenant. No foreign key names that table. No program login keeps an UPDATE right on `tenants`.
+- **R1, checked by the catalogue.** No program login has an UPDATE, DELETE or TRUNCATE right on a table that a protective table names by foreign key. The same form applies to `users` (`user_locks`) and to connectors (`connector_locks`).
+- **R2.** A protective act that would wait on a lock a program login can hold uses two halves, always:
+  - first it is stored and counted by every later effect, without that lock;
+  - then a second half takes the lock and records "settled".
+  - This covers opt-out, hold, end of a permission, connector stop, withdrawal of an approval and end of a role.
+- **R3.** A trigger on `tenants` that fires before a change of `status` takes the exclusive gate and then the `tenant_locks` row, so hand-written SQL is covered.
+
+Tried on models (30 rounds each): with the trigger, no effect was in flight across the commit of a suspension in any round. Without it, there was one in each of the 30 rounds. A and R3 therefore have to land in the same migration.
+
+The table owner can still switch the trigger off (tried), so CI and the monitor must check that it is on. The owner may not set `session_replication_role` (42501, tried).
+
+**What still bounds a wait.** The time limits of a program login can be switched off by that login, so they bound nothing. The bound is the operator: the command names the holder, and a person ends the session. The first half of every protective act no longer waits on any program login.
+
+**Records.**
+- The comment in `role_catalog.py` ("the right only permits FOR SHARE on the tenant") is false. It is corrected with the SR-153 patch (§52).
+- Design §9.3 ("the right changes nothing, but it permits the lock") is incomplete, not false.
+- §9 of this review states the purpose of the right correctly, but I did not look at `FOR UPDATE` there. This finding records that gap.
+- The SR-122 row of the S04 gate stays true.
+
+### 51.3 SR-155 (low, does not block the S04 gate): a whole-table right lets a login lock the whole table
+
+**The weakness.** A right on a whole table to UPDATE, DELETE or TRUNCATE lets a login run `LOCK TABLE` in every mode, `ACCESS EXCLUSIVE` included, across all tenants. Column rights give no mode at all (42501), and a whole-table INSERT right gives only `ROW EXCLUSIVE`.
+
+**At 4007ba7** the only such right is `revenueos_purge`'s DELETE on `goal_requests`, granted by operator step B. With it, the clean-up login can lock that table:
+- in the model, the app's INSERT and its SELECT both got 55P03, for another tenant too;
+- so no customer can create a goal, or repeat a request, until that session ends. Its session's own limits do not end it.
+
+No protective act uses `goal_requests`. No S04 record says anything about `LOCK TABLE`, so none is false.
+
+**Related, not tried:**
+- The init script's default privileges give the app SELECT, INSERT and UPDATE on every new table. Each migration revokes them, and the exact-catalogue test is the only guard.
+- The app login has no connection limit.
+
+**What closes it** (accepted by the orchestrator; in S05's first migration, before any retention of a protective table):
+- the clean-up deletes through a function that belongs to the owner role; the clean-up login gets EXECUTE only;
+- the default privileges grant nothing;
+- CI checks that no program login has an UPDATE, DELETE or TRUNCATE right on a whole table;
+- a connection limit for the app, and reserved connections for the operator, are to be decided with it.
+
+### 51.4 SR-156 (low, does not block the S04 gate): a refusal the gateway does not know becomes a yes
+
+**The weakness.** `gateway._facts` sets `tenant_active = reason != "tenant_not_active"` and `held = reason == "held"`. A refusal with any other reason therefore reaches `decide` as "all well". The design reviewer tried this with made-up reasons: `run_tool` then allows the tool.
+
+**At 4007ba7 it cannot happen** (read, not run):
+- `NotAllowedReason` has three values. `NotAllowed` is built only in `effect_guard.py`, once for each value.
+- `goal_not_found` returns before the decision. The other two each make `_goal_is_active` false.
+- The other callers refuse too: `request_tool` and `review_plan` with a KeyError, `_goal_at_work` with the reason, `_effect` with everything except `held`.
+
+It becomes reachable with the first new reason, such as S07's stops.
+
+**What closes it** (queued for the start of S05):
+- every refusal means no;
+- `_effect` names the reasons it lets pass;
+- one test runs over all reasons and all callers, with a planted reason that nobody knows.
+
+**Records.** No S04 record says that every refusal is a no in the gateway. The `run_tool` lines of this review (§11 and §22) describe only the three reasons that exist. They stay true.
+
+### 51.5 Result
+
+No S04 record is false except the comment of 51.2, which is not a frozen record. None of the three blocks the S04 gate. SR-154 and SR-155 close with S05's first migration, SR-156 at the start of S05. The new rights go to the owner with S05's pull request.
+
+Probe files are in the security reviewer's scratch folder, `s03review/tlprobe/`: `schema.sql` 01f595a1…, `probe.py` 4e5ebce5…, `probe.out` 0eda939d….
+
+Next finding ID: SR-157.
+
+## 52. The owner's signature and the merge of S04, checked against GitHub (2026-12-31)
+
+*Text for the first commit after the S04 merge, appended after §51. Nothing above this section changes. It does not change the verdict of §49.*
+
+Everything below was read with read-only `gh api` (REST) and `git` on 2026-12-31. I ran no test for this section.
+
+**1. Signature.**
+- Review `6570708527` on pull request 4 is `APPROVED`, by `Ramachandran-007` (`OWNER`). It was given on commit `4007ba7a8e35` at 2026-12-31T05:31:31Z, with an empty body, so it asks for no changes.
+- It is the only review of the pull request. No review was dismissed, and the pull request has no review comments and no other comments.
+- `4007ba7` is the last of the 30 commits of the pull request; nothing was pushed after it. The ruleset asks for an approval of the last push and dismisses an approval on a new push.
+- The hosted run 52868279431 on `4007ba7` (`pull_request`, attempt 1) passed all 13 jobs, 00:12:01 to 00:47:50, before the approval. It is the only run on that commit, and all 13 check runs of the commit belong to it and come from GitHub Actions (integration 15368).
+
+**2. Required checks: D-68 met, SR-132 in part.**
+- `protect-main` (30478315) is active on `main`, has no bypass actors, and was last changed at 05:29:36Z, before the approval and the merge, and not since. So what I read now is what was in force at the merge.
+- It requires 9 checks, each from GitHub Actions (15368). Their names are the nine of `S04_GATE.md` §12, compared line by line, and each has exactly one green check run on `4007ba7`.
+- The four parts of the suites are not required by name. The job "all suites …" always runs and is red unless the result of the parts is `success`, so a failed, cancelled or skipped part turns it red (read in `ci.yml` at `6637b70`). This is what §9 of the gate says.
+- The ruleset also forbids deleting `main` and changing its history, and asks for a pull request with one approval.
+- **Still open from SR-132 (§33 of the S03 review):** `strict` is false, so a pull request need not be up to date with `main` before its merge. D-68 rules which checks are required, not this. It had no effect on this merge: `main` did not move after the run (point 3), and the merge commit has the same tree as `4007ba7` (`86c34cd83f91`), so `main` got exactly the tree that was tested and approved. For later merges the rule of §9 (all jobs green on the last commit) stays the control. Whether `strict` is turned on is the owner's question; I do not decide it.
+
+**3. The merge.**
+- Pull request 4 was merged at 05:32:00Z as `6637b70817073eda`. It is a true merge commit with the parents `f8027e08796a` and `4007ba7a8e35`, and it is GitHub-verified. `main` points to it.
+- `f8027e0` is the merge of S03 (2026-12-27). It was `main` when the run started: a newer commit on `main` could not have been taken away again, because the ruleset forbids it.
+- The pull request was merged by the agent account, not by the owner (account not named here).
+
+**4. SR-115.** The author address of `6637b70` is a GitHub `users.noreply` address and its committer is GitHub's no-reply address (addresses not printed). The same holds for author and committer of all 31 commits from `f8027e0` to `6637b70`.
+
+**5. `S04_GATE.md`** (sha256 `6ce97859336a40054efecb63465fc91a57213aaf8afdfe18b59f5c6ae8a92263`, 60403 bytes).
+- The diff against `6637b70` changes line 3 to `SIGNED` and replaces the two placeholder lines of §12 with the record. The table of §9 is as the owner saw it.
+- Every fact of §12 agrees with points 1 to 4. Two of them I can check only in part:
+  - "Read back with `gh api` before the merge": I cannot see when it was read. I can see that the ruleset has not changed since 05:29:36Z, so the state read before the merge is the one I read.
+  - "the text of the pull request, which the owner could read before approving": the text now is byte for byte `pr_body7.md` as sent to me (sha256 `0d0428fca950…`, 10160 bytes). REST does not show when the text was last edited, and GraphQL is blocked here, so that it was in place at 05:31:31Z rests on the orchestrator's record.
+- **What the owner could read is stated fairly.** §12 lists what the text held (SR-153 to SR-157 and the way back of the runbook), as lines 44 to 62 of that text say, and it says plainly that SR-158 was not in it. It claims for me only what I wrote: none of SR-153 to SR-156 blocks the gate (§50.6, §51.2 to §51.5), and SR-157 exposes nothing in S04 (§54.3, which comes with its patch). It claims nothing for me about SR-158.
+- "see `S04_SECURITY_REVIEW.md` from §50 on": in this commit the review holds SR-153 to SR-156. SR-157 and SR-158 follow in §54 and §55, with their patches; until then they are written only in §12 and, for SR-157, in the text of the pull request.
+
+**6. `README.md`** (sha256 `397a8ef05225f7dc7726f25d4727cb448d81f2ce6fa1191118d30e3a3303724f`): S04 is signed off on 2026-12-31 with a mock model and synthetic data only, and S05 is next and not started. All 12 files it links to exist. "Not started" holds for the build; the S05 design is a draft (design only, not in force).
+
+**7. This review.** The diff against `6637b70` only appends: the text before is unchanged, then §50 and §51 follow, each byte for byte as I wrote it (sha256 `8832bd73db4a…` and `f26e36e19ffb…`), and this section is to follow them. No other file changed. Both guards ran on the working tree before this section was added: `check_frozen_records.py` 260 records, 0 findings; `check_question_ids.py` 187 registered, highest Q-187, 0 findings.
+
+**Result:** the signature, the merge and the record agree with GitHub. The commit can go as it is.
+
+Next finding ID: SR-159. SR-157 and SR-158 are given already; §54 and §55 come with their patches.
+
+## 53. SR-153: review of the correction (2026-12-31)
+
+*Text that comes with the pull request of the SR-153 correction, not in the first commit after the S04 merge; appended after §52. Nothing above this section changes. It does not change the verdict of §49.*
+
+Reviewed: the patch `sr153-all.patch` (sha256 9b5509707003f0d9dd2adf73e48ec0467b3d3427d6be597a11017d8cc48a314e, base 4007ba7, 25 files). My own copy is 4007ba7 with the patch applied; it is identical to the author's tree.
+
+### 53.1 What I ran, and what I only read
+
+- **Ran: the collection** on my copy and on 4007ba7, in development mode.
+  - Outside `tests/failure_injection` and `tests/throwaway`: 3630 before, 3735 after, so **+105**. The new pin 3744 is 3639 + 105. The record counts 3642 and 3747 collected; my two numbers are 12 lower both before and after, so the gap comes from the mode, not from the patch. I confirm the difference, not the absolute number.
+  - Failure injection: **617** collected, 600 before. `test_s04_suspension.py` has 17, and the `s04` part adds up to **318**. Both pins hold.
+- **Ran: twelve planted faults against `tests/ci/check_shared_rows.py`**, each on my copy and then put back.
+  - Red as it must be: a call of an advisory function in `role_catalog.py`, in the API, and in an operator script; `tenants … FOR SHARE` in `role_catalog.py`; lower-case `for no key update of t`; `LOCK tenants`; a table filled in later; `goals g, tenants FOR UPDATE`; a lock clause split over two lines; a function name made from two strings.
+  - Passed, rightly: a bare signature string in `role_catalog.py`, and `FOR UPDATE OF g` with `tenants` joined.
+- **Ran: the SQL of `s04-operator.sh lock-rights`**, cut out of the script unchanged, on a blank PostgreSQL 17.12 of my own with the product's role names.
+  - 21 functions with "advisory" in the name.
+  - The step ran twice with exit 0.
+  - The owner could take only `pg_advisory_xact_lock(integer,integer)`. The app could take that and the shared form, and nothing else. The agent role could take none.
+  - With a right too many planted for the agent role, the step failed, named it, and left PUBLIC closed (0 of 16).
+  - Run as the owner role instead of the superuser, it ended with an error.
+  - After one `pg_dump`/`pg_restore` into a new database of the same cluster, 0 of 16 were open to PUBLIC. That answers in part my open question whether a restore keeps the revoke. `pg_upgrade` was not tried, so the check after a restore or upgrade stays necessary.
+- **Read, not run:** the database tests of the persistence suite, the 17 failure-injection cases and the drill. The authors' runs of them were not finished when I wrote this.
+
+### 53.2 Judgement
+
+**Right.** It does what §50 asked:
+- The gate comes before the row on both sides.
+- The class is 5002, not 5001.
+- Only `advisory_locks.py` locks the tenant row or takes an advisory lock, and the CI check enforces that.
+- The 16 functions are closed to PUBLIC in both databases. The shared form goes only to the role that has the `effect_lock` right, taken from the same entry. The exclusive form goes to the app and the owner of the database. There is no session form and no bigint form for anyone.
+- The command waits at most 10 s for each lock and names who is in the way. It ends no session, and no role gets `pg_signal_backend`.
+- New code refuses to start on a database without the step.
+
+Each of the six items of S05-SEC-32 and each of my four changes of §50 has its case:
+- (a) 16 and 32 effects, with three hold times, within 1 s;
+- (b) no effect after the commit;
+- (c) class number and the deadlock control;
+- (d) all 16 functions for seven roles, with planted rights;
+- (e) the command's limit, held at the gate and at the row;
+- (f) SIGKILL at the gate and before the commit.
+
+**`role_catalog.py` as the second exception: accepted.** The exception covers only a string that is one signature and nothing else, and my faults show that a call in the same file stays red. One limit remains: the names could be put into SQL at run time there. That stays with the review, as the check says.
+
+### 53.3 To change before the commit
+
+1. **S04 design §24.1** says "measured by the security reviewer: with half of 8 effects past the gate, 1.5 s". I did not measure that. It is the lock-order review on model tables. Please name that review instead.
+2. **`role_catalog.py`, the comment on the app's grants** (line 160 after the patch) is false: "the right only permits FOR SHARE on the tenant". Wording: "``effect_lock`` can hold one value. Its right exists so that the app role can lock the tenant row ``FOR SHARE`` (SR-122). It also permits every other row lock, ``FOR UPDATE`` too (SR-154, closed by S05's migration)."
+
+### 53.4 Note, low
+
+The holder list of the command, `who_holds`, also names a session that holds only the key lock that any insert under the tenant brings. Such a session does not hold up the change. An operator could therefore end the wrong session. The printed query should use `pg_blocking_pids` of the waiting command. This does not block; it is for S05.
+
+### 53.5 Result
+
+SR-153 closes with this patch once (1) and (2) are changed and the authors' remaining runs are green on exactly that version. §50 must land first, because §24.1 refers to it.
+
+### 53.6 The final version (2026-12-31)
+
+Final patch: `sr153-final.patch`, sha256 90ae4e66d5b551ac90ae5ecf28bd66d24455af9ef544426bd1ab67891dae4744, base 4007ba7, 25 files.
+
+- **Ran: the difference to `9b550970…`.**
+  - Only two files changed: the comment on `effect_lock` in `role_catalog.py` and the sentence in design §24.1. Every other line of the diffs is the same; only the hunk line numbers after them and the two blob IDs move.
+  - The code of `role_catalog.py` is the same: its syntax tree without line numbers is equal.
+  - The patch, applied to a fresh export of 4007ba7, gives exactly the author's tree `ad24/final/sr153h` (no file differs).
+  - The two sentences say what (1) and (2) of §53.3 asked. "To be closed by S05's migration" is truer today than my wording.
+- **Read, not run: the authors' runs so far.**
+  - Failure injection, part s03, on `9b550970…`: 102 of 102 passed, nothing skipped or excluded, all 5 modules at their pinned counts. Because the code is the same, this counts for the final version.
+  - Planted faults: 30 of 30 red.
+    - Number 37 ("new functions are not noticed") first looked green, with 64 tests selected. The runner's `-k` filter had left out the test that finds it, `test_a_new_function_of_postgresql_is_a_difference`.
+    - With "new_function" in the filter, 65 were selected and number 37 was red through exactly that test.
+    - So the explanation is right as far as the logs show. I did not see the runner as it was before; I read the counts, the current filter, and the order of the files' times.
+- **Read, not run: QA's ten repeats** of `tests/failure_injection/test_s04_suspension.py`.
+  - 10 of 10 passed, 17 tests each (`qa_s04/pten.out`, logs `qa_s04/evidence/sr153/ten_1.log` to `ten_10.log`).
+  - QA's clone (`qa_s04/sr153c`) is the final version. I compared it with my copy: all 25 files of the patch are equal byte for byte, and so is the rest of the tree, apart from the git-ignored `.tools` and `infra/local/.env`.
+  - Across the 300 changes of state in the logs, the slowest took 0.397 s from suspended to active again.
+- **Read, not run: QA's failure injection, part s04,** in the same clone: 318 passed (`qa_s04/evidence/sr153/part_s04.log`, sha256 4aa7ff697a777406ac170b76b559d64e43ce21113d715607b35de2d4ce542eb5). Its JUnit report gives 318 tests, 0 failures, 0 errors and 0 skipped. That is the pin of §53.1. I did not find the result check's own line in these two files.
+  - It is in QA's `part_s04.check.txt` (sha256 cdf1df978d4098167c973fed14c7e737a13f0733b3cbdbb0864fbf283a37a112), written afterwards: `check_gate_report.py fi --part s04` gives OK, 318 passed, 0 failed, 0 errors, 0 skipped, 0 excluded, floor 318 of 318, 11 modules each at its pinned count, exit code 0. The checker is the one of this version (sha256 34c0c3e3…, equal in my copy).
+- **Read, not run: failure injection, the base part,** in the same clone: 197 passed in 13 min 38 s (`part_base.log`, sha256 12b79bcfd715fe6cd92687e3502ed2df5e6d85d5bd58aba549bdcfb39cde270b). Its JUnit report gives 197 tests, 0 failures, 0 errors and 0 skipped. The result check (`part_base.check.txt`, sha256 7372392b5dca50e76db20287e814463e59921e3e5608d8cb4cc0e6ba4a71298a): OK, 197 passed, floor 197 of 197, 9 modules each at its pinned count, exit code 0.
+- **Read, not run: the whole S01 gate** in the same clone (`gate_s01.log`, sha256 8a5763462d452d7af86b3b8d9de096f2632c3391f03198c83125f9c2fada060c): 3744 passed, 3 excluded, 1 warning, in 13 min 13 s; the log names commit `4007ba7` and revision 0005. The result check: OK, 3744 passed, exactly the 3 excluded IDs of `tests/gate_exclusions.toml` (S01-SEC-80, D-67), 0 failed, 0 errors, 0 skipped, the compensating control passed, floor 3744 of 3744, 70 required modules each passed; `RESULT: PASS`. Its JUnit report gives 3747 tests, 0 failures, 0 errors and 3 skipped, which are the 3 excluded ones. The warning is pytest's note on `record_property` in `test_forced_429.py`, not a test result.
+  - For this run one line of `infra/local/run-with-env.sh` named its own compose project, `revenueos-gateqa153` instead of `revenueos-gate` (`gate_s01.run.txt`; the log shows the network of that name), so that it did not meet another gate stack. That line chooses only the name of the stack. The clone now equals my copy again, apart from `.tools`, `infra/local/.env` and a `build` folder of the package step. How the line was changed and set back I cannot see in the files; it rests on QA's note.
+
+**Result:** every run that §53.1 named is green on exactly this version: part s03 102, part s04 318, part base 197, the S01 gate 3744, QA's ten repeats, and the 30 planted faults. The correction is accepted. SR-153 is closed when this version is on `main` with its hosted jobs green, by the owner's approval of its pull request.
+
+Next finding ID: SR-159. SR-157 is given in §54 and SR-158 in §55.
+
+## 54. SR-157: the default for functions in the init script does nothing (2026-12-31)
+
+*Text that comes with the pull request of the corrections (J-12 and SR-156), before §55; the fix of SR-157 itself comes later, with migration 0006. Appended after §53. Nothing above this section changes. It does not change the verdict of §49.*
+
+### 54.1 Finding
+
+**SR-157 (low).** `infra/local/db/init/10-roles-and-databases.sh` contains this line, for both databases: `ALTER DEFAULT PRIVILEGES FOR ROLE <owner> IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`. It has no effect.
+- PostgreSQL gives `EXECUTE` to PUBLIC by the global default.
+- A default that names a schema can only add to the global default. It cannot take a right away from it.
+- So every function that the owner of the tables makes in `public` can be run by every login, unless the migration that makes it revokes that right itself.
+- The line and its place in the script make it look as if this were already closed.
+
+### 54.2 What I ran, and what I only read
+
+- **Ran, on a throwaway PostgreSQL 17.12 of my own:**
+  - In a new database made from the template of the scratch stack, `pg_default_acl` has two entries (tables and sequences) and none for functions.
+  - A function that the owner makes in `public` has an empty `proacl`, and `has_function_privilege` gives the app login `EXECUTE`.
+  - In a transaction that I rolled back:
+    - the same statement with `IN SCHEMA public` again made no entry, and the app login could run a new function of the owner;
+    - the statement without `IN SCHEMA` made one entry, `{revenueos_owner=X/revenueos_owner}`, and then the app login could not run a new function.
+- **Read:**
+  - The migrations 0001 to 0005 of `4007ba7` make no function in `public`.
+  - After my model of 0006, `public` holds exactly its three functions, and each has `EXECUTE` revoked from PUBLIC.
+  - No record of S01 to S04 claims that this line protects anything. Only the script suggests it.
+
+### 54.3 Effect
+
+**Today:** nothing is exposed at `4007ba7`, because no migration makes a function in `public`.
+
+**From S05 on:** the risk is a future function that its migration does not close. Run as a `SECURITY DEFINER` function, it would act with the rights of the owner of the tables. Two lines of defence would remain:
+- the `REVOKE` in the migration itself;
+- the exact list of functions in `role_catalog.py`, under S05 design §8.6 no. 5.
+
+### 54.4 Accepted fix
+
+Accepted by the orchestrator as low on 2026-12-31.
+- Migration 0006 sets the default for functions in the form without `IN SCHEMA`, so a new function of the owner gives no program `EXECUTE`.
+- The exact list of functions stays as the second line.
+- The downgrade gives the default back in the same form, without `IN SCHEMA`. Tried by the reviewer in a transaction that was rolled back: the entry for functions then disappears from `pg_default_acl`, as at 0005. The same `GRANT` with `IN SCHEMA public` would leave a new entry `{=X/revenueos_owner}`, which the comparison of the catalogue would show.
+- S05-SEC-33 (f) tests the result. Planted fault: the default only in the `IN SCHEMA` form, after which the app login can run a new function of the owner, and the test must turn red.
+- The finding is named in the text of PR 4. Whether the init script's line gets a comment or goes is decided in B1b (S05 design §8.6 no. 6); what the script does stays the same. Until then the migration and the list are what protect.
+
+### 54.5 Result
+
+SR-157 is open until 0006 and S05-SEC-33 (f) are merged and green.
+
+Next finding ID: SR-159. SR-158 is given in §55.
+
+## 55. J-12 (the way back) and SR-156: review of the two patches (2026-12-31)
+
+*Text that comes with the pull request of the J-12 and SR-156 patches, not in the first commit after the S04 merge; appended after §54. Nothing above this section changes. It does not change the verdict of §49.*
+
+Reviewed:
+- `j12-v2.patch` (sha256 e5097dd12fa9c62ce0cb034faf81d949e52051f73d88bace34a6ca4f65ab6a6c, 10 files), on top of `sr153-final.patch` (90ae4e66…). §55.1 to §55.3 are about its first version `j12-final.patch` (e866668d5f1840f1d14c32d17a3a53fe579ce532f5088ed54516c35d14c8690b); §55.6 says what the second one changes;
+- `sr156-final.patch` (sha256 945eb60aeef2957a827cfbfd1da23c642a7727d9910b450fe22517b6965d6978, 15 files), on top of J-12. It applies unchanged on either version.
+
+My copy is a fresh export of 4007ba7 with the patches applied in that order; each applied without an error.
+
+### 55.1 J-12: what I ran
+
+All of it ran on my own throwaway stack (`revenueos-fi-s03review`), never on the local one. It used the real migrations 0001 to 0005 of 4007ba7 and the `put-back.sh` of the patch, unchanged unless a fault is named below. The databases had other names than the product's, as the script allows.
+- **A good copy.** It took the place of the present database: the content of the database was exactly that of the copy.
+  - The database from before is kept, under `_old_` and the time, with the row that was added after the copy.
+  - The rights on the database are the same as before: each program's right to connect, the monitor's included. So are the rights on every table.
+  - The saved state of before and the log have mode 600.
+  - None of the stack's passwords is in the output.
+- **A copy that needs a role that is gone.** Refused at loading with exit 1, naming the role. The present database and the list of databases were unchanged, and the new database was removed.
+- **The planted fault that stayed green ("loading goes on after an error", `--exit-on-error` removed).** pg_restore alone, without that option, still ends with exit 1 after the error. The script then fails in the same way, and nothing changes. **This fault is harmless; it cannot turn a test red.**
+- **Two sharper faults:**
+  - The result of pg_restore ignored as well: the comparison of content finds the difference ("is not the same as the copy"), and nothing changes.
+  - Both the result ignored and the comparison taken out: a database that was loaded only in part takes the place of the present one ("DONE").
+  - So the exit code of pg_restore and the comparison each guard alone. Each needs its own planted fault: the exit code ignored (red through the comparison), and the comparison removed while loading fails (red through the exit code).
+- **Collection:**
+  - `tests/ci/test_upgrade_local.py`: 36 before, 38 after.
+  - Everything outside `tests/failure_injection` and `tests/throwaway`: +2, from 3735 to 3737 in my mode. My numbers are 12 below the record as in §53.1, so this agrees with the pin 3746 (= 3744 + 2).
+  - The 27 cases of `packages/persistence/tests/test_put_back_db.py` are outside that count.
+  - SR-156 changes neither count.
+
+### 55.2 J-12: what I only read
+
+- **Nothing deletes the present database or writes into it.** It is only renamed, and only in the one transaction that renames both. A failure before that removes only the database that this run made, by its own name.
+  - After a stop with Ctrl-C, the `_new_` name no longer exists once the names have been swapped, so nothing that is in use is deleted.
+  - When the database does not answer during the swap, the script says so and deletes nothing.
+- **Cut, empty or damaged copies:** refused before any change. So are a copy of another database or not from `infra/local/.state`, a link, and a program that is still connected. A copy of a newer schema fails after loading, and only the new database goes.
+- **Other stacks:** every call names the stack through `COMPOSE_PROJECT_NAME` and the two named files. The owner's stack started from another folder is refused, and so is CI.
+- **Passwords:** the script has no password. It works over the socket of the container as the superuser.
+- **Logins** belong to the cluster and do not go back. A copy from before a login existed lacks that login's rights to enter the database. `upgrade-local.sh` now looks for these rights per database and runs the operator step again (the author's `test_a_login_that_one_database_does_not_know_gets_its_step_again`).
+- **The rights to advisory locks** travel with the copy: a copy from before the step `lock-rights` opens them again. The worker refuses to start then (`safety.py`), and the runbook says to start nothing before `make upgrade-status` says `Nothing to do`. The API has no such check of its own.
+- **The old database** is not deleted by any script of the patch.
+- The 27 cases of `test_put_back_db.py`, among them a stop while loading, a program that connects while the copy is loaded, too little space, and the stack of another folder. I did not run them, so that my stack could stay small.
+
+### 55.3 J-12: notes, low
+
+1. **Ctrl-C during the swap** (repaired in the second version, §55.6). The signal handler says only "STOPPED by you". It does not look, as the failure path does, whether the names were swapped. Nothing is lost then, but the operator does not learn which database is in place. Suggested: after a stop from step 5 on, the same check of the names and the same last line as after a failure.
+2. **SR-158 (low): a copy is run as the superuser.** pg_restore executes what the archive holds, and the checks come after loading. A file in `infra/local/.state` that our tools did not make could change things outside its database before any check sees it. Accepted by the orchestrator on 2026-12-31 for a local stack with invented data, and copies of mode 600 in the owner's folder. Before real data (S10), each copy gets a checksum written when it is made, and a copy without one is refused.
+
+### 55.4 SR-156: what I ran, and what I only read
+
+- **Ran: `tests/security/unit/test_s04_policy.py`, `packages/policy/tests/test_decision.py` and `packages/persistence/tests/test_advisory_locks.py`** on my copy: 269 passed.
+- **Ran: three planted faults** in the check `effect_allowed is True`, which became `bool(…)`, `is not False`, and `True`. They gave 5, 7 and 9 failures. The five new cases (false, unknown, a text, a number, a list) refuse every value that is not exactly `True`. *The output was copied afterwards, word for word, from my session record into a dated file (sha256 `5d163c9c…`); no file was written at the time.* A control without a fault ran just before: 269 passed over the two test files and `test_advisory_locks.py`. Only the two test files of the decision were run for each fault, so the failures come from tests meant for it. The names of the failing tests were not printed, only their number.
+- **Read: every reader of the reason of a refusal.**
+  - `NotAllowed.reason` is read in only two places:
+    - `activities._effect`, which lets only the reasons it names pass, and an end of a goal names only `held`;
+    - `_report_unknown`, which writes the real reason to the log.
+  - Every answer uses `NotAllowed.outcome`, which is `held` for any reason without a word of its own.
+  - The gateway now derives `effect_allowed` only from whether there is a refusal at all. That closes SR-156.
+  - No other module reads the reason.
+  - An unknown reason also stops the deadline and the end of a budget pause. That is the safe side.
+- **Read: `who_holds` is unchanged.** It now says that it can also name a session that only inserted a row. The new `who_blocks` uses `pg_blocking_pids`. It is exact, but only while the command waits; the seed prints it as the query for an administrator, and it accepts only a checked program name.
+- **The `[row]` case "may be" is right.** A lock on a row and the key lock that an insert brings look the same in `pg_locks`. The test still requires the holder's pid in the first line and nobody else after it. It gives up only the claim that the holder was in the way for sure.
+  - The exact answer is tested in `test_seed_db.py`, against a bystander that has only a key lock (`test_the_printed_query_names_exactly_who_is_in_the_way`).
+- **Read, not run:** `test_refusal_reasons_db.py` (six effects and two ends, each with every reason, two of them unknown), `test_gateway_db.py`, `test_seed_db.py` and the suspension cases of failure injection.
+
+### 55.5 Result
+
+- **J-12 (second version) is right.** No path that I ran or read loses the present database, or leaves the programs on one that was loaded only in part.
+- **SR-156 is right and closes**, once the authors' longer runs are green on exactly these two versions.
+- Note 1 of §55.3 is repaired in the second version (§55.6), and the two sharper faults are there. SR-158 is accepted until S10. The two remarks of §55.6 do not stop the patch.
+
+### 55.6 The second version of J-12
+
+- **Ran: the difference.** Against the first version only `put-back.sh`, `test_put_back_db.py` and the runbook differ. My copy with the second version is identical to the author's tree of the second version.
+- **Ran: Ctrl-C during the swap,** on my own throwaway stack as in §55.1. The swap was made slow in my copy of the script: `pg_sleep(8)` in its transaction. The signal went to the whole process group, as from a terminal.
+  - **Stopped after both renames, before the commit.** The swap finished in the container. The program said "the copy is in place, the old one is kept as …", and that was true: the copy was in place, the database from before was kept, and no `_new_` database was left.
+  - **Stopped between the two renames.** The program deleted its new database first; the second rename then failed, and the whole swap with it. The program said "the present database is still in place", and that was true: unchanged, with no other database left.
+  - **The database paused at the stop, then unpaused.** The program gave the third answer ("not known which one is in place. Nothing is lost") and named both places and the file. After the pause the swap had finished, so the copy was in place. The answer was right not to say which.
+  - In all three runs every line reached the terminal, also those that came while a command was writing to the log.
+- **Read: the order** (delete its own new database, then look) **is safe.**
+  - A swap that already holds the new name makes PostgreSQL's `DROP DATABASE` wait for it. After that the name is gone, and nothing is deleted.
+  - A swap that does not hold it yet loses the new database and fails as a whole.
+  - So no swap can commit after the look, and the database that was swapped in is never deleted.
+- **Read: the tests.**
+  - Two damaged copies that can be read to their end: a value that is not a UUID, and a row that points to nothing.
+  - The faults I asked for.
+  - A copy with a setting for the database itself, which is refused before any change.
+  - Stops at five places before the swap, four in it (one of them when the swap has only one of its two names), and one while the program waits for the swap.
+- **Read: the SR-158 sentence,** in the head of the script and in the runbook.
+- **Two remarks, low:**
+  1. If the `DROP` of its own database fails while the look still gets an answer, the program says "still in place". A swap that is still waiting could then commit later. "Not known" would be the right answer when the `DROP` fails.
+  2. `MADE=yes` is set before `CREATE DATABASE`. If that fails because the name exists (a second run in the same second), the program deletes the other run's new database. It is never the present one.
+  - The runbook names two of the three answers after Ctrl-C; the third one ("the database does not answer") is missing there.
+
+### 55.7 The long runs (part open)
+
+J-12 and SR-156 close only when these are green on exactly the tree of `1c8adff` with the three patches (SR-153, J-12, SR-156). Reported by the author and by QA; I ran none of them. I checked one log by its hash, as said.
+
+- **The authors' suites** on SR-156 (`945eb60a…`), as reported: contracts 2695, persistence 802, api 1286, orchestrator 519, usage 236, policy 272, agents 396, tests/ci 1910 passed; **the 16 planted faults:** the first run is not shown. The builder's runner counted the exit code and kept no messages, and it ran on an earlier copy.
+  - **Run again in the new form, and read by me** (`faults.log`, sha256 `79039add…`). There are controls without a fault for policy, orchestrator and persistence, green before and after (46, 41, 8 passed).
+  - All 16 faults are red by failures of the tests meant for them, with no error, and each failing test is named with its message. Examples:
+    - 02 → `test_a_goal_that_is_not_active[{'effect_allowed': 'yes'}]` and `[… 1]`;
+    - 12 → `test_these_are_all_the_callers`;
+    - 16 → `test_the_query_for_an_operator_only_reads` ("DID NOT RAISE ValueError").
+  - In 04, 05, 06 and 11, some cases fail with the program's own exception and not with an assertion (for example `KeyError: 'nobody_knows_this'`). I read those outputs. In 05, 06 and 11, other cases of the same faults fail by an assertion that names the wrong outcome ("held" expected, "stopped" or "goal_not_found" given). Fault 04 is "an unknown reason is a KeyError", so there the exception is the fault itself. **This is enough.**
+  - **SR-156's faults are shown.**
+- **Workers:** the first whole run was red (n57, 469 passed, at load 14.6). Load is the likely cause; that is not proven. The second whole run was green: 470 passed in 23:52, at load 1.7 to 5.0. I checked `workers-green-20261231.log` myself: sha256 `2a1c84e7…6d`, last lines "470 passed, 3 warnings in 1432.33s (0:23:52)" and "make test: passed: workers". **Less assurance:** one green run after one red one, not a series.
+- **QA, failure injection, part s03 (pin 102):** 102 passed, as reported.
+- **QA, the whole S01 gate (pin 3746):** the first run was red (a token expired after 15 minutes under load). The second run passed 3746 in 11:39, as reported. **Less assurance**, the same as for workers.
+- **QA, failure injection, part s04 (pin 318), on the tree with the test fix of §55.8:** 318 passed, 0 failed, 0 errors, 0 skipped, 0 excluded, 11 modules each at its pinned count, 44:05, on a throwaway stack of its own.
+  - I checked the files by their hashes: the log `250b63c6…`, whose last line is "318 passed in 2645.51s"; the JUnit file `ae26169d…` (tests 318, failures 0, errors 0, skipped 0); and the saved check `9b86d304…` ("OK: … floor: 318 >= 318 passed, 11 modules each with its pinned count", exit code 0). `test_many_first_calls_at_the_same_moment` is among the PASSED.
+  - **The tree** is 4007ba7 + SR-153 + J-12 v2 + SR-156 + `first-rows-qa.patch` `209831ba…`, by its list of 912 files (`ea9b49eb…`). In that list `test_s04_goal.py` is `a6f5f5fa…`, the version **without** C-55.8. So this run does not show C-55.8; QA's runs for that are going.
+- **The planted faults of J-12:** **all 25 open ones shown red in the new form** (12, 14 to 19 and 21 to 25 in one run; 01 to 11, 20 and 13 in a second run on the tree of the patch).
+  - The first run of the 13 open faults (12 to 19, 21 to 25) is **void**, as the builder reported. The runner counted every exit code 1 as red and kept no output. Fault 13 was badly made: it broke every swap, also the good one. Ctrl-C was ignored in that run.
+  - **The new run, which I read** (log `mutations-v2c.log`, sha256 `dfba9887…`, with one file per fault). The control without a fault comes first and is green: 23 passed, only the tests meant for these faults. Then the twelve faults 12, 14 to 19 and 21 to 25. Each is red by failures of the tests meant for it, with **no error**, and each failing test is named. Examples:
+    - 15 "the stack of another folder is not looked at" → `test_the_stack_of_another_folder_is_left_alone`;
+    - 16 "the copy is readable for others" → the mode check, 0644 instead of 0600;
+    - 21 "the program does not look after Ctrl-C" → `test_stopped_in_the_swap[after]`, `[during]`, and `test_stopped_and_the_database_does_not_answer`;
+    - 25 "exit code ignored and no comparison" → the two damaged-copy tests.
+    - **Less clear, but red by the fault itself:** in 12 and 23 the test's own look raises an error and does not assert: "not enough values to unpack", because the old database is gone; and "substring not found" eleven times, because the word is not on the terminal. These count as failures, not errors. A message that says what is missing would be better.
+    - The run has no second control after the faults. The first control is enough by the rule.
+  - **Fault 13 ("two swaps, not one transaction"):** the existing test `test_stopped_while_the_program_waits_for_the_swap` fails only because the database is gone, with an error after it. **By the rule it does not count.** A new test, **`test_the_second_name_cannot_be_given`**, is red by itself: one failure, no error. Its controls are green before and after, and so are the old test's. It came in a tests-only patch, which I read (below).
+    - **What it shows** (`fault13.log`, sha256 `9c0a4d01…`; I read the output file of each run). The test makes the second rename fail: it gives the new database a name that is taken. With the fault, the program said "put-back: DONE … revenueos_test holds the copy now" and gave exit code 0, while `revenueos_test` was gone. The look after a failed swap takes "the old name is there" to mean "swapped", and that holds only if both renames are one transaction. So the program lied about the state; the message speaks of the fault.
+    - By the builder's runner it is "NOT ALL RED", because the old test had an error. I count only the new test, which is meant for this fault and failed by itself.
+    - That first run did not record which text ran: the tree named in its spec holds no `test_the_second_name_cannot_be_given` today. **It was run again on the tree of the patch** (below, `faults-pr5t.log`): the new test is red by itself, with the same message, and the program said DONE with exit code 0. The old test's group has an error in its clean-up and is not counted. **Shown.**
+  - **The tests-only patch** `pr5-tests.patch` (sha256 `156006cf…`, two test files, +58 −0). I applied it with SR-153, J-12 v2 and SR-156 on a copy of `6637b70`. The result equals the builder's tree for these runs file for file (my `diff -rq`, empty). I read both tests; I ran neither.
+    - `test_the_second_name_cannot_be_given`: the new database is to get a name that is taken. The program must refuse with "the names could not be swapped" and "Your present database … is as it was". The log must hold the cause ("already exists"), and the database must keep its name and its rows (`goals == 2`). **Note (low):** if the test fails and its clean-up does not find exactly one old database, `(old,) = …` raises and hides the first failure.
+    - `test_the_rights_step_refuses_its_own_mistake`, 4 cases: a copy of the rights step with a wrong list, run on the rights of a new database. It must refuse, must not say "done", and must name exactly the wrong right. Three cases are SR-153's faults 30, 31 and 32; I compared their texts with the builder's list of SR-153's faults (sha256 `445031f6…`). The fourth is new ("the app has less"). **Note (low):** only the refusal for `revenueos` is asserted, not that `revenueos_test` is read back too.
+    - Pin: the S01 gate stays at 3746, as the builder says, because it does not count tests under `packages/`. Persistence goes from 802 to 807 collected. As reported: the 5 new cases passed, and tests/ci 1898 passed, because 12 cases appear only with `infra/local/.env`. The whole persistence suite was not run with this patch.
+  - **Faults 01 to 11 and 20:** I read the builder's log `mutations-v2.log` (sha256 `c1b45ae8…`).
+    - Each fault gave 1 to 4 failures and no error. The failing tests are named, and the names fit their faults, for example "the text is not compared" → `test_the_comparison_finds_a_difference[…]`, and "connected programs are not looked at" → `test_a_program_is_connected`.
+    - The builder says that the 11 tests with Ctrl-C are among the 40 and passed.
+    - **The log has no control without a fault, and no messages.** So they are shown by failures of the tests meant for them, not wholly in the new form.
+    - The builder first named a separate control (a whole persistence run, 799 passed, `f5d1f5ea…`). That was not enough by the rule, and the faults were run again.
+    - **The new run, which I read** (log `faults-pr5t.log`, sha256 `15fb6840…`, with one output file per fault and group). It ran on the tree of the four patches. The log begins with the tree, its base `6637b70`, the hashes of `put-back.sh` (`bae7c8c6…`) and of the test file (`064712e7…`, the one of the tests-only patch), and the hashes of spec and runner (`065985a0…`).
+      - The meant tests are the failing names of `mutations-v2.log`. For 20, `test_stopped_before_the_swap[loading]` is left out.
+      - Controls green before and after: 24, 1 and 1 passed.
+      - **01 to 11 and 20 are each red** by failures of their meant tests, with no error. Mostly the program went on and said "goes into the place of the database …" where it had to refuse. In 09 the saved state has another hash. In 11 the message is "it went on after the first error". In 20 it is "the new database is not the same as the copy". 06 fails with "terminating connection due to administrator command", which is the fault itself (the programs are thrown out).
+      - **13 is red in the group "new"** (see above). **All shown.**
+    - Fault 11 ("loading goes on after an error") is red here through the two damaged-copy tests of the second version. In the first version it could not turn red (§55.1). That fits: the second version added those tests.
+  - **Fault 13** did show a missing test (the second rename fails): `test_the_second_name_cannot_be_given`, in the tests-only patch above.
+  - **Ctrl-C** (`ctrl-c.log`, `babe4269…`, which I read): started normally, 12 of the tests that send it passed. Started with Ctrl-C ignored, the two of them that were run failed. So a green result of those tests cannot come from a run that ignored Ctrl-C. Only two were tried that way.
+  - **Cached bytecode** (a gap in the builder's runner, found by the author of S05). Python reuses a `.pyc` when the size of the source and its whole second of change are the same. So a fault could run with the code of the one before. **It changes none of the results counted here.** J-12's faults and the rights step are in shell files. In the specs of the Python faults that ran, no fault is as long as the fault before it in the same file (I computed the lengths from the specs and the trees). Where a fault is as long as the original, the `.pyc` on disk is that of the fault before, with another length, because no test runs between the put-back and the next fault. **Time does not protect them; only the lengths do.** Some runs take less than a second: in `faults.log`, fault 02 took 0.40 s, and 02 and 03 begin in the same second, in the same file. The lengths are enough by themselves: 02 is 8 bytes shorter than the original, 03 is 41 bytes shorter. And 03 failed in ten cases where 02 failed in two, so it ran its own code. All runs for this pull request used the runner `065985a0…`. Since then it is fixed (`afde96f1…`): every file it writes gets a time of its own. Its self-test with ten faults of the same length (`8de1875d…`) is the builder's; I have not run it.
+  - Only what is named above as shown counts as red.
+
+### 55.8 The red S04 job on pull request 5
+
+On `9a1291b`, the hosted S04 job: 317 passed, 1 failed, `test_many_first_calls_at_the_same_moment`, "vacuous: no two first bookings met in spend_months". I read the SR-153 patch before its commit (§53); this test is not part of that patch.
+
+QA's handover: `first-rows-qa.patch` (sha256 `209831ba…`), one file (`tests/failure_injection/test_s04_goal.py`, +45 −10), on top of the SR-156 tree. The evidence folder's `SHA256SUMS` is `4d77d507…`, and every file in the folder matches it. I read the patch, applied it to a copy of the test file, and read QA's run summaries and the failure line of each red run. **I ran none of these stack runs myself.**
+
+- **Cause:** the old guard compared the rows with a sequence that counted attempts. When a customer was slow, no two first bookings met in `spend_months`, and the guard said so ("assert 1 > 1"). With customers 2 and 3 delayed on purpose, the old test was red 2 of 2 on `6637b70` without SR-153, and 2 of 2 on the new tree, with the hosted run's message. Without the delay it was green 2 of 2 on each. **The red job is a property of the test, not of SR-153.**
+- **The meeting made certain (and stricter):** the new guard (`qa_meet.met`) is set only when two transactions, at the same moment, hold the test's shared advisory lock on the same key inside the index expression. The test's index comes before the primary key in OID order. So both had looked for the row, found nothing, and were inserting it. That is the race of SR-151 itself. A counted attempt could also have come from a retry for any other reason. Then a leader goes first, and the other waits until the row is in all indexes (the test's last index), or at most 4 s. So the conflict really reaches the primary key. The new test was green with delays of 0 to 12 s, 10 of 10 under load (6 busy loops, cores 0,1, load up to 11.4), 3 of 3 without load, and tests/ci 1910 passed.
+- **SR-151's fault red again:** with SR-151's old code the test was red 3 of 3 with its own message "a goal pauses, although there is money" (`spend_window_conflict`). It was also red with the day half alone (2 of 2) and the month half alone (2 of 2). With customers arranged so that nobody meets, it was red with "vacuous: … 'f' == 't'" (`fix_lonely_12`).
+- **My reading:**
+  - **Product behaviour:** the test's locks use the two-number form with classes 7001 to 7004. The product uses 5002 (tenant gate), and 5001, 5009 and 5010 are planned. These are disjoint, and `present()` filters by class and by the two-number form. The functions are `SECURITY DEFINER`, owned by the login that runs the test's setup SQL. I did not look up which login that is. If it is not a product login, then no product login gets a new right, and SR-153's `ADVISORY_RIGHTS` are unchanged. The indexes are put in after the processes' start check, as before. What changes is timing (up to 4 s inside an `INSERT`, below the 5 s lock limit) and, for up to 24 lonely first bookings, an error (`P0001`) that rolls the booking back so that Temporal asks again. That is an extra path into the product, not a weaker one.
+  - **Can the 4 s end hide a ledger fault?** A second model call after such an end is caught: exactly 60 asks. A false pause is caught (`paused()`, `said`), and so is a wrong end state (`("running", 3)` for all 12 goals). **Not caught: a booking whose retry adds its spend twice.** There is money for all goals, so nothing pauses. **Condition C-55.8:** for each customer and window, the test also asserts that the sum in `spend_days` and in `spend_months` equals the sum of the measured calls. It is one line. Planted fault: the retry books its amount again. Until this is in, I say: the test shows "no false pause and no second call", not "every amount once".
+  - **A single goal:** red by the 120 s limit ("not within 120 s: all the work", `fix_lonely_1`, 142 s), not by its own message. 24 ends of 4 s plus Temporal's waits exceed the limit. **Accepted:** it is red either way. The comment should say that with too few goals the limit comes first.
+  - **Verdict:** yes to the fix, with condition C-55.8. Until FI part s04 is through on this tree (§55.7), the red job on pull request 5 is explained but not closed.
+- **C-55.8 met** (QA's second version `first-rows-qa-v2.patch`, sha256 `804ede95…`, it takes the place of `209831ba…`). It changes only `tests/failure_injection/test_s04_goal.py`, +54 −10. I applied it to that file of `6637b70` (blob `7e69b1c`); the result is `f26137cf…`, as QA says. I read the patch and QA's logs; their hashes fit `SHA256SUMS_v2`. **I ran none of these runs.**
+  - **The check:** the inspector login reads both sides. On one side, the counters of `spend_days` for each customer and day, and the one row of `spend_months` for all customers. On the other, the sums of `charged_minor` of the measured settlements for each customer and day, and for the month. Both lists must have 4 rows and be equal. Message: "an amount is not booked exactly once …". There is no month per customer, because `spend_months` has one row for all.
+  - **Planted faults.** Both are changes to `packages/usage/src/revenueos_usage/ledger.py` (`a8c50761…`, the file of `6637b70`). They are never written into the tree: the stage's processes get a changed copy through `PYTHONPATH`. QA made the diffs from those copies after the runs. The copies are older than the runs, and each differs from the file by the three lines of its diff; I checked both.
+    - **The second try inside the transaction books again** (`v2_fault_twice_loop.diff`, `b1ce730b…`): after a refused row, `_change_counters` runs a second time.
+    - **Temporal's second try books again** (`v2_fault_twice_attempt.diff`, `31580252…`): with `attempt > 1`, `_change_counters` runs a second time. Delays of 8 and 12 s make these ends happen for certain.
+    - Each run shows 1 failed with that message (3418 booked against 1368 measured in the month, in the second one), **and 1 error.** The error is in the teardown: the stage's own ledger check ("day counters differ from the ledger") finds the same fault.
+    - **The rule, as the coordinator has now written it exactly:** a fault counts when the test meant for it failed by itself, in its own body, with its message kept. An error in the set-up, or an error in place of that failure, means "not run". An error in the teardown after that failure does not take it away, if the output names its cause and the cause is the same fault. **So both faults count, each with its 1 error in the teardown.**
+    - Controls green: one before the faults, one with the same delays, and three repeats after.
+  - **SR-151's old code** is still red with its own message. The whole module: 28 passed. tests/ci 1910 passed.
+  - **Not run on this version here:** the whole of FI part s04 (318). The run in §55.7 was on the version before, `a6f5f5fa…`. Only this file differs, and its module was run whole: less assurance than the whole part. **The hosted run of the pull request is the first whole run on this version.** It must be green before the owner is told that the job is closed.
+  - **QA's correction:** the stage's ledger check at the end of every test already found a double booking, but as an error in the clean-up. Now the test itself fails, with words that say what is wrong.
+  - **The login:** the setup SQL runs as the superuser of the throwaway cluster of the test (`psql` in the container). No product login runs it. `first`, `last` and `met` are `SECURITY DEFINER` with `search_path = pg_catalog`. Because of `GRANT USAGE … TO PUBLIC`, every login of that test database can call them. They only take advisory locks of classes 7001 to 7004, read `pg_locks`, sleep and count sequences in `qa_meet`. They exist only in the test's own database. **Acceptable.** **Low, later:** the guard reads `met` through the superuser, while the inspector could read it (D-20). Not needed for this patch.
+  - **Verdict: C-55.8 is met.** The red job on pull request 5 is closed once the patch is in that pull request and its S04 job is green.
+
+Next finding ID: SR-161.
+
+## 56. Addition to §53: what the planted faults of SR-153 showed (2026-12-31)
+
+*A dated addition, in the same commit as §55. §53 is not changed. Nothing in the product changed.*
+
+### 56.1 What §53 said, and what was wrong
+
+§53 said, under "Read, not run: the authors' runs so far": "Planted faults: 30 of 30 red". Its result named "the 30 planted faults". I took that from the authors' log, and from the word RED on each line. I did not look at the errors on each line.
+
+The log `c-mutations.log` (sha256 `31367d6d…`) shows two controls without a fault, before and after, both green. It then shows faults 01 to 21 and 30 to 38. Fault 37 was run again on its own in `d-mutation37.log` (`305df3f0…`), as §53 says. In that log:
+
+- **Faults 30, 31 and 32** (the rights step gives a role too little or too much): "47 passed, 136 deselected, 17 errors" each, **0 failed**. Seventeen tests could not even be set up, so nothing shows that any of these three faults was found. **Not shown.**
+- **Faults 11** ("the command takes it shared") and **20** ("SIGTERM is not caught"): 12 and 24 failures, **with 14 errors each**. With errors beside them, the failures may come from the broken set-up and not from the fault. **Not shown.**
+- **The other 25:** failures only, with a green control before and after. The failing tests are named, but not their messages. The runner counted exit code 1 as red and ran one fixed suite per group of files, not the tests meant for each fault. **Shown by failures, not in the new form.**
+
+So §53's "30 of 30 red" was more than the log shows: **5 not shown, 25 only by failures.**
+
+### 56.2 How it was found
+
+While I was writing §55.7, I asked whether SR-156's 16 faults came from the same runner as J-12's run, which had been found void. That question led to all three runners being checked. The builder's runner for SR-153 counts every exit code 1 as red, errors included.
+
+### 56.3 What I ran myself for §53, with output
+
+- **The twelve planted faults against `tests/ci/check_shared_rows.py`.** First a clean control, 0 findings. Then each fault, each with the check's own finding message, put back after each. 10 red as they must be, 2 rightly green, as §53 says. The output was not written to a file at the time. **It was copied afterwards**, word for word, from my session record into a dated file (sha256 `9c9986e9…`).
+- **The rights step** (`s04-operator.sh lock-rights`) on my own blank PostgreSQL, with a right too many planted for the agent role. The output was kept (`rights_probe.out`). The step failed, named the role, and left PUBLIC closed. This was one planted fault, not one of the authors' 30.
+
+### 56.4 The new result
+
+From now on a fault counts only in the new form:
+- a control without a fault comes first;
+- only the tests meant for each fault are run;
+- the full output is kept;
+- an error counts as not run;
+- a fault is red only if a test meant for it failed by itself.
+
+The builder ran the five again with a runner that keeps these rules (sha256 `065985a0…`) and wrote the missing test. I read the runner, the logs and each output file. I ran none of these runs.
+
+- **Fault 20** ("SIGTERM is not caught"). The old fault was badly made: it gave Python an invalid handler, so the program broke at its end and with it the set-up. The new fault leaves the handler at its default. Log `faults.log` (sha256 `78c18ad8…`); the control is green before and after. `test_a_command_that_ends_while_it_waits_stored_nothing[SIGTERM]` fails by itself: exit code −15 instead of 2. **Shown.**
+- **Fault 11** ("the command takes the gate shared"), same log. The two meant tests fail by themselves, with no error. `test_both_sides_of_the_gate_meet` fails with "permission denied for function pg_advisory_xact_lock_shared". `test_an_effect_does_not_pass_a_suspension_that_waits` fails because the suspension does not wait, since its command was refused. **Shown, but by the rights:** the command's login has no right to the shared form. That a test sees the wrong kind of lock by itself is not shown. **Fault 11b** shows it: the shared form, and the right to it given to the command's login on the builder's throwaway stack before the run, so that the control has it too (log `faults-11b.log`, `8876d6ef…`). Control green before and after. Both meant tests are red for the kind of lock: the effect does not wait, and "DID NOT RAISE OperationalError". **Shown, also by the kind of lock.**
+- **Faults 30, 31, 32** (the rights step's list is wrong). The step itself refuses, reads the rights back, and names the wrong right. That stops the set-up, so the runs of 30, 31 and 32 alone are NOT RUN (errors; log `faults-1.log`, `cc0a26fa…`).
+  - With the reading back also taken out (30b, 31b, 32b), each is red by failures alone; one is `test_only_the_reviewed_roles_may_take_an_advisory_lock`. The controls of that log are green before and after.
+  - The new test `test_the_rights_step_refuses_its_own_mistake` (tests-only patch `156006cf…`, §55.7) asserts the refusal with its message for exactly these three lists, plus a fourth. I compared the texts. Taken out, the reading back (fault 38) makes all 4 cases red, with the control green before and after (log `faults-new.log`, `7f2e9cf0…`, on the builder's tree for these runs). I checked that the tree equals `6637b70` with the four patches.
+  - **Shown.**
+- **The other 25:** run again on the committed text, with the meant tests of the builder's list (log `faults-rest.log`, sha256 `63c407b2…`, one output file per fault). I checked that the tree's files of SR-153 (code, tests and the rights step) are those of `9a1291b`. Controls green before and after: 19 and 19 passed.
+  - **All 25 red**, each by failures of its meant tests, with no error.
+  - **Less clear, but red by the fault itself:**
+    - 05 and 06 end by the database's time limit for a transaction, not by the command's own limit;
+    - 07's test raises "not enough values to unpack" in its own look;
+    - 34 reaches the stub that stands where a database would be.
+  - **17 ("lock of the session")** is red, like 11, only because the app's login has no right to the session form ("permission denied for function pg_advisory_lock_shared"). That the test sees the kind of lock by itself is not shown. The rights are watched by faults 31 and 35 to 38. A fault 17b with that right given would show it; it is asked for, and it does not hold SR-153.
+  - **Shown.**
+- **So all 30 faults of §53's run are now shown in the new form:** the five above and these 25. 11 and 17 are red through the rights; 11 is also shown by itself (11b). SR-153 is complete with this addition; it closes when the patch is merged to `main`.
+
+**Cached bytecode** (the gap of the runner in §55.7): it changes none of the results here. Faults 30 to 32 and 38 are in a shell file. Faults 11 and 20 change two different files, and neither faulted file has the length of its original. The other 25 and 11b run with the runner as it is (`065985a0…`), so that nothing changes between J-12 and SR-153. They are safe through the lengths as well. In the order of the spec, no two faults that follow each other in one file have the same length (I computed this from the builder's list and tree). 04, 06 and 15 are as long as the original, but the `.pyc` on disk is then that of another fault, with another length. If 11b changes `advisory_locks.py` as 11 does, it is the same code, so a cached copy would do no harm.
+
+SR-153 closes only when this addition is complete and the patch is merged to `main`.
+
+Next finding ID: SR-161.

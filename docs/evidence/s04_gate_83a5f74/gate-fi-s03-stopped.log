@@ -1,0 +1,125 @@
+ok: <work>/ad24/final/cand5-fi, gate stack revenueos-gate, name free
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+test -x tests/.venv/bin/pytest || { echo "make: tests/.venv missing; run 'make bootstrap'" >&2; exit 2; }
+infra/local/gate-fi.sh s03
+
+== gate-fi s03 [22:56:29Z] 0. prerequisites
+commit: 97fd4ef5d6137f32b1885a44e8992363313ec72d
+context: CI= GITHUB_ACTIONS= RUNNER_ENVIRONMENT= REVENUEOS_FI_ALLOW_CI=
+
+== gate-fi s03 [22:56:29Z] 1. fi_stack.sh up (throwaway project revenueos-fi-s03)
+== fi_stack [22:56:29Z] 1. PostgreSQL: project revenueos-fi-s03, 127.0.0.1:25442, named volume revenueos-fi-s03_pgdata
+ Network revenueos-fi-s03_default Creating 
+ Volume revenueos-fi-s03_pgdata Creating 
+ Volume revenueos-fi-s03_pgdata Created 
+ Network revenueos-fi-s03_default Created 
+ Container revenueos-fi-s03-postgres-1 Creating 
+ Container revenueos-fi-s03-postgres-1 Created 
+ Container revenueos-fi-s03-postgres-1 Starting 
+ Container revenueos-fi-s03-postgres-1 Started 
+ Container revenueos-fi-s03-postgres-1 Waiting 
+ Container revenueos-fi-s03-postgres-1 Healthy 
+== fi_stack [22:56:35Z] 2. S02 step A (relay and purge roles), monitor and agent role, migrate (owner role, migration URL only), S02 step B, catalog
+s02-operator: step A done: revenueos_relay and revenueos_purge exist (no table privilege given); next: migrate
+s03-operator: before-migration done: revenueos_monitor exists (no table privilege given); next: migrate
+s04-operator: before-migration done: revenueos_agent exists (no table privilege given); next: migrate
+s02-operator: step B done: revenueos_purge may delete expired goal_requests rows in database revenueos_test
+s03-operator: after-migration done: roles, privileges and policies of database revenueos_test equal the reviewed catalog
+s04-operator: after-migration done: roles, privileges and policies of database revenueos_test equal the reviewed catalog
+== fi_stack [22:56:40Z] 3. seed
+seed: tenant A 019b1a00-5eed-7000-8000-00000000000a active created
+seed: tenant B 019b1a00-5eed-7000-8000-00000000000b active created
+seed: tenant S 019b1a00-5eed-7000-8000-00000000000c suspended created
+seed: tenant R 019b1a00-5eed-7000-8000-00000000000d active created
+seed: wrote <work>/ad24/final/cand5-fi/build/fi/revenueos-fi-s03/seed.env
+== fi_stack [22:56:41Z] 4. inspector (Q-61 (ADR-Q2) operator step, Unix socket)
+rolname|rolsuper|rolbypassrls|rolcreaterole|rolcreatedb|rolreplication|rolinherit|rolcanlogin|memberships|members|role_settings|readable_tables
+revenueos_qa_inspector|f|t|f|f|f|f|t|0|0|{default_transaction_read_only=on}|17
+(1 row)
+inspector role 'revenueos_qa_inspector' provisioned on database revenueos_test (read-only, BYPASSRLS, no superuser).
+== fi_stack [22:56:41Z] 5. Q-100 (SRQ-3) probe chain (Q-84 (PROBE-01) operator step, Unix socket)
+NOTICE:  role "probe_app" does not exist, skipping
+NOTICE:  role "probe_app_ctl" does not exist, skipping
+NOTICE:  role "probe_app_free" does not exist, skipping
+NOTICE:  role "probe_a" does not exist, skipping
+NOTICE:  role "probe_a_ctl" does not exist, skipping
+NOTICE:  role "probe_b" does not exist, skipping
+NOTICE:  role "probe_b_ctl" does not exist, skipping
+NOTICE:  role "probe_su" does not exist, skipping
+rolname|rolsuper|rolcanlogin|string_agg
+probe_a|f|f|probe_b
+probe_a_ctl|f|f|probe_b_ctl
+probe_app|f|t|probe_a
+probe_app_ctl|f|t|probe_a_ctl
+probe_app_free|f|t|
+probe_b|f|f|probe_su
+probe_b_ctl|f|f|
+probe_su|t|f|
+(8 rows)
+== fi_stack [22:56:41Z] 6. APIs
+== fi_stack [22:56:43Z] api API ready on 127.0.0.1:28103 (pid 13670)
+== fi_stack [22:56:45Z] faulty API ready on 127.0.0.1:28104 (pid 14764, REVENUEOS_FAULT_INJECT=after_goal_insert)
+== fi_stack [22:56:45Z] up: revenueos-fi-s03 ready (state <work>/ad24/final/cand5-fi/build/fi/revenueos-fi-s03; credentials are throwaway and stay in that mode-600 file)
+
+== gate-fi s03 [22:56:45Z] 2. the modules of part s03, gate mode, on revenueos-fi-s03 only
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: <work>/ad24/final/cand5-fi
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 102 items
+
+tests/failure_injection/test_s03_activities.py ............
+
+==================================== PASSES ====================================
+- generated xml file: <work>/ad24/final/cand5-fi/build/gate-fi/s03/fi-junit.xml -
+== gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+file: <work>/ad24/final/cand5-fi/tests/gate_exclusions.toml sha256=d8ad0b47b6229f7ebb1648be97064193592f274b2efcd601016395b9cc7c5032
+EXCLUDED: 0
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+=========================== short test summary info ============================
+PASSED tests/failure_injection/test_s03_activities.py::test_a_refused_operation_leaves_no_key
+PASSED tests/failure_injection/test_s03_activities.py::test_the_key_is_what_makes_a_second_run_harmless
+PASSED tests/failure_injection/test_s03_activities.py::test_no_activity_crosses_tenants
+PASSED tests/failure_injection/test_s03_activities.py::test_a_workflow_id_that_does_not_match_does_nothing
+PASSED tests/failure_injection/test_s03_activities.py::test_a_suspended_tenants_goals_do_nothing
+PASSED tests/failure_injection/test_s03_activities.py::test_a_suspension_before_the_transaction_stops_the_effect
+PASSED tests/failure_injection/test_s03_activities.py::test_effects_only_from_their_own_state
+PASSED tests/failure_injection/test_s03_activities.py::test_only_an_open_goal_fails_and_only_by_its_deadline
+PASSED tests/failure_injection/test_s03_activities.py::test_a_goal_paused_before_its_plan_is_planned_after_the_resume
+PASSED tests/failure_injection/test_s03_activities.py::test_seconds_left_is_rounded_up_on_database_time
+PASSED tests/failure_injection/test_s03_activities.py::test_the_worker_hosts_clock_decides_nothing
+PASSED tests/failure_injection/test_s03_activities.py::test_the_two_mutations_of_the_deadline_rule
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! KeyboardInterrupt !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+/usr/local/lib/python3.13/selectors.py:398: KeyboardInterrupt
+(to show a full traceback on KeyboardInterrupt use --full-trace)
+======================== 12 passed in 312.49s (0:05:12) ========================
+gate-fi: suite exit status 2
+
+== gate-fi s03 [23:02:00Z] 3. result check (0 failed / errors / skipped / excluded; every module of the part with its pinned count)
+check-gate-report: FAIL: floor: module tests/failure_injection/test_s03_kill.py has 0 PASSED testcase(s), expected exactly 36 (FI_PARTS; change it only in review)
+check-gate-report: FAIL: floor: module tests/failure_injection/test_s03_monitor.py has 0 PASSED testcase(s), expected exactly 8 (FI_PARTS; change it only in review)
+check-gate-report: FAIL: floor: module tests/failure_injection/test_s03_processes.py has 0 PASSED testcase(s), expected exactly 16 (FI_PARTS; change it only in review)
+check-gate-report: FAIL: floor: module tests/failure_injection/test_s03_relay.py has 0 PASSED testcase(s), expected exactly 30 (FI_PARTS; change it only in review)
+check-gate-report: FAIL: floor: 12 passed < FI_MIN_PASSED 102 (tests disappeared since the reviewed run; lower the floor only in review)
+check-gate-report [fi]: NOT a clean gate result (5 problem(s))
+
+== gate-fi s03 [23:02:00Z] 4. fi_stack.sh down (always)
+== fi_stack [23:02:05Z] probe-role teardown: probe_roles_remaining=0
+ Container revenueos-fi-s03-postgres-1 Stopping 
+ Container revenueos-fi-s03-postgres-1 Stopped 
+ Container revenueos-fi-s03-postgres-1 Removing 
+ Container revenueos-fi-s03-postgres-1 Removed 
+ Network revenueos-fi-s03_default Removing 
+ Network revenueos-fi-s03_default Removed 
+s02_scratch: down revenueos-fi-s03-s02 containers=0 volumes=0
+s02_scratch: down revenueos-fi-s03-s02-w10 containers=0 volumes=0
+== fi_stack [23:02:07Z] down: revenueos-fi-s03 removed (containers=0, volume revenueos-fi-s03_pgdata present=0)
+
+== gate-fi s03 [23:02:07Z] RESULT: FAIL (see build/gate-fi/s03/)
+make: *** [Makefile:447: gate-fi-s03] Error 1
+ok: <work>/ad24/final/cand5-fi, gate stack revenueos-gate, name free

@@ -1,0 +1,8 @@
+14:49:30 contracts from 14:49:15, exit 0, files and free name after it: 0; 2695 passed in 6.06s; opened outside: 0
+14:50:24 policy from 14:49:31, exit 0, files and free name after it: 0; 258 passed in 44.04s; opened outside: 0
+14:56:46 usage from 14:50:25, exit 0, files and free name after it: 0; 236 passed in 371.49s (0:06:11); opened outside: 0
+14:58:49 api from 14:56:47, exit 0, files and free name after it: 0; 1286 passed, 1 warning in 100.09s (0:01:40); opened outside: 0
+15:22:54 orchestrator from 14:58:50, exit 0, files and free name after it: 0; 473 passed, 1 warning in 1433.92s (0:23:53); opened outside: 0
+15:26:12 agents from 15:22:55, exit 0, files and free name after it: 0; 396 passed in 188.02s (0:03:08); opened outside: 0
+15:50:13 workers from 15:26:13, exit 0, files and free name after it: 0; 469 passed, 3 warnings in 1430.98s (0:23:50); opened outside: 0
+15:50:13 == end of: contracts policy usage api orchestrator agents workers

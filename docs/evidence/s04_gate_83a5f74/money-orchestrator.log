@@ -1,0 +1,52 @@
+ok: <work>/ad24/final/last-money, gate stack revenueos-gatemoney, name free
+UTC Wed Dec 30 19:00:31 UTC 2026, India Thu Dec 31 00:30:31 IST 2026
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+case "" in
+"") services=(postgres) ;;
+workflow) services=(postgres temporal) ;;
+workflow-ui) test "gate" = local || { echo "make: the Temporal UI runs in the local stack only" >&2; exit 2; }
+services=(postgres temporal-ui) ;;
+*) echo "make: PROFILE must be workflow or workflow-ui" >&2; exit 2 ;;
+esac
+infra/local/run-with-env.sh --stack gate compose up -d --wait --wait-timeout 180 "${services[@]}"
+infra/local/run-with-env.sh --stack gate compose ps
+opwin_cid="$(infra/local/run-with-env.sh --stack gate compose ps -q postgres)"
+[[ "$opwin_cid" =~ ^[0-9a-f]{12,64}$ ]] || { echo "make: cannot identify the gate postgres container" >&2; exit 2; }
+mkdir -p build/test
+if [[ "$(head -n 1 build/test/operator-windows-gate.txt 2>/dev/null || true)" != "# container $opwin_cid" ]]; then
+printf '# container %s\n' "$opwin_cid" > build/test/operator-windows-gate.txt
+echo "operator windows: build/test/operator-windows-gate.txt started fresh for container ${opwin_cid:0:12} (SR-22)"
+fi
+ Network revenueos-gatemoney_default Creating 
+ Network revenueos-gatemoney_default Created 
+ Container revenueos-gatemoney-postgres-1 Creating 
+ Container revenueos-gatemoney-postgres-1 Created 
+ Container revenueos-gatemoney-postgres-1 Starting 
+ Container revenueos-gatemoney-postgres-1 Started 
+ Container revenueos-gatemoney-postgres-1 Waiting 
+ Container revenueos-gatemoney-postgres-1 Healthy 
+NAME                             IMAGE                                                                                                                   COMMAND                  SERVICE    CREATED         STATUS                   PORTS
+revenueos-gatemoney-postgres-1   mirror.gcr.io/library/postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7   "docker-entrypoint.s…"   postgres   6 seconds ago   Up 5 seconds (healthy)   127.0.0.1:25482->5432/tcp
+operator windows: build/test/operator-windows-gate.txt started fresh for container fd75334e0790 (SR-22)
+........................................................................ [ 42%]
+........................................................................ [ 84%]
+..........................                                               [100%]
+=============================== warnings summary ===============================
+tests/test_model_activities_db.py::test_fifty_reservations_at_once_stay_under_the_cap_and_inside_the_time_limit
+  tests/test_model_activities_db.py:738: PytestWarning: record_property is incompatible with junit_family 'xunit2' (use 'legacy' or 'xunit1')
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+170 passed, 1 warning in 121.70s (0:02:01)
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+infra/local/run-with-env.sh --stack gate compose --profile workflow down
+ Container revenueos-gatemoney-postgres-1 Stopping 
+ Container revenueos-gatemoney-postgres-1 Stopped 
+ Container revenueos-gatemoney-postgres-1 Removing 
+ Container revenueos-gatemoney-postgres-1 Removed 
+ Network revenueos-gatemoney_default Removing 
+ Network revenueos-gatemoney_default Removed 
+ok: <work>/ad24/final/last-money, gate stack revenueos-gatemoney, name free

@@ -1,0 +1,26 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: <work>/qa_s04/w4b
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 19 items / 18 deselected / 1 selected
+
+tests/failure_injection/test_s04_kill.py .                               [100%]
+
+==================================== PASSES ====================================
+_______________ test_a_workflow_that_is_terminated_during_a_call _______________
+----------------------------- Captured stdout call -----------------------------
+-- before the monitor: open workflows []
+   goal 01a2c904-2c05-7682-94b0-3b8169fc2248 planning version 2 age 605860 ms
+   event 01a2c904-2c05-7682-94b0-3b8169fc2248 v1 attempts 1 published 2026-12-30 22:13:45.114794+00 claimed until - quarantined - occurred 2026-12-30 22:13:43.563956+00 now 2026-12-30 22:13:49.670264+00
+   event 01a2c904-2c05-7682-94b0-3b8169fc2248 v2 attempts 1 published 2026-12-30 22:13:48.420937+00 claimed until - quarantined - occurred 2026-12-30 22:13:45.356673+00 now 2026-12-30 22:13:49.670264+00
+   monitor rc 4 findings {('missing_workflow', '01a2c904-2c05-7682-94b0-3b8169fc2248'): 1} check_failed 0
+== gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+file: <work>/qa_s04/w4b/tests/gate_exclusions.toml sha256=d8ad0b47b6229f7ebb1648be97064193592f274b2efcd601016395b9cc7c5032
+EXCLUDED: 0
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+=========================== short test summary info ============================
+PASSED tests/failure_injection/test_s04_kill.py::test_a_workflow_that_is_terminated_during_a_call
+====================== 1 passed, 18 deselected in 38.19s =======================

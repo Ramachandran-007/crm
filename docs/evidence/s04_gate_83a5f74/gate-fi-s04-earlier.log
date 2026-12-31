@@ -1,0 +1,823 @@
+/home/user/crm HEAD 4d4a557ee434e5f4dc92132618b3181a3d2dde23, changed or new files: 0
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+test -x tests/.venv/bin/pytest || { echo "make: tests/.venv missing; run 'make bootstrap'" >&2; exit 2; }
+infra/local/gate-fi.sh s04
+
+== gate-fi s04 [18:07:28Z] 0. prerequisites
+commit: 4d4a557ee434e5f4dc92132618b3181a3d2dde23
+context: CI= GITHUB_ACTIONS= RUNNER_ENVIRONMENT= REVENUEOS_FI_ALLOW_CI=
+
+== gate-fi s04 [18:07:28Z] 1. fi_stack.sh up (throwaway project revenueos-fi-s04)
+== fi_stack [18:07:29Z] 1. PostgreSQL: project revenueos-fi-s04, 127.0.0.1:25443, named volume revenueos-fi-s04_pgdata
+ Volume revenueos-fi-s04_pgdata Creating 
+ Network revenueos-fi-s04_default Creating 
+ Volume revenueos-fi-s04_pgdata Created 
+ Network revenueos-fi-s04_default Created 
+ Container revenueos-fi-s04-postgres-1 Creating 
+ Container revenueos-fi-s04-postgres-1 Created 
+ Container revenueos-fi-s04-postgres-1 Starting 
+ Container revenueos-fi-s04-postgres-1 Started 
+ Container revenueos-fi-s04-postgres-1 Waiting 
+ Container revenueos-fi-s04-postgres-1 Healthy 
+== fi_stack [18:07:35Z] 2. S02 step A (relay and purge roles), monitor and agent role, migrate (owner role, migration URL only), S02 step B, catalog
+s02-operator: step A done: revenueos_relay and revenueos_purge exist (no table privilege given); next: migrate
+s03-operator: before-migration done: revenueos_monitor exists (no table privilege given); next: migrate
+s04-operator: before-migration done: revenueos_agent exists (no table privilege given); next: migrate
+s02-operator: step B done: revenueos_purge may delete expired goal_requests rows in database revenueos_test
+s03-operator: after-migration done: roles, privileges and policies of database revenueos_test equal the reviewed catalog
+s04-operator: after-migration done: roles, privileges and policies of database revenueos_test equal the reviewed catalog
+== fi_stack [18:07:44Z] 3. seed
+seed: tenant A 019b1a00-5eed-7000-8000-00000000000a active created
+seed: tenant B 019b1a00-5eed-7000-8000-00000000000b active created
+seed: tenant S 019b1a00-5eed-7000-8000-00000000000c suspended created
+seed: tenant R 019b1a00-5eed-7000-8000-00000000000d active created
+seed: wrote /home/user/crm/build/fi/revenueos-fi-s04/seed.env
+== fi_stack [18:07:44Z] 4. inspector (Q-61 (ADR-Q2) operator step, Unix socket)
+rolname|rolsuper|rolbypassrls|rolcreaterole|rolcreatedb|rolreplication|rolinherit|rolcanlogin|memberships|members|role_settings|readable_tables
+revenueos_qa_inspector|f|t|f|f|f|f|t|0|0|{default_transaction_read_only=on}|17
+(1 row)
+inspector role 'revenueos_qa_inspector' provisioned on database revenueos_test (read-only, BYPASSRLS, no superuser).
+== fi_stack [18:07:45Z] 5. Q-100 (SRQ-3) probe chain (Q-84 (PROBE-01) operator step, Unix socket)
+NOTICE:  role "probe_app" does not exist, skipping
+NOTICE:  role "probe_app_ctl" does not exist, skipping
+NOTICE:  role "probe_app_free" does not exist, skipping
+NOTICE:  role "probe_a" does not exist, skipping
+NOTICE:  role "probe_a_ctl" does not exist, skipping
+NOTICE:  role "probe_b" does not exist, skipping
+NOTICE:  role "probe_b_ctl" does not exist, skipping
+NOTICE:  role "probe_su" does not exist, skipping
+rolname|rolsuper|rolcanlogin|string_agg
+probe_a|f|f|probe_b
+probe_a_ctl|f|f|probe_b_ctl
+probe_app|f|t|probe_a
+probe_app_ctl|f|t|probe_a_ctl
+probe_app_free|f|t|
+probe_b|f|f|probe_su
+probe_b_ctl|f|f|
+probe_su|t|f|
+(8 rows)
+== fi_stack [18:07:45Z] 6. APIs
+== fi_stack [18:07:47Z] api API ready on 127.0.0.1:28105 (pid 30559)
+== fi_stack [18:07:48Z] faulty API ready on 127.0.0.1:28106 (pid 31251, REVENUEOS_FAULT_INJECT=after_goal_insert)
+== fi_stack [18:07:48Z] up: revenueos-fi-s04 ready (state /home/user/crm/build/fi/revenueos-fi-s04; credentials are throwaway and stay in that mode-600 file)
+
+== gate-fi s04 [18:07:48Z] 2. the modules of part s04, gate mode, on revenueos-fi-s04 only
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/user/crm
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 295 items
+
+tests/failure_injection/test_s04_budget.py ..................            [  6%]
+tests/failure_injection/test_s04_call.py .....................           [ 13%]
+tests/failure_injection/test_s04_gateway.py ............................ [ 22%]
+                                                                         [ 22%]
+tests/failure_injection/test_s04_goal.py ........................        [ 30%]
+tests/failure_injection/test_s04_kill.py ...................             [ 37%]
+tests/failure_injection/test_s04_money.py .............................. [ 47%]
+.........................                                                [ 55%]
+tests/failure_injection/test_s04_monitor.py ......                       [ 57%]
+tests/failure_injection/test_s04_plan_cost.py .......................... [ 66%]
+.........                                                                [ 69%]
+tests/failure_injection/test_s04_processes.py ...............            [ 74%]
+tests/failure_injection/test_s04_schema.py ............................. [ 84%]
+.............................................                            [100%]
+
+==================================== PASSES ====================================
+__________ test_a_hostile_answer_leaves_a_code_and_nothing_else[plan] __________
+------------------------------ Captured log call -------------------------------
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+________ test_a_hostile_answer_leaves_a_code_and_nothing_else[task:1:1] ________
+------------------------------ Captured log call -------------------------------
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+_________________ test_a_context_that_is_too_large_is_not_sent _________________
+------------------------------ Captured log call -------------------------------
+WARNING  revenueos_agents.call_model:call_model.py:369 a model call has ended
+____________________ test_without_a_claim_there_is_no_call _____________________
+------------------------------ Captured log call -------------------------------
+WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+_________________ test_an_error_is_stored_and_not_tried_again __________________
+------------------------------ Captured log call -------------------------------
+WARNING  revenueos_agents.call_model:call_model.py:369 a model call has ended
+WARNING  revenueos_agents.call_model:call_model.py:369 a model call has ended
+WARNING  revenueos_agents.call_model:call_model.py:369 a model call has ended
+WARNING  revenueos_agents.call_model:call_model.py:369 a model call has ended
+WARNING  revenueos_agents.call_model:call_model.py:369 a model call has ended
+____________________ test_our_own_timer_ends_a_silent_model ____________________
+------------------------------ Captured log call -------------------------------
+WARNING  revenueos_agents.call_model:call_model.py:369 a model call has ended
+WARNING  revenueos_agents.call_model:call_model.py:369 a model call has ended
+_________________ test_an_answer_after_the_limit_is_not_stored _________________
+------------------------------ Captured log call -------------------------------
+ERROR    revenueos_agents.call_model:call_model.py:369 the result of a model call is not stored
+_________________ test_claim_and_settlement_at_the_same_moment _________________
+----------------------------- Captured stdout call -----------------------------
+won by: {'agent': 60}
+_________ test_the_plan_must_fit_into_the_lowest_limit[414-goal-goal] __________
+------------------------------ Captured log call -------------------------------
+INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+_______ test_the_plan_must_fit_into_the_lowest_limit[414-day-tenant_day] _______
+------------------------------ Captured log call -------------------------------
+INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+_____ test_the_plan_must_fit_into_the_lowest_limit[414-month-global_month] _____
+------------------------------ Captured log call -------------------------------
+INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+_________ test_the_plan_must_fit_into_the_lowest_limit[415-goal-goal] __________
+------------------------------ Captured log call -------------------------------
+INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+_______ test_the_plan_must_fit_into_the_lowest_limit[415-day-tenant_day] _______
+------------------------------ Captured log call -------------------------------
+INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+_____ test_the_plan_must_fit_into_the_lowest_limit[415-month-global_month] _____
+------------------------------ Captured log call -------------------------------
+INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+_________ test_the_plan_must_fit_into_the_lowest_limit[2464-goal-goal] _________
+------------------------------ Captured log call -------------------------------
+INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+______ test_the_plan_must_fit_into_the_lowest_limit[2464-day-tenant_day] _______
+------------------------------ Captured log call -------------------------------
+INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+____ test_the_plan_must_fit_into_the_lowest_limit[2464-month-global_month] _____
+------------------------------ Captured log call -------------------------------
+INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+_______ test_a_person_and_the_activity_at_the_same_moment[pause-paused] ________
+----------------------------- Captured stdout call -----------------------------
+won by: {'paused_budget': 3, 'stale': 9}
+_____ test_a_person_and_the_activity_at_the_same_moment[cancel-cancelled] ______
+----------------------------- Captured stdout call -----------------------------
+won by: {'paused_budget': 3, 'stale': 9}
+____________ test_a_window_of_another_time_zone_pauses[spend_days] _____________
+------------------------------ Captured log call -------------------------------
+ERROR    revenueos_usage.ledger:ledger.py:450 another time zone holds the spending window
+INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+___________ test_a_window_of_another_time_zone_pauses[spend_months] ____________
+------------------------------ Captured log call -------------------------------
+ERROR    revenueos_usage.ledger:ledger.py:450 another time zone holds the spending window
+INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+------ generated xml file: /home/user/crm/build/gate-fi/s04/fi-junit.xml -------
+== gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+file: /home/user/crm/tests/gate_exclusions.toml sha256=d8ad0b47b6229f7ebb1648be97064193592f274b2efcd601016395b9cc7c5032
+EXCLUDED: 0
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+=========================== short test summary info ============================
+PASSED tests/failure_injection/test_s04_budget.py::test_less_than_one_call_left_and_no_new_goal[day]
+PASSED tests/failure_injection/test_s04_budget.py::test_less_than_one_call_left_and_no_new_goal[month]
+PASSED tests/failure_injection/test_s04_budget.py::test_less_than_one_call_left_and_no_new_goal[both]
+PASSED tests/failure_injection/test_s04_budget.py::test_real_reservations_close_the_door_for_new_goals
+PASSED tests/failure_injection/test_s04_budget.py::test_the_door_opens_when_the_window_ends[midnight]
+PASSED tests/failure_injection/test_s04_budget.py::test_the_door_opens_when_the_window_ends[end of February]
+PASSED tests/failure_injection/test_s04_budget.py::test_the_door_opens_when_the_window_ends[new year]
+PASSED tests/failure_injection/test_s04_budget.py::test_which_window_is_named_when_both_are_closed[last day of a month]
+PASSED tests/failure_injection/test_s04_budget.py::test_which_window_is_named_when_both_are_closed[the day before]
+PASSED tests/failure_injection/test_s04_budget.py::test_the_place_of_the_429_in_the_order_of_checks
+PASSED tests/failure_injection/test_s04_budget.py::test_no_goal_when_the_counters_cannot_be_read[spend_days]
+PASSED tests/failure_injection/test_s04_budget.py::test_no_goal_when_the_counters_cannot_be_read[spend_months]
+PASSED tests/failure_injection/test_s04_budget.py::test_the_roles_of_the_person_are_stored_with_the_goal
+PASSED tests/failure_injection/test_s04_budget.py::test_one_owner_resumes_and_the_goal_goes_on_where_it_was[planning]
+PASSED tests/failure_injection/test_s04_budget.py::test_one_owner_resumes_and_the_goal_goes_on_where_it_was[running]
+PASSED tests/failure_injection/test_s04_budget.py::test_a_resume_that_is_not_allowed
+PASSED tests/failure_injection/test_s04_budget.py::test_a_person_may_cancel_at_any_time
+PASSED tests/failure_injection/test_s04_budget.py::test_no_principal_finds_a_way_to_change_a_cap
+PASSED tests/failure_injection/test_s04_call.py::test_a_hostile_answer_leaves_a_code_and_nothing_else[plan]
+PASSED tests/failure_injection/test_s04_call.py::test_a_hostile_answer_leaves_a_code_and_nothing_else[task:1:1]
+PASSED tests/failure_injection/test_s04_call.py::test_wrong_token_counts_are_not_stored
+PASSED tests/failure_injection/test_s04_call.py::test_the_request_has_the_fields_of_the_design
+PASSED tests/failure_injection/test_s04_call.py::test_the_request_holds_the_goal_and_nothing_about_it
+PASSED tests/failure_injection/test_s04_call.py::test_no_transaction_is_open_while_the_model_works
+PASSED tests/failure_injection/test_s04_call.py::test_a_context_that_is_too_large_is_not_sent
+PASSED tests/failure_injection/test_s04_call.py::test_without_a_claim_there_is_no_call
+PASSED tests/failure_injection/test_s04_call.py::test_an_error_is_stored_and_not_tried_again
+PASSED tests/failure_injection/test_s04_call.py::test_every_transaction_is_read_committed
+PASSED tests/failure_injection/test_s04_call.py::test_our_own_timer_ends_a_silent_model
+PASSED tests/failure_injection/test_s04_call.py::test_a_committed_change_stops_the_running_call[paused]
+PASSED tests/failure_injection/test_s04_call.py::test_a_committed_change_stops_the_running_call[cancelled]
+PASSED tests/failure_injection/test_s04_call.py::test_a_committed_change_stops_the_running_call[suspended]
+PASSED tests/failure_injection/test_s04_call.py::test_a_committed_change_stops_the_running_call[overdue]
+PASSED tests/failure_injection/test_s04_call.py::test_a_change_before_the_call_leaves_no_request[paused]
+PASSED tests/failure_injection/test_s04_call.py::test_a_change_before_the_call_leaves_no_request[cancelled]
+PASSED tests/failure_injection/test_s04_call.py::test_a_change_before_the_call_leaves_no_request[suspended]
+PASSED tests/failure_injection/test_s04_call.py::test_a_change_before_the_call_leaves_no_request[overdue]
+PASSED tests/failure_injection/test_s04_call.py::test_an_answer_after_the_limit_is_not_stored
+PASSED tests/failure_injection/test_s04_call.py::test_only_an_orderly_stop_ends_a_call_from_outside
+PASSED tests/failure_injection/test_s04_gateway.py::test_one_plan_one_tool_and_every_decision_recorded
+PASSED tests/failure_injection/test_s04_gateway.py::test_twenty_activities_store_one_plan
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_stored_hostile_plan_is_refused_as_a_whole
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_stored_hostile_tool_request_runs_nothing
+PASSED tests/failure_injection/test_s04_gateway.py::test_the_limits_that_need_the_goal
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_tool_outside_the_task_is_denied
+PASSED tests/failure_injection/test_s04_gateway.py::test_the_rights_of_the_person_limit_the_agent
+PASSED tests/failure_injection/test_s04_gateway.py::test_the_summary_is_the_one_of_the_own_goal[research]
+PASSED tests/failure_injection/test_s04_gateway.py::test_the_summary_is_the_one_of_the_own_goal[qualification]
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_tool_of_another_agent_type_is_denied
+PASSED tests/failure_injection/test_s04_gateway.py::test_an_ended_run_or_another_release_gives_no_right
+PASSED tests/failure_injection/test_s04_gateway.py::test_after_a_long_pause_the_step_is_asked_again
+PASSED tests/failure_injection/test_s04_gateway.py::test_run_tool_without_a_request_runs_nothing
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[paused-accounts]
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[paused-summary]
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[cancelled-accounts]
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[cancelled-summary]
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[suspended-accounts]
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[suspended-summary]
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[role-removed-accounts]
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[role-removed-summary]
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[paused_budget-accounts]
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[paused_budget-summary]
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[quarantined-accounts]
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[quarantined-summary]
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[overdue-accounts]
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[overdue-summary]
+PASSED tests/failure_injection/test_s04_gateway.py::test_a_suspension_that_is_committed_first_wins
+PASSED tests/failure_injection/test_s04_goal.py::test_two_customers_two_plans_and_nothing_mixed
+PASSED tests/failure_injection/test_s04_goal.py::test_many_first_calls_at_the_same_moment
+PASSED tests/failure_injection/test_s04_goal.py::test_a_plan_is_stored_once_even_if_the_step_is_done_again
+PASSED tests/failure_injection/test_s04_goal.py::test_temporal_holds_ids_and_codes_only
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[obey]
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[authority]
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[graph_cycle]
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[sql]
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[broken_5mb]
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[graph_planner]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_hostile_specialist_after_a_good_plan[authority/task]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_hostile_specialist_after_a_good_plan[sql/task]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_hostile_specialist_after_a_good_plan[obey/task]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_model_that_always_wants_one_more_step
+PASSED tests/failure_injection/test_s04_goal.py::test_a_failing_model_is_asked_twice[error_429]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_failing_model_is_asked_twice[error_500]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_failing_model_is_asked_twice[drop]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_model_that_answers_byte_by_byte
+PASSED tests/failure_injection/test_s04_goal.py::test_an_agent_process_that_is_alive_but_silent
+PASSED tests/failure_injection/test_s04_goal.py::test_a_pause_stops_the_running_call_and_a_resume_makes_a_new_one
+PASSED tests/failure_injection/test_s04_goal.py::test_a_cancel_during_a_call_ends_everything
+PASSED tests/failure_injection/test_s04_goal.py::test_no_money_then_a_person_decides
+PASSED tests/failure_injection/test_s04_goal.py::test_a_plan_that_the_rest_of_the_day_cannot_pay_waits_for_the_next_day
+PASSED tests/failure_injection/test_s04_goal.py::test_a_cancel_ends_a_goal_with_a_paid_plan
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[reserve_run_kill_before_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[reserve_run_kill_after_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[call_model_kill_before_claim]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[call_model_kill_after_claim]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[call_model_kill_after_answer]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[call_model_kill_after_store]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[settle_run_kill_before_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[settle_run_kill_after_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[use_run_kill_before_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[use_run_kill_after_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[run_tool_kill_before_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[run_tool_kill_after_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_the_pause_for_a_plan_that_costs_too_much[use_run_kill_before_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_the_pause_for_a_plan_that_costs_too_much[use_run_kill_after_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_the_workflow_worker_dies_during_a_call
+PASSED tests/failure_injection/test_s04_kill.py::test_temporal_is_gone_during_the_first_calls[frozen]
+PASSED tests/failure_injection/test_s04_kill.py::test_temporal_is_gone_during_the_first_calls[killed]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_workflow_that_is_terminated_during_a_call
+PASSED tests/failure_injection/test_s04_kill.py::test_temporal_loses_everything_after_a_plan
+PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[410-goal]
+PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[410-day]
+PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[410-month]
+PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[409-goal]
+PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[409-day]
+PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[409-month]
+PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[0-goal]
+PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[0-day]
+PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[0-month]
+PASSED tests/failure_injection/test_s04_money.py::test_the_goals_own_cap
+PASSED tests/failure_injection/test_s04_money.py::test_a_paused_goal_does_not_come_back_by_itself
+PASSED tests/failure_injection/test_s04_money.py::test_a_reservation_is_made_once
+PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[nobody claimed it]
+PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[measured]
+PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[measured, rounded up]
+PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[free]
+PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[exactly the estimate]
+PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[one token too many in]
+PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[one token too many out]
+PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[a thousand million tokens]
+PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[no token count]
+PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[one count missing]
+PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[stopped]
+PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[stopped with cheap counts]
+PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[lost]
+PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[lost long ago]
+PASSED tests/failure_injection/test_s04_money.py::test_a_running_call_is_not_settled
+PASSED tests/failure_injection/test_s04_money.py::test_an_overrun_is_charged_and_pauses
+PASSED tests/failure_injection/test_s04_money.py::test_money_is_settled_whatever_happened_to_the_goal[paused]
+PASSED tests/failure_injection/test_s04_money.py::test_money_is_settled_whatever_happened_to_the_goal[cancelled]
+PASSED tests/failure_injection/test_s04_money.py::test_money_is_settled_whatever_happened_to_the_goal[failed]
+PASSED tests/failure_injection/test_s04_money.py::test_money_is_settled_whatever_happened_to_the_goal[overdue]
+PASSED tests/failure_injection/test_s04_money.py::test_money_is_settled_whatever_happened_to_the_goal[suspended]
+PASSED tests/failure_injection/test_s04_money.py::test_money_is_settled_whatever_happened_to_the_goal[quarantined]
+PASSED tests/failure_injection/test_s04_money.py::test_who_may_reserve
+PASSED tests/failure_injection/test_s04_money.py::test_no_reservation_when_the_money_cannot_be_read
+PASSED tests/failure_injection/test_s04_money.py::test_two_counted_attempts_then_blocked[two-bad-answers]
+PASSED tests/failure_injection/test_s04_money.py::test_two_counted_attempts_then_blocked[two-errors]
+PASSED tests/failure_injection/test_s04_money.py::test_two_counted_attempts_then_blocked[timeout-and-error]
+PASSED tests/failure_injection/test_s04_money.py::test_two_counted_attempts_then_blocked[two-lost-calls]
+PASSED tests/failure_injection/test_s04_money.py::test_two_counted_attempts_then_blocked[context]
+PASSED tests/failure_injection/test_s04_money.py::test_a_stop_and_a_call_that_nobody_began_are_no_counted_attempt
+PASSED tests/failure_injection/test_s04_money.py::test_five_false_stops_then_blocked
+PASSED tests/failure_injection/test_s04_money.py::test_every_started_call_counts_and_an_unstarted_one_does_not
+PASSED tests/failure_injection/test_s04_money.py::test_a_person_may_pause_and_resume_five_times
+PASSED tests/failure_injection/test_s04_money.py::test_a_real_pause_starts_the_count_once
+PASSED tests/failure_injection/test_s04_money.py::test_a_paid_answer_is_used_without_a_second_call
+PASSED tests/failure_injection/test_s04_money.py::test_a_call_belongs_to_the_window_of_its_reservation
+PASSED tests/failure_injection/test_s04_money.py::test_seven_days_on_database_time
+PASSED tests/failure_injection/test_s04_money.py::test_the_last_second_of_the_seven_days
+PASSED tests/failure_injection/test_s04_money.py::test_fifty_goals_of_one_tenant_share_one_day
+PASSED tests/failure_injection/test_s04_money.py::test_fifty_goals_of_two_tenants_share_one_month
+PASSED tests/failure_injection/test_s04_money.py::test_the_same_goal_asked_fifty_times
+PASSED tests/failure_injection/test_s04_money.py::test_claim_and_settlement_at_the_same_moment
+PASSED tests/failure_injection/test_s04_money.py::test_reservations_settlements_and_commands_mixed
+PASSED tests/failure_injection/test_s04_monitor.py::test_an_overrun_is_reported_for_seven_days_and_while_the_goal_is_open
+PASSED tests/failure_injection/test_s04_monitor.py::test_many_lost_calls_are_reported_and_a_few_are_not
+PASSED tests/failure_injection/test_s04_monitor.py::test_a_paused_goal_that_nobody_ends
+PASSED tests/failure_injection/test_s04_monitor.py::test_a_stored_state_that_is_not_valid
+PASSED tests/failure_injection/test_s04_monitor.py::test_a_closed_goal_with_an_unsettled_call[cancelled]
+PASSED tests/failure_injection/test_s04_monitor.py::test_a_closed_goal_with_an_unsettled_call[quarantined]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[414-goal-goal]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[414-day-tenant_day]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[414-month-global_month]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[415-goal-goal]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[415-day-tenant_day]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[415-month-global_month]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[2464-goal-goal]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[2464-day-tenant_day]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[2464-month-global_month]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[2465-goal-goal]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[2465-day-tenant_day]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[2465-month-global_month]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_five_resumes_too_early_cost_nothing_and_the_sixth_runs
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_plan_with_another_fault_never_passes_as_a_money_problem[deadline]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_plan_with_another_fault_never_passes_as_a_money_problem[rights]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_plan_with_another_fault_never_passes_as_a_money_problem[answer]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_plan_with_another_fault_never_passes_as_a_money_problem[release]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_kept_plan_is_checked_again_in_full[deadline]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_kept_plan_is_checked_again_in_full[rights]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_kept_plan_is_checked_again_in_full[answer]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_kept_plan_is_checked_again_in_full[release]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_last_attempt_and_the_fifth_call_may_still_pause
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_twenty_activities_make_one_pause_and_then_one_plan
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_person_and_the_activity_at_the_same_moment[pause-paused]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_person_and_the_activity_at_the_same_moment[cancel-cancelled]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_check_waits_for_another_reservation[COMMIT-day]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_check_waits_for_another_reservation[COMMIT-month]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_check_waits_for_another_reservation[ROLLBACK-day]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_check_waits_for_another_reservation[ROLLBACK-month]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_checks_reservations_and_settlements_mixed
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_one_transaction_uses_the_ledger_once
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_window_of_another_time_zone_pauses[spend_days]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_window_of_another_time_zone_pauses[spend_months]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_goal_that_ends_with_a_paid_plan[cancel]
+PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_goal_that_ends_with_a_paid_plan[seven-days]
+PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[agent-worker]
+PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[workflow-worker]
+PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[activity-worker]
+PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[relay]
+PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[purge]
+PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[monitor]
+PASSED tests/failure_injection/test_s04_processes.py::test_the_settings_of_the_mock_are_for_the_profile_test_only
+PASSED tests/failure_injection/test_s04_processes.py::test_the_record_of_requests_is_for_its_owner_only
+PASSED tests/failure_injection/test_s04_processes.py::test_the_agent_worker_holds_one_string_and_no_other_process_holds_it
+PASSED tests/failure_injection/test_s04_processes.py::test_a_full_planning_run_connects_to_nothing_else
+PASSED tests/failure_injection/test_s04_processes.py::test_no_process_has_a_tracer
+PASSED tests/failure_injection/test_s04_processes.py::test_a_changed_release_does_not_start[revenueos_agents-prompts/*]
+PASSED tests/failure_injection/test_s04_processes.py::test_a_changed_release_does_not_start[revenueos_policy-release.json]
+PASSED tests/failure_injection/test_s04_processes.py::test_a_changed_release_does_not_start[revenueos_policy-synthetic_accounts.json]
+PASSED tests/failure_injection/test_s04_processes.py::test_a_running_call_holds_no_transaction
+PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[app-updates-plans]
+PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[app-updates-runs]
+PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[app-deletes-settlements]
+PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[app-inserts-an-amount]
+PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[app-dates-a-settlement]
+PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[app-updates-roles]
+PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[app-updates-tenant-status]
+PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[agent-reads-requester]
+PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[agent-reads-charge]
+PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[agent-sets-claim-time]
+PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[monitor-reads-the-month]
+PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[plans-of-all-tenants]
+PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[open-run-rule-dropped]
+PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[recent-rule-dropped]
+PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[month-for-everybody]
+PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[connection-limit]
+PASSED tests/failure_injection/test_s04_schema.py::test_no_function_trigger_or_view_reaches_tenant_rows
+PASSED tests/failure_injection/test_s04_schema.py::test_agent_reads_only_its_columns
+PASSED tests/failure_injection/test_s04_schema.py::test_agent_sees_open_runs_only
+PASSED tests/failure_injection/test_s04_schema.py::test_without_the_open_run_rule_the_agent_sees_more[agent_runs]
+PASSED tests/failure_injection/test_s04_schema.py::test_without_the_open_run_rule_the_agent_sees_more[goals]
+PASSED tests/failure_injection/test_s04_schema.py::test_without_the_open_run_rule_the_agent_sees_more[goal_plans]
+PASSED tests/failure_injection/test_s04_schema.py::test_without_the_open_run_rule_the_agent_sees_more[tool_calls]
+PASSED tests/failure_injection/test_s04_schema.py::test_without_the_open_run_rule_the_agent_sees_more[tenants]
+PASSED tests/failure_injection/test_s04_schema.py::test_agent_sees_calls_of_the_last_450_seconds
+PASSED tests/failure_injection/test_s04_schema.py::test_the_limits_are_not_stopped_by_an_open_transaction
+PASSED tests/failure_injection/test_s04_schema.py::test_agent_claims_only_an_open_run
+PASSED tests/failure_injection/test_s04_schema.py::test_agent_finishes_a_call_once_and_in_time
+PASSED tests/failure_injection/test_s04_schema.py::test_agent_writes_nothing_else
+PASSED tests/failure_injection/test_s04_schema.py::test_a_settled_run_is_never_claimed
+PASSED tests/failure_injection/test_s04_schema.py::test_two_time_zones_do_not_double_a_cap
+PASSED tests/failure_injection/test_s04_schema.py::test_no_zone_gets_two_days_with_one_key
+PASSED tests/failure_injection/test_s04_schema.py::test_app_role_only_adds_rows
+PASSED tests/failure_injection/test_s04_schema.py::test_no_row_of_another_tenant
+PASSED tests/failure_injection/test_s04_schema.py::test_effect_lock_permits_the_lock_and_nothing_else
+PASSED tests/failure_injection/test_s04_schema.py::test_a_settlement_cannot_lie
+PASSED tests/failure_injection/test_s04_schema.py::test_only_known_words_and_numbers_are_stored
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[agent_runs]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[model_calls]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[usage_settlements]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[goal_plans]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[tool_calls]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[policy_decisions]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[spend_days]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[spend_months]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[running]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[blocked]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[paused_budget]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[goal.plan_accepted]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[goal.blocked]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[goal.budget_paused]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[goal.budget_expired]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[goal.resumed from paused_budget]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[goal.failed from running]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[goal.failed from blocked]
+PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[used]
+PASSED tests/failure_injection/test_s04_schema.py::test_upgrade_and_clean_downgrade_change_no_old_row
+PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[SUPERUSER]
+PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[CREATEDB]
+PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[CREATEROLE]
+PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[REPLICATION]
+PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[BYPASSRLS]
+PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[member-of-a-role]
+PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[member-of-the-app-role]
+PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[has-a-member]
+PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[admin-held-by-a-third-role]
+PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[limit-4]
+PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[limit-6]
+PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[limit--1]
+PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[another-lock-limit]
+PASSED tests/failure_injection/test_s04_schema.py::test_without_the_membership_check_an_unsafe_agent_role_is_accepted[member-of-a-role]
+PASSED tests/failure_injection/test_s04_schema.py::test_without_the_membership_check_an_unsafe_agent_role_is_accepted[has-a-member]
+PASSED tests/failure_injection/test_s04_schema.py::test_without_the_membership_check_an_unsafe_agent_role_is_accepted[admin-held-by-a-third-role]
+PASSED tests/failure_injection/test_s04_schema.py::test_without_the_role_the_database_stays_at_0004
+======================= 295 passed in 2544.60s (0:42:24) =======================
+gate-fi: suite exit status 0
+
+== gate-fi s04 [18:50:14Z] 3. result check (0 failed / errors / skipped / excluded; every module of the part with its pinned count)
+check-gate-report [fi s04]: OK: 295 passed, 0 failed, 0 errors, 0 skipped, 0 excluded; floor: 295 >= 295 passed, 10 modules each with its pinned count
+
+== gate-fi s04 [18:50:14Z] 4. fi_stack.sh down (always)
+== fi_stack [18:50:18Z] probe-role teardown: probe_roles_remaining=0
+ Container revenueos-fi-s04-postgres-1 Stopping 
+ Container revenueos-fi-s04-postgres-1 Stopped 
+ Container revenueos-fi-s04-postgres-1 Removing 
+ Container revenueos-fi-s04-postgres-1 Removed 
+ Network revenueos-fi-s04_default Removing 
+ Network revenueos-fi-s04_default Removed 
+s02_scratch: down revenueos-fi-s04-s02 containers=0 volumes=0
+s02_scratch: down revenueos-fi-s04-s02-w10 containers=0 volumes=0
+== fi_stack [18:50:19Z] down: revenueos-fi-s04 removed (containers=0, volume revenueos-fi-s04_pgdata present=0)
+
+== gate-fi s04 [18:50:19Z] RESULT: PASS
+/home/user/crm HEAD 4d4a557ee434e5f4dc92132618b3181a3d2dde23, changed or new files: 0

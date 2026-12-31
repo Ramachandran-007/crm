@@ -1,0 +1,1425 @@
+﻿2026-12-30T21:28:20.6843917Z Current runner version: '2.338.2'
+2026-12-30T21:28:20.6865796Z ##[group]Runner Image Provisioner
+2026-12-30T21:28:20.6866711Z Hosted Compute Agent
+2026-12-30T21:28:20.6867291Z Version: 20261111.635
+2026-12-30T21:28:20.6867876Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-30T21:28:20.6868468Z Build Date: 2026-11-11T01:49:01Z
+2026-12-30T21:28:20.6869097Z Worker ID: {439a8123-f888-4d60-ad1a-ae8a5ab93463}
+2026-12-30T21:28:20.6869739Z Region: eastus2
+2026-12-30T21:28:20.6870239Z Cloud: Azure
+2026-12-30T21:28:20.6870737Z ##[endgroup]
+2026-12-30T21:28:20.6871861Z ##[group]Operating System
+2026-12-30T21:28:20.6872464Z Ubuntu
+2026-12-30T21:28:20.6872913Z 24.04.5
+2026-12-30T21:28:20.6873384Z LTS
+2026-12-30T21:28:20.6873873Z ##[endgroup]
+2026-12-30T21:28:20.6874345Z ##[group]Runner Image
+2026-12-30T21:28:20.6874900Z Image: ubuntu-24.04
+2026-12-30T21:28:20.6875430Z Version: 20261129.29.1
+2026-12-30T21:28:20.6876744Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-30T21:28:20.6878047Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-30T21:28:20.6878938Z ##[endgroup]
+2026-12-30T21:28:20.6879847Z ##[group]GITHUB_TOKEN Permissions
+2026-12-30T21:28:20.6881987Z Contents: read
+2026-12-30T21:28:20.6882503Z Metadata: read
+2026-12-30T21:28:20.6883028Z ##[endgroup]
+2026-12-30T21:28:20.6884731Z Secret source: Actions
+2026-12-30T21:28:20.6885662Z Cache mode: write
+2026-12-30T21:28:20.6886675Z Prepare workflow directory
+2026-12-30T21:28:20.7218033Z Prepare all required actions
+2026-12-30T21:28:20.7257317Z Getting action download info
+2026-12-30T21:28:21.0257126Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-30T21:28:21.3924066Z Download action repository 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951' (SHA:36300bab3f61b84e19f32b6bd26b7897f3c7e951)
+2026-12-30T21:28:21.7160428Z Download action repository 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+2026-12-30T21:28:22.0280387Z Complete job name: suites (database) + superuser-use audit
+2026-12-30T21:28:22.1334557Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-12-30T21:28:22.1335437Z with:
+2026-12-30T21:28:22.1335822Z   persist-credentials: false
+2026-12-30T21:28:22.1336284Z   repository: Ramachandran-007/crm
+2026-12-30T21:28:22.1339818Z   token: ***
+2026-12-30T21:28:22.1340208Z   ssh-strict: true
+2026-12-30T21:28:22.1340586Z   ssh-user: git
+2026-12-30T21:28:22.1340950Z   clean: true
+2026-12-30T21:28:22.1341339Z   sparse-checkout-cone-mode: true
+2026-12-30T21:28:22.1341787Z   fetch-depth: 1
+2026-12-30T21:28:22.1342157Z   fetch-tags: false
+2026-12-30T21:28:22.1342540Z   show-progress: true
+2026-12-30T21:28:22.1342920Z   lfs: false
+2026-12-30T21:28:22.1343289Z   submodules: false
+2026-12-30T21:28:22.1343698Z   set-safe-directory: true
+2026-12-30T21:28:22.1344177Z   allow-unsafe-pr-checkout: false
+2026-12-30T21:28:22.1344848Z env:
+2026-12-30T21:28:22.1345207Z   UV_VERSION: 0.11.32
+2026-12-30T21:28:22.1345622Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T21:28:22.1346091Z   PY_COLORS: 0
+2026-12-30T21:28:22.1346689Z ##[endgroup]
+2026-12-30T21:28:24.6912966Z Syncing repository: Ramachandran-007/crm
+2026-12-30T21:28:24.6914677Z ##[group]Getting Git version info
+2026-12-30T21:28:24.6915188Z Working directory is '/home/runner/work/crm/crm'
+2026-12-30T21:28:24.6923668Z [command]/usr/bin/git version
+2026-12-30T21:28:24.8463799Z git version 2.56.1
+2026-12-30T21:28:24.8480555Z ##[endgroup]
+2026-12-30T21:28:24.8489907Z Temporarily overriding HOME='/home/runner/work/_temp/f4229421-e68e-4bbf-baa9-5e1e1b9b3947' before making global git config changes
+2026-12-30T21:28:24.8490993Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-30T21:28:24.8494526Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/crm/crm
+2026-12-30T21:28:24.8717994Z Deleting the contents of '/home/runner/work/crm/crm'
+2026-12-30T21:28:24.8720855Z ##[group]Determining repository object format
+2026-12-30T21:28:24.8722143Z ##[endgroup]
+2026-12-30T21:28:24.8722559Z ##[group]Initializing the repository
+2026-12-30T21:28:24.8725589Z [command]/usr/bin/git init /home/runner/work/crm/crm
+2026-12-30T21:28:24.9364589Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-30T21:28:24.9365441Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-30T21:28:24.9365958Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-30T21:28:24.9366557Z hint: call:
+2026-12-30T21:28:24.9367031Z hint:
+2026-12-30T21:28:24.9367446Z hint: 	git config --global init.defaultBranch <name>
+2026-12-30T21:28:24.9367750Z hint:
+2026-12-30T21:28:24.9368058Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-30T21:28:24.9368487Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-30T21:28:24.9368893Z hint:
+2026-12-30T21:28:24.9369108Z hint: 	git branch -m <name>
+2026-12-30T21:28:24.9369341Z hint:
+2026-12-30T21:28:24.9369655Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-30T21:28:24.9543318Z Initialized empty Git repository in /home/runner/work/crm/crm/.git/
+2026-12-30T21:28:24.9553247Z [command]/usr/bin/git remote add origin https://github.com/Ramachandran-007/crm
+2026-12-30T21:28:25.0290586Z ##[endgroup]
+2026-12-30T21:28:25.0291079Z ##[group]Disabling automatic garbage collection
+2026-12-30T21:28:25.0293644Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-30T21:28:25.0335972Z ##[endgroup]
+2026-12-30T21:28:25.0336701Z ##[group]Setting up auth
+2026-12-30T21:28:25.0337134Z Removing SSH command configuration
+2026-12-30T21:28:25.0341478Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T21:28:25.0382208Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T21:28:25.2920857Z Removing HTTP extra header
+2026-12-30T21:28:25.2926872Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T21:28:25.2968358Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T21:28:25.3167725Z Removing includeIf entries pointing to credentials config files
+2026-12-30T21:28:25.3179100Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T21:28:25.3215991Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T21:28:25.3423126Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-4fd515d9-1d9a-4f90-a4d5-21112aadd63b.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-30T21:28:25.3466571Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/crm/crm/.git.path /home/runner/work/_temp/git-credentials-4fd515d9-1d9a-4f90-a4d5-21112aadd63b.config
+2026-12-30T21:28:25.3504681Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-4fd515d9-1d9a-4f90-a4d5-21112aadd63b.config
+2026-12-30T21:28:25.3541807Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-4fd515d9-1d9a-4f90-a4d5-21112aadd63b.config
+2026-12-30T21:28:25.3580828Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-4fd515d9-1d9a-4f90-a4d5-21112aadd63b.config
+2026-12-30T21:28:25.3615733Z ##[endgroup]
+2026-12-30T21:28:25.3616244Z ##[group]Fetching the repository
+2026-12-30T21:28:25.3621768Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +97fd4ef5d6137f32b1885a44e8992363313ec72d:refs/remotes/origin/claude/loving-feynman-dqvv4d
+2026-12-30T21:28:25.7589303Z From https://github.com/Ramachandran-007/crm
+2026-12-30T21:28:25.7589831Z  * [new ref]         97fd4ef5d6137f32b1885a44e8992363313ec72d -> origin/claude/loving-feynman-dqvv4d
+2026-12-30T21:28:25.7599504Z [command]/usr/bin/git branch --list --remote origin/claude/loving-feynman-dqvv4d
+2026-12-30T21:28:25.7644030Z   origin/claude/loving-feynman-dqvv4d
+2026-12-30T21:28:25.7652027Z [command]/usr/bin/git rev-parse refs/remotes/origin/claude/loving-feynman-dqvv4d
+2026-12-30T21:28:25.7684421Z 97fd4ef5d6137f32b1885a44e8992363313ec72d
+2026-12-30T21:28:25.7688328Z ##[endgroup]
+2026-12-30T21:28:25.7688660Z ##[group]Determining the checkout info
+2026-12-30T21:28:25.7689414Z ##[endgroup]
+2026-12-30T21:28:25.7693879Z [command]/usr/bin/git sparse-checkout disable
+2026-12-30T21:28:25.7844491Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-30T21:28:25.7882113Z ##[group]Checking out the ref
+2026-12-30T21:28:25.7885646Z [command]/usr/bin/git checkout --progress --force -B claude/loving-feynman-dqvv4d refs/remotes/origin/claude/loving-feynman-dqvv4d
+2026-12-30T21:28:25.8646334Z Switched to a new branch 'claude/loving-feynman-dqvv4d'
+2026-12-30T21:28:25.8696515Z branch 'claude/loving-feynman-dqvv4d' set up to track 'origin/claude/loving-feynman-dqvv4d'.
+2026-12-30T21:28:25.8706958Z ##[endgroup]
+2026-12-30T21:28:25.8764823Z [command]/usr/bin/git log -1 --format=%H
+2026-12-30T21:28:25.8800297Z 97fd4ef5d6137f32b1885a44e8992363313ec72d
+2026-12-30T21:28:25.8809732Z ##[group]Removing auth
+2026-12-30T21:28:25.8810171Z Removing SSH command configuration
+2026-12-30T21:28:25.8812588Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T21:28:25.8852285Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T21:28:25.9067595Z Removing HTTP extra header
+2026-12-30T21:28:25.9071881Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T21:28:25.9114779Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T21:28:25.9326632Z Removing includeIf entries pointing to credentials config files
+2026-12-30T21:28:25.9329817Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T21:28:25.9369801Z includeif.gitdir:/home/runner/work/crm/crm/.git.path
+2026-12-30T21:28:25.9370362Z includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path
+2026-12-30T21:28:25.9370843Z includeif.gitdir:/github/workspace/.git.path
+2026-12-30T21:28:25.9371315Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-30T21:28:25.9379212Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/crm/crm/.git.path
+2026-12-30T21:28:25.9410533Z /home/runner/work/_temp/git-credentials-4fd515d9-1d9a-4f90-a4d5-21112aadd63b.config
+2026-12-30T21:28:25.9426096Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/crm/crm/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-4fd515d9\-1d9a\-4f90\-a4d5\-21112aadd63b\.config
+2026-12-30T21:28:25.9466940Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path
+2026-12-30T21:28:25.9499837Z /home/runner/work/_temp/git-credentials-4fd515d9-1d9a-4f90-a4d5-21112aadd63b.config
+2026-12-30T21:28:25.9582862Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-4fd515d9\-1d9a\-4f90\-a4d5\-21112aadd63b\.config
+2026-12-30T21:28:25.9600134Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-30T21:28:25.9600616Z /github/runner_temp/git-credentials-4fd515d9-1d9a-4f90-a4d5-21112aadd63b.config
+2026-12-30T21:28:25.9601581Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-4fd515d9\-1d9a\-4f90\-a4d5\-21112aadd63b\.config
+2026-12-30T21:28:25.9628069Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-30T21:28:25.9657840Z /github/runner_temp/git-credentials-4fd515d9-1d9a-4f90-a4d5-21112aadd63b.config
+2026-12-30T21:28:25.9664550Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-4fd515d9\-1d9a\-4f90\-a4d5\-21112aadd63b\.config
+2026-12-30T21:28:25.9704253Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T21:28:25.9912598Z Removing credentials config '/home/runner/work/_temp/git-credentials-4fd515d9-1d9a-4f90-a4d5-21112aadd63b.config'
+2026-12-30T21:28:25.9922202Z ##[endgroup]
+2026-12-30T21:28:26.0154314Z ##[group]Run astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+2026-12-30T21:28:26.0154627Z with:
+2026-12-30T21:28:26.0154790Z   version: 0.11.32
+2026-12-30T21:28:26.0154963Z   enable-cache: false
+2026-12-30T21:28:26.0155160Z   activate-environment: false
+2026-12-30T21:28:26.0155359Z   no-project: false
+2026-12-30T21:28:26.0155555Z   working-directory: /home/runner/work/crm/crm
+2026-12-30T21:28:26.0155797Z   require-checksums: false
+2026-12-30T21:28:26.0158007Z   github-token: ***
+2026-12-30T21:28:26.0158463Z   cache-dependency-glob: **/*requirements*.txt
+**/*requirements*.in
+**/*constraints*.txt
+**/*constraints*.in
+**/pyproject.toml
+**/uv.lock
+**/*.py.lock
+
+2026-12-30T21:28:26.0158931Z   restore-cache: true
+2026-12-30T21:28:26.0159129Z   save-cache: auto
+2026-12-30T21:28:26.0159378Z   prune-cache: false
+2026-12-30T21:28:26.0159581Z   cache-python: false
+2026-12-30T21:28:26.0159773Z   ignore-nothing-to-cache: false
+2026-12-30T21:28:26.0160037Z   ignore-empty-workdir: false
+2026-12-30T21:28:26.0160260Z   download-from-astral-mirror: true
+2026-12-30T21:28:26.0160479Z   add-problem-matchers: true
+2026-12-30T21:28:26.0160666Z   quiet: false
+2026-12-30T21:28:26.0160837Z   resolution-strategy: highest
+2026-12-30T21:28:26.0161025Z env:
+2026-12-30T21:28:26.0161176Z   UV_VERSION: 0.11.32
+2026-12-30T21:28:26.0161362Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T21:28:26.0161549Z   PY_COLORS: 0
+2026-12-30T21:28:26.0161711Z ##[endgroup]
+2026-12-30T21:28:26.1818233Z Fetching manifest data from https://releases.astral.sh/github/versions/main/v1/uv.ndjson ...
+2026-12-30T21:28:26.3381257Z Downloading uv from "https://releases.astral.sh/github/uv/releases/download/0.11.32/uv-x86_64-unknown-linux-gnu.tar.gz" ...
+2026-12-30T21:28:26.6230879Z [command]/usr/bin/tar xz --warning=no-unknown-keyword --overwrite -C /home/runner/work/_temp/e0873306-0a92-4266-aa15-3f8db97b52ec -f /home/runner/work/_temp/620f4ced-5939-4176-875d-fe9b5097af3f
+2026-12-30T21:28:27.3572655Z Added /home/runner/.local/bin to the path
+2026-12-30T21:28:27.3575750Z Added /opt/hostedtoolcache/uv/0.11.32/x86_64 to the path
+2026-12-30T21:28:27.3577077Z Set UV_PYTHON_INSTALL_DIR to /home/runner/work/_temp/uv-python-dir
+2026-12-30T21:28:27.3577616Z Added /home/runner/work/_temp/uv-python-dir to the path
+2026-12-30T21:28:27.3598049Z Successfully installed uv version 0.11.32
+2026-12-30T21:28:27.5589905Z ##[group]Run cp infra/local/.env.example infra/local/.env
+2026-12-30T21:28:27.5590312Z [36;1mcp infra/local/.env.example infra/local/.env[0m
+2026-12-30T21:28:27.5632779Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-30T21:28:27.5633062Z env:
+2026-12-30T21:28:27.5633222Z   UV_VERSION: 0.11.32
+2026-12-30T21:28:27.5633410Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T21:28:27.5633801Z   PY_COLORS: 0
+2026-12-30T21:28:27.5634027Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T21:28:27.5634298Z ##[endgroup]
+2026-12-30T21:28:27.5743425Z ##[group]Run make bootstrap
+2026-12-30T21:28:27.5743652Z [36;1mmake bootstrap[0m
+2026-12-30T21:28:27.5776001Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-30T21:28:27.5776277Z env:
+2026-12-30T21:28:27.5776620Z   UV_VERSION: 0.11.32
+2026-12-30T21:28:27.5776823Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T21:28:27.5777015Z   PY_COLORS: 0
+2026-12-30T21:28:27.5777240Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T21:28:27.5777515Z ##[endgroup]
+2026-12-30T21:28:27.6017264Z command -v uv >/dev/null || { echo "make: prerequisite missing: uv 0.11.32 (https://docs.astral.sh/uv/)" >&2; exit 2; }
+2026-12-30T21:28:27.6018195Z uv --version | grep -q "^uv 0.11.32\b" || { echo "make: uv 0.11.32 required, found '$(uv --version)'" >&2; exit 2; }
+2026-12-30T21:28:27.6018814Z uv sync --locked --all-packages --all-extras \
+2026-12-30T21:28:27.6020003Z   || { echo "make: uv sync failed. If uv reports 'Workspace members must be declared as workspace sources', a member (apps/api) still uses a path source; it must use { workspace = true } (see pyproject.toml)." >&2; exit 1; }
+2026-12-30T21:28:27.6021103Z uv venv --allow-existing --python 3.13 tests/.venv
+2026-12-30T21:28:27.6021473Z mkdir -p build
+2026-12-30T21:28:27.6021965Z # QA venv: tests/requirements-test.txt pins, constrained to the versions in uv.lock so both agree.
+2026-12-30T21:28:27.6022552Z uv export --frozen --all-packages --all-extras --no-emit-workspace --no-hashes --format requirements.txt \
+2026-12-30T21:28:27.6022982Z   -o build/lock-constraints.txt >/dev/null
+2026-12-30T21:28:27.6023406Z uv pip install --python tests/.venv/bin/python -c build/lock-constraints.txt -r tests/requirements-test.txt
+2026-12-30T21:28:27.6023934Z # All workspace packages: contracts for the schema tests, and api (with persistence, which it needs)
+2026-12-30T21:28:27.6024435Z # for tests/security/unit, which imports revenueos_api and is a hard error in gate mode without it.
+2026-12-30T21:28:27.6024896Z uv pip install --python tests/.venv/bin/python -c build/lock-constraints.txt \
+2026-12-30T21:28:27.6025369Z   -e packages/contracts -e packages/persistence -e packages/usage -e packages/policy -e packages/agents \
+2026-12-30T21:28:27.6025788Z   -e packages/orchestrator -e apps/api -e apps/workers
+2026-12-30T21:28:27.6026140Z echo "bootstrap: Python done. JS (pnpm) dependencies: not applicable until S06."
+2026-12-30T21:28:27.7176036Z Downloading cpython-3.13.14-linux-x86_64-gnu (download) (33.2MiB)
+2026-12-30T21:28:28.3467306Z  Downloaded cpython-3.13.14-linux-x86_64-gnu (download)
+2026-12-30T21:28:28.4803211Z Using CPython 3.13.14
+2026-12-30T21:28:28.4803583Z Creating virtual environment at: .venv
+2026-12-30T21:28:28.4865992Z Resolved 75 packages in 1ms
+2026-12-30T21:28:28.4961691Z    Building revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-30T21:28:28.4962762Z    Building revenueos-orchestrator @ file:///home/runner/work/crm/crm/packages/orchestrator
+2026-12-30T21:28:28.4963752Z    Building revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-30T21:28:28.4973352Z    Building revenueos-policy @ file:///home/runner/work/crm/crm/packages/policy
+2026-12-30T21:28:28.4984922Z    Building revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-30T21:28:28.4994740Z    Building revenueos-agents @ file:///home/runner/work/crm/crm/packages/agents
+2026-12-30T21:28:28.5013661Z    Building revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-30T21:28:28.5038629Z    Building revenueos-usage @ file:///home/runner/work/crm/crm/packages/usage
+2026-12-30T21:28:28.5269238Z Downloading psycopg-binary (3.7MiB)
+2026-12-30T21:28:28.5365625Z Downloading ruff (10.2MiB)
+2026-12-30T21:28:28.5376951Z Downloading mypy (14.8MiB)
+2026-12-30T21:28:28.5385505Z Downloading pygments (1.2MiB)
+2026-12-30T21:28:28.5386808Z Downloading cryptography (4.7MiB)
+2026-12-30T21:28:28.5390242Z Downloading ast-serialize (1.3MiB)
+2026-12-30T21:28:28.5391495Z Downloading sqlalchemy (4.5MiB)
+2026-12-30T21:28:28.5396753Z Downloading pip (1.9MiB)
+2026-12-30T21:28:28.5399776Z Downloading temporalio (12.5MiB)
+2026-12-30T21:28:28.5402642Z Downloading pydantic-core (2.2MiB)
+2026-12-30T21:28:28.8062149Z  Downloaded ast-serialize
+2026-12-30T21:28:28.8754431Z  Downloaded pydantic-core
+2026-12-30T21:28:29.3087400Z  Downloaded psycopg-binary
+2026-12-30T21:28:30.1077549Z  Downloaded ruff
+2026-12-30T21:28:30.1137497Z       Built revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-30T21:28:30.1502748Z       Built revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-30T21:28:30.1517351Z       Built revenueos-usage @ file:///home/runner/work/crm/crm/packages/usage
+2026-12-30T21:28:30.2197404Z  Downloaded sqlalchemy
+2026-12-30T21:28:30.3098489Z       Built revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-30T21:28:30.4487646Z  Downloaded pygments
+2026-12-30T21:28:30.4607353Z  Downloaded cryptography
+2026-12-30T21:28:30.6517855Z       Built revenueos-agents @ file:///home/runner/work/crm/crm/packages/agents
+2026-12-30T21:28:30.6907463Z       Built revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-30T21:28:30.7098003Z       Built revenueos-policy @ file:///home/runner/work/crm/crm/packages/policy
+2026-12-30T21:28:30.7518912Z  Downloaded pip
+2026-12-30T21:28:30.7680524Z  Downloaded temporalio
+2026-12-30T21:28:30.7951395Z       Built revenueos-orchestrator @ file:///home/runner/work/crm/crm/packages/orchestrator
+2026-12-30T21:28:30.8742290Z  Downloaded mypy
+2026-12-30T21:28:30.8744345Z Prepared 74 packages in 2.38s
+2026-12-30T21:28:30.9594570Z Installed 74 packages in 84ms
+2026-12-30T21:28:30.9595217Z  + alembic==1.20.1
+2026-12-30T21:28:30.9595590Z  + annotated-doc==0.0.7
+2026-12-30T21:28:30.9595891Z  + annotated-types==0.8.0
+2026-12-30T21:28:30.9596285Z  + anyio==4.16.0
+2026-12-30T21:28:30.9596866Z  + ast-serialize==0.13.1
+2026-12-30T21:28:30.9603921Z  + boolean-py==5.0
+2026-12-30T21:28:30.9604191Z  + cachecontrol==0.15.0
+2026-12-30T21:28:30.9604463Z  + certifi==2026.11.20
+2026-12-30T21:28:30.9604723Z  + cffi==2.1.1
+2026-12-30T21:28:30.9604974Z  + charset-normalizer==3.5.3
+2026-12-30T21:28:30.9605256Z  + click==8.5.1
+2026-12-30T21:28:30.9605498Z  + cryptography==51.0.1
+2026-12-30T21:28:30.9605786Z  + cyclonedx-python-lib==11.14.0
+2026-12-30T21:28:30.9606094Z  + defusedxml==0.7.1
+2026-12-30T21:28:30.9606366Z  + fastapi==0.168.0
+2026-12-30T21:28:30.9606735Z  + filelock==4.5.1
+2026-12-30T21:28:30.9606962Z  + h11==0.16.0
+2026-12-30T21:28:30.9607185Z  + httpcore==1.0.9
+2026-12-30T21:28:30.9607415Z  + httpx==0.29.0
+2026-12-30T21:28:30.9607644Z  + idna==3.22
+2026-12-30T21:28:30.9607867Z  + iniconfig==2.3.1
+2026-12-30T21:28:30.9608102Z  + librt==0.17.0
+2026-12-30T21:28:30.9608301Z  + license-expression==30.4.4
+2026-12-30T21:28:30.9608497Z  + mako==1.4.3
+2026-12-30T21:28:30.9608669Z  + markdown-it-py==4.3.0
+2026-12-30T21:28:30.9608852Z  + markupsafe==3.0.4
+2026-12-30T21:28:30.9609012Z  + mdurl==0.1.2
+2026-12-30T21:28:30.9609215Z  + msgpack==1.2.4
+2026-12-30T21:28:30.9609452Z  + mypy==2.4.1
+2026-12-30T21:28:30.9609709Z  + mypy-extensions==1.2.0
+2026-12-30T21:28:30.9609992Z  + nexus-rpc==1.6.0
+2026-12-30T21:28:30.9610258Z  + opentelemetry-api==1.46.1
+2026-12-30T21:28:30.9610568Z  + packageurl-python==0.17.6
+2026-12-30T21:28:30.9610863Z  + packaging==26.4
+2026-12-30T21:28:30.9611125Z  + pathspec==1.1.1
+2026-12-30T21:28:30.9611375Z  + pip==26.3.1
+2026-12-30T21:28:30.9611615Z  + pip-api==0.0.35
+2026-12-30T21:28:30.9611866Z  + pip-audit==2.10.1
+2026-12-30T21:28:30.9612157Z  + pip-requirements-parser==32.0.1
+2026-12-30T21:28:30.9612502Z  + platformdirs==4.14.10
+2026-12-30T21:28:30.9612777Z  + pluggy==1.7.0
+2026-12-30T21:28:30.9613007Z  + protobuf==7.37.1
+2026-12-30T21:28:30.9613254Z  + psycopg==3.3.10
+2026-12-30T21:28:30.9613520Z  + psycopg-binary==3.3.10
+2026-12-30T21:28:30.9613825Z  + py-serializable==2.2.0
+2026-12-30T21:28:30.9614398Z  + pycparser==3.12
+2026-12-30T21:28:30.9614653Z  + pydantic==2.14.4
+2026-12-30T21:28:30.9615098Z  + pydantic-core==2.50.5
+2026-12-30T21:28:30.9615406Z  + pygments==2.21.0
+2026-12-30T21:28:30.9615670Z  + pyparsing==3.3.3
+2026-12-30T21:28:30.9615916Z  + pytest==9.2.0
+2026-12-30T21:28:30.9616158Z  + requests==2.34.2
+2026-12-30T21:28:30.9616775Z  + revenueos-agents==0.1.0 (from file:///home/runner/work/crm/crm/packages/agents)
+2026-12-30T21:28:30.9617491Z  + revenueos-api==0.1.0 (from file:///home/runner/work/crm/crm/apps/api)
+2026-12-30T21:28:30.9618224Z  + revenueos-contracts==0.6.0 (from file:///home/runner/work/crm/crm/packages/contracts)
+2026-12-30T21:28:30.9619062Z  + revenueos-orchestrator==0.1.0 (from file:///home/runner/work/crm/crm/packages/orchestrator)
+2026-12-30T21:28:30.9619877Z  + revenueos-persistence==0.1.0 (from file:///home/runner/work/crm/crm/packages/persistence)
+2026-12-30T21:28:30.9620612Z  + revenueos-policy==0.1.0 (from file:///home/runner/work/crm/crm/packages/policy)
+2026-12-30T21:28:30.9621315Z  + revenueos-usage==0.1.0 (from file:///home/runner/work/crm/crm/packages/usage)
+2026-12-30T21:28:30.9621760Z  + revenueos-workers==0.1.0 (from file:///home/runner/work/crm/crm/apps/workers)
+2026-12-30T21:28:30.9622054Z  + rich==15.0.0
+2026-12-30T21:28:30.9622212Z  + ruff==0.17.7
+2026-12-30T21:28:30.9622382Z  + sortedcontainers==2.4.0
+2026-12-30T21:28:30.9622567Z  + sqlalchemy==2.1.10
+2026-12-30T21:28:30.9622768Z  + starlette==1.10.0
+2026-12-30T21:28:30.9622943Z  + temporalio==1.38.0
+2026-12-30T21:28:30.9623168Z  + tomli==2.5.0
+2026-12-30T21:28:30.9623322Z  + tomli-w==1.2.0
+2026-12-30T21:28:30.9623496Z  + types-protobuf==7.37.0.20261223
+2026-12-30T21:28:30.9623705Z  + typing-extensions==4.16.0
+2026-12-30T21:28:30.9623911Z  + typing-inspection==0.4.5
+2026-12-30T21:28:30.9624090Z  + tzdata==2026.6
+2026-12-30T21:28:30.9624244Z  + urllib3==2.8.0
+2026-12-30T21:28:30.9624396Z  + uvicorn==0.56.0
+2026-12-30T21:28:31.1353865Z Using CPython 3.13.14
+2026-12-30T21:28:31.1354295Z Creating virtual environment at: tests/.venv
+2026-12-30T21:28:31.1360020Z Activate with: tests/.venv/bin/activate
+2026-12-30T21:28:31.2888805Z Using Python 3.13.14 environment at: tests/.venv
+2026-12-30T21:28:31.4422290Z Resolved 18 packages in 152ms
+2026-12-30T21:28:31.4524517Z Prepared 1 package in 9ms
+2026-12-30T21:28:31.4626217Z Installed 18 packages in 10ms
+2026-12-30T21:28:31.4626695Z  + anyio==4.16.0
+2026-12-30T21:28:31.4626969Z  + certifi==2026.11.20
+2026-12-30T21:28:31.4627235Z  + cffi==2.1.1
+2026-12-30T21:28:31.4627486Z  + cryptography==51.0.1
+2026-12-30T21:28:31.4627752Z  + h11==0.16.0
+2026-12-30T21:28:31.4627985Z  + httpcore==1.0.9
+2026-12-30T21:28:31.4628370Z  + httpx==0.29.0
+2026-12-30T21:28:31.4628648Z  + idna==3.22
+2026-12-30T21:28:31.4629031Z  + iniconfig==2.3.1
+2026-12-30T21:28:31.4629436Z  + packaging==26.4
+2026-12-30T21:28:31.4629918Z  + pluggy==1.7.0
+2026-12-30T21:28:31.4630383Z  + psycopg==3.3.10
+2026-12-30T21:28:31.4630873Z  + psycopg-binary==3.3.10
+2026-12-30T21:28:31.4631361Z  + psycopg-pool==3.3.4
+2026-12-30T21:28:31.4631750Z  + pycparser==3.12
+2026-12-30T21:28:31.4632233Z  + pygments==2.21.0
+2026-12-30T21:28:31.4632700Z  + pytest==9.2.0
+2026-12-30T21:28:31.4633147Z  + typing-extensions==4.16.0
+2026-12-30T21:28:31.5970289Z Using Python 3.13.14 environment at: tests/.venv
+2026-12-30T21:28:31.9047428Z Resolved 36 packages in 306ms
+2026-12-30T21:28:31.9071939Z    Building revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-30T21:28:31.9074123Z    Building revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-30T21:28:31.9076594Z    Building revenueos-policy @ file:///home/runner/work/crm/crm/packages/policy
+2026-12-30T21:28:31.9078937Z    Building revenueos-orchestrator @ file:///home/runner/work/crm/crm/packages/orchestrator
+2026-12-30T21:28:31.9081138Z    Building revenueos-agents @ file:///home/runner/work/crm/crm/packages/agents
+2026-12-30T21:28:31.9083480Z    Building revenueos-usage @ file:///home/runner/work/crm/crm/packages/usage
+2026-12-30T21:28:31.9085852Z    Building revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-30T21:28:31.9088327Z    Building revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-30T21:28:33.1037714Z       Built revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-30T21:28:33.1094787Z       Built revenueos-orchestrator @ file:///home/runner/work/crm/crm/packages/orchestrator
+2026-12-30T21:28:33.1127396Z       Built revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-30T21:28:33.1187223Z       Built revenueos-usage @ file:///home/runner/work/crm/crm/packages/usage
+2026-12-30T21:28:33.5982180Z       Built revenueos-agents @ file:///home/runner/work/crm/crm/packages/agents
+2026-12-30T21:28:33.5986628Z       Built revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-30T21:28:33.6010917Z       Built revenueos-policy @ file:///home/runner/work/crm/crm/packages/policy
+2026-12-30T21:28:33.6020281Z       Built revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-30T21:28:33.6027699Z Prepared 8 packages in 1.69s
+2026-12-30T21:28:33.6281219Z Installed 27 packages in 25ms
+2026-12-30T21:28:33.6281603Z  + alembic==1.20.1
+2026-12-30T21:28:33.6281883Z  + annotated-doc==0.0.7
+2026-12-30T21:28:33.6282183Z  + annotated-types==0.8.0
+2026-12-30T21:28:33.6282471Z  + click==8.5.1
+2026-12-30T21:28:33.6282718Z  + fastapi==0.168.0
+2026-12-30T21:28:33.6282968Z  + mako==1.4.3
+2026-12-30T21:28:33.6283225Z  + markupsafe==3.0.4
+2026-12-30T21:28:33.6283491Z  + nexus-rpc==1.6.0
+2026-12-30T21:28:33.6283768Z  + opentelemetry-api==1.46.1
+2026-12-30T21:28:33.6284096Z  + protobuf==7.37.1
+2026-12-30T21:28:33.6284339Z  + pydantic==2.14.4
+2026-12-30T21:28:33.6284717Z  + pydantic-core==2.50.5
+2026-12-30T21:28:33.6285471Z  + revenueos-agents==0.1.0 (from file:///home/runner/work/crm/crm/packages/agents)
+2026-12-30T21:28:33.6286147Z  + revenueos-api==0.1.0 (from file:///home/runner/work/crm/crm/apps/api)
+2026-12-30T21:28:33.6287016Z  + revenueos-contracts==0.6.0 (from file:///home/runner/work/crm/crm/packages/contracts)
+2026-12-30T21:28:33.6287850Z  + revenueos-orchestrator==0.1.0 (from file:///home/runner/work/crm/crm/packages/orchestrator)
+2026-12-30T21:28:33.6288671Z  + revenueos-persistence==0.1.0 (from file:///home/runner/work/crm/crm/packages/persistence)
+2026-12-30T21:28:33.6289403Z  + revenueos-policy==0.1.0 (from file:///home/runner/work/crm/crm/packages/policy)
+2026-12-30T21:28:33.6290060Z  + revenueos-usage==0.1.0 (from file:///home/runner/work/crm/crm/packages/usage)
+2026-12-30T21:28:33.6290728Z  + revenueos-workers==0.1.0 (from file:///home/runner/work/crm/crm/apps/workers)
+2026-12-30T21:28:33.6291226Z  + sqlalchemy==2.1.10
+2026-12-30T21:28:33.6291529Z  + starlette==1.10.0
+2026-12-30T21:28:33.6291735Z  + temporalio==1.38.0
+2026-12-30T21:28:33.6291925Z  + types-protobuf==7.37.0.20261223
+2026-12-30T21:28:33.6292142Z  + typing-inspection==0.4.5
+2026-12-30T21:28:33.6292328Z  + tzdata==2026.6
+2026-12-30T21:28:33.6292490Z  + uvicorn==0.56.0
+2026-12-30T21:28:33.6729115Z bootstrap: Python done. JS (pnpm) dependencies: not applicable until S06.
+2026-12-30T21:28:33.6813822Z ##[group]Run make up STACK=gate
+2026-12-30T21:28:33.6814072Z [36;1mmake up STACK=gate[0m
+2026-12-30T21:28:33.6852085Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-30T21:28:33.6852354Z env:
+2026-12-30T21:28:33.6852514Z   UV_VERSION: 0.11.32
+2026-12-30T21:28:33.6852708Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T21:28:33.6852905Z   PY_COLORS: 0
+2026-12-30T21:28:33.6853134Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T21:28:33.6853406Z ##[endgroup]
+2026-12-30T21:28:33.6920952Z command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+2026-12-30T21:28:33.6921910Z docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+2026-12-30T21:28:33.6922887Z test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+2026-12-30T21:28:33.6923917Z case "" in
+2026-12-30T21:28:33.6924217Z "") services=(postgres) ;;
+2026-12-30T21:28:33.6924541Z workflow) services=(postgres temporal) ;;
+2026-12-30T21:28:33.6925151Z workflow-ui) test "gate" = local || { echo "make: the Temporal UI runs in the local stack only" >&2; exit 2; }
+2026-12-30T21:28:33.6925763Z services=(postgres temporal-ui) ;;
+2026-12-30T21:28:33.6926201Z *) echo "make: PROFILE must be workflow or workflow-ui" >&2; exit 2 ;;
+2026-12-30T21:28:33.6926785Z esac
+2026-12-30T21:28:33.6927266Z infra/local/run-with-env.sh --stack gate compose up -d --wait --wait-timeout 180 "${services[@]}"
+2026-12-30T21:28:33.6927894Z infra/local/run-with-env.sh --stack gate compose ps
+2026-12-30T21:28:33.6928436Z opwin_cid="$(infra/local/run-with-env.sh --stack gate compose ps -q postgres)"
+2026-12-30T21:28:33.6929177Z [[ "$opwin_cid" =~ ^[0-9a-f]{12,64}$ ]] || { echo "make: cannot identify the gate postgres container" >&2; exit 2; }
+2026-12-30T21:28:33.6929751Z mkdir -p build/test
+2026-12-30T21:28:33.6930318Z if [[ "$(head -n 1 build/test/operator-windows-gate.txt 2>/dev/null || true)" != "# container $opwin_cid" ]]; then
+2026-12-30T21:28:33.6931110Z printf '# container %s\n' "$opwin_cid" > build/test/operator-windows-gate.txt
+2026-12-30T21:28:33.6931916Z echo "operator windows: build/test/operator-windows-gate.txt started fresh for container ${opwin_cid:0:12} (SR-22)"
+2026-12-30T21:28:33.6932599Z fi
+2026-12-30T21:28:37.5016033Z  postgres Pulling 
+2026-12-30T21:28:38.4709398Z  b1dd3d113aab Pulling fs layer 
+2026-12-30T21:28:38.4709727Z  24397a51b4bb Pulling fs layer 
+2026-12-30T21:28:38.4709940Z  bd601577229d Pulling fs layer 
+2026-12-30T21:28:38.4710138Z  273a40752861 Pulling fs layer 
+2026-12-30T21:28:38.4710325Z  2c19f8cb75f9 Pulling fs layer 
+2026-12-30T21:28:38.4710512Z  e4f41589f5ae Pulling fs layer 
+2026-12-30T21:28:38.4710696Z  e82bd47ce1ad Pulling fs layer 
+2026-12-30T21:28:38.4711015Z  65b3d2b711b4 Pulling fs layer 
+2026-12-30T21:28:38.4711205Z  0c806bf4269e Pulling fs layer 
+2026-12-30T21:28:38.4711434Z  b3fe295a0def Pulling fs layer 
+2026-12-30T21:28:38.4711670Z  5becdd7eb439 Pulling fs layer 
+2026-12-30T21:28:38.4712060Z  61e9934b38e3 Pulling fs layer 
+2026-12-30T21:28:38.4712262Z  fc6c6c6e80da Pulling fs layer 
+2026-12-30T21:28:38.4712590Z  e4f41589f5ae Waiting 
+2026-12-30T21:28:38.4713097Z  e82bd47ce1ad Waiting 
+2026-12-30T21:28:38.4713363Z  65b3d2b711b4 Waiting 
+2026-12-30T21:28:38.4713604Z  273a40752861 Waiting 
+2026-12-30T21:28:38.4713854Z  2c19f8cb75f9 Waiting 
+2026-12-30T21:28:38.4714057Z  61e9934b38e3 Waiting 
+2026-12-30T21:28:38.4714219Z  b3fe295a0def Waiting 
+2026-12-30T21:28:38.4714384Z  5becdd7eb439 Waiting 
+2026-12-30T21:28:38.4714549Z  fc6c6c6e80da Waiting 
+2026-12-30T21:28:38.8166214Z  24397a51b4bb Downloading [=======================================>           ]  1.032kB/1.323kB
+2026-12-30T21:28:38.8167080Z  24397a51b4bb Downloading [==================================================>]  1.323kB/1.323kB
+2026-12-30T21:28:38.8167443Z  24397a51b4bb Verifying Checksum 
+2026-12-30T21:28:38.8167938Z  24397a51b4bb Download complete 
+2026-12-30T21:28:38.9322720Z  b1dd3d113aab Downloading [>                                                  ]  283.4kB/28.25MB
+2026-12-30T21:28:38.9615151Z  bd601577229d Downloading [>                                                  ]  45.95kB/4.534MB
+2026-12-30T21:28:39.0037456Z  bd601577229d Verifying Checksum 
+2026-12-30T21:28:39.0180835Z  b1dd3d113aab Verifying Checksum 
+2026-12-30T21:28:39.0181645Z  b1dd3d113aab Download complete 
+2026-12-30T21:28:39.0486963Z  b1dd3d113aab Extracting [>                                                  ]  294.9kB/28.25MB
+2026-12-30T21:28:39.1510918Z  b1dd3d113aab Extracting [==============>                                    ]  7.963MB/28.25MB
+2026-12-30T21:28:39.2522543Z  b1dd3d113aab Extracting [====================>                              ]   11.8MB/28.25MB
+2026-12-30T21:28:39.2752798Z  273a40752861 Downloading [>                                                  ]  13.34kB/1.251MB
+2026-12-30T21:28:39.3106739Z  273a40752861 Verifying Checksum 
+2026-12-30T21:28:39.3108190Z  273a40752861 Download complete 
+2026-12-30T21:28:39.3541006Z  b1dd3d113aab Extracting [======================================>            ]  21.82MB/28.25MB
+2026-12-30T21:28:39.4379549Z  2c19f8cb75f9 Downloading [>                                                  ]  81.16kB/8.066MB
+2026-12-30T21:28:39.4457014Z  e4f41589f5ae Downloading [>                                                  ]  13.34kB/1.196MB
+2026-12-30T21:28:39.4784529Z  b1dd3d113aab Extracting [==========================================>        ]  23.89MB/28.25MB
+2026-12-30T21:28:39.4830740Z  e4f41589f5ae Verifying Checksum 
+2026-12-30T21:28:39.4835211Z  e4f41589f5ae Download complete 
+2026-12-30T21:28:39.4837186Z  2c19f8cb75f9 Verifying Checksum 
+2026-12-30T21:28:39.4837545Z  2c19f8cb75f9 Download complete 
+2026-12-30T21:28:39.5982175Z  b1dd3d113aab Extracting [================================================>  ]  27.13MB/28.25MB
+2026-12-30T21:28:39.6696816Z  e82bd47ce1ad Download complete 
+2026-12-30T21:28:39.7449266Z  b1dd3d113aab Extracting [================================================>  ]  27.43MB/28.25MB
+2026-12-30T21:28:39.8267667Z  b1dd3d113aab Extracting [==================================================>]  28.25MB/28.25MB
+2026-12-30T21:28:39.8337992Z  65b3d2b711b4 Downloading [================>                                  ]  1.032kB/3.139kB
+2026-12-30T21:28:39.8339022Z  65b3d2b711b4 Downloading [==================================================>]  3.139kB/3.139kB
+2026-12-30T21:28:39.8340800Z  65b3d2b711b4 Verifying Checksum 
+2026-12-30T21:28:39.8341202Z  65b3d2b711b4 Download complete 
+2026-12-30T21:28:39.8572657Z  b1dd3d113aab Pull complete 
+2026-12-30T21:28:39.8698502Z  24397a51b4bb Extracting [==================================================>]  1.323kB/1.323kB
+2026-12-30T21:28:39.8702638Z  24397a51b4bb Extracting [==================================================>]  1.323kB/1.323kB
+2026-12-30T21:28:39.9474489Z  0c806bf4269e Downloading [>                                                  ]  524.9kB/119.2MB
+2026-12-30T21:28:40.0096214Z  b3fe295a0def Downloading [====>                                              ]  1.031kB/10.35kB
+2026-12-30T21:28:40.0099590Z  b3fe295a0def Downloading [==================================================>]  10.35kB/10.35kB
+2026-12-30T21:28:40.0100401Z  b3fe295a0def Verifying Checksum 
+2026-12-30T21:28:40.0101085Z  b3fe295a0def Download complete 
+2026-12-30T21:28:40.0539477Z  0c806bf4269e Downloading [==========>                                        ]  25.52MB/119.2MB
+2026-12-30T21:28:40.2004841Z  0c806bf4269e Downloading [======================>                            ]  53.72MB/119.2MB
+2026-12-30T21:28:40.2152944Z  5becdd7eb439 Downloading [==================================================>]     167B/167B
+2026-12-30T21:28:40.2635473Z  5becdd7eb439 Verifying Checksum 
+2026-12-30T21:28:40.2635850Z  5becdd7eb439 Download complete 
+2026-12-30T21:28:40.3011831Z  0c806bf4269e Downloading [======================================>            ]  92.03MB/119.2MB
+2026-12-30T21:28:40.3910152Z  61e9934b38e3 Downloading [========>                                          ]  1.032kB/6.1kB
+2026-12-30T21:28:40.3915466Z  61e9934b38e3 Downloading [==================================================>]    6.1kB/6.1kB
+2026-12-30T21:28:40.3916248Z  61e9934b38e3 Verifying Checksum 
+2026-12-30T21:28:40.3916965Z  61e9934b38e3 Download complete 
+2026-12-30T21:28:40.3919002Z  0c806bf4269e Verifying Checksum 
+2026-12-30T21:28:40.3919358Z  0c806bf4269e Download complete 
+2026-12-30T21:28:40.6134569Z  fc6c6c6e80da Downloading [==================================================>]     184B/184B
+2026-12-30T21:28:40.6135005Z  fc6c6c6e80da Verifying Checksum 
+2026-12-30T21:28:40.6135233Z  fc6c6c6e80da Download complete 
+2026-12-30T21:28:43.7194419Z  24397a51b4bb Pull complete 
+2026-12-30T21:28:43.7209700Z  bd601577229d Extracting [>                                                  ]  65.54kB/4.534MB
+2026-12-30T21:28:43.7860515Z  bd601577229d Extracting [==================================================>]  4.534MB/4.534MB
+2026-12-30T21:28:43.8753328Z  bd601577229d Pull complete 
+2026-12-30T21:28:43.8902902Z  273a40752861 Extracting [=>                                                 ]  32.77kB/1.251MB
+2026-12-30T21:28:43.9068844Z  273a40752861 Extracting [==================================================>]  1.251MB/1.251MB
+2026-12-30T21:28:43.9380680Z  273a40752861 Pull complete 
+2026-12-30T21:28:43.9443323Z  2c19f8cb75f9 Extracting [>                                                  ]   98.3kB/8.066MB
+2026-12-30T21:28:44.0507011Z  2c19f8cb75f9 Extracting [=============================>                     ]  4.719MB/8.066MB
+2026-12-30T21:28:44.1458559Z  2c19f8cb75f9 Extracting [==================================================>]  8.066MB/8.066MB
+2026-12-30T21:28:44.3446694Z  2c19f8cb75f9 Pull complete 
+2026-12-30T21:28:44.3456172Z  e4f41589f5ae Extracting [=>                                                 ]  32.77kB/1.196MB
+2026-12-30T21:28:44.3681410Z  e4f41589f5ae Extracting [==================================================>]  1.196MB/1.196MB
+2026-12-30T21:28:44.3712911Z  e4f41589f5ae Extracting [==================================================>]  1.196MB/1.196MB
+2026-12-30T21:28:44.4130767Z  e4f41589f5ae Pull complete 
+2026-12-30T21:28:44.4139748Z  e82bd47ce1ad Extracting [==================================================>]     116B/116B
+2026-12-30T21:28:44.4143540Z  e82bd47ce1ad Extracting [==================================================>]     116B/116B
+2026-12-30T21:28:44.4202084Z  e82bd47ce1ad Pull complete 
+2026-12-30T21:28:44.4212824Z  65b3d2b711b4 Extracting [==================================================>]  3.139kB/3.139kB
+2026-12-30T21:28:44.4215848Z  65b3d2b711b4 Extracting [==================================================>]  3.139kB/3.139kB
+2026-12-30T21:28:44.4424165Z  65b3d2b711b4 Pull complete 
+2026-12-30T21:28:44.4880985Z  0c806bf4269e Extracting [>                                                  ]  557.1kB/119.2MB
+2026-12-30T21:28:44.6045759Z  0c806bf4269e Extracting [===>                                               ]   9.47MB/119.2MB
+2026-12-30T21:28:44.7097615Z  0c806bf4269e Extracting [=====>                                             ]  13.93MB/119.2MB
+2026-12-30T21:28:44.8142864Z  0c806bf4269e Extracting [========>                                          ]   19.5MB/119.2MB
+2026-12-30T21:28:44.9355273Z  0c806bf4269e Extracting [==========>                                        ]  24.51MB/119.2MB
+2026-12-30T21:28:45.0372836Z  0c806bf4269e Extracting [=============>                                     ]  32.87MB/119.2MB
+2026-12-30T21:28:45.1408393Z  0c806bf4269e Extracting [==================>                                ]  44.01MB/119.2MB
+2026-12-30T21:28:45.2453328Z  0c806bf4269e Extracting [=======================>                           ]  55.15MB/119.2MB
+2026-12-30T21:28:45.3556159Z  0c806bf4269e Extracting [==========================>                        ]  62.39MB/119.2MB
+2026-12-30T21:28:45.4575140Z  0c806bf4269e Extracting [==============================>                    ]  73.53MB/119.2MB
+2026-12-30T21:28:45.5591433Z  0c806bf4269e Extracting [===================================>               ]  84.67MB/119.2MB
+2026-12-30T21:28:45.6611400Z  0c806bf4269e Extracting [=======================================>           ]  95.26MB/119.2MB
+2026-12-30T21:28:45.7661137Z  0c806bf4269e Extracting [==========================================>        ]  100.3MB/119.2MB
+2026-12-30T21:28:45.8913530Z  0c806bf4269e Extracting [============================================>      ]  106.4MB/119.2MB
+2026-12-30T21:28:45.9916579Z  0c806bf4269e Extracting [==============================================>    ]  110.9MB/119.2MB
+2026-12-30T21:28:46.1079396Z  0c806bf4269e Extracting [===============================================>   ]  114.2MB/119.2MB
+2026-12-30T21:28:46.2166883Z  0c806bf4269e Extracting [================================================>  ]  116.4MB/119.2MB
+2026-12-30T21:28:46.3650009Z  0c806bf4269e Extracting [=================================================> ]  117.5MB/119.2MB
+2026-12-30T21:28:46.4793490Z  0c806bf4269e Extracting [=================================================> ]  119.2MB/119.2MB
+2026-12-30T21:28:46.4857530Z  0c806bf4269e Extracting [==================================================>]  119.2MB/119.2MB
+2026-12-30T21:28:48.3672002Z  0c806bf4269e Pull complete 
+2026-12-30T21:28:48.3681116Z  b3fe295a0def Extracting [==================================================>]  10.35kB/10.35kB
+2026-12-30T21:28:48.3684876Z  b3fe295a0def Extracting [==================================================>]  10.35kB/10.35kB
+2026-12-30T21:28:48.3778279Z  b3fe295a0def Pull complete 
+2026-12-30T21:28:48.3790211Z  5becdd7eb439 Extracting [==================================================>]     167B/167B
+2026-12-30T21:28:48.3791546Z  5becdd7eb439 Extracting [==================================================>]     167B/167B
+2026-12-30T21:28:48.3887760Z  5becdd7eb439 Pull complete 
+2026-12-30T21:28:48.3898579Z  61e9934b38e3 Extracting [==================================================>]    6.1kB/6.1kB
+2026-12-30T21:28:48.3901786Z  61e9934b38e3 Extracting [==================================================>]    6.1kB/6.1kB
+2026-12-30T21:28:48.4030050Z  61e9934b38e3 Pull complete 
+2026-12-30T21:28:48.4039980Z  fc6c6c6e80da Extracting [==================================================>]     184B/184B
+2026-12-30T21:28:48.4042712Z  fc6c6c6e80da Extracting [==================================================>]     184B/184B
+2026-12-30T21:28:48.4203454Z  fc6c6c6e80da Pull complete 
+2026-12-30T21:28:48.4251469Z  postgres Pulled 
+2026-12-30T21:28:48.4330578Z  Network revenueos-gate_default  Creating
+2026-12-30T21:28:48.4708372Z  Network revenueos-gate_default  Created
+2026-12-30T21:28:48.4714199Z  Container revenueos-gate-postgres-1  Creating
+2026-12-30T21:28:48.4986245Z  Container revenueos-gate-postgres-1  Created
+2026-12-30T21:28:48.4993068Z  Container revenueos-gate-postgres-1  Starting
+2026-12-30T21:28:49.5092565Z  Container revenueos-gate-postgres-1  Started
+2026-12-30T21:28:49.5093132Z  Container revenueos-gate-postgres-1  Waiting
+2026-12-30T21:28:55.0110193Z  Container revenueos-gate-postgres-1  Healthy
+2026-12-30T21:28:55.1191305Z NAME                        IMAGE                                                                                                                   COMMAND                  SERVICE    CREATED         STATUS                   PORTS
+2026-12-30T21:28:55.1193208Z revenueos-gate-postgres-1   mirror.gcr.io/library/postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7   "docker-entrypoint.s…"   postgres   7 seconds ago   Up 6 seconds (healthy)   127.0.0.1:25433->5432/tcp
+2026-12-30T21:28:55.2208461Z operator windows: build/test/operator-windows-gate.txt started fresh for container e7fd43a0d609 (SR-22)
+2026-12-30T21:28:55.2260066Z ##[group]Run make test STACK=gate SUITES="contracts persistence api"
+2026-12-30T21:28:55.2260487Z [36;1mmake test STACK=gate SUITES="contracts persistence api"[0m
+2026-12-30T21:28:55.2298080Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-30T21:28:55.2298351Z env:
+2026-12-30T21:28:55.2298508Z   UV_VERSION: 0.11.32
+2026-12-30T21:28:55.2298700Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T21:28:55.2298890Z   PY_COLORS: 0
+2026-12-30T21:28:55.2299117Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T21:28:55.2299397Z ##[endgroup]
+2026-12-30T21:28:55.2363655Z suites=" contracts persistence api "
+2026-12-30T21:28:55.2364048Z wanted() { [[ "$suites" == *" $1 "* ]]; }
+2026-12-30T21:28:55.2364569Z [[ "$suites" =~ [a-z] ]] || { echo "make: SUITES names no suite; known: contracts persistence api workers orchestrator usage policy agents qa" >&2; exit 2; }
+2026-12-30T21:28:55.2365148Z for suite in $suites; do
+2026-12-30T21:28:55.2365948Z case " contracts persistence api workers orchestrator usage policy agents qa " in *" $suite "*) ;; *) echo "make: unknown suite '$suite' in SUITES; known: contracts persistence api workers orchestrator usage policy agents qa" >&2; exit 2 ;; esac
+2026-12-30T21:28:55.2367017Z done
+2026-12-30T21:28:55.2367397Z test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+2026-12-30T21:28:55.2367939Z test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+2026-12-30T21:28:55.2368415Z test -x tests/.venv/bin/pytest || { echo "make: tests/.venv missing; run 'make bootstrap'" >&2; exit 2; }
+2026-12-30T21:28:55.2368921Z command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+2026-12-30T21:28:55.2369460Z docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+2026-12-30T21:28:55.2369765Z 
+2026-12-30T21:28:55.2370258Z infra/local/run-with-env.sh --stack gate compose ps --status running --services 2>/dev/null | grep -qx postgres || { echo "make: PostgreSQL (gate stack) is not running; run 'make up STACK=gate'" >&2; exit 2; }
+2026-12-30T21:28:55.2371030Z # The persistence suite migrates the test DB. Without it the API's database tests need one that is already migrated.
+2026-12-30T21:28:55.2371466Z if [[ gate = gate ]] && wanted api && ! wanted persistence; then
+2026-12-30T21:28:55.2371982Z at="$(infra/local/run-with-env.sh --stack gate --db test --profile test --dsns migration .venv/bin/revenueos-migrate current 2>/dev/null)" || at=""
+2026-12-30T21:28:55.2372839Z [[ "$at" == *"(head)"* ]] || { echo "make test: STOPPED, nothing was run: the test database of the gate stack is not at the newest migration. First run 'make migrate STACK=gate DB=test', or add persistence to SUITES" >&2; exit 2; }
+2026-12-30T21:28:55.2373434Z fi
+2026-12-30T21:28:55.2373586Z mkdir -p build/test
+2026-12-30T21:28:55.2373862Z opwin_cid="$(infra/local/run-with-env.sh --stack gate compose ps -q postgres)"
+2026-12-30T21:28:55.2374333Z [[ "$opwin_cid" =~ ^[0-9a-f]{12,64}$ ]] || { echo "make: cannot identify the gate postgres container" >&2; exit 2; }
+2026-12-30T21:28:55.2374676Z mkdir -p build/test
+2026-12-30T21:28:55.2375018Z if [[ "$(head -n 1 build/test/operator-windows-gate.txt 2>/dev/null || true)" != "# container $opwin_cid" ]]; then
+2026-12-30T21:28:55.2375474Z printf '# container %s\n' "$opwin_cid" > build/test/operator-windows-gate.txt
+2026-12-30T21:28:55.2375960Z echo "operator windows: build/test/operator-windows-gate.txt started fresh for container ${opwin_cid:0:12} (SR-22)"
+2026-12-30T21:28:55.2376355Z fi
+2026-12-30T21:28:55.2376919Z # The migrations need the relay, purge, monitor and agent roles before they run; the persistence suite migrates the test DB.
+2026-12-30T21:28:55.2377361Z if wanted persistence || wanted api; then
+2026-12-30T21:28:55.2377512Z 
+2026-12-30T21:28:55.2377922Z op_from="$(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
+2026-12-30T21:28:55.2378303Z op_rc=0
+2026-12-30T21:28:55.2378669Z infra/local/run-with-env.sh --stack gate --db test --dsns s02-operator infra/local/s02-operator.sh before-migration || op_rc=$?
+2026-12-30T21:28:55.2379395Z echo "s02-step-a $op_from $(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> build/test/operator-windows-gate.txt
+2026-12-30T21:28:55.2379923Z if [[ $op_rc != 0 ]]; then exit $op_rc; fi
+2026-12-30T21:28:55.2380303Z op_from="$(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
+2026-12-30T21:28:55.2380658Z op_rc=0
+2026-12-30T21:28:55.2381044Z infra/local/run-with-env.sh --stack gate --db test --dsns s03-operator infra/local/s03-operator.sh before-migration || op_rc=$?
+2026-12-30T21:28:55.2381718Z echo "s03-before $op_from $(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> build/test/operator-windows-gate.txt
+2026-12-30T21:28:55.2382203Z if [[ $op_rc != 0 ]]; then exit $op_rc; fi
+2026-12-30T21:28:55.2382662Z op_from="$(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
+2026-12-30T21:28:55.2383015Z op_rc=0
+2026-12-30T21:28:55.2383360Z infra/local/run-with-env.sh --stack gate --db test --dsns s04-operator infra/local/s04-operator.sh before-migration || op_rc=$?
+2026-12-30T21:28:55.2384029Z echo "s04-before $op_from $(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> build/test/operator-windows-gate.txt
+2026-12-30T21:28:55.2384515Z if [[ $op_rc != 0 ]]; then exit $op_rc; fi
+2026-12-30T21:28:55.2384725Z fi
+2026-12-30T21:28:55.2384983Z # Every suite runs even if an earlier one fails; the target fails if ANY suite failed.
+2026-12-30T21:28:55.2385678Z rm -f build/test/{contracts,persistence,api,workers,orchestrator,usage,policy,agents,s01}-junit.xml  # so that a suite that did not run leaves no file of an earlier run
+2026-12-30T21:28:55.2386218Z failed=()
+2026-12-30T21:28:55.2386533Z if wanted contracts; then
+2026-12-30T21:28:55.2386733Z echo "== test: packages/contracts"
+2026-12-30T21:28:55.2387281Z .venv/bin/pytest -c packages/contracts/pyproject.toml packages/contracts/tests -q -p no:cacheprovider --junitxml=build/test/contracts-junit.xml || failed+=(contracts)
+2026-12-30T21:28:55.2387797Z fi
+2026-12-30T21:28:55.2387954Z if wanted persistence; then
+2026-12-30T21:28:55.2388288Z echo "== test: packages/persistence (revenueos_test on the gate stack; downgrades/upgrades it)"
+2026-12-30T21:28:55.2388771Z infra/local/run-with-env.sh --stack gate --db test --profile test --dsns app,migration \
+2026-12-30T21:28:55.2389456Z   .venv/bin/pytest -c packages/persistence/pyproject.toml packages/persistence/tests -q -p no:cacheprovider --junitxml=build/test/persistence-junit.xml \
+2026-12-30T21:28:55.2389972Z   || failed+=(persistence)
+2026-12-30T21:28:55.2390318Z # The suite downgrades and upgrades, which takes the purge grant away (SR-77): give it again (step B).
+2026-12-30T21:28:55.2390845Z op_from="$(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
+2026-12-30T21:28:55.2391203Z op_rc=0
+2026-12-30T21:28:55.2391565Z infra/local/run-with-env.sh --stack gate --db test --dsns s02-operator infra/local/s02-operator.sh after-migration || op_rc=$?
+2026-12-30T21:28:55.2392268Z echo "s02-step-b $op_from $(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> build/test/operator-windows-gate.txt
+2026-12-30T21:28:55.2392760Z if [[ $op_rc != 0 ]]; then exit $op_rc; fi
+2026-12-30T21:28:55.2393126Z op_from="$(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
+2026-12-30T21:28:55.2393478Z op_rc=0
+2026-12-30T21:28:55.2393824Z infra/local/run-with-env.sh --stack gate --db test --dsns s03-operator infra/local/s03-operator.sh after-migration || op_rc=$?
+2026-12-30T21:28:55.2394608Z echo "s03-after $op_from $(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> build/test/operator-windows-gate.txt
+2026-12-30T21:28:55.2395135Z if [[ $op_rc != 0 ]]; then exit $op_rc; fi
+2026-12-30T21:28:55.2395504Z op_from="$(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
+2026-12-30T21:28:55.2395853Z op_rc=0
+2026-12-30T21:28:55.2396196Z infra/local/run-with-env.sh --stack gate --db test --dsns s04-operator infra/local/s04-operator.sh after-migration || op_rc=$?
+2026-12-30T21:28:55.2397072Z echo "s04-after $op_from $(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> build/test/operator-windows-gate.txt
+2026-12-30T21:28:55.2397553Z if [[ $op_rc != 0 ]]; then exit $op_rc; fi
+2026-12-30T21:28:55.2397753Z fi
+2026-12-30T21:28:55.2397905Z if ! wanted api; then :
+2026-12-30T21:28:55.2398140Z elif compgen -G 'apps/api/tests/test_*.py' >/dev/null; then
+2026-12-30T21:28:55.2398535Z # The API's database tests leave audit rows, which make a later 0003 downgrade refuse. So they get
+2026-12-30T21:28:55.2399133Z # the owner URL only on the disposable gate stack (CI); on the local stack they skip and say why.
+2026-12-30T21:28:55.2399494Z echo "== test: apps/api (with database tests)"
+2026-12-30T21:28:55.2400133Z infra/local/run-with-env.sh --stack gate --db test --profile test --dsns app,migration .venv/bin/pytest -c apps/api/pyproject.toml apps/api/tests -q -p no:cacheprovider --junitxml=build/test/api-junit.xml \
+2026-12-30T21:28:55.2400734Z     || failed+=(api)
+2026-12-30T21:28:55.2400899Z else
+2026-12-30T21:28:55.2401154Z echo "== test: apps/api: no tests present (apps/api/tests/test_*.py) - nothing run"
+2026-12-30T21:28:55.2401446Z fi
+2026-12-30T21:28:55.2401716Z # The workers' tests start their own throwaway PostgreSQL, so they get no URL of this stack.
+2026-12-30T21:28:55.2402076Z if wanted workers; then
+2026-12-30T21:28:55.2402258Z echo "== test: apps/workers"
+2026-12-30T21:28:55.2403074Z infra/local/run-with-env.sh --stack gate --profile test --dsns none .venv/bin/pytest -c apps/workers/pyproject.toml apps/workers/tests -q -p no:cacheprovider --junitxml=build/test/workers-junit.xml \
+2026-12-30T21:28:55.2403779Z     || failed+=(workers)
+2026-12-30T21:28:55.2403949Z fi
+2026-12-30T21:28:55.2404138Z if ! wanted orchestrator; then :
+2026-12-30T21:28:55.2404480Z elif compgen -G 'packages/orchestrator/tests/test_*.py' >/dev/null; then
+2026-12-30T21:28:55.2404787Z echo "== test: packages/orchestrator"
+2026-12-30T21:28:55.2405563Z infra/local/run-with-env.sh --stack gate --profile test --dsns none .venv/bin/pytest -c packages/orchestrator/pyproject.toml packages/orchestrator/tests -q -p no:cacheprovider --junitxml=build/test/orchestrator-junit.xml \
+2026-12-30T21:28:55.2406318Z     || failed+=(orchestrator)
+2026-12-30T21:28:55.2406674Z else
+2026-12-30T21:28:55.2407036Z echo "== test: packages/orchestrator: no tests present (packages/orchestrator/tests/test_*.py) - nothing run"
+2026-12-30T21:28:55.2407461Z fi
+2026-12-30T21:28:55.2407830Z # S04. Like the workers' and the orchestrator's: a test that needs PostgreSQL starts a throwaway one. No test at all is red.
+2026-12-30T21:28:55.2408322Z for suite in usage policy agents; do
+2026-12-30T21:28:55.2408532Z if wanted $suite; then
+2026-12-30T21:28:55.2408720Z echo "== test: packages/$suite"
+2026-12-30T21:28:55.2409511Z infra/local/run-with-env.sh --stack gate --profile test --dsns none .venv/bin/pytest -c packages/$suite/pyproject.toml packages/$suite/tests -q -p no:cacheprovider --junitxml=build/test/$suite-junit.xml \
+2026-12-30T21:28:55.2410504Z       || failed+=($suite)
+2026-12-30T21:28:55.2410681Z fi
+2026-12-30T21:28:55.2410874Z done
+2026-12-30T21:28:55.2411286Z # QA suite. Dev mode: no DB URLs, so the DB-level rows skip with their documented reason (the
+2026-12-30T21:28:55.2411897Z # persistence suite above re-creates the tables, which drops the inspector's grants; the A-07 rows
+2026-12-30T21:28:55.2412581Z # run in `make gate-a07`). GATE=1: app + inspector URLs, every missing precondition is an error.
+2026-12-30T21:28:55.2412940Z if wanted qa; then
+2026-12-30T21:28:55.2413212Z echo "== test: QA suite tests/ (dev mode: unavailable implementation is skipped)"
+2026-12-30T21:28:55.2413713Z infra/local/run-with-env.sh --stack gate --db test --profile test --dsns none env  \
+2026-12-30T21:28:55.2414328Z   tests/.venv/bin/pytest tests -v -rA -p no:cacheprovider --junitxml=build/test/s01-junit.xml 2>&1 \
+2026-12-30T21:28:55.2414705Z   | tee build/test/s01-pytest.log || failed+=(qa)
+2026-12-30T21:28:55.2414993Z fi
+2026-12-30T21:28:55.2415330Z # Only persistence and api use the gate stack. Without them, one connection as the app role shows that its log, which
+2026-12-30T21:28:55.2415929Z # `make audit-superuser` reads, was really on until the end; the audit refuses a log without one.
+2026-12-30T21:28:55.2416327Z if [[ gate = gate ]] && ! wanted persistence && ! wanted api; then
+2026-12-30T21:28:55.2417290Z infra/local/run-with-env.sh --stack gate --db test --profile test --dsns app .venv/bin/python -I -c 'import os, psycopg; psycopg.connect(os.environ["REVENUEOS_APP_DATABASE_URL"], connect_timeout=10).close()' \
+2026-12-30T21:28:55.2418127Z     || failed+=(app-role-connection)
+2026-12-30T21:28:55.2418343Z fi
+2026-12-30T21:28:55.2418595Z if (( ${#failed[@]} )); then echo "make test: FAILED suites: ${failed[*]}" >&2; exit 1; fi
+2026-12-30T21:28:55.2419295Z if [[ "$suites" == " contracts persistence api workers orchestrator usage policy agents qa " ]]; then echo "make test: all suites passed"; else echo "make test: passed:$suites"; fi
+2026-12-30T21:28:56.1053760Z s02-operator: step A done: revenueos_relay and revenueos_purge exist (no table privilege given); next: migrate
+2026-12-30T21:28:57.1301499Z s03-operator: before-migration done: revenueos_monitor exists (no table privilege given); next: migrate
+2026-12-30T21:28:58.0851080Z s04-operator: before-migration done: revenueos_agent exists (no table privilege given); next: migrate
+2026-12-30T21:28:58.1942839Z == test: packages/contracts
+2026-12-30T21:28:59.6309496Z ........................................................................ [  2%]
+2026-12-30T21:28:59.6623114Z ........................................................................ [  5%]
+2026-12-30T21:28:59.9523153Z ........................................................................ [  8%]
+2026-12-30T21:28:59.9801965Z ........................................................................ [ 10%]
+2026-12-30T21:29:00.0091715Z ........................................................................ [ 13%]
+2026-12-30T21:29:00.0360430Z ........................................................................ [ 16%]
+2026-12-30T21:29:00.1112554Z ........................................................................ [ 18%]
+2026-12-30T21:29:00.1360017Z ........................................................................ [ 21%]
+2026-12-30T21:29:00.1634454Z ........................................................................ [ 24%]
+2026-12-30T21:29:00.1914872Z ........................................................................ [ 26%]
+2026-12-30T21:29:00.2189894Z ........................................................................ [ 29%]
+2026-12-30T21:29:00.2495068Z ........................................................................ [ 32%]
+2026-12-30T21:29:00.2779858Z ........................................................................ [ 34%]
+2026-12-30T21:29:00.3068662Z ........................................................................ [ 37%]
+2026-12-30T21:29:00.3348645Z ........................................................................ [ 40%]
+2026-12-30T21:29:00.3590802Z ........................................................................ [ 42%]
+2026-12-30T21:29:00.3834264Z ........................................................................ [ 45%]
+2026-12-30T21:29:00.4073653Z ........................................................................ [ 48%]
+2026-12-30T21:29:00.5782717Z ........................................................................ [ 50%]
+2026-12-30T21:29:00.6219389Z ........................................................................ [ 53%]
+2026-12-30T21:29:00.6472930Z ........................................................................ [ 56%]
+2026-12-30T21:29:01.1222815Z ........................................................................ [ 58%]
+2026-12-30T21:29:01.1577528Z ........................................................................ [ 61%]
+2026-12-30T21:29:02.1059851Z ........................................................................ [ 64%]
+2026-12-30T21:29:02.3711824Z ........................................................................ [ 66%]
+2026-12-30T21:29:03.2635175Z ........................................................................ [ 69%]
+2026-12-30T21:29:03.3100826Z ........................................................................ [ 72%]
+2026-12-30T21:29:03.3478430Z ........................................................................ [ 74%]
+2026-12-30T21:29:03.3879044Z ........................................................................ [ 77%]
+2026-12-30T21:29:03.4365312Z ........................................................................ [ 80%]
+2026-12-30T21:29:03.4771959Z ........................................................................ [ 82%]
+2026-12-30T21:29:03.5092687Z ........................................................................ [ 85%]
+2026-12-30T21:29:03.5424049Z ........................................................................ [ 88%]
+2026-12-30T21:29:03.5753319Z ........................................................................ [ 90%]
+2026-12-30T21:29:03.6608199Z ........................................................................ [ 93%]
+2026-12-30T21:29:03.8986361Z ........................................................................ [ 96%]
+2026-12-30T21:29:03.9273586Z ........................................................................ [ 98%]
+2026-12-30T21:29:04.1473698Z ...............................                                          [100%]
+2026-12-30T21:29:04.1474199Z 2695 passed in 5.14s
+2026-12-30T21:29:04.3375883Z == test: packages/persistence (revenueos_test on the gate stack; downgrades/upgrades it)
+2026-12-30T21:29:40.2166292Z ........................................................................ [ 10%]
+2026-12-30T21:30:46.3879840Z ........................................................................ [ 20%]
+2026-12-30T21:32:32.5370766Z ........................................................................ [ 30%]
+2026-12-30T21:34:10.9969126Z ........................................................................ [ 40%]
+2026-12-30T21:35:32.9669740Z ........................................................................ [ 51%]
+2026-12-30T21:37:00.6514865Z ........................................................................ [ 61%]
+2026-12-30T21:37:40.0115216Z ........................................................................ [ 71%]
+2026-12-30T21:39:12.1563800Z ........................................................................ [ 81%]
+2026-12-30T21:39:12.5173596Z ........................................................................ [ 91%]
+2026-12-30T21:39:14.9164674Z .........................................................                [100%]
+2026-12-30T21:39:14.9165033Z 705 passed in 609.54s (0:10:09)
+2026-12-30T21:39:15.3043405Z s02-operator: step B done: revenueos_purge may delete expired goal_requests rows in database revenueos_test
+2026-12-30T21:39:16.6580912Z s03-operator: after-migration done: roles, privileges and policies of database revenueos_test equal the reviewed catalog
+2026-12-30T21:39:18.0193785Z s04-operator: after-migration done: roles, privileges and policies of database revenueos_test equal the reviewed catalog
+2026-12-30T21:39:18.1253123Z == test: apps/api (with database tests)
+2026-12-30T21:39:20.3245307Z ........................................................................ [  5%]
+2026-12-30T21:39:21.0451105Z Call stack:
+2026-12-30T21:39:21.0460671Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:21.0461536Z     self._bootstrap_inner()
+2026-12-30T21:39:21.0462283Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:21.0462769Z     self.run()
+2026-12-30T21:39:21.0463228Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 995, in run
+2026-12-30T21:39:21.0463673Z     self._target(*self._args, **self._kwargs)
+2026-12-30T21:39:21.2287240Z Traceback (most recent call last):
+2026-12-30T21:39:21.2288301Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:21.2288928Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:21.2289195Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:21.2289418Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:21.2289907Z Call stack:
+2026-12-30T21:39:26.7337226Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:26.7338034Z     self._bootstrap_inner()
+2026-12-30T21:39:26.7340516Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:26.7341003Z     self.run()
+2026-12-30T21:39:26.7341407Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 995, in run
+2026-12-30T21:39:26.7341863Z     self._target(*self._args, **self._kwargs)
+2026-12-30T21:39:26.7342314Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/uvicorn/server.py", line 86, in run
+2026-12-30T21:39:26.7342874Z     return asyncio_run(self.serve(sockets=sockets), loop_factory=self.config.get_loop_factory())
+2026-12-30T21:39:26.7343509Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 196, in run
+2026-12-30T21:39:26.7343964Z     return runner.run(main)
+2026-12-30T21:39:26.7344522Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 119, in run
+2026-12-30T21:39:26.7345216Z     return self._loop.run_until_complete(task)
+2026-12-30T21:39:26.7346080Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py", line 712, in run_until_complete
+2026-12-30T21:39:26.7347328Z     self.run_forever()
+2026-12-30T21:39:26.7348184Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py", line 683, in run_forever
+2026-12-30T21:39:26.7348747Z     self._run_once()
+2026-12-30T21:39:26.7762945Z Traceback (most recent call last):
+2026-12-30T21:39:26.7764125Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:26.7764896Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:26.7765325Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:26.7765647Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:26.7765965Z Call stack:
+2026-12-30T21:39:26.8179999Z Call stack:
+2026-12-30T21:39:26.8184875Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:26.8185370Z     self._bootstrap_inner()
+2026-12-30T21:39:26.8185878Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:26.8186338Z     self.run()
+2026-12-30T21:39:27.0138156Z Traceback (most recent call last):
+2026-12-30T21:39:27.0139572Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:27.0140248Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:27.0140483Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:27.0140770Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:27.0141074Z Call stack:
+2026-12-30T21:39:44.7099631Z Call stack:
+2026-12-30T21:39:44.7101475Z ........................................................................ [ 11%]
+2026-12-30T21:39:44.7799914Z Call stack:
+2026-12-30T21:39:44.9183723Z Call stack:
+2026-12-30T21:39:44.9901469Z Call stack:
+2026-12-30T21:39:46.2471344Z Call stack:
+2026-12-30T21:39:46.5703323Z Call stack:
+2026-12-30T21:39:46.5713286Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:46.5714066Z     self._bootstrap_inner()
+2026-12-30T21:39:46.5714670Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:46.5715143Z     self.run()
+2026-12-30T21:39:46.5716112Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 995, in run
+2026-12-30T21:39:46.5716989Z     self._target(*self._args, **self._kwargs)
+2026-12-30T21:39:46.5717624Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/uvicorn/server.py", line 86, in run
+2026-12-30T21:39:46.5718173Z     return asyncio_run(self.serve(sockets=sockets), loop_factory=self.config.get_loop_factory())
+2026-12-30T21:39:46.5718824Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 196, in run
+2026-12-30T21:39:46.5719265Z     return runner.run(main)
+2026-12-30T21:39:46.5719729Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 119, in run
+2026-12-30T21:39:46.5720196Z     return self._loop.run_until_complete(task)
+2026-12-30T21:39:49.0153621Z ........................................................................ [ 16%]
+2026-12-30T21:39:50.5741666Z ........................................................................ [ 22%]
+2026-12-30T21:39:51.0258704Z ........................................................................ [ 27%]
+2026-12-30T21:39:51.2625686Z Traceback (most recent call last):
+2026-12-30T21:39:51.2626874Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.2627523Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.2627746Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.2627973Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.2628191Z Call stack:
+2026-12-30T21:39:51.3238940Z Traceback (most recent call last):
+2026-12-30T21:39:51.3242277Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.3243103Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.3243482Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.3243848Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.3244201Z Call stack:
+2026-12-30T21:39:51.3272866Z Traceback (most recent call last):
+2026-12-30T21:39:51.3274130Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.3274903Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.3275130Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.3275349Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.3275578Z Call stack:
+2026-12-30T21:39:51.3281690Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:51.3282454Z     self._bootstrap_inner()
+2026-12-30T21:39:51.3283593Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:51.3284389Z     self.run()
+2026-12-30T21:39:51.3285006Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 995, in run
+2026-12-30T21:39:51.3285689Z     self._target(*self._args, **self._kwargs)
+2026-12-30T21:39:51.3286355Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/uvicorn/server.py", line 86, in run
+2026-12-30T21:39:51.3287371Z     return asyncio_run(self.serve(sockets=sockets), loop_factory=self.config.get_loop_factory())
+2026-12-30T21:39:51.3649587Z Traceback (most recent call last):
+2026-12-30T21:39:51.3650871Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.3651744Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.3652203Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.3652757Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.3653579Z Call stack:
+2026-12-30T21:39:51.3683571Z Traceback (most recent call last):
+2026-12-30T21:39:51.3684861Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.3685611Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.3685837Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.3686068Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.3686296Z Call stack:
+2026-12-30T21:39:51.3687804Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:51.3688384Z     self._bootstrap_inner()
+2026-12-30T21:39:51.3689207Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:51.3689752Z     self.run()
+2026-12-30T21:39:51.3690503Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 995, in run
+2026-12-30T21:39:51.3691207Z     self._target(*self._args, **self._kwargs)
+2026-12-30T21:39:51.3694815Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/uvicorn/server.py", line 86, in run
+2026-12-30T21:39:51.3695368Z     return asyncio_run(self.serve(sockets=sockets), loop_factory=self.config.get_loop_factory())
+2026-12-30T21:39:51.3696355Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 196, in run
+2026-12-30T21:39:51.3697121Z     return runner.run(main)
+2026-12-30T21:39:51.3697807Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 119, in run
+2026-12-30T21:39:51.3698503Z     return self._loop.run_until_complete(task)
+2026-12-30T21:39:51.3699312Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py", line 712, in run_until_complete
+2026-12-30T21:39:51.3700081Z     self.run_forever()
+2026-12-30T21:39:51.3700744Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py", line 683, in run_forever
+2026-12-30T21:39:51.3701423Z     self._run_once()
+2026-12-30T21:39:51.3702069Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py", line 2060, in _run_once
+2026-12-30T21:39:51.3702737Z     handle._run()
+2026-12-30T21:39:51.4072606Z Traceback (most recent call last):
+2026-12-30T21:39:51.4073690Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.4074547Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.4074909Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.4075271Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.4075933Z Call stack:
+2026-12-30T21:39:51.4076831Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:51.4077499Z     self._bootstrap_inner()
+2026-12-30T21:39:51.4078063Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:51.4078532Z     self.run()
+2026-12-30T21:39:51.4107639Z Traceback (most recent call last):
+2026-12-30T21:39:51.4108983Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.4109751Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.4109979Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.4110200Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.4110411Z Call stack:
+2026-12-30T21:39:51.4116250Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:51.4117191Z     self._bootstrap_inner()
+2026-12-30T21:39:51.4117682Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:51.4118138Z     self.run()
+2026-12-30T21:39:51.4118516Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 995, in run
+2026-12-30T21:39:51.4118936Z     self._target(*self._args, **self._kwargs)
+2026-12-30T21:39:51.4119336Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/uvicorn/server.py", line 86, in run
+2026-12-30T21:39:51.4119884Z     return asyncio_run(self.serve(sockets=sockets), loop_factory=self.config.get_loop_factory())
+2026-12-30T21:39:51.4120799Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 196, in run
+2026-12-30T21:39:51.4121518Z     return runner.run(main)
+2026-12-30T21:39:51.4122180Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 119, in run
+2026-12-30T21:39:51.4122820Z     return self._loop.run_until_complete(task)
+2026-12-30T21:39:51.4123343Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py", line 712, in run_until_complete
+2026-12-30T21:39:51.4123828Z     self.run_forever()
+2026-12-30T21:39:51.4479238Z Call stack:
+2026-12-30T21:39:51.4481716Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:51.4482480Z     self._bootstrap_inner()
+2026-12-30T21:39:51.4483018Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:51.4483484Z     self.run()
+2026-12-30T21:39:51.4512111Z Traceback (most recent call last):
+2026-12-30T21:39:51.4513693Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.4514338Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.4514558Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.4514776Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.4515041Z Call stack:
+2026-12-30T21:39:51.4884514Z Traceback (most recent call last):
+2026-12-30T21:39:51.4885566Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.4886340Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.4886799Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.4887132Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.4887458Z Call stack:
+2026-12-30T21:39:51.4918942Z Traceback (most recent call last):
+2026-12-30T21:39:51.4920340Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.4921120Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.4921448Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.4921773Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.4922104Z Call stack:
+2026-12-30T21:39:51.4923729Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:51.4924188Z     self._bootstrap_inner()
+2026-12-30T21:39:51.4924687Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:51.4925287Z     self.run()
+2026-12-30T21:39:51.4925915Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 995, in run
+2026-12-30T21:39:51.4926604Z     self._target(*self._args, **self._kwargs)
+2026-12-30T21:39:51.4927265Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/uvicorn/server.py", line 86, in run
+2026-12-30T21:39:51.4928055Z     return asyncio_run(self.serve(sockets=sockets), loop_factory=self.config.get_loop_factory())
+2026-12-30T21:39:51.5296018Z Call stack:
+2026-12-30T21:39:51.5328339Z Traceback (most recent call last):
+2026-12-30T21:39:51.5329835Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.5330611Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.5330955Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.5331290Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.5331611Z Call stack:
+2026-12-30T21:39:51.5335418Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:51.5336186Z     self._bootstrap_inner()
+2026-12-30T21:39:51.5337123Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:51.5337870Z     self.run()
+2026-12-30T21:39:51.5338646Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 995, in run
+2026-12-30T21:39:51.5339346Z     self._target(*self._args, **self._kwargs)
+2026-12-30T21:39:51.5339985Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/uvicorn/server.py", line 86, in run
+2026-12-30T21:39:51.5340589Z     return asyncio_run(self.serve(sockets=sockets), loop_factory=self.config.get_loop_factory())
+2026-12-30T21:39:51.5341203Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 196, in run
+2026-12-30T21:39:51.5341803Z     return runner.run(main)
+2026-12-30T21:39:51.5726853Z Traceback (most recent call last):
+2026-12-30T21:39:51.5727948Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.5728727Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.5729058Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.5729405Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.5729728Z Call stack:
+2026-12-30T21:39:51.5761755Z Traceback (most recent call last):
+2026-12-30T21:39:51.5763101Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.5763861Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.5764187Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.5764514Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.5764841Z Call stack:
+2026-12-30T21:39:51.5767084Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:51.5767966Z     self._bootstrap_inner()
+2026-12-30T21:39:51.5768485Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:51.5768936Z     self.run()
+2026-12-30T21:39:51.6129001Z Traceback (most recent call last):
+2026-12-30T21:39:51.6130010Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.6130695Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.6130929Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.6131153Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.6131365Z Call stack:
+2026-12-30T21:39:51.6164980Z Call stack:
+2026-12-30T21:39:51.6542867Z Traceback (most recent call last):
+2026-12-30T21:39:51.6543773Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.6544566Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.6544905Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.6545493Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.6545825Z Call stack:
+2026-12-30T21:39:51.6578065Z Traceback (most recent call last):
+2026-12-30T21:39:51.6579054Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.6579790Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.6580132Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.6580468Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.6580821Z Call stack:
+2026-12-30T21:39:51.6959653Z Traceback (most recent call last):
+2026-12-30T21:39:51.6960778Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.6961423Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.6961673Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.6961901Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.6962140Z Call stack:
+2026-12-30T21:39:51.6994008Z Traceback (most recent call last):
+2026-12-30T21:39:51.6995404Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.6996088Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.6996327Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.6996750Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.6997021Z Call stack:
+2026-12-30T21:39:51.7368026Z Traceback (most recent call last):
+2026-12-30T21:39:51.7369128Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.7369781Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.7370000Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.7370244Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.7370462Z Call stack:
+2026-12-30T21:39:51.8173478Z Traceback (most recent call last):
+2026-12-30T21:39:51.8174454Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.8175163Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.8175518Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.8175874Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.8176224Z Call stack:
+2026-12-30T21:39:51.8177702Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:51.8178397Z     self._bootstrap_inner()
+2026-12-30T21:39:51.8178931Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:51.8179439Z     self.run()
+2026-12-30T21:39:51.8180161Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 995, in run
+2026-12-30T21:39:51.8180980Z     self._target(*self._args, **self._kwargs)
+2026-12-30T21:39:51.8181509Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/uvicorn/server.py", line 86, in run
+2026-12-30T21:39:51.8182025Z     return asyncio_run(self.serve(sockets=sockets), loop_factory=self.config.get_loop_factory())
+2026-12-30T21:39:51.8182639Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 196, in run
+2026-12-30T21:39:51.8183181Z     return runner.run(main)
+2026-12-30T21:39:51.8183677Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 119, in run
+2026-12-30T21:39:51.8184140Z     return self._loop.run_until_complete(task)
+2026-12-30T21:39:51.8184755Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py", line 712, in run_until_complete
+2026-12-30T21:39:51.8185391Z     self.run_forever()
+2026-12-30T21:39:51.8293970Z Traceback (most recent call last):
+2026-12-30T21:39:51.8295245Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.8296026Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.8296518Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.8296852Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.8297195Z Call stack:
+2026-12-30T21:39:51.8659658Z Traceback (most recent call last):
+2026-12-30T21:39:51.8660490Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.8661086Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.8661413Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.8661721Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.8661943Z Call stack:
+2026-12-30T21:39:51.8663591Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:51.8664288Z     self._bootstrap_inner()
+2026-12-30T21:39:51.8664992Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:51.8665701Z     self.run()
+2026-12-30T21:39:51.8666294Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 995, in run
+2026-12-30T21:39:51.8667167Z     self._target(*self._args, **self._kwargs)
+2026-12-30T21:39:51.8667825Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/uvicorn/server.py", line 86, in run
+2026-12-30T21:39:51.8668574Z     return asyncio_run(self.serve(sockets=sockets), loop_factory=self.config.get_loop_factory())
+2026-12-30T21:39:51.8669571Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 196, in run
+2026-12-30T21:39:51.8670171Z     return runner.run(main)
+2026-12-30T21:39:51.8876857Z Traceback (most recent call last):
+2026-12-30T21:39:51.8878268Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.8879040Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.8879273Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.8879508Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.8879721Z Call stack:
+2026-12-30T21:39:51.9247384Z Traceback (most recent call last):
+2026-12-30T21:39:51.9248461Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:51.9249105Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:51.9249328Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:51.9249783Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:51.9250025Z Call stack:
+2026-12-30T21:39:51.9250954Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:51.9251399Z     self._bootstrap_inner()
+2026-12-30T21:39:51.9251895Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:51.9252370Z     self.run()
+2026-12-30T21:39:51.9829778Z Call stack:
+2026-12-30T21:39:52.0423557Z Call stack:
+2026-12-30T21:39:52.2528304Z Traceback (most recent call last):
+2026-12-30T21:39:52.2529377Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:52.2530140Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:52.2530484Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:52.2530846Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:52.2531178Z Call stack:
+2026-12-30T21:39:52.3165859Z Traceback (most recent call last):
+2026-12-30T21:39:52.3167349Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:52.3168079Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:52.3168440Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:52.3168754Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:52.3169075Z Call stack:
+2026-12-30T21:39:52.3778717Z Traceback (most recent call last):
+2026-12-30T21:39:52.3779482Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:52.3780222Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:52.3780546Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:52.3780881Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:52.3781201Z Call stack:
+2026-12-30T21:39:52.4506229Z Traceback (most recent call last):
+2026-12-30T21:39:52.4507680Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:52.4508344Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:52.4508788Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:52.4509209Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:52.4509550Z Call stack:
+2026-12-30T21:39:52.4510834Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:52.4511571Z     self._bootstrap_inner()
+2026-12-30T21:39:52.4512315Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:52.4513039Z     self.run()
+2026-12-30T21:39:53.9360527Z ........................................................................ [ 33%]
+2026-12-30T21:39:54.0316752Z ........................................................................ [ 39%]
+2026-12-30T21:39:54.0653423Z ........................................................................ [ 44%]
+2026-12-30T21:39:56.8373461Z ........................................................................ [ 50%]
+2026-12-30T21:39:56.9159778Z Traceback (most recent call last):
+2026-12-30T21:39:56.9160569Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:56.9161334Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:56.9161679Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:56.9162010Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:56.9162335Z Call stack:
+2026-12-30T21:39:56.9649481Z Traceback (most recent call last):
+2026-12-30T21:39:56.9650706Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:56.9651471Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:56.9651820Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:56.9652138Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:56.9652481Z Call stack:
+2026-12-30T21:39:57.0149954Z Call stack:
+2026-12-30T21:39:57.0152931Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:57.0153720Z     self._bootstrap_inner()
+2026-12-30T21:39:57.0154481Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:57.0155093Z     self.run()
+2026-12-30T21:39:57.0155490Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 995, in run
+2026-12-30T21:39:57.0155955Z     self._target(*self._args, **self._kwargs)
+2026-12-30T21:39:57.0156559Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/uvicorn/server.py", line 86, in run
+2026-12-30T21:39:57.0157505Z     return asyncio_run(self.serve(sockets=sockets), loop_factory=self.config.get_loop_factory())
+2026-12-30T21:39:57.0158486Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 196, in run
+2026-12-30T21:39:57.0159163Z     return runner.run(main)
+2026-12-30T21:39:57.0159826Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 119, in run
+2026-12-30T21:39:57.0160510Z     return self._loop.run_until_complete(task)
+2026-12-30T21:39:57.0648891Z Traceback (most recent call last):
+2026-12-30T21:39:57.0649859Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:57.0650519Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:57.0650745Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:57.0650997Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:57.0651227Z Call stack:
+2026-12-30T21:39:57.0651823Z ........................................................................ [ 55%]
+2026-12-30T21:39:57.1143121Z Traceback (most recent call last):
+2026-12-30T21:39:57.1144091Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:57.1144882Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:57.1145116Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:57.1145335Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:57.1145547Z Call stack:
+2026-12-30T21:39:57.1639847Z Traceback (most recent call last):
+2026-12-30T21:39:57.1640744Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:57.1641428Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:57.1641686Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:57.1641904Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:57.1642139Z Call stack:
+2026-12-30T21:39:57.2131800Z Traceback (most recent call last):
+2026-12-30T21:39:57.2133257Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:57.2133878Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:57.2134112Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:57.2134405Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:57.2134750Z Call stack:
+2026-12-30T21:39:57.2583902Z Call stack:
+2026-12-30T21:39:57.2587599Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:57.2588364Z     self._bootstrap_inner()
+2026-12-30T21:39:57.2589385Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:57.2590129Z     self.run()
+2026-12-30T21:39:57.2590753Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 995, in run
+2026-12-30T21:39:57.2591273Z     self._target(*self._args, **self._kwargs)
+2026-12-30T21:39:57.2591679Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/uvicorn/server.py", line 86, in run
+2026-12-30T21:39:57.2592179Z     return asyncio_run(self.serve(sockets=sockets), loop_factory=self.config.get_loop_factory())
+2026-12-30T21:39:57.2593122Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 196, in run
+2026-12-30T21:39:57.2593826Z     return runner.run(main)
+2026-12-30T21:39:57.2594498Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/runners.py", line 119, in run
+2026-12-30T21:39:57.2595069Z     return self._loop.run_until_complete(task)
+2026-12-30T21:39:57.2595738Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py", line 712, in run_until_complete
+2026-12-30T21:39:57.2596604Z     self.run_forever()
+2026-12-30T21:39:57.2597038Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py", line 683, in run_forever
+2026-12-30T21:39:57.2597484Z     self._run_once()
+2026-12-30T21:39:57.2597905Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/base_events.py", line 2060, in _run_once
+2026-12-30T21:39:57.2598345Z     handle._run()
+2026-12-30T21:39:57.2598738Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/asyncio/events.py", line 89, in _run
+2026-12-30T21:39:57.2599184Z     self._context.run(self._callback, *self._args)
+2026-12-30T21:39:57.2599682Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/uvicorn/protocols/http/h11_impl.py", line 415, in run_asgi
+2026-12-30T21:39:57.2600391Z     result = await app(  # type: ignore[func-returns-value]
+2026-12-30T21:39:57.2601175Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/uvicorn/middleware/proxy_headers.py", line 63, in __call__
+2026-12-30T21:39:57.2601890Z     return await self.app(scope, receive, send)
+2026-12-30T21:39:57.2602569Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/fastapi/applications.py", line 1222, in __call__
+2026-12-30T21:39:57.2603234Z     await super().__call__(scope, receive, send)
+2026-12-30T21:39:57.2603901Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/starlette/applications.py", line 96, in __call__
+2026-12-30T21:39:57.2604619Z     await self.middleware_stack(scope, receive, send)
+2026-12-30T21:39:57.2605408Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/starlette/middleware/errors.py", line 164, in __call__
+2026-12-30T21:39:57.2606110Z     await self.app(scope, receive, _send)
+2026-12-30T21:39:57.2606881Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/fastapi/telemetry/_asgi.py", line 164, in __call__
+2026-12-30T21:39:57.2607531Z     await self.app(scope, receive, send)
+2026-12-30T21:39:57.2608174Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/fastapi/_body_limit.py", line 80, in __call__
+2026-12-30T21:39:57.2608818Z     await self.app(scope, receive, send)
+2026-12-30T21:39:57.2609365Z   File "/home/runner/work/crm/crm/apps/api/src/revenueos_api/app.py", line 301, in __call__
+2026-12-30T21:39:57.2609972Z     access_log.info("request", extra=record)
+2026-12-30T21:39:57.2610305Z Message: 'request'
+2026-12-30T21:39:57.2610540Z Arguments: ()
+2026-12-30T21:39:57.2936015Z Traceback (most recent call last):
+2026-12-30T21:39:57.2937135Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:57.2938303Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:57.2938648Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:57.2938987Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:57.2939317Z Call stack:
+2026-12-30T21:39:58.4065314Z Call stack:
+2026-12-30T21:39:58.4707784Z Traceback (most recent call last):
+2026-12-30T21:39:58.4708552Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:58.4709304Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:58.4709618Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:58.4709942Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:58.4710262Z Call stack:
+2026-12-30T21:39:58.5624175Z Traceback (most recent call last):
+2026-12-30T21:39:58.5625194Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:58.5625836Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:58.5626096Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:58.5626861Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:58.5627081Z Call stack:
+2026-12-30T21:39:58.5629364Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:39:58.5629838Z     self._bootstrap_inner()
+2026-12-30T21:39:58.5630401Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+2026-12-30T21:39:58.5630865Z     self.run()
+2026-12-30T21:39:58.5631245Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 995, in run
+2026-12-30T21:39:58.5631666Z     self._target(*self._args, **self._kwargs)
+2026-12-30T21:39:58.5632069Z   File "/home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/uvicorn/server.py", line 86, in run
+2026-12-30T21:39:58.5632656Z     return asyncio_run(self.serve(sockets=sockets), loop_factory=self.config.get_loop_factory())
+2026-12-30T21:39:58.7376612Z Traceback (most recent call last):
+2026-12-30T21:39:58.7377552Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:58.7378303Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:58.7378528Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:58.7378749Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:58.7378965Z Call stack:
+2026-12-30T21:39:58.9100712Z Traceback (most recent call last):
+2026-12-30T21:39:58.9101696Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:58.9102203Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:58.9102430Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:58.9102651Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:58.9102863Z Call stack:
+2026-12-30T21:39:59.5585160Z Traceback (most recent call last):
+2026-12-30T21:39:59.5592317Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:39:59.5593067Z     stream.write(msg + self.terminator)
+2026-12-30T21:39:59.5593405Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:39:59.5593735Z ValueError: I/O operation on closed file.
+2026-12-30T21:39:59.8026031Z Call stack:
+2026-12-30T21:40:00.0436838Z Traceback (most recent call last):
+2026-12-30T21:40:00.0437916Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:40:00.0438689Z     stream.write(msg + self.terminator)
+2026-12-30T21:40:00.0439025Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:40:00.0439360Z ValueError: I/O operation on closed file.
+2026-12-30T21:40:00.0439692Z Call stack:
+2026-12-30T21:40:00.3018925Z Traceback (most recent call last):
+2026-12-30T21:40:00.5539005Z Traceback (most recent call last):
+2026-12-30T21:40:00.5539950Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:40:00.5540699Z     stream.write(msg + self.terminator)
+2026-12-30T21:40:00.5541015Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:40:00.5541332Z ValueError: I/O operation on closed file.
+2026-12-30T21:40:00.5541654Z Call stack:
+2026-12-30T21:40:00.8020144Z Traceback (most recent call last):
+2026-12-30T21:40:00.8021146Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:40:00.8021918Z     stream.write(msg + self.terminator)
+2026-12-30T21:40:00.8022257Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:40:00.8022600Z ValueError: I/O operation on closed file.
+2026-12-30T21:40:00.8022939Z Call stack:
+2026-12-30T21:40:01.0453620Z Traceback (most recent call last):
+2026-12-30T21:40:01.0455192Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:40:01.0456099Z     stream.write(msg + self.terminator)
+2026-12-30T21:40:01.0456331Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:40:01.0456787Z ValueError: I/O operation on closed file.
+2026-12-30T21:40:01.0457002Z Call stack:
+2026-12-30T21:40:01.2854828Z Traceback (most recent call last):
+2026-12-30T21:40:01.2855761Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:40:01.2856697Z     stream.write(msg + self.terminator)
+2026-12-30T21:40:01.2856926Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:40:01.2857158Z ValueError: I/O operation on closed file.
+2026-12-30T21:40:01.2857375Z Call stack:
+2026-12-30T21:40:01.5691606Z Traceback (most recent call last):
+2026-12-30T21:40:01.5692728Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:40:01.5693536Z     stream.write(msg + self.terminator)
+2026-12-30T21:40:01.5693871Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:40:01.5694203Z ValueError: I/O operation on closed file.
+2026-12-30T21:40:01.5694540Z Call stack:
+2026-12-30T21:40:01.7261814Z Traceback (most recent call last):
+2026-12-30T21:40:01.7263019Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:40:01.7263786Z     stream.write(msg + self.terminator)
+2026-12-30T21:40:01.7264011Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:40:01.7264237Z ValueError: I/O operation on closed file.
+2026-12-30T21:40:01.7264458Z Call stack:
+2026-12-30T21:40:01.8641523Z Call stack:
+2026-12-30T21:40:02.0007677Z Traceback (most recent call last):
+2026-12-30T21:40:02.0008858Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:40:02.0009660Z     stream.write(msg + self.terminator)
+2026-12-30T21:40:02.0009992Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:40:02.0010316Z ValueError: I/O operation on closed file.
+2026-12-30T21:40:02.0010632Z Call stack:
+2026-12-30T21:40:02.0013839Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/threading.py", line 1015, in _bootstrap
+2026-12-30T21:40:02.0014570Z     self._bootstrap_inner()
+2026-12-30T21:40:02.7218279Z Traceback (most recent call last):
+2026-12-30T21:40:02.7219331Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:40:02.7226693Z     stream.write(msg + self.terminator)
+2026-12-30T21:40:02.7227076Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:40:02.7227312Z ValueError: I/O operation on closed file.
+2026-12-30T21:40:02.7227534Z Call stack:
+2026-12-30T21:40:02.7940449Z Traceback (most recent call last):
+2026-12-30T21:40:02.7941408Z   File "/home/runner/work/_temp/uv-python-dir/cpython-3.13.14-linux-x86_64-gnu/lib/python3.13/logging/__init__.py", line 1154, in emit
+2026-12-30T21:40:02.7942287Z     stream.write(msg + self.terminator)
+2026-12-30T21:40:02.7942622Z     ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T21:40:02.7942948Z ValueError: I/O operation on closed file.
+2026-12-30T21:40:02.7943275Z Call stack:
+2026-12-30T21:40:04.5517267Z Call stack:
+2026-12-30T21:40:04.6837780Z ........................................................................ [ 61%]
+2026-12-30T21:40:07.9624921Z ........................................................................ [ 67%]
+2026-12-30T21:40:07.9976766Z ........................................................................ [ 72%]
+2026-12-30T21:40:08.0333088Z ........................................................................ [ 78%]
+2026-12-30T21:40:08.0686254Z ........................................................................ [ 83%]
+2026-12-30T21:40:08.1026826Z ........................................................................ [ 89%]
+2026-12-30T21:40:09.2778228Z ........................................................................ [ 95%]
+2026-12-30T21:40:09.6070766Z ..............................................................           [100%]
+2026-12-30T21:40:09.6071339Z =============================== warnings summary ===============================
+2026-12-30T21:40:09.6071847Z .venv/lib/python3.13/site-packages/fastapi/testclient.py:1
+2026-12-30T21:40:09.6073009Z   /home/runner/work/crm/crm/.venv/lib/python3.13/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+2026-12-30T21:40:09.6074035Z     from starlette.testclient import TestClient as TestClient  # noqa
+2026-12-30T21:40:09.6074256Z 
+2026-12-30T21:40:09.6074445Z -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2026-12-30T21:40:09.6074796Z 1286 passed, 1 warning in 50.64s
+2026-12-30T21:40:09.8915199Z make test: passed: contracts persistence api 
+2026-12-30T21:40:09.8958772Z ##[group]Run make audit-superuser STACK=gate
+2026-12-30T21:40:09.8959074Z [36;1mmake audit-superuser STACK=gate[0m
+2026-12-30T21:40:09.8996831Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-30T21:40:09.8997106Z env:
+2026-12-30T21:40:09.8997268Z   UV_VERSION: 0.11.32
+2026-12-30T21:40:09.8997463Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T21:40:09.8997664Z   PY_COLORS: 0
+2026-12-30T21:40:09.8997889Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T21:40:09.8998159Z ##[endgroup]
+2026-12-30T21:40:09.9062892Z command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+2026-12-30T21:40:09.9063838Z docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+2026-12-30T21:40:09.9064814Z test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+2026-12-30T21:40:09.9065748Z test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+2026-12-30T21:40:09.9066589Z test "gate" = gate || { echo "make: audit-superuser needs STACK=gate (connection logging is on only there)" >&2; exit 2; }
+2026-12-30T21:40:09.9067019Z mkdir -p build/test
+2026-12-30T21:40:09.9067449Z infra/local/run-with-env.sh --stack gate compose logs --no-color --no-log-prefix postgres > build/test/postgres-connections.log
+2026-12-30T21:40:09.9068033Z # SR-12: [local] superuser (operator) sessions are counted; outside container init they must fall in a
+2026-12-30T21:40:09.9068609Z # window recorded by `make inspector` (build/test/operator-windows-gate.txt), else the audit fails. SR-22: only windows recorded
+2026-12-30T21:40:09.9069169Z # for THIS container are used; a file recorded for another container is ignored (fail closed).
+2026-12-30T21:40:09.9069617Z audit_cid="$(infra/local/run-with-env.sh --stack gate compose ps -aq postgres)"
+2026-12-30T21:40:09.9069936Z opwin_args=()
+2026-12-30T21:40:09.9070163Z if [[ -f build/test/operator-windows-gate.txt ]]; then
+2026-12-30T21:40:09.9070591Z if [[ -n "$audit_cid" && "$(head -n 1 build/test/operator-windows-gate.txt)" == "# container $audit_cid" ]]; then
+2026-12-30T21:40:09.9071068Z opwin_args=(--operator-windows build/test/operator-windows-gate.txt)
+2026-12-30T21:40:09.9071348Z else
+2026-12-30T21:40:09.9071714Z echo "audit-superuser: build/test/operator-windows-gate.txt was recorded for another container; ignored (fail closed)"
+2026-12-30T21:40:09.9072120Z fi
+2026-12-30T21:40:09.9072274Z fi
+2026-12-30T21:40:09.9072642Z .venv/bin/python -I infra/local/audit_pg_connections.py build/test/postgres-connections.log --operator-app-names psql \
+2026-12-30T21:40:09.9073062Z   "${opwin_args[@]}"
+2026-12-30T21:40:10.2753122Z superuser-use-audit: operator window 's02-step-a' 2026-12-30T21:28:55.613000+00:00 .. 2026-12-30T21:28:56.207000+00:00
+2026-12-30T21:40:10.2753931Z superuser-use-audit: operator window 's03-before' 2026-12-30T21:28:56.314000+00:00 .. 2026-12-30T21:28:57.229000+00:00
+2026-12-30T21:40:10.2754924Z superuser-use-audit: operator window 's04-before' 2026-12-30T21:28:57.335000+00:00 .. 2026-12-30T21:28:58.186000+00:00
+2026-12-30T21:40:10.2755461Z superuser-use-audit: operator window 's02-step-b' 2026-12-30T21:39:15.158000+00:00 .. 2026-12-30T21:39:15.404000+00:00
+2026-12-30T21:40:10.2755997Z superuser-use-audit: operator window 's03-after' 2026-12-30T21:39:15.510000+00:00 .. 2026-12-30T21:39:16.768000+00:00
+2026-12-30T21:40:10.2756764Z superuser-use-audit: operator window 's04-after' 2026-12-30T21:39:16.875000+00:00 .. 2026-12-30T21:39:18.118000+00:00
+2026-12-30T21:40:10.2757353Z superuser-use-audit: 9720 log line(s) parsed, 2496 connection(s) received, 238 revenueos_app TCP session(s), 0 violation(s)
+2026-12-30T21:40:10.2758067Z superuser-use-audit: operator sessions ([local] superuser, Q-61 (ADR-Q2)): 20 (init 4, s02-step-a 8, s02-step-b 2, s03-after 1, s03-before 5); init marker seen
+2026-12-30T21:40:10.2870112Z ##[group]Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+2026-12-30T21:40:10.2870435Z with:
+2026-12-30T21:40:10.2870613Z   name: db-tests-artifacts-database
+2026-12-30T21:40:10.2870829Z   path: build/test/
+2026-12-30T21:40:10.2871003Z   if-no-files-found: warn
+2026-12-30T21:40:10.2871194Z   retention-days: 14
+2026-12-30T21:40:10.2871375Z   compression-level: 6
+2026-12-30T21:40:10.2871548Z   overwrite: false
+2026-12-30T21:40:10.2871728Z   include-hidden-files: false
+2026-12-30T21:40:10.2871921Z   archive: true
+2026-12-30T21:40:10.2872081Z env:
+2026-12-30T21:40:10.2872234Z   UV_VERSION: 0.11.32
+2026-12-30T21:40:10.2872418Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T21:40:10.2872606Z   PY_COLORS: 0
+2026-12-30T21:40:10.2872824Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T21:40:10.2873085Z ##[endgroup]
+2026-12-30T21:40:10.4207509Z With the provided path, there will be 5 files uploaded
+2026-12-30T21:40:10.4208236Z Artifact name is valid!
+2026-12-30T21:40:10.4208665Z Root directory input is valid!
+2026-12-30T21:40:10.7099225Z Uploading artifact: db-tests-artifacts-database.zip
+2026-12-30T21:40:10.7130445Z Beginning upload of artifact content to blob storage
+2026-12-30T21:40:10.8566566Z Uploaded bytes 123765
+2026-12-30T21:40:10.8737470Z Finished uploading artifact content to blob storage!
+2026-12-30T21:40:10.8738065Z SHA256 digest of uploaded artifact is 61224494338b219effc7a2467d321000f2742175bbe96f4d30606858b58ed5e0
+2026-12-30T21:40:10.8738771Z Finalizing artifact upload
+2026-12-30T21:40:11.2133958Z Artifact db-tests-artifacts-database successfully finalized. Artifact ID 18280665688
+2026-12-30T21:40:11.2134962Z Artifact db-tests-artifacts-database has been successfully uploaded! Final size is 123765 bytes. Artifact ID is 18280665688
+2026-12-30T21:40:11.2138459Z Artifact download URL: https://github.com/Ramachandran-007/crm/actions/runs/52843580509/artifacts/18280665688
+2026-12-30T21:40:11.2329204Z Post job cleanup.
+2026-12-30T21:40:11.3274179Z UV_PYTHON_INSTALL_DIR is already set to /home/runner/work/_temp/uv-python-dir
+2026-12-30T21:40:11.3438850Z Post job cleanup.
+2026-12-30T21:40:11.4213668Z [command]/usr/bin/git version
+2026-12-30T21:40:11.4281418Z git version 2.56.1
+2026-12-30T21:40:11.4311712Z Temporarily overriding HOME='/home/runner/work/_temp/0c49ba17-eaa1-4195-8eb5-e40e0b966569' before making global git config changes
+2026-12-30T21:40:11.4313008Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-30T21:40:11.4315919Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/crm/crm
+2026-12-30T21:40:11.4347802Z Removing SSH command configuration
+2026-12-30T21:40:11.4353108Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T21:40:11.4385182Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T21:40:11.4657670Z Removing HTTP extra header
+2026-12-30T21:40:11.4658588Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T21:40:11.4669339Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T21:40:11.4886901Z Removing includeIf entries pointing to credentials config files
+2026-12-30T21:40:11.4897709Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T21:40:11.4934696Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T21:40:11.5306952Z Cleaning up orphan processes

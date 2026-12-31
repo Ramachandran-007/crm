@@ -1,0 +1,56 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: <work>/qa_s04/w4b
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 19 items / 18 deselected / 1 selected
+
+tests/failure_injection/test_s04_kill_old.py F                           [100%]
+
+=================================== FAILURES ===================================
+_______________ test_a_workflow_that_is_terminated_during_a_call _______________
+
+stage = <security._s04_stage.AgentStage object at 0x7f2d2724cec0>
+
+    def test_a_workflow_that_is_terminated_during_a_call(stage) -> None:
+        """N4-27, SR-134: the monitor starts a new workflow, which hears "not yet", waits, and uses the result of the running call."""
+        goal, = stage.goals_of(TA)
+        stage.fleet(RELAY, ACTIVITY)
+        stage.start(WORKFLOW, **{READ_INTERVAL: 5_000})  # by default it asks again when the 150 s of the call are over
+        stage.agent("slow/plan")
+        until(lambda: stage.claimed(goal), 30, "the call is running")
+        stage.temporal.terminate(stage.workflow(goal))
+        stage.db.sql(f"UPDATE goals SET created_at = created_at - interval '10 minutes' WHERE id = '{goal}';")
+        stage.once(MONITOR, **{MONITOR_LIMIT: 1_000})
+>       until(lambda: len(stage.temporal.runs(stage.workflow(goal))) == 2, 20, "the monitor has started it again")
+
+tests/failure_injection/test_s04_kill_old.py:164: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+condition = <function test_a_workflow_that_is_terminated_during_a_call.<locals>.<lambda> at 0x7f2d2613c180>
+timeout = 20, what = 'the monitor has started it again'
+
+    def until(condition: Callable[[], T], timeout: float = 30, what: str = "") -> T:
+        """The first true answer. A condition that never becomes true fails the test; nothing here is skipped."""
+        end = time.monotonic() + timeout
+        while not (answer := condition()):
+>           assert time.monotonic() < end, f"not within {timeout} s: {what or getattr(condition, '__name__', 'condition')}"
+                   ^^^^^^^^^^^^^^^^^^^^^^
+E           AssertionError: not within 20 s: the monitor has started it again
+
+tests/security/_temporal.py:57: AssertionError
+----------------------------- Captured stdout call -----------------------------
+-- before the monitor: open workflows []
+   goal 01a2c903-7512-7921-a2bf-346ee7d3d5c1 planning version 2 age 603672 ms
+   event 01a2c903-7512-7921-a2bf-346ee7d3d5c1 v1 attempts 1 published 2026-12-30 22:12:58.14762+00 claimed until - quarantined - occurred 2026-12-30 22:12:56.742525+00 now 2026-12-30 22:13:00.633663+00
+   event 01a2c903-7512-7921-a2bf-346ee7d3d5c1 v2 attempts 1 published NOT PUBLISHED claimed until 2026-12-30 22:13:58.658039+00 quarantined - occurred 2026-12-30 22:12:58.589018+00 now 2026-12-30 22:13:00.633663+00
+   monitor rc 4 findings {('waiting_too_long', '01a2c903-7c65-7de3-abe6-028b8a6ff2a2'): 1} check_failed 0
+== gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+file: <work>/qa_s04/w4b/tests/gate_exclusions.toml sha256=d8ad0b47b6229f7ebb1648be97064193592f274b2efcd601016395b9cc7c5032
+EXCLUDED: 0
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+=========================== short test summary info ============================
+FAILED tests/failure_injection/test_s04_kill_old.py::test_a_workflow_that_is_terminated_during_a_call
+====================== 1 failed, 18 deselected in 46.05s =======================

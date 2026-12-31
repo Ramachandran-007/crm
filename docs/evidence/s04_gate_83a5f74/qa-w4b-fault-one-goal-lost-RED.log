@@ -1,0 +1,176 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: <work>/qa_s04/w4b
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 36 items / 34 deselected / 2 selected
+
+tests/failure_injection/test_s03_kill.py FF                              [100%]
+
+=================================== FAILURES ===================================
+_____________________ test_w4b_the_server_loses_everything _____________________
+
+stage = <security._s04_stage.AgentStage object at 0x7f84df7357f0>
+
+    @sec(40)
+    def test_w4b_the_server_loses_everything(stage: AgentStage) -> None:
+        """W4b: every open goal gets exactly one workflow from the monitor, and nothing that was done is done again. The relay has delivered every
+        event before the loss; the next test is the other case."""
+        goals = stage.goals_of(TA, TB, TA)
+        stage.fleet(RELAY, WORKFLOW, AGENT)
+        stage.start(ACTIVITY, **SLOW)
+        for goal in goals:
+            _first_step(stage, goal)
+        until(stage.delivered, 20, "every event is delivered")  # the plan is the last one of a goal, so no other event can follow
+        stage.end_all()
+        stage.lose_everything()
+        before = {g: stage.ops(g) for g in goals}
+        assert any(len(done) < len(work()) for done in before.values()), "vacuous: all the work was over before the loss"
+        assert stage.temporal.open_workflows() == {}
+        assert stage.once(MONITOR, rc=CLEAN).records, "default limits: these goals are younger than 5 minutes"
+        assert stage.temporal.open_workflows() == {}
+>       assert _goals_without(_round(stage)) == set(goals), _what_it_saw(stage)
+E       AssertionError: events that are not published (goal, version): [], open workflows: ['goal/5ec02000-0000-4000-8000-00000000000a/01a2c908-53a7-7c28-8899-654f28498c85', 'goal/5ec02000-0000-4000-8000-00000000000b/01a2c908-53d8-7eaf-bc63-0d715bc4de4a']
+E       assert {'01a2c908-53...0d715bc4de4a'} == {'01a2c908-53...a1fe8b5ef0ab'}
+E         
+E         Extra items in the right set:
+E         '01a2c908-53f8-78f5-8106-a1fe8b5ef0ab'
+E         Use -v to get more diff
+
+tests/failure_injection/test_s03_kill.py:154: AssertionError
+----------------------------- Captured stdout call -----------------------------
+-- before the monitor: open workflows []
+   goal 01a2c908-53a7-7c28-8899-654f28498c85 running version 3 age 19018 ms
+   goal 01a2c908-53d8-7eaf-bc63-0d715bc4de4a running version 3 age 18970 ms
+   goal 01a2c908-53f8-78f5-8106-a1fe8b5ef0ab running version 3 age 18938 ms
+   event 01a2c908-53a7-7c28-8899-654f28498c85 v1 attempts 1 published 2026-12-30 22:18:17.362087+00 claimed until - quarantined - occurred 2026-12-30 22:18:15.853545+00 now 2026-12-30 22:18:35.065663+00
+   event 01a2c908-53d8-7eaf-bc63-0d715bc4de4a v1 attempts 1 published 2026-12-30 22:18:17.402871+00 claimed until - quarantined - occurred 2026-12-30 22:18:15.900028+00 now 2026-12-30 22:18:35.065663+00
+   event 01a2c908-53f8-78f5-8106-a1fe8b5ef0ab v1 attempts 1 published 2026-12-30 22:18:17.446628+00 claimed until - quarantined - occurred 2026-12-30 22:18:15.932279+00 now 2026-12-30 22:18:35.065663+00
+   event 01a2c908-53a7-7c28-8899-654f28498c85 v2 attempts 1 published 2026-12-30 22:18:17.67985+00 claimed until - quarantined - occurred 2026-12-30 22:18:17.624572+00 now 2026-12-30 22:18:35.065663+00
+   event 01a2c908-53d8-7eaf-bc63-0d715bc4de4a v2 attempts 1 published 2026-12-30 22:18:17.712275+00 claimed until - quarantined - occurred 2026-12-30 22:18:17.647813+00 now 2026-12-30 22:18:35.065663+00
+   event 01a2c908-53f8-78f5-8106-a1fe8b5ef0ab v2 attempts 1 published 2026-12-30 22:18:17.742937+00 claimed until - quarantined - occurred 2026-12-30 22:18:17.702113+00 now 2026-12-30 22:18:35.065663+00
+   event 01a2c908-53a7-7c28-8899-654f28498c85 v3 attempts 1 published 2026-12-30 22:18:21.557433+00 claimed until - quarantined - occurred 2026-12-30 22:18:19.443202+00 now 2026-12-30 22:18:35.065663+00
+   event 01a2c908-53d8-7eaf-bc63-0d715bc4de4a v3 attempts 1 published 2026-12-30 22:18:23.551836+00 claimed until - quarantined - occurred 2026-12-30 22:18:19.482632+00 now 2026-12-30 22:18:35.065663+00
+   event 01a2c908-53f8-78f5-8106-a1fe8b5ef0ab v3 attempts 1 published 2026-12-30 22:18:28.702814+00 claimed until - quarantined - occurred 2026-12-30 22:18:26.551582+00 now 2026-12-30 22:18:35.065663+00
+   monitor rc 4 findings {('missing_workflow', '01a2c908-53a7-7c28-8899-654f28498c85'): 1, ('missing_workflow', '01a2c908-53d8-7eaf-bc63-0d715bc4de4a'): 1} check_failed 0
+monitor: {('missing_workflow', '01a2c908-53a7-7c28-8899-654f28498c85'): 1, ('missing_workflow', '01a2c908-53d8-7eaf-bc63-0d715bc4de4a'): 1}
+__________ test_w4b_a_goal_with_a_waiting_event_is_left_to_the_relay ___________
+
+stage = <security._s04_stage.AgentStage object at 0x7f84de4d7ed0>
+
+    @sec(40)
+    def test_w4b_a_goal_with_a_waiting_event_is_left_to_the_relay(stage: AgentStage) -> None:
+        """W4b in the worst order: the relay dies before it delivers the last event of one goal, then the server loses everything. The monitor
+        leaves out exactly that goal, however often it runs, because its event still comes, and it reports that event. When the relay is back, that
+        goal has its workflow too: one for every goal, whoever started it, and nothing that was done is done again."""
+        others = stage.goals_of(TA, TB)
+        doomed = stage.start(RELAY, change=DIES_BEFORE_THE_LAST_EVENT.format(others=others))
+        stage.fleet(WORKFLOW, AGENT)
+        stage.start(ACTIVITY, **SLOW)
+        for goal in others:
+            _first_step(stage, goal)
+        until(stage.delivered, 20, "every event of the first two goals is delivered")
+        [late] = stage.goals_of(TA)
+        assert stage.end(doomed).rc == KILLED
+        stage.end_all()
+        stage.lose_everything()
+        before = {g: stage.ops(g) for g in (*others, late)}
+        assert USED[0] in before[late] and len(before[late]) < len(work()), "vacuous: killed at another moment"
+        assert _waiting(stage) == [(late, 3)], _what_it_saw(stage)
+        for without in (set(others), set()):
+            found = _round(stage)
+            assert _goals_without(found) == without, _what_it_saw(stage)
+            assert found["waiting_too_long", stage.event_of(late, 3)] == 1, _what_it_saw(stage)
+        assert set(stage.temporal.open_workflows()) == {stage.workflow(g) for g in others}
+        stage.end_leases()
+        stage.once(RELAY, rc=0)
+        assert stage.delivered(), _what_it_saw(stage)
+>       _goes_on_after_the_loss(stage, before)
+
+tests/failure_injection/test_s03_kill.py:198: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/failure_injection/test_s03_kill.py:237: in _goes_on_after_the_loss
+    stage.once(MONITOR, rc=CLEAN, **{MONITOR_LIMIT: 1000})
+../w4b_plug/w4bdiag.py:32: in once
+    run = o_once(self, name, rc=rc, **extra)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <security._s04_stage.AgentStage object at 0x7f84de4d7ed0>
+name = 'monitor', rc = 0, extra = {'REVENUEOS_MONITOR_TEST_LIMIT_MS': 1000}
+
+    def once(self, name: str, *, rc: int | None = None, **extra: Any) -> Run:
+        run = self.end(self.start(name, "--once", **extra))
+>       assert rc is None or run.rc == rc, (name, run.rc, run.stderr[-300:], [r for r in run.records if r["level"] != "INFO"][-5:])
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: ('monitor', 4, '', [{'ts': '2026-12-30T22:19:16.795+00:00', 'level': 'ERROR', 'logger': 'revenueos_workers.monitor', 'msg': 'finding', 'event': 'finding', 'finding': 'orphan_workflow', 'tenant_id': '5ec02000-0000-4000-8000-00000000000a', 'goal_id': '01a2c908-d275-79ed-aa7f-1b201b283b1e'}])
+
+tests/security/_s03.py:135: AssertionError
+----------------------------- Captured stdout call -----------------------------
+-- before the monitor: open workflows []
+   goal 01a2c908-b2ec-7d9a-8fae-71fb066ef389 running version 3 age 16259 ms
+   goal 01a2c908-b31c-7ea2-8bce-8cab4b80a096 running version 3 age 16210 ms
+   goal 01a2c908-d275-79ed-aa7f-1b201b283b1e running version 3 age 8186 ms
+   event 01a2c908-b2ec-7d9a-8fae-71fb066ef389 v1 attempts 1 published 2026-12-30 22:18:41.686444+00 claimed until - quarantined - occurred 2026-12-30 22:18:40.245439+00 now 2026-12-30 22:18:56.689045+00
+   event 01a2c908-b31c-7ea2-8bce-8cab4b80a096 v1 attempts 1 published 2026-12-30 22:18:41.734626+00 claimed until - quarantined - occurred 2026-12-30 22:18:40.289504+00 now 2026-12-30 22:18:56.689045+00
+   event 01a2c908-b2ec-7d9a-8fae-71fb066ef389 v2 attempts 1 published 2026-12-30 22:18:42.018019+00 claimed until - quarantined - occurred 2026-12-30 22:18:41.909337+00 now 2026-12-30 22:18:56.689045+00
+   event 01a2c908-b31c-7ea2-8bce-8cab4b80a096 v2 attempts 1 published 2026-12-30 22:18:42.039428+00 claimed until - quarantined - occurred 2026-12-30 22:18:41.985754+00 now 2026-12-30 22:18:56.689045+00
+   event 01a2c908-b2ec-7d9a-8fae-71fb066ef389 v3 attempts 1 published 2026-12-30 22:18:45.350353+00 claimed until - quarantined - occurred 2026-12-30 22:18:43.239051+00 now 2026-12-30 22:18:56.689045+00
+   event 01a2c908-b31c-7ea2-8bce-8cab4b80a096 v3 attempts 1 published 2026-12-30 22:18:47.35243+00 claimed until - quarantined - occurred 2026-12-30 22:18:43.288884+00 now 2026-12-30 22:18:56.689045+00
+   event 01a2c908-d275-79ed-aa7f-1b201b283b1e v1 attempts 1 published 2026-12-30 22:18:48.390177+00 claimed until - quarantined - occurred 2026-12-30 22:18:48.319849+00 now 2026-12-30 22:18:56.689045+00
+   event 01a2c908-d275-79ed-aa7f-1b201b283b1e v2 attempts 1 published 2026-12-30 22:18:48.548406+00 claimed until - quarantined - occurred 2026-12-30 22:18:48.481448+00 now 2026-12-30 22:18:56.689045+00
+   event 01a2c908-d275-79ed-aa7f-1b201b283b1e v3 attempts 1 published NOT PUBLISHED claimed until 2026-12-30 22:19:51.919106+00 quarantined - occurred 2026-12-30 22:18:49.83842+00 now 2026-12-30 22:18:56.689045+00
+   monitor rc 4 findings {('waiting_too_long', '01a2c908-d888-7f35-bb29-ec7100db331a'): 1, ('missing_workflow', '01a2c908-b2ec-7d9a-8fae-71fb066ef389'): 1, ('missing_workflow', '01a2c908-b31c-7ea2-8bce-8cab4b80a096'): 1} check_failed 0
+monitor: {('waiting_too_long', '01a2c908-d888-7f35-bb29-ec7100db331a'): 1, ('missing_workflow', '01a2c908-b2ec-7d9a-8fae-71fb066ef389'): 1, ('missing_workflow', '01a2c908-b31c-7ea2-8bce-8cab4b80a096'): 1}
+-- before the monitor: open workflows ['goal/5ec02000-0000-4000-8000-00000000000a/01a2c908-b2ec-7d9a-8fae-71fb066ef389', 'goal/5ec02000-0000-4000-8000-00000000000b/01a2c908-b31c-7ea2-8bce-8cab4b80a096']
+   goal 01a2c908-b2ec-7d9a-8fae-71fb066ef389 running version 3 age 17761 ms
+   goal 01a2c908-b31c-7ea2-8bce-8cab4b80a096 running version 3 age 17713 ms
+   goal 01a2c908-d275-79ed-aa7f-1b201b283b1e running version 3 age 9688 ms
+   event 01a2c908-b2ec-7d9a-8fae-71fb066ef389 v1 attempts 1 published 2026-12-30 22:18:41.686444+00 claimed until - quarantined - occurred 2026-12-30 22:18:40.245439+00 now 2026-12-30 22:18:58.166927+00
+   event 01a2c908-b31c-7ea2-8bce-8cab4b80a096 v1 attempts 1 published 2026-12-30 22:18:41.734626+00 claimed until - quarantined - occurred 2026-12-30 22:18:40.289504+00 now 2026-12-30 22:18:58.166927+00
+   event 01a2c908-b2ec-7d9a-8fae-71fb066ef389 v2 attempts 1 published 2026-12-30 22:18:42.018019+00 claimed until - quarantined - occurred 2026-12-30 22:18:41.909337+00 now 2026-12-30 22:18:58.166927+00
+   event 01a2c908-b31c-7ea2-8bce-8cab4b80a096 v2 attempts 1 published 2026-12-30 22:18:42.039428+00 claimed until - quarantined - occurred 2026-12-30 22:18:41.985754+00 now 2026-12-30 22:18:58.166927+00
+   event 01a2c908-b2ec-7d9a-8fae-71fb066ef389 v3 attempts 1 published 2026-12-30 22:18:45.350353+00 claimed until - quarantined - occurred 2026-12-30 22:18:43.239051+00 now 2026-12-30 22:18:58.166927+00
+   event 01a2c908-b31c-7ea2-8bce-8cab4b80a096 v3 attempts 1 published 2026-12-30 22:18:47.35243+00 claimed until - quarantined - occurred 2026-12-30 22:18:43.288884+00 now 2026-12-30 22:18:58.166927+00
+   event 01a2c908-d275-79ed-aa7f-1b201b283b1e v1 attempts 1 published 2026-12-30 22:18:48.390177+00 claimed until - quarantined - occurred 2026-12-30 22:18:48.319849+00 now 2026-12-30 22:18:58.166927+00
+   event 01a2c908-d275-79ed-aa7f-1b201b283b1e v2 attempts 1 published 2026-12-30 22:18:48.548406+00 claimed until - quarantined - occurred 2026-12-30 22:18:48.481448+00 now 2026-12-30 22:18:58.166927+00
+   event 01a2c908-d275-79ed-aa7f-1b201b283b1e v3 attempts 1 published NOT PUBLISHED claimed until 2026-12-30 22:19:51.919106+00 quarantined - occurred 2026-12-30 22:18:49.83842+00 now 2026-12-30 22:18:58.166927+00
+   monitor rc 4 findings {('waiting_too_long', '01a2c908-d888-7f35-bb29-ec7100db331a'): 1, ('workflow_not_running', '01a2c908-b31c-7ea2-8bce-8cab4b80a096'): 1, ('workflow_not_running', '01a2c908-b2ec-7d9a-8fae-71fb066ef389'): 1} check_failed 0
+monitor: {('waiting_too_long', '01a2c908-d888-7f35-bb29-ec7100db331a'): 1, ('workflow_not_running', '01a2c908-b31c-7ea2-8bce-8cab4b80a096'): 1, ('workflow_not_running', '01a2c908-b2ec-7d9a-8fae-71fb066ef389'): 1}
+-- before the monitor: open workflows ['goal/5ec02000-0000-4000-8000-00000000000a/01a2c908-b2ec-7d9a-8fae-71fb066ef389', 'goal/5ec02000-0000-4000-8000-00000000000a/01a2c908-d275-79ed-aa7f-1b201b283b1e', 'goal/5ec02000-0000-4000-8000-00000000000b/01a2c908-b31c-7ea2-8bce-8cab4b80a096']
+   goal 01a2c908-b2ec-7d9a-8fae-71fb066ef389 running version 3 age 22202 ms
+   goal 01a2c908-b31c-7ea2-8bce-8cab4b80a096 running version 3 age 22154 ms
+   goal 01a2c908-d275-79ed-aa7f-1b201b283b1e running version 3 age 14129 ms
+   event 01a2c908-b2ec-7d9a-8fae-71fb066ef389 v1 attempts 1 published 2026-12-30 22:18:41.686444+00 claimed until - quarantined - occurred 2026-12-30 22:18:40.245439+00 now 2026-12-30 22:19:02.601695+00
+   event 01a2c908-b31c-7ea2-8bce-8cab4b80a096 v1 attempts 1 published 2026-12-30 22:18:41.734626+00 claimed until - quarantined - occurred 2026-12-30 22:18:40.289504+00 now 2026-12-30 22:19:02.601695+00
+   event 01a2c908-b2ec-7d9a-8fae-71fb066ef389 v2 attempts 1 published 2026-12-30 22:18:42.018019+00 claimed until - quarantined - occurred 2026-12-30 22:18:41.909337+00 now 2026-12-30 22:19:02.601695+00
+   event 01a2c908-b31c-7ea2-8bce-8cab4b80a096 v2 attempts 1 published 2026-12-30 22:18:42.039428+00 claimed until - quarantined - occurred 2026-12-30 22:18:41.985754+00 now 2026-12-30 22:19:02.601695+00
+   event 01a2c908-b2ec-7d9a-8fae-71fb066ef389 v3 attempts 1 published 2026-12-30 22:18:45.350353+00 claimed until - quarantined - occurred 2026-12-30 22:18:43.239051+00 now 2026-12-30 22:19:02.601695+00
+   event 01a2c908-b31c-7ea2-8bce-8cab4b80a096 v3 attempts 1 published 2026-12-30 22:18:47.35243+00 claimed until - quarantined - occurred 2026-12-30 22:18:43.288884+00 now 2026-12-30 22:19:02.601695+00
+   event 01a2c908-d275-79ed-aa7f-1b201b283b1e v1 attempts 1 published 2026-12-30 22:18:48.390177+00 claimed until - quarantined - occurred 2026-12-30 22:18:48.319849+00 now 2026-12-30 22:19:02.601695+00
+   event 01a2c908-d275-79ed-aa7f-1b201b283b1e v2 attempts 1 published 2026-12-30 22:18:48.548406+00 claimed until - quarantined - occurred 2026-12-30 22:18:48.481448+00 now 2026-12-30 22:19:02.601695+00
+   event 01a2c908-d275-79ed-aa7f-1b201b283b1e v3 attempts 2 published 2026-12-30 22:19:00.86876+00 claimed until - quarantined - occurred 2026-12-30 22:18:49.83842+00 now 2026-12-30 22:19:02.601695+00
+   monitor rc 4 findings {('orphan_workflow', '01a2c908-d275-79ed-aa7f-1b201b283b1e'): 1, ('workflow_not_running', '01a2c908-b31c-7ea2-8bce-8cab4b80a096'): 1, ('workflow_not_running', '01a2c908-b2ec-7d9a-8fae-71fb066ef389'): 1} check_failed 0
+-- before the monitor: open workflows ['goal/5ec02000-0000-4000-8000-00000000000a/01a2c908-b2ec-7d9a-8fae-71fb066ef389', 'goal/5ec02000-0000-4000-8000-00000000000a/01a2c908-d275-79ed-aa7f-1b201b283b1e', 'goal/5ec02000-0000-4000-8000-00000000000b/01a2c908-b31c-7ea2-8bce-8cab4b80a096']
+   goal 01a2c908-b2ec-7d9a-8fae-71fb066ef389 running version 3 age 35706 ms
+   goal 01a2c908-b31c-7ea2-8bce-8cab4b80a096 running version 3 age 35657 ms
+   goal 01a2c908-d275-79ed-aa7f-1b201b283b1e running version 3 age 27633 ms
+   event 01a2c908-b2ec-7d9a-8fae-71fb066ef389 v1 attempts 1 published 2026-12-30 22:18:41.686444+00 claimed until - quarantined - occurred 2026-12-30 22:18:40.245439+00 now 2026-12-30 22:19:16.116116+00
+   event 01a2c908-b31c-7ea2-8bce-8cab4b80a096 v1 attempts 1 published 2026-12-30 22:18:41.734626+00 claimed until - quarantined - occurred 2026-12-30 22:18:40.289504+00 now 2026-12-30 22:19:16.116116+00
+   event 01a2c908-b2ec-7d9a-8fae-71fb066ef389 v2 attempts 1 published 2026-12-30 22:18:42.018019+00 claimed until - quarantined - occurred 2026-12-30 22:18:41.909337+00 now 2026-12-30 22:19:16.116116+00
+   event 01a2c908-b31c-7ea2-8bce-8cab4b80a096 v2 attempts 1 published 2026-12-30 22:18:42.039428+00 claimed until - quarantined - occurred 2026-12-30 22:18:41.985754+00 now 2026-12-30 22:19:16.116116+00
+   event 01a2c908-b2ec-7d9a-8fae-71fb066ef389 v3 attempts 1 published 2026-12-30 22:18:45.350353+00 claimed until - quarantined - occurred 2026-12-30 22:18:43.239051+00 now 2026-12-30 22:19:16.116116+00
+   event 01a2c908-b31c-7ea2-8bce-8cab4b80a096 v3 attempts 1 published 2026-12-30 22:18:47.35243+00 claimed until - quarantined - occurred 2026-12-30 22:18:43.288884+00 now 2026-12-30 22:19:16.116116+00
+   event 01a2c908-d275-79ed-aa7f-1b201b283b1e v1 attempts 1 published 2026-12-30 22:18:48.390177+00 claimed until - quarantined - occurred 2026-12-30 22:18:48.319849+00 now 2026-12-30 22:19:16.116116+00
+   event 01a2c908-d275-79ed-aa7f-1b201b283b1e v2 attempts 1 published 2026-12-30 22:18:48.548406+00 claimed until - quarantined - occurred 2026-12-30 22:18:48.481448+00 now 2026-12-30 22:19:16.116116+00
+   event 01a2c908-d275-79ed-aa7f-1b201b283b1e v3 attempts 2 published 2026-12-30 22:19:00.86876+00 claimed until - quarantined - occurred 2026-12-30 22:18:49.83842+00 now 2026-12-30 22:19:16.116116+00
+== gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+file: <work>/qa_s04/w4b/tests/gate_exclusions.toml sha256=d8ad0b47b6229f7ebb1648be97064193592f274b2efcd601016395b9cc7c5032
+EXCLUDED: 0
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+=========================== short test summary info ============================
+FAILED tests/failure_injection/test_s03_kill.py::test_w4b_the_server_loses_everything
+FAILED tests/failure_injection/test_s03_kill.py::test_w4b_a_goal_with_a_waiting_event_is_left_to_the_relay
+================= 2 failed, 34 deselected in 82.74s (0:01:22) ==================

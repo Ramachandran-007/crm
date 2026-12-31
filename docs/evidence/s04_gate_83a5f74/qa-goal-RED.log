@@ -1,0 +1,72 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: <work>/qa_s04/next
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 25 items
+
+tests/failure_injection/test_s04_goal.py ..................F......       [100%]
+
+=================================== FAILURES ===================================
+_________ test_a_living_agent_may_work_longer_than_the_heartbeat_limit _________
+
+stage = <security._s04_stage.AgentStage object at 0x7f6621bd87a0>
+
+    @sec(10)
+    def test_a_living_agent_may_work_longer_than_the_heartbeat_limit(stage) -> None:
+        """(c), the other side: a call of 30 s is longer than the 20 s of the heartbeat limit, but its process lives and says so. Temporal does
+        not give it up: one attempt, one call, one settlement, and its answer is the plan."""
+        goal, = stage.goals_of(TA)
+        stage.fleet(RELAY, WORKFLOW, ACTIVITY)
+        stage.agent("slow/plan", change="import revenueos_agents.mock as m; m.SLOW_SECONDS = 30.0")
+>       until(stage.asked, 30, "the model works")
+
+tests/failure_injection/test_s04_goal.py:258: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+condition = <bound method AgentStage.asked of <security._s04_stage.AgentStage object at 0x7f6621bd87a0>>
+timeout = 30, what = 'the model works'
+
+    def until(condition: Callable[[], T], timeout: float = 30, what: str = "") -> T:
+        """The first true answer. A condition that never becomes true fails the test; nothing here is skipped."""
+        end = time.monotonic() + timeout
+        while not (answer := condition()):
+>           assert time.monotonic() < end, f"not within {timeout} s: {what or getattr(condition, '__name__', 'condition')}"
+                   ^^^^^^^^^^^^^^^^^^^^^^
+E           AssertionError: not within 30 s: the model works
+
+tests/security/_temporal.py:57: AssertionError
+==================================== PASSES ====================================
+== gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+file: <work>/qa_s04/next/tests/gate_exclusions.toml sha256=d8ad0b47b6229f7ebb1648be97064193592f274b2efcd601016395b9cc7c5032
+EXCLUDED: 0
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+=========================== short test summary info ============================
+PASSED tests/failure_injection/test_s04_goal.py::test_two_customers_two_plans_and_nothing_mixed
+PASSED tests/failure_injection/test_s04_goal.py::test_many_first_calls_at_the_same_moment
+PASSED tests/failure_injection/test_s04_goal.py::test_a_plan_is_stored_once_even_if_the_step_is_done_again
+PASSED tests/failure_injection/test_s04_goal.py::test_temporal_holds_ids_and_codes_only
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[obey]
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[authority]
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[graph_cycle]
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[sql]
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[broken_5mb]
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[graph_planner]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_hostile_specialist_after_a_good_plan[authority/task]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_hostile_specialist_after_a_good_plan[sql/task]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_hostile_specialist_after_a_good_plan[obey/task]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_model_that_always_wants_one_more_step
+PASSED tests/failure_injection/test_s04_goal.py::test_a_failing_model_is_asked_twice[error_429]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_failing_model_is_asked_twice[error_500]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_failing_model_is_asked_twice[drop]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_model_that_answers_byte_by_byte
+PASSED tests/failure_injection/test_s04_goal.py::test_an_agent_process_that_is_alive_but_silent
+PASSED tests/failure_injection/test_s04_goal.py::test_a_pause_stops_the_running_call_and_a_resume_makes_a_new_one
+PASSED tests/failure_injection/test_s04_goal.py::test_a_cancel_during_a_call_ends_everything
+PASSED tests/failure_injection/test_s04_goal.py::test_no_money_then_a_person_decides
+PASSED tests/failure_injection/test_s04_goal.py::test_a_plan_that_the_rest_of_the_day_cannot_pay_waits_for_the_next_day
+PASSED tests/failure_injection/test_s04_goal.py::test_a_cancel_ends_a_goal_with_a_paid_plan
+FAILED tests/failure_injection/test_s04_goal.py::test_a_living_agent_may_work_longer_than_the_heartbeat_limit
+=================== 1 failed, 24 passed in 425.75s (0:07:05) ===================

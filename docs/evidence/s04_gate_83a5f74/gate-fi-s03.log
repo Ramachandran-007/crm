@@ -1,0 +1,263 @@
+ok: <work>/ad24/final/last-fi, gate stack revenueos-gate, name free
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+test -x tests/.venv/bin/pytest || { echo "make: tests/.venv missing; run 'make bootstrap'" >&2; exit 2; }
+infra/local/gate-fi.sh s03
+
+== gate-fi s03 [17:59:58Z] 0. prerequisites
+commit: 1e0df8d81d991d135c6c08fa1250c387a50b355d
+context: CI= GITHUB_ACTIONS= RUNNER_ENVIRONMENT= REVENUEOS_FI_ALLOW_CI=
+
+== gate-fi s03 [17:59:58Z] 1. fi_stack.sh up (throwaway project revenueos-fi-s03)
+== fi_stack [17:59:58Z] 1. PostgreSQL: project revenueos-fi-s03, 127.0.0.1:25442, named volume revenueos-fi-s03_pgdata
+ Network revenueos-fi-s03_default Creating 
+ Volume revenueos-fi-s03_pgdata Creating 
+ Volume revenueos-fi-s03_pgdata Created 
+ Network revenueos-fi-s03_default Created 
+ Container revenueos-fi-s03-postgres-1 Creating 
+ Container revenueos-fi-s03-postgres-1 Created 
+ Container revenueos-fi-s03-postgres-1 Starting 
+ Container revenueos-fi-s03-postgres-1 Started 
+ Container revenueos-fi-s03-postgres-1 Waiting 
+ Container revenueos-fi-s03-postgres-1 Healthy 
+== fi_stack [18:00:04Z] 2. S02 step A (relay and purge roles), monitor and agent role, migrate (owner role, migration URL only), S02 step B, catalog
+s02-operator: step A done: revenueos_relay and revenueos_purge exist (no table privilege given); next: migrate
+s03-operator: before-migration done: revenueos_monitor exists (no table privilege given); next: migrate
+s04-operator: before-migration done: revenueos_agent exists (no table privilege given); next: migrate
+s02-operator: step B done: revenueos_purge may delete expired goal_requests rows in database revenueos_test
+s03-operator: after-migration done: roles, privileges and policies of database revenueos_test equal the reviewed catalog
+s04-operator: after-migration done: roles, privileges and policies of database revenueos_test equal the reviewed catalog
+== fi_stack [18:00:10Z] 3. seed
+seed: tenant A 019b1a00-5eed-7000-8000-00000000000a active created
+seed: tenant B 019b1a00-5eed-7000-8000-00000000000b active created
+seed: tenant S 019b1a00-5eed-7000-8000-00000000000c suspended created
+seed: tenant R 019b1a00-5eed-7000-8000-00000000000d active created
+seed: wrote <work>/ad24/final/last-fi/build/fi/revenueos-fi-s03/seed.env
+== fi_stack [18:00:10Z] 4. inspector (Q-61 (ADR-Q2) operator step, Unix socket)
+rolname|rolsuper|rolbypassrls|rolcreaterole|rolcreatedb|rolreplication|rolinherit|rolcanlogin|memberships|members|role_settings|readable_tables
+revenueos_qa_inspector|f|t|f|f|f|f|t|0|0|{default_transaction_read_only=on}|17
+(1 row)
+inspector role 'revenueos_qa_inspector' provisioned on database revenueos_test (read-only, BYPASSRLS, no superuser).
+== fi_stack [18:00:11Z] 5. Q-100 (SRQ-3) probe chain (Q-84 (PROBE-01) operator step, Unix socket)
+NOTICE:  role "probe_app" does not exist, skipping
+NOTICE:  role "probe_app_ctl" does not exist, skipping
+NOTICE:  role "probe_app_free" does not exist, skipping
+NOTICE:  role "probe_a" does not exist, skipping
+NOTICE:  role "probe_a_ctl" does not exist, skipping
+NOTICE:  role "probe_b" does not exist, skipping
+NOTICE:  role "probe_b_ctl" does not exist, skipping
+NOTICE:  role "probe_su" does not exist, skipping
+rolname|rolsuper|rolcanlogin|string_agg
+probe_a|f|f|probe_b
+probe_a_ctl|f|f|probe_b_ctl
+probe_app|f|t|probe_a
+probe_app_ctl|f|t|probe_a_ctl
+probe_app_free|f|t|
+probe_b|f|f|probe_su
+probe_b_ctl|f|f|
+probe_su|t|f|
+(8 rows)
+== fi_stack [18:00:11Z] 6. APIs
+== fi_stack [18:00:12Z] api API ready on 127.0.0.1:28103 (pid 3247)
+== fi_stack [18:00:14Z] faulty API ready on 127.0.0.1:28104 (pid 3664, REVENUEOS_FAULT_INJECT=after_goal_insert)
+== fi_stack [18:00:14Z] up: revenueos-fi-s03 ready (state <work>/ad24/final/last-fi/build/fi/revenueos-fi-s03; credentials are throwaway and stay in that mode-600 file)
+
+== gate-fi s03 [18:00:14Z] 2. the modules of part s03, gate mode, on revenueos-fi-s03 only
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: <work>/ad24/final/last-fi
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 101 items
+
+tests/failure_injection/test_s03_activities.py ............              [ 11%]
+tests/failure_injection/test_s03_kill.py ............................... [ 42%]
+....                                                                     [ 46%]
+tests/failure_injection/test_s03_monitor.py ........                     [ 54%]
+tests/failure_injection/test_s03_processes.py ................           [ 70%]
+tests/failure_injection/test_s03_relay.py .............................. [100%]
+
+==================================== PASSES ====================================
+___________ test_w6_a_committed_command_stops_the_next_effect[pause] ___________
+----------------------------- Captured stdout call -----------------------------
+goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 1 [['01a2c825-aef3-7ec8-abe3-f24d15b8301f', 'task:1:1', '1', 'goal_not_active']]
+goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 0 []
+== the work on goal 01a2c825-aef3-7ec8-abe3-f24d15b8301f of 5ec02000-0000-4000-8000-00000000000a now ('running', 5)
+  event 1 goal.created human - - 2026-12-30 18:10:42.552922+00
+  event 2 goal.planning_started system accepted workflow_started 2026-12-30 18:10:45.028115+00
+  event 3 goal.plan_accepted system planning plan_accepted 2026-12-30 18:10:46.245181+00
+  event 4 goal.paused human running operator_request 2026-12-30 18:10:49.474103+00
+  event 5 goal.resumed human paused operator_request 2026-12-30 18:11:00.011696+00
+  run plan 1 410 2026-12-30 18:10:46.130536+00 2026-12-30 18:18:16.130536+00 f
+  run task:1:1 1 410 2026-12-30 18:10:48.346517+00 2026-12-30 18:18:18.346516+00 f
+  run task:1:1 2 410 2026-12-30 18:11:00.774187+00 2026-12-30 18:18:30.774187+00 f
+  run task:1:2 1 410 2026-12-30 18:11:03.089134+00 2026-12-30 18:18:33.089133+00 f
+  run task:2:1 1 410 2026-12-30 18:11:05.330501+00 2026-12-30 18:18:35.330501+00 f
+  run task:2:2 1 410 2026-12-30 18:11:07.588101+00 2026-12-30 18:18:37.588101+00 f
+  call plan 1 agent valid - 2565 274 plan 2026-12-30 18:10:46.171045+00 2026-12-30 18:10:46.181887+00
+  call task:1:1 1 agent valid - 1579 80 tool_request 2026-12-30 18:10:48.393171+00 2026-12-30 18:10:48.406176+00
+  call task:1:1 2 agent valid - 1579 80 tool_request 2026-12-30 18:11:00.820437+00 2026-12-30 18:11:00.83623+00
+  call task:1:2 1 agent valid - 2150 33 finish 2026-12-30 18:11:03.144643+00 2026-12-30 18:11:03.156223+00
+  call task:2:1 1 agent valid - 1429 65 tool_request 2026-12-30 18:11:05.376224+00 2026-12-30 18:11:05.385771+00
+  call task:2:2 1 agent valid - 1629 33 finish 2026-12-30 18:11:07.618739+00 2026-12-30 18:11:07.6296+00
+  settlement plan 1 measured 37 2026-12-30 18:10:46.214028+00
+  settlement task:1:1 1 measured 19 2026-12-30 18:10:48.448121+00
+  settlement task:1:1 2 measured 19 2026-12-30 18:11:00.888325+00
+  settlement task:1:2 1 measured 23 2026-12-30 18:11:03.190318+00
+  settlement task:2:1 1 measured 17 2026-12-30 18:11:05.426368+00
+  settlement task:2:2 1 measured 18 2026-12-30 18:11:07.670691+00
+  decision task:1:1 1 request allow - 2026-12-30 18:10:48.501734+00
+  decision task:1:1 2 request allow - 2026-12-30 18:11:00.952249+00
+  decision task:1:1 2 pre_dispatch allow - 2026-12-30 18:11:03.0104+00
+  decision task:2:1 1 request allow - 2026-12-30 18:11:05.480874+00
+  decision task:2:1 1 pre_dispatch allow - 2026-12-30 18:11:07.514445+00
+  tool task:1:1 2 read_synthetic_accounts 2026-12-30 18:11:03.011662+00
+  tool task:2:1 1 read_goal_summary 2026-12-30 18:11:07.515835+00
+  key planning:1 2026-12-30 18:10:45.028115+00
+  key used:plan:1 2026-12-30 18:10:46.245181+00
+  key plan_accepted:2 2026-12-30 18:10:46.245181+00
+  key used:task:1:2:1 2026-12-30 18:11:03.224691+00
+  key used:task:2:2:1 2026-12-30 18:11:07.697678+00
+goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 1 [['01a2c825-aef3-7ec8-abe3-f24d15b8301f', 'task:1:1', '1', 'goal_not_active']]
+____________ test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated _____________
+----------------------------- Captured stdout call -----------------------------
+lost calls by customer: []
+goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 1 [['01a2c82f-73d9-7edb-bfdf-c024beba8d78', 'task:2:1', '1', 'goal_not_active']]
+== monitor --once (default limits): exit code 0, stdout:
+{"ts":"2026-12-30T18:24:17.115+00:00","level":"INFO","logger":"revenueos_workers.monitor","msg":"monitor started","event":"startup","component":"revenueos-monitor","mode":"once","profile":"test"}
+{"ts":"2026-12-30T18:24:17.300+00:00","level":"INFO","logger":"revenueos_workers.monitor","msg":"round finished","event":"check","count":0,"total":45}
+== monitor --once (limit 1 s): exit code 0, stdout:
+{"ts":"2026-12-30T18:24:18.172+00:00","level":"INFO","logger":"revenueos_workers.monitor","msg":"monitor started","event":"startup","component":"revenueos-monitor","mode":"once","profile":"test"}
+{"ts":"2026-12-30T18:24:18.330+00:00","level":"INFO","logger":"revenueos_workers.monitor","msg":"round finished","event":"check","count":0,"total":45}
+== s02-operator.sh check-events: exit code 0, stdout:
+s02-operator: check-events: 0 finding(s) in database s02_t35 (limit 3600 s, all tenants)
+- generated xml file: <work>/ad24/final/last-fi/build/gate-fi/s03/fi-junit.xml -
+== gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+file: <work>/ad24/final/last-fi/tests/gate_exclusions.toml sha256=d8ad0b47b6229f7ebb1648be97064193592f274b2efcd601016395b9cc7c5032
+EXCLUDED: 0
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+=========================== short test summary info ============================
+PASSED tests/failure_injection/test_s03_activities.py::test_a_refused_operation_leaves_no_key
+PASSED tests/failure_injection/test_s03_activities.py::test_the_key_is_what_makes_a_second_run_harmless
+PASSED tests/failure_injection/test_s03_activities.py::test_no_activity_crosses_tenants
+PASSED tests/failure_injection/test_s03_activities.py::test_a_workflow_id_that_does_not_match_does_nothing
+PASSED tests/failure_injection/test_s03_activities.py::test_a_suspended_tenants_goals_do_nothing
+PASSED tests/failure_injection/test_s03_activities.py::test_a_suspension_before_the_transaction_stops_the_effect
+PASSED tests/failure_injection/test_s03_activities.py::test_effects_only_from_their_own_state
+PASSED tests/failure_injection/test_s03_activities.py::test_only_an_open_goal_fails_and_only_by_its_deadline
+PASSED tests/failure_injection/test_s03_activities.py::test_a_goal_paused_before_its_plan_is_planned_after_the_resume
+PASSED tests/failure_injection/test_s03_activities.py::test_seconds_left_is_rounded_up_on_database_time
+PASSED tests/failure_injection/test_s03_activities.py::test_the_worker_hosts_clock_decides_nothing
+PASSED tests/failure_injection/test_s03_activities.py::test_the_two_mutations_of_the_deadline_rule
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[start_planning-before_transaction]
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[start_planning-before_commit]
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[start_planning-after_commit]
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[use_run-before_transaction]
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[use_run-before_commit]
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[use_run-after_commit]
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[fail_goal-before_transaction]
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[fail_goal-before_commit]
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[fail_goal-after_commit]
+PASSED tests/failure_injection/test_s03_kill.py::test_w2_a_new_workflow_worker_repeats_no_step
+PASSED tests/failure_injection/test_s03_kill.py::test_w4_the_server_comes_back_with_its_data
+PASSED tests/failure_injection/test_s03_kill.py::test_w4b_the_server_loses_everything
+PASSED tests/failure_injection/test_s03_kill.py::test_w12_the_monitor_dies_between_describe_and_start
+PASSED tests/failure_injection/test_s03_kill.py::test_w5_relay_killed_between_the_parts[relay_kill_after_signal-0-2]
+PASSED tests/failure_injection/test_s03_kill.py::test_w5_relay_killed_between_the_parts[consumer_kill_before_commit-0-2]
+PASSED tests/failure_injection/test_s03_kill.py::test_w5_relay_killed_between_the_parts[relay_kill_after_deliver-1-1]
+PASSED tests/failure_injection/test_s03_kill.py::test_w6_a_committed_command_stops_the_next_effect[pause]
+PASSED tests/failure_injection/test_s03_kill.py::test_w6_a_committed_command_stops_the_next_effect[cancel]
+PASSED tests/failure_injection/test_s03_kill.py::test_a_late_attempt_finds_it_done[start_planning]
+PASSED tests/failure_injection/test_s03_kill.py::test_a_late_attempt_finds_it_done[use_run]
+PASSED tests/failure_injection/test_s03_kill.py::test_a_goal_that_s03_has_begun_goes_on_after_the_upgrade[idle]
+PASSED tests/failure_injection/test_s03_kill.py::test_a_goal_that_s03_has_begun_goes_on_after_the_upgrade[in-a-step]
+PASSED tests/failure_injection/test_s03_kill.py::test_a_goal_that_s03_has_begun_goes_on_after_the_upgrade[paused]
+PASSED tests/failure_injection/test_s03_kill.py::test_a_reset_repeats_no_effect
+PASSED tests/failure_injection/test_s03_kill.py::test_an_outside_stop_loses_no_goal[cancel]
+PASSED tests/failure_injection/test_s03_kill.py::test_an_outside_stop_loses_no_goal[terminate]
+PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_quarantines_nothing[frozen]
+PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_quarantines_nothing[killed]
+PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_quarantines_nothing[database]
+PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_while_a_worker_starts[activity-worker-frozen-40]
+PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_while_a_worker_starts[workflow-worker-killed-20]
+PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_while_a_worker_starts[agent-worker-frozen-40]
+PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_while_a_worker_starts[agent-worker-killed-20]
+PASSED tests/failure_injection/test_s03_kill.py::test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated
+PASSED tests/failure_injection/test_s03_kill.py::test_w10_technical_trouble_never_fails_a_goal
+PASSED tests/failure_injection/test_s03_monitor.py::test_the_monitor_holds_its_own_string_only
+PASSED tests/failure_injection/test_s03_monitor.py::test_a_goal_with_a_quarantined_event_is_not_started
+PASSED tests/failure_injection/test_s03_monitor.py::test_every_finding_once_and_only_reads_and_starts
+PASSED tests/failure_injection/test_s03_monitor.py::test_exit_codes
+PASSED tests/failure_injection/test_s03_monitor.py::test_a_foreign_workflow_under_a_goals_id[type]
+PASSED tests/failure_injection/test_s03_monitor.py::test_a_foreign_workflow_under_a_goals_id[queue]
+PASSED tests/failure_injection/test_s03_monitor.py::test_a_workflow_that_stands_still_is_reported
+PASSED tests/failure_injection/test_s03_monitor.py::test_an_input_that_cannot_be_decoded_is_reported
+PASSED tests/failure_injection/test_s03_processes.py::test_the_content_of_a_signal_is_not_used
+PASSED tests/failure_injection/test_s03_processes.py::test_a_suspended_tenant_with_a_passed_deadline_makes_no_loop
+PASSED tests/failure_injection/test_s03_processes.py::test_queries_change_nothing_and_there_is_no_update
+PASSED tests/failure_injection/test_s03_processes.py::test_nothing_in_temporal_carries_authority
+PASSED tests/failure_injection/test_s03_processes.py::test_only_a_loopback_temporal_and_a_local_profile[relay]
+PASSED tests/failure_injection/test_s03_processes.py::test_only_a_loopback_temporal_and_a_local_profile[workflow-worker]
+PASSED tests/failure_injection/test_s03_processes.py::test_only_a_loopback_temporal_and_a_local_profile[activity-worker]
+PASSED tests/failure_injection/test_s03_processes.py::test_only_a_loopback_temporal_and_a_local_profile[monitor]
+PASSED tests/failure_injection/test_s03_processes.py::test_every_process_holds_only_its_own_strings[relay]
+PASSED tests/failure_injection/test_s03_processes.py::test_every_process_holds_only_its_own_strings[workflow-worker]
+PASSED tests/failure_injection/test_s03_processes.py::test_every_process_holds_only_its_own_strings[activity-worker]
+PASSED tests/failure_injection/test_s03_processes.py::test_every_process_holds_only_its_own_strings[monitor]
+PASSED tests/failure_injection/test_s03_processes.py::test_no_content_reaches_a_history_or_a_log
+PASSED tests/failure_injection/test_s03_processes.py::test_the_server_never_learns_the_name_of_this_computer
+PASSED tests/failure_injection/test_s03_processes.py::test_only_the_grpc_port_is_published
+PASSED tests/failure_injection/test_s03_processes.py::test_connections_of_the_five_processes
+PASSED tests/failure_injection/test_s03_relay.py::test_exactly_the_live_consumer[two]
+PASSED tests/failure_injection/test_s03_relay.py::test_exactly_the_live_consumer[live-and-retired]
+PASSED tests/failure_injection/test_s03_relay.py::test_exactly_the_live_consumer[only-the-retired]
+PASSED tests/failure_injection/test_s03_relay.py::test_exactly_the_live_consumer[unknown]
+PASSED tests/failure_injection/test_s03_relay.py::test_only_the_live_and_the_retired_consumer_count_for_the_version_before
+PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[UNAVAILABLE]
+PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[DEADLINE_EXCEEDED]
+PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[CANCELLED]
+PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[RESOURCE_EXHAUSTED]
+PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[hang]
+PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[cut-during-the-call]
+PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[no-connection]
+PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[INVALID_ARGUMENT]
+PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[FAILED_PRECONDITION]
+PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[NOT_FOUND]
+PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[PERMISSION_DENIED]
+PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[UNKNOWN-from-the-server]
+PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[exception-before-the-call]
+PASSED tests/failure_injection/test_s03_relay.py::test_already_started_is_success
+PASSED tests/failure_injection/test_s03_relay.py::test_the_sorting_is_what_serves_the_others
+PASSED tests/failure_injection/test_s03_relay.py::test_the_database_lost_during_a_delivery_costs_one_attempt
+PASSED tests/failure_injection/test_s03_relay.py::test_the_pause_grows_to_60_s_and_no_further
+PASSED tests/failure_injection/test_s03_relay.py::test_no_transaction_is_open_during_the_call
+PASSED tests/failure_injection/test_s03_relay.py::test_the_hard_limit_ends_the_call_after_4_s
+PASSED tests/failure_injection/test_s03_relay.py::test_twenty_refusals_do_not_quarantine_and_four_crashes_do
+PASSED tests/failure_injection/test_s03_relay.py::test_refusals_and_crashes_in_turn
+PASSED tests/failure_injection/test_s03_relay.py::test_plain_fail_would_quarantine_a_refused_event
+PASSED tests/failure_injection/test_s03_relay.py::test_a_flooded_workflow_harms_only_itself
+PASSED tests/failure_injection/test_s03_relay.py::test_a_thousand_signals_lose_no_state
+PASSED tests/failure_injection/test_s03_relay.py::test_an_event_after_the_end_of_its_workflow
+======================= 101 passed in 2624.26s (0:43:44) =======================
+gate-fi: suite exit status 0
+
+== gate-fi s03 [18:43:59Z] 3. result check (0 failed / errors / skipped / excluded; every module of the part with its pinned count)
+check-gate-report [fi s03]: OK: 101 passed, 0 failed, 0 errors, 0 skipped, 0 excluded; floor: 101 >= 101 passed, 5 modules each with its pinned count
+
+== gate-fi s03 [18:44:00Z] 4. fi_stack.sh down (always)
+== fi_stack [18:44:03Z] probe-role teardown: probe_roles_remaining=0
+ Container revenueos-fi-s03-postgres-1 Stopping 
+ Container revenueos-fi-s03-postgres-1 Stopped 
+ Container revenueos-fi-s03-postgres-1 Removing 
+ Container revenueos-fi-s03-postgres-1 Removed 
+ Network revenueos-fi-s03_default Removing 
+ Network revenueos-fi-s03_default Removed 
+s02_scratch: down revenueos-fi-s03-s02 containers=0 volumes=0
+s02_scratch: down revenueos-fi-s03-s02-w10 containers=0 volumes=0
+== fi_stack [18:44:04Z] down: revenueos-fi-s03 removed (containers=0, volume revenueos-fi-s03_pgdata present=0)
+
+== gate-fi s03 [18:44:04Z] RESULT: PASS
+ok: <work>/ad24/final/last-fi, gate stack revenueos-gate, name free

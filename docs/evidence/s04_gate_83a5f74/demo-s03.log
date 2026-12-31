@@ -1,0 +1,206 @@
+ok: <work>/ad24/final/last-gates, gate stack revenueos-gate, name free
+Revenue OS - S03 demo: goals are worked on by themselves, also after a crash, an outage, a pause or a passed deadline
+Made-up customers only, on a throwaway stack of its own (revenueos-demo-s03, 127.0.0.1, data in memory):
+PostgreSQL on port 23008 and the workflow service Temporal on port 22371.
+Your local database is not touched. Nothing is sent to anyone. No AI provider is asked: the model is a mock.
+It takes 2 to 4 minutes.
+
+Setup (details in build/demo-s03/setup.log)
+  [ok] blank PostgreSQL started (first run downloads the image)
+  [ok] blank Temporal started (first run downloads the image)
+  [ok] relay and purge roles created (operator step, before the migration)
+  [ok] monitor role created (operator step, before the migration)
+  [ok] agent role created (operator step, before the migration)
+  [ok] schema migrated from blank (owner role)
+  [ok] purge role may delete expired keys (operator step, after the migration)
+  [ok] roles and privileges equal the reviewed catalog (S03 operator step, after the migration)
+  [ok] roles and privileges equal the reviewed catalog (S04 operator step, after the migration)
+  [ok] synthetic tenants seeded
+  [ok] read-only inspector role provisioned (used to count the rows)
+  [ok] API started on http://127.0.0.1:23432 (app role only)
+
+Step 1  A goal is worked on by itself
+  Shown:   somebody creates a goal, and the programs in the background do the rest.
+  Matters: nobody has to start or watch the work.
+  1.1  did:      create goal 1
+       expected: yes (HTTP 202), the goal is now "accepted"
+       actual:   yes (HTTP 202), the goal is now "accepted"
+       result:   PASS
+  1.2  did:      wait, and do nothing
+       expected: "running", saved: plan, lookup 1, task 1, lookup 2, task 2
+       actual:   "running", saved: plan, lookup 1, task 1, lookup 2, task 2
+       note:     a mock model makes the plan: two tasks, and each looks something up in made-up data and then ends
+       result:   PASS
+  1.3  did:      read its event list, the history that everybody can look up later
+       expected: goal.created, goal.planning_started, goal.plan_accepted
+       actual:   goal.created, goal.planning_started, goal.plan_accepted
+       result:   PASS
+
+Step 2  The program that does the work is killed in the middle
+  Shown:   it dies right after lookup 1 was saved, before it could say so. A new one goes on where it stopped.
+  Matters: a crash loses nothing, and nothing is done twice.
+  2.1  did:      create goal 2; its worker is killed after it saved lookup 1
+       expected: the worker was killed; goal 2 is "running", saved: plan, lookup 1
+       actual:   the worker was killed; goal 2 is "running", saved: plan, lookup 1
+       result:   PASS
+  2.2  did:      wait 3 seconds: without a worker the goal stands still, and nothing is lost
+       expected: "running", saved: plan, lookup 1
+       actual:   "running", saved: plan, lookup 1
+       result:   PASS
+       (now a new worker starts; the workflow service first waits until 10 seconds have passed without an answer)
+  2.3  did:      start a new worker: the rest follows by itself
+       expected: "running", saved: plan, lookup 1, task 1, lookup 2, task 2
+       actual:   "running", saved: plan, lookup 1, task 1, lookup 2, task 2
+       result:   PASS
+  2.4  did:      count how often lookup 1 was started, and how often it is saved
+       expected: lookup 1 was started 2 times and is saved 1 time
+       actual:   lookup 1 was started 2 times and is saved 1 time
+       note:     the second time the worker saw in the database that lookup 1 was done, and left it alone
+       result:   PASS
+  2.5  did:      count everything else of goal 2
+       expected: "planning started" events: 1
+                 "plan accepted" events: 1
+                 workflows: 1
+       actual:   "planning started" events: 1
+                 "plan accepted" events: 1
+                 workflows: 1
+       result:   PASS
+
+Step 3  The workflow service goes away and comes back
+  Shown:   while it is away, a new goal is accepted and waits. When it is back, the work is done.
+  Matters: an outage loses no goal, nobody has to start anything again, and nothing is done twice.
+  Please note: the demo freezes its own throwaway copy of the service (Temporal), so that it answers nobody.
+  3.1  did:      freeze the workflow service, and create goal 3
+       expected: yes (HTTP 202), the goal is now "accepted"
+       actual:   yes (HTTP 202), the goal is now "accepted"
+       result:   PASS
+  3.2  did:      wait 5 seconds: nothing can begin, and the goal is safe in the database
+       expected: "accepted", saved: nothing
+       actual:   "accepted", saved: nothing
+       result:   PASS
+  3.3  did:      let the service go on: the work begins by itself
+       expected: "running", saved: plan, lookup 1, task 1, lookup 2, task 2
+       actual:   "running", saved: plan, lookup 1, task 1, lookup 2, task 2
+       result:   PASS
+  3.4  did:      count what goal 3 has
+       expected: its events: goal.created, goal.planning_started, goal.plan_accepted
+                 workflows: 1
+       actual:   its events: goal.created, goal.planning_started, goal.plan_accepted
+                 workflows: 1
+       result:   PASS
+
+Step 4  A goal is paused in the middle of its work
+  Shown:   after the pause nothing more is saved. After the resume only the missing work follows.
+  Matters: you can stop the work at any moment, and later go on without starting again.
+  4.1  did:      create goal 4 (its lookups are slow, 2 seconds each) and pause it while lookup 1 is running
+       expected: yes (HTTP 200), the goal is now "paused"
+       actual:   yes (HTTP 200), the goal is now "paused"
+       result:   PASS
+  4.2  did:      look at once: the lookup that was running was allowed to end
+       expected: "paused", saved: plan, lookup 1
+       actual:   "paused", saved: plan, lookup 1
+       result:   PASS
+  4.3  did:      wait 4 seconds, twice as long as a lookup takes: nothing was added
+       expected: "paused", saved: plan, lookup 1
+       actual:   "paused", saved: plan, lookup 1
+       result:   PASS
+  4.4  did:      resume goal 4
+       expected: yes (HTTP 200), the goal is now "running"
+       actual:   yes (HTTP 200), the goal is now "running"
+       result:   PASS
+  4.5  did:      wait: only the missing work follows, and lookup 1 is not done again
+       expected: "running", saved: plan, lookup 1, task 1, lookup 2, task 2
+       actual:   "running", saved: plan, lookup 1, task 1, lookup 2, task 2
+       result:   PASS
+  4.6  did:      read its event list
+       expected: goal.created, goal.planning_started, goal.plan_accepted, goal.paused, goal.resumed
+       actual:   goal.created, goal.planning_started, goal.plan_accepted, goal.paused, goal.resumed
+       result:   PASS
+
+Step 5  A goal is paused before its work has begun
+  Shown:   it waits, although all programs are running. After the resume it starts from the beginning.
+  Matters: a pause holds from the first moment, and it is never a dead end.
+  5.1  did:      create goal 5 and pause it before a worker can take it
+       expected: yes (HTTP 200), the goal is now "paused"
+       actual:   yes (HTTP 200), the goal is now "paused"
+       result:   PASS
+  5.2  did:      start the worker, and wait 3 seconds longer than it needs: nothing begins
+       expected: the work was about to begin and saw: paused
+                 "paused", saved: nothing
+       actual:   the work was about to begin and saw: paused
+                 "paused", saved: nothing
+       result:   PASS
+  5.3  did:      resume goal 5
+       expected: yes (HTTP 200), the goal is now "accepted"
+       actual:   yes (HTTP 200), the goal is now "accepted"
+       note:     it goes back to the status it had when it was paused (D-55)
+       result:   PASS
+  5.4  did:      wait: now the work is done
+       expected: "running", saved: plan, lookup 1, task 1, lookup 2, task 2
+       actual:   "running", saved: plan, lookup 1, task 1, lookup 2, task 2
+       result:   PASS
+  5.5  did:      read its event list
+       expected: goal.created, goal.paused, goal.resumed, goal.planning_started, goal.plan_accepted
+       actual:   goal.created, goal.paused, goal.resumed, goal.planning_started, goal.plan_accepted
+       result:   PASS
+
+Step 6  The deadline of a goal passes
+  Shown:   the goal is marked as failed by itself, with the reason.
+  Matters: a late goal is not forgotten, and you can see why it ended.
+  Please note: the API accepts no deadline under 5 minutes. To save you the wait, the demo itself moves the deadline of
+  goal 6 in its own throwaway database, to 20 seconds from now. Everything after that is the real program.
+  6.1  did:      create goal 6, move its deadline while it is at work, and wait until it has passed
+       expected: "failed", saved: plan, lookup 1, task 1, lookup 2, task 2
+       actual:   "failed", saved: plan, lookup 1, task 1, lookup 2, task 2
+       result:   PASS
+  6.2  did:      read its event list
+       expected: goal.created, goal.planning_started, goal.plan_accepted, goal.failed
+       actual:   goal.created, goal.planning_started, goal.plan_accepted, goal.failed
+       result:   PASS
+  6.3  did:      read the reason
+       expected: deadline_passed
+       actual:   deadline_passed
+       result:   PASS
+
+Step 7  The final count
+  Shown:   all six goals together, and what the monitor says about them.
+  Matters: the monitor is the program that looks for goals that were forgotten or stand still. It should find none.
+  7.1  did:      count the goals by status
+       expected: running: 5, failed: 1, completed: 0, others: 0
+       actual:   running: 5, failed: 1, completed: 0, others: 0
+       note:     no goal shows "completed" yet (D-57): a goal stays in "running" after its last task, until a person or the deadline ends it
+       result:   PASS
+  7.2  did:      count the events of all goals
+       expected: events: 23, delivered exactly once: 23
+       actual:   events: 23, delivered exactly once: 23
+       result:   PASS
+  7.3  did:      count the workflows; each goal has one of its own
+       expected: workflows: 6, goals with exactly one: 6
+       actual:   workflows: 6, goals with exactly one: 6
+       result:   PASS
+  7.4  did:      ask the monitor
+       expected: findings now: 0, exit code 0; findings or failed checks since the start of the demo: 0
+       actual:   findings now: 0, exit code 0; findings or failed checks since the start of the demo: 0
+       result:   PASS
+  7.5  did:      ask the five programs to stop
+       expected: all five stopped normally
+       actual:   all five stopped normally
+       result:   PASS
+
+Checks: 31 as expected, 0 different from expected.
+
+Safety checks after the demo steps
+  did:      run the operator check for stuck events (s02-operator.sh check-events, all tenants)
+  expected: 0 finding(s), exit code 0
+  actual:   0 finding(s), exit code 0
+  result:   PASS
+
+  [ok] superuser audit: no superuser session over the network, and none in the container outside the operator steps
+
+Clean-up: all programs stopped, throwaway stack revenueos-demo-s03 removed (its data was in memory only). Nothing of this demo is left running.
+DEMO RESULT: PASS (every check gave the expected result)
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+infra/local/run-with-env.sh --stack gate compose --profile workflow down
+ok: <work>/ad24/final/last-gates, gate stack revenueos-gate, name free

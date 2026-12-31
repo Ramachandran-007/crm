@@ -1,0 +1,18 @@
+ok: <work>/ad24/final/cand5-light, gate stack revenueos-gate
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+.venv/bin/python -I tests/ci/check_imports.py
+.venv/bin/python -I tests/ci/check_model_sdk.py
+.venv/bin/python -I tests/ci/check_spend_caps.py
+.venv/bin/python -I tests/ci/check_history_files.py --require-base
+.venv/bin/python -I tests/ci/check_compose_ports.py
+.venv/bin/python -I tests/ci/check_ports.py
+import-check: 206 file(s), 1 workflow module(s), 1 workflow class(es), 0 finding(s)
+model-sdk-check: 75 locked package(s), 370 Python file(s), 0 finding(s)
+spend-caps: 3 caps, 104 file(s), 0 finding(s)
+history-files: compared with the base f8027e08796a
+history-files: 17 file(s), 0 finding(s)
+compose-ports: 6 configurations, 3 with a Temporal server, 0 finding(s)
+check-ports: 12 fixed port(s), 445 other file(s), this machine: 32768 to 60999, 0 finding(s)
+ok: <work>/ad24/final/cand5-light, gate stack revenueos-gate

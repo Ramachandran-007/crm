@@ -4105,3 +4105,217 @@ The fourth commit changes seven test files and no product file.
   - QA's `next3_mut.txt` was empty when I first read it; QA's later list names it with 5339aa19…;
   - SR-152 stays low;
   - N1, N2, N4, N5 and N8 are not re-checked (47.4).
+
+## 49. Run 52843580509, the W4b red, the EXIT rows on 97fd4ef, the fifth commit and the verdict (2026-12-30)
+
+### 49.1 Hosted run 52843580509 on 97fd4ef, read whole
+
+I read the run whole under 25.2 and 45.4: event `workflow_dispatch`, branch `claude/loving-feynman-dqvv4d`, head `97fd4ef5d6137f32b1885a44e8992363313ec72d`. **12 of 13 jobs are success. The S03 gate is red.** The job logs are in `scratchpad/hosted5/` (the S03 log is also `hosted4/s03.log`, fcf655c8).
+
+**The red job, S03 gate** (job 163583125324, log fcf655c8):
+- commit 97fd4ef, `RUNNER_ENVIRONMENT=github-hosted`;
+- 101 collected, **1 failed, 100 passed** in 29:31;
+- the failing test is `test_s03_kill.py::test_w4b_the_server_loses_everything`, line 152: the monitor's `missing_workflow` findings name two of the three goals, and `01a2c8e0-caec-7e3c-bd0c-127b8a989fa8` is left out;
+- `check-gate-report` refused it with 5 problems: the failure, the module floor 34 against 35, the total 100 below 101, and the summary line;
+- the probe roles are 0 and the stack was removed. RESULT FAIL.
+
+**The green jobs:**
+
+| Job | Result |
+|---|---|
+| S04 gate (163583125140, log d5301487) | 301 collected, **301 passed** in 34:36. Every module is at its pin: budget 18, call 22, gateway 28, goal 28, kill 19, money 55, monitor 6, plan_cost 36, processes 15, schema 74. Check OK, teardown complete, PASS. The job took 35:26 of its 60 minutes |
+| gate-s01 (5cb6e4ad) | 3639 passed with exactly the 3 exclusions; superuser audit 0 violations; PASS |
+| FI base (36642d29) | 197; PASS |
+| A-07 (a91b758c) | 14; superuser audit 0 violations; PASS |
+| CI rows (00dcc965) | 1804 passed |
+
+**The suites**, each with 0 superuser-audit violations:
+
+| Suite | Passed |
+|---|---|
+| workers | 469 |
+| orchestrator | 473 |
+| database | contracts 2695, persistence 705, api 1286 |
+| agents part | usage 236, policy 258, agents 396; the QA suite in dev mode 2758, with 1483 skipped |
+
+The 1483 skipped is 6 more than on 4d4a557. In dev mode, the new failure-injection tests are collected and skipped, and they run in the gates.
+
+**The rest:** the secret scan, the dependency audit and the digest-pinned job are success.
+
+**What the run gives:**
+- The S04 gate and its new pins are proven on 97fd4ef.
+- The S03 gate is not passed.
+- By SR-147, nothing more goes on top until the cause is known and fixed.
+
+### 49.2 The W4b red: cause and ruling
+
+**Does a real goal stay without a workflow for good? No.** I read `_GOALS` and `_repair` in `monitor.py`, the relay, and its one consumer.
+- While a goal has an event that is unpublished or quarantined, `startable` is false (`monitor.py` lines 119–121). The monitor leaves such a goal to the relay, and checks the condition again as late as possible (D-59).
+- The consumer `workflow_starter` delivers every goal event with signal-with-start (`consumer.py`, from line 140). When the relay delivers the waiting event, it starts the lost workflow itself. After that the event is published, and the next monitor round also sees the goal as startable.
+- An event that cannot be delivered is quarantined after its bounded attempts. The relay reports `event_quarantined`, and the monitor reports the event as held once it passes the waiting limit (`held_events`, line 317).
+- So the goal is started by the relay, or started by the monitor, or reported. It is not lost without a trace.
+
+**Why the test was red.**
+- `_first_step` waits only until the operation `used:plan:1` is stored. The `goal.plan_accepted` event is committed in the same transaction and may still be unpublished.
+- After goals 1 and 2, the loop still waits for the next goal's plan, which gives the relay time to deliver. Nothing waits after the third goal, and `end_all()` kills the relay at once.
+- The goal left out has the highest UUIDv7 of the three, so it is the last one in the loop.
+- **QA's proof by forced order (QA's runs, not mine):** with a relay that holds the last event for 3 s, the old test is red 2 of 2 with the same assertion. Each time, the goal left out is exactly the one whose event waits.
+- The hosted log holds neither the outbox rows nor the report. **For run 52843580509 itself, the cause is therefore the likely one, not a proven one.**
+
+**Ruling: a fault of the test, not of the product. No SR number.**
+- The product does what the design asks.
+- The fifth commit fixes the test and adds the case that forces this order (49.7). If that case ever shows a goal without a workflow after the relay is back, or an event that was published while its goal was left out, SR-153 opens.
+- QA found the same gap in `test_s04_kill.py::test_a_workflow_that_is_terminated_during_a_call`. It is fixed in the same commit.
+
+### 49.3 The EXIT rows on 97fd4ef (test list §7 rule 9)
+
+My own re-run on the committed SHA, without any mutation.
+
+**Setup:**
+- A clean clone of `97fd4ef5d6137f32b1885a44e8992363313ec72d` (`git clone --no-local`, then a checkout at the SHA).
+- `git status` showed only the stack name in `run-with-env.sh`, changed as `take.sh` does it. `infra/local/.env` is a copy of `.env.example`.
+- `make bootstrap`, then my own FI stack `revenueos-fi-exit`.
+
+**Tests:** every test that the evidence map ties to the eleven EXIT rows: 01, 06, 07, 08, 12, 13, 15, 16, 17, SPEND-01 and SPEND-02. `test_s03_kill.py`, `test_s04_goal.py`, `test_s04_kill.py` and `test_s04_plan_cost.py` ran whole.
+
+| Part | Result | Log |
+|---|---|---|
+| Failure injection | 284 collected, **284 passed** in 56:31, 0 skipped. s03_kill 35 (W4b green in this run), s03_schema 2, budget 2, call 6, gateway 27, goal 28, kill 19, money 45, monitor 2, plan_cost 36, processes 9, schema 73 | 41e5d1e5 |
+| The rows' unit, CI and security tests | 575 passed, 2 skipped. `test_rls.py::test_rls_catalog` and `test_s03_schema.py::test_catalog_after_0005_is_exactly_the_reviewed_one` need the API and the inspector | 020f2bc3 |
+| Those two, on the FI stack | **2 passed** | 2f0b3cc5 |
+
+- The logs are in `s03review/exit/`.
+- The stack is down: 0 containers, 0 volumes.
+- This run counts for the new head for every file the fifth commit leaves unchanged. I re-ran `test_s03_kill.py` and `test_s04_kill.py` whole for the new head (49.7).
+
+### 49.4 Correction of 48.7
+
+48.7 counted gate-s01 among the jobs whose files the fourth commit left alone. That was wrong. gate-s01 collects `tests/ci`, and the fourth commit changed `check_gate_report.py` and `test_gate_report.py` there. So gate-s01 counts from the hosted run of a head that holds those files: 3639 on 97fd4ef (49.1). It counts for the fifth head only if the fifth commit leaves `tests/ci` alone, which it does not (the pins). So it counts from that head's run.
+
+### 49.5 S04 files that only their author has read
+
+I compared the 258 files that S04 changed outside `docs/` (git diff 3b026a0..97fd4ef) with the paths and file names in this review. 26 are named nowhere. I have now read the S04 diff of each of these 26, and I have no objection. The ones that matter for security:
+- `tests/ci/check_no_outbound.py`: now also searches `packages/agents`, `policy` and `usage`.
+- `infra/local/gate-s01.sh`, `gate-a07.sh`, `demo-s01.sh` and `demo-s02.sh`: the s04 operator steps, and the inspector scan of the new packages.
+- `packages/contracts/src/revenueos_contracts/jcs.py`: `check_json_depth` with a limit. Its only caller with another limit is `agent_answers.py`, with `MAX_ANSWER_DEPTH`.
+- `event_page.py`: four new goal event types.
+- `packages/contracts/tests/test_agent_answers.py`: 331 lines, read whole.
+- The rest: import tests, `py.typed`, port changes, `export_schemas.py`, and small contract-test changes.
+
+**Limit of this check:** it goes by names. A file named in this review was read by me, but a name alone is not proof that every line of it was read.
+
+### 49.6 The low notes
+
+| Note | Status |
+|---|---|
+| READ COMMITTED (SR-151) | **closed**. `test_s04_call.py::test_every_transaction_is_read_committed` asks both engines inside the product's own transactions. It is green in the hosted S04 job and in my EXIT run |
+| What ends an attempt at 25 s | open, low. It is outside the product's 12 s hold |
+| `/var/tmp` hard-coded in the settings test | open, low. It fails closed |
+| SR-152 | open, low. Due before the first adapter that is not the mock |
+| N41-2 | open, low |
+| N1, N2, N4, N5, N8 | not re-checked (47.4). They do not block |
+
+**None of the open notes blocks the S04 gate.** Each is either outside the product's behaviour, or fails closed, or is due later.
+
+### 49.7 The fifth commit
+
+**The patch.** QA's `handover5/fifth.patch` (264c9aa7…, `files.sha256` e7f2fd94…) changes four test files and no product file:
+- `test_s03_kill.py` 461fd89e…;
+- `test_s04_kill.py` be4b42cd…;
+- `check_gate_report.py` c66c083b…;
+- `test_gate_report.py` c27a01d7….
+
+I read it whole and accept it.
+- `test_w4b_the_server_loses_everything` now waits until every event is delivered. It also checks that the work was not already over before the loss.
+- The new `test_w4b_a_goal_with_a_waiting_event_is_left_to_the_relay` forces the worst order. The relay is killed by SIGKILL after it claims the last event of one goal and before it delivers it; then the server loses everything.
+  - Two monitor rounds leave out exactly that goal, and both report `waiting_too_long` for exactly that event.
+  - When the relay is back, every goal has one workflow with one run, and no step is done again.
+- `test_s04_kill.py::test_a_workflow_that_is_terminated_during_a_call` gets the same wait.
+
+**Pins: approved.** `test_s03_kill.py` 35 → 36, so s03 is 102 and the total is 600.
+- s04 301, base 197 and S01 3639 are unchanged.
+- `FI_PARTS`, `FI_MIN_PASSED`, `FI_S03_SHAPE` and the sum assertion (102) agree.
+- They count only through the hosted S03 job of the new head.
+
+**The new head and my runs.**
+- The coordinator pushed `83a5f74b9a21b7bfa48b39298f51a312f422e5ec`, which is 97fd4ef plus this patch.
+- My clone of 97fd4ef with the patch applied has the same 767 tracked files as the coordinator's list `scratchpad/fifth.all`, except the stack name in `run-with-env.sh`.
+- I also fetched 83a5f74 into the clone: `git diff --stat` against the working tree shows only that line.
+- So these runs, on my own stack `revenueos-fi-exit`, count for 83a5f74:
+
+| Run | Result | Log |
+|---|---|---|
+| `test_s03_kill.py` whole | 36 passed in 22:41 | 8ac9836c |
+| `test_s04_kill.py` whole | 19 passed in 10:43 | 62713c66 |
+| mutation: the `NOT EXISTS (… published_at IS NULL OR quarantined_at IS NOT NULL)` clause taken out of `startable` | red in the new case: the monitor also started the goal whose version-3 event still waited. The old W4b stays green, because it now waits for the delivery | ca513822 |
+
+- `monitor.py` was restored (949ca8bd…). The stack is down: 0 containers, 0 volumes.
+
+**QA's evidence (QA's runs, not mine):**
+- the forced order, red 2 of 2 on the old file, with the goal left out each time being the one whose event waited;
+- ten of ten repeats green without a plugin (`qa_s04/plan10.out` 2c001999…);
+- the sweep with every event 1 s late: S03 88 passed, S04 68 passed (`sweep_s04.log` fd611ad3…).
+
+**SR-147** did not stand in the way of this push: the commit changes test files and pins only. This is the coordinator's reading, and I accept it.
+
+**The commit text** agrees with the patch and with my reading. My one precision is in it: the hold was on the last event of each goal.
+
+### 49.8 The hosted run of the fifth head, and the verdict
+
+**Hosted run 52860027392 on 83a5f74, read whole** under 25.2 and 45.4.
+- Event `workflow_dispatch`, branch `claude/loving-feynman-dqvv4d`, head `83a5f74b9a21b7bfa48b39298f51a312f422e5ec`.
+- **13 of 13 jobs success.** The job logs are in `scratchpad/hosted6/`.
+
+**Gates**
+
+| Gate | Result |
+|---|---|
+| S03 (job 163638903862, log 36d6589f) | Commit 83a5f74, `RUNNER_ENVIRONMENT=github-hosted`. 102 collected, **102 passed** in 34:41: activities 12, kill 36, monitor 8, processes 16, relay 30. Both W4b tests passed, and so did the terminated-workflow test of S04. `check-gate-report` OK, with 0 skipped and 0 excluded. `probe_roles_remaining=0`, the stack was removed, PASS |
+| S04 (job 163638903659, log a24779df) | 301 collected, **301 passed** in 35:43. Every module is at its pin: budget 18, call 22, gateway 28, goal 28, kill 19, money 55, monitor 6, plan_cost 36, processes 15, schema 74. Check OK, teardown complete, PASS. The job took 36:33 of its 60 minutes |
+| gate-s01 (ad2f94b2) | 3639 passed, exactly the 3 exclusions. Superuser audit 0 violations. PASS |
+| FI base (af055d93) | 197; PASS |
+| A-07 (71ecf8f7) | 14; superuser audit 0 violations; PASS |
+
+The failure-injection total is 197 + 102 + 301 = 600, as pinned.
+
+**Suites**, each with 0 superuser-audit violations:
+
+| Suite | Passed |
+|---|---|
+| workers | 469 |
+| orchestrator | 473 |
+| database | contracts 2695, persistence 705, api 1286 |
+| agents part | usage 236, policy 258, agents 396; the QA suite in dev mode 2758, with 1484 skipped (the gates run these in gate mode) |
+
+**Other jobs**
+- The CI-rows job: 1804 passed.
+- The secret scan: history has 12 findings, all in the baseline, 0 new; the working tree is clean; PASS.
+- The dependency audit: no known vulnerabilities.
+- The digest-pinned job: success.
+
+**What counts for 83a5f74**
+- This hosted run, for every job.
+- My EXIT re-run on 97fd4ef (49.3), for every file that the fifth commit leaves unchanged.
+- My whole runs of both kill files and the mutation (49.7), for the two changed test files.
+- My rule-6 runs on `last` and against the final test files (48.2, 48.6), because no product file has changed since `last`.
+
+**Verdict of the security reviewer: S04 passes from the security side.** I recommend that the owner approve the S04 gate. My conditions and limits:
+1. **The human gate is the owner's.** Under the rule "No stage advances without the human gate" (`AGENTS.md`), this verdict does not replace the owner's decision in `docs/evidence/S04_GATE.md` or the approval on GitHub. Nothing is merged to `main` before the owner's approving review on GitHub, on exactly the last pushed commit, with all jobs green. After that review the agent account may do the merge itself, as the owner's ruling in `S02_GATE.md` §12 ("Who merges") records and as S02 and S03 were merged. This is no new condition.
+2. **Test list §7 rule 9** asks the gate evidence to state:
+   - the no-egress sink count;
+   - the canary scan of `MOCKLOG` and `SINKS`;
+   - the ledger sums after rows 16 and 17;
+   - the monitor's `--once` after row 17;
+   - the read-back of the required checks on `main` (SR-132).
+   The first four are in the tests that passed above. Stating them, and the read-back, is for the gate record, which I have not read yet. I read it when the coordinator sends me the head of the documents commit.
+3. **The S01 exclusion** of the three upload-size tests stays valid and ends with the gate record of S05 or G5 (D-67, test list §7 rule 2). It is EXCLUDED, never passed, and the system's own size limit is tested in every gate (row 18).
+4. **No open finding blocks the gate.**
+   - Of the findings this review opened, SR-133 to SR-152, all are closed except two lows: SR-137, accepted for S04 and due with the real adapter (row S04-SEC-20), and SR-152.
+   - SR-153 is not opened (49.2).
+   - SR-132, from S03, needs the read-back of the required checks on `main` or the owner's ruling. It is due before the S04 merge (test list §8 item 10), not before the gate.
+   - The open low notes of 49.6 do not block.
+5. **What stays assurance of a weaker kind, said plainly:**
+   - The cause of the W4b red in run 52843580509 is likely, not proven for that run (49.2).
+   - QA's repeats and sweeps are QA's runs.
+   - The check of 49.5 is by names.
+   - The 2 skips in my local EXIT run passed on the FI stack, and the hosted gate-s01 ran them in gate mode.

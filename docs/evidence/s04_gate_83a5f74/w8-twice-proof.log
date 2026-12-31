@@ -1,0 +1,175 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+____________ test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated _____________
+
+stage = <security._s04_stage.AgentStage object at 0x7fd62ef4af90>
+
+    @sec(53)
+    @sec(37)
+    def test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated(stage: AgentStage) -> None:
+        """The exit line of S03: all kills of this file one after the other, then five times all processes at once at a random point,
+        while people pause, resume and cancel. "All processes" are the API (with a command under way), the relay, the three workers and
+        the monitor. At the end the monitor finds only the calls that were lost, and no finished work was done or paid again."""
+        rng = random.Random(20261226)
+        fast = {REFUSAL_WAIT: 1000, PARK: 2000, READ_INTERVAL: 10_000, LEASE: 5000}
+        kills = [(ACTIVITY, f"{a}_kill_{m}") for a in EFFECTS for m in ("before_transaction", "before_commit", "after_commit")]
+        kills += [(RELAY, "relay_kill_after_signal"), (RELAY, "relay_kill_after_deliver")]
+        stage.tenant(TC)
+        goals: list[str] = []
+    
+        def restart(name: str, **extra) -> None:
+            stage.end_all(name)
+            stage.start(name, **{k: v for k, v in fast.items() if k != LEASE or name == RELAY}, **extra)
+    
+        with stage.api() as cast:
+            def new(n: int) -> list[str]:
+                made = [stage.goal(cast, (TA, TB, TC)[len(goals) + i] if len(goals) + i < 3 else rng.choice((TA, TB, TC))) for i in range(n)]
+                goals.extend(made)
+                return made
+    
+            for name in (RELAY, WORKFLOW, ACTIVITY, AGENT):
+                restart(name)
+            for name, point in kills:
+                restart(name, **{FAULT: point})
+                doomed = stage.running[-1][1]
+                made = new(2)
+                if point.startswith("fail_goal"):
+                    stage.set_goal(made[0], deadline="1 second")
+                assert stage.end(doomed).rc == KILLED, point
+                restart(name)
+                _command(stage, cast, rng, goals)
+            new(3)
+            restart(WORKFLOW)  # W2: SIGKILL from outside
+            new(3)
+            with stage.temporal.stopped("killed"):  # W4
+                _command(stage, cast, rng, goals)
+            new(3)
+            with stage.temporal.stopped("frozen"):  # W9
+                settle(6)
+            new(3)
+            stage.end_all(ACTIVITY)  # so that the keys do not change until the histories are gone
+            lost = {g: set(stage.ops(g)) for g in goals}
+            stage.lose_everything()  # W4b, under a living relay and workflow worker
+            restart(ACTIVITY)
+            stage.once(MONITOR, **{MONITOR_LIMIT: 1000})
+        for _ in range(5):  # W11
+            with stage.api() as cast, ThreadPoolExecutor(1) as person:
+                stage.calls_are_lost(*goals)
+                for name in (RELAY, WORKFLOW, ACTIVITY, AGENT):
+                    restart(name)
+                stage.start(MONITOR, **{MONITOR_LIMIT: 1000})
+                new(3)
+                _command(stage, cast, rng, goals)
+                settle(rng.uniform(0.1, 3))
+                last = person.submit(_command, stage, cast, rng, goals)
+                settle(rng.uniform(0, 0.4))
+                os.kill(cast.pid, signal.SIGKILL)
+                stage.end_all()
+                assert last.exception(60) is None or isinstance(last.exception(), httpx.TransportError), last.exception()
+        stage.calls_are_lost(*goals)
+        for name in (RELAY, WORKFLOW, ACTIVITY, AGENT):
+            restart(name)
+        with stage.api() as cast:
+            new(50 - len(goals))
+            assert len(goals) == 50 and {stage.tenant_of(g) for g in goals} == {str(t) for t in (TA, TB, TC)}
+            said = ["not asked yet"]
+            end = time.monotonic() + 240
+            while said[-1]:
+                if time.monotonic() >= end:
+                    _tell_what_waits(stage)
+                    raise AssertionError(said[-1])
+                said.append(_only_lost_calls(stage) if stage.delivered() and all(stage.state(g)[0] != "accepted" for g in goals) else "not delivered")
+            print("lost calls by customer:", stage.db.sql("SELECT tenant_id, count(*) FROM usage_settlements WHERE outcome = 'unknown' GROUP BY 1"))
+        until(lambda: all(stage.planned(g) for g in goals if stage.state(g)[0] in ("planning", "running")), 120, "all the work")
+        stage.match()
+        stage.consistent()
+        stage.inbox_is_exact()
+        states = Counter(stage.state(g)[0] for g in goals)
+        assert set(states) <= {*OPEN, "cancelled", "failed"} and states["running"] >= 20 and states["failed"] >= 3, states
+        # D-60: the version is the cursor. ``consistent`` compares it with the events 1 ... n of each goal.
+        assert stage.db.one("SELECT count(*) FROM goals g WHERE row_version = (SELECT max(aggregate_version) FROM domain_events d "
+                            "WHERE d.aggregate_id = g.id)") == "50"
+        assert sum(run.rc == KILLED for _, run in stage.runs) >= len(kills) + 20
+>       assert _answers_used_once(stage, lost) >= 60
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/failure_injection/test_s03_kill.py:686: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<work>/qa_s04/plug/moves.py:24: in asked
+    n = inner(stage, lost)
+        ^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+stage = <security._s04_stage.AgentStage object at 0x7fd62ef4af90>
+lost = {'01a2c799-dd3b-7435-969a-6cab646e6431': {'plan_accepted:4', 'planning:3', 'used:plan:1', 'used:task:1:2:1', 'used:tas...3-7127-9562-3b4f19d51ad4': {'plan_accepted:2', 'planning:1', 'used:plan:1', 'used:task:1:2:1', 'used:task:2:2:1'}, ...}
+
+    def _answers_used_once(stage: AgentStage | _Changed, lost: dict[str, set[str]]) -> int:
+        """Design section 12.1 for the work on all goals: each phase of a goal was used once and paid once, no tool ran twice, and
+        the histories do not tell of more uses than there are keys. ``lost``: goal -> its keys when Temporal lost its histories. Returns the
+        number of uses that were seen in a history. Only a run of ``_refused_by_a_change`` may be paid without being the one of its phase."""
+        refused = {tuple(r[:3]) for r in _refused_by_a_change(stage)}
+        paid = Counter((goal, phase) for goal, phase, run_no in stage.db.sql(
+            "SELECT goal_id, phase, run_no FROM usage_settlements WHERE outcome IN ('measured', 'overrun')") if (goal, phase, run_no) not in refused)
+        twice = [["paid", *k] for k, n in paid.items() if n > 1] + stage.db.sql(
+            "SELECT 'used', goal_id, regexp_replace(operation_key, ':[0-9]+$', '') FROM goal_operations WHERE operation_key ~ '^used:' GROUP BY 2, 3 "
+            "HAVING count(*) > 1 UNION ALL SELECT 'tool', goal_id, phase FROM tool_calls GROUP BY 2, 3 HAVING count(*) > 1")
+        print("paid, refused after a change, and asked again:", sorted(refused))
+        for goal in {goal for _, goal, _ in twice}:
+            _tell_of(stage, goal)
+>       assert twice == [], f"used, paid or done twice: {twice[:5]}"
+E       AssertionError: used, paid or done twice: [['paid', '01a2c79a-0869-7344-93d7-77f8be10ad6d', 'task:2:1']]
+E       assert [['paid', '01..., 'task:2:1']] == []
+E         
+E         Left contains one more item: ['paid', '01a2c79a-0869-7344-93d7-77f8be10ad6d', 'task:2:1']
+E         Use -v to get more diff
+
+tests/failure_injection/test_s03_kill.py:548: AssertionError
+----------------------------- Captured stdout call -----------------------------
+lost calls by customer: []
+paid, refused after a change, and asked again: []
+== the work on goal 01a2c79a-0869-7344-93d7-77f8be10ad6d of 5ec02000-0000-4000-8000-00000000000b now ('running', 3)
+  event 1 goal.created human - - 2026-12-30 15:38:10.422978+00
+  event 2 goal.planning_started system accepted workflow_started 2026-12-30 15:38:11.514697+00
+  event 3 goal.plan_accepted system planning plan_accepted 2026-12-30 15:38:12.772993+00
+  run plan 1 410 2026-12-30 15:30:39.628747+00 2026-12-30 15:38:09.628747+00 t
+  run task:1:1 1 410 2026-12-30 15:30:51.202116+00 2026-12-30 15:38:21.202115+00 t
+  run task:1:2 1 410 2026-12-30 15:30:53.433148+00 2026-12-30 15:38:23.433147+00 t
+  run task:2:1 1 410 2026-12-30 15:31:19.075939+00 2026-12-30 15:38:49.075939+00 t
+  run task:2:1 2 410 2026-12-30 15:39:25.245101+00 2026-12-30 15:46:55.245101+00 f
+  run task:2:2 1 410 2026-12-30 15:39:26.875297+00 2026-12-30 15:46:56.875297+00 f
+  call plan 1 agent valid - 2565 274 plan 2026-12-30 15:30:39.691051+00 2026-12-30 15:30:39.699896+00
+  call task:1:1 1 agent valid - 1579 80 tool_request 2026-12-30 15:30:51.398426+00 2026-12-30 15:30:51.451112+00
+  call task:1:2 1 agent valid - 2150 33 finish 2026-12-30 15:30:53.859692+00 2026-12-30 15:30:53.902739+00
+  call task:2:1 1 agent valid - 1429 65 tool_request 2026-12-30 15:31:29.759132+00 2026-12-30 15:31:29.77299+00
+  call task:2:1 2 agent valid - 1429 65 tool_request 2026-12-30 15:39:25.441427+00 2026-12-30 15:39:25.453787+00
+  call task:2:2 1 agent valid - 1629 33 finish 2026-12-30 15:39:27.060155+00 2026-12-30 15:39:27.079852+00
+  settlement plan 1 measured 37 2026-12-30 15:38:12.731687+00
+  settlement task:1:1 1 measured 19 2026-12-30 15:38:24.716777+00
+  settlement task:1:2 1 measured 23 2026-12-30 15:38:48.734974+00
+  settlement task:2:1 1 measured 17 2026-12-30 15:39:24.069787+00
+  settlement task:2:1 2 measured 17 2026-12-30 15:39:25.786263+00
+  settlement task:2:2 1 measured 18 2026-12-30 15:39:28.095911+00
+  decision task:1:1 1 request allow - 2026-12-30 15:38:25.134687+00
+  decision task:1:1 1 pre_dispatch allow - 2026-12-30 15:38:25.545775+00
+  decision task:2:1 2 request allow - 2026-12-30 15:39:26.025038+00
+  decision task:2:1 2 pre_dispatch allow - 2026-12-30 15:39:26.282194+00
+  tool task:1:1 1 read_synthetic_accounts 2026-12-30 15:38:25.547225+00
+  tool task:2:1 2 read_goal_summary 2026-12-30 15:39:26.286982+00
+  key planning:1 2026-12-30 15:38:11.514697+00
+  key used:plan:1 2026-12-30 15:38:12.772993+00
+  key plan_accepted:2 2026-12-30 15:38:12.772993+00
+  key used:task:1:2:1 2026-12-30 15:38:49.286511+00
+  key used:task:2:2:1 2026-12-30 15:39:28.342716+00
+DIAG goal 01a2c79a-0869-7344-93d7-77f8be10ad6d task:2:1 state ('running', 3)
+DIAG   moved ('15:39:03', 151, [('plan', 1, 'agent', 'valid', None, 'measured', 37), ('task:1:1', 1, 'agent', 'valid', None, 'measured', 19), ('task:1:2', 1, 'agent', 'valid', None, 'measured', 23), ('task:2:1', 1, 'agent', 'valid', None, None, None)])
+DIAG   moved ('15:39:09', 151, [('plan', 1, 'agent', 'valid', None, 'measured', 37), ('task:1:1', 1, 'agent', 'valid', None, 'measured', 19), ('task:1:2', 1, 'agent', 'valid', None, 'measured', 23), ('task:2:1', 1, 'agent', 'valid', None, None, None)])
+DIAG   moved ('15:39:14', 151, [('plan', 1, 'agent', 'valid', None, 'measured', 37), ('task:1:1', 1, 'agent', 'valid', None, 'measured', 19), ('task:1:2', 1, 'agent', 'valid', None, 'measured', 23), ('task:2:1', 1, 'agent', 'valid', None, None, None)])
+== gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+file: /home/user/crm/tests/gate_exclusions.toml sha256=d8ad0b47b6229f7ebb1648be97064193592f274b2efcd601016395b9cc7c5032
+EXCLUDED: 0
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+=========================== short test summary info ============================
+FAILED tests/failure_injection/test_s03_kill.py::test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated
+1 failed, 34 deselected in 166.97s (0:02:46)

@@ -1,0 +1,7 @@
+ok: <work>/ad24/final/cand5-light, gate stack revenueos-gate
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+.venv/bin/mypy --version
+.venv/bin/mypy packages/contracts/src packages/persistence/src packages/usage/src packages/policy/src packages/agents/src packages/orchestrator/src apps/api/src apps/workers/src
+mypy 2.4.1 (compiled: yes)
+Success: no issues found in 104 source files
+ok: <work>/ad24/final/cand5-light, gate stack revenueos-gate

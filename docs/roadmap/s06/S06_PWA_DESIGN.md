@@ -1,9 +1,9 @@
-# Revenue OS: S06 design, conversational web app and push-to-talk (draft v0.2)
+# Revenue OS: S06 design, conversational web app and push-to-talk (draft v0.4)
 
 | Field | Value |
 |---|---|
 | Status | **DRAFT, design only.** This file builds nothing. No work package below replaces the human gate of the stage before it |
-| Date | 2026-12-30. v0.1 stands beside this file as `S06_PWA_DESIGN_v0.1.md` |
+| Date | 2026-12-31. v0.1 and v0.2 stand beside this file, as `S06_PWA_DESIGN_v0.1.md` and `_v0.2.md`. **v0.3 changes only the read routes A1 to A4** (section 0.2). **v0.4 adds the negative cases of the routes themselves, before their code** (section 0.3); everything else is as in v0.2 |
 | Base | Repository at `1e0df8d` (v0.1 used `0cc604e`; the two commits between them change CI and one test, nothing that is cited here). Paths such as `api/app.py:465` mean `apps/api/src/revenueos_api/app.py`; `contracts/goals.py` means `packages/contracts/src/revenueos_contracts/goals.py`. S05 is taken from its draft v0.2 (`scratchpad/s05/`), so everything about S05 can still move |
 | Sources | Master blueprint v2, kickoff, `docs/product/UX_CONTRACT.md` (called **UX** below), ADR-001, 005, 008 to 011, `docs/security/*`, S01 to S04 ratified decisions, `S04_PLANNER_DESIGN.md`, and the independent review `REVIEW.md` beside this file. `docs/roadmap/11` and `12` for ideas only: they are proposals, and they lie on the disk but **not in the commit** |
 | Decisions | `S06_DECISIONS.md` beside this file. IDs Q-217 to Q-240 are **proposed**, not registered. Q-187 belongs to S04 and Q-188 to Q-216 to S05, so every number of v0.1 moved up by two; the mapping is there |
@@ -53,6 +53,31 @@
 | F6-27 number clash | Every number moved up by two; S06 starts at Q-217 | `S06_DECISIONS.md` |
 
 From section 6 of the review: `MiniMarkdown` and `BroadcastChannel` are dropped, the approval card is one component on fixtures, and the stage is split.
+
+### 0.2 What changed from v0.2 to v0.3
+
+Sources: the sketch `C10A_SKETCH.md`, the security reviewer's reading of it (yes, with conditions), S10 E24 (X-33), and what building C4a and C10a showed.
+
+| What | Where |
+|---|---|
+| **The reason of a goal after a restore** comes from S10's table `restored_goals` (X-33). Not built now: the table comes with migration 0012 | §3.2 |
+| **A reason that this version does not know is said openly,** as `unknown_to_this_version`, and counted. Not null: a stop that nobody can explain must not look like a goal without a reason (security reviewer) | §3.2, N6-66 |
+| Who may read, and how two companies are kept apart: only the person of the checked token, two barriers, one place that names the tenant | §3.2, N6-59 to N6-63 |
+| The reads ask again whether the company is active, in the same transaction | §3.2 |
+| `limit_minor` is the lower of the person's limit and our cap for one goal | §3.2, N6-69 |
+| The costs hang on one switch until the owner's sentence is there (Q-219) | §3.2, N6-67 |
+| 14 cases more | §15 |
+
+### 0.3 What changed from v0.3 to v0.4
+
+Source: the order of the coordinator to write the negative cases of the read routes before the root files are free; the security reviewer's conditions for the route patch (section 22.2 of their report: a 422 without input; one 404 for a foreign and an unknown goal; 403 before any work on the database).
+
+| What | Where |
+|---|---|
+| 11 cases, N6-73 to N6-83, written as a test file that lies beside this design: `ready/test_goal_routes_unit.py`. It goes to `apps/api/tests/` together with the routes | §15 |
+| **Found while writing (T): the framework gives a wrong `Allow`.** With `POST` and `GET` on `/v1/goals` as two routes it names only the first one. One route with two methods has no fixed order. The edge must build the header itself: all methods of all routes of this path, sorted | §3.2, N6-73 |
+| **Found (T): `validation.py` of the contracts must change too.** The 422 would repeat the names of fields of other forms (`tenant_id`, `status`), and `InvalidGoalCursorError` is refused there, so a foreign cursor would be a 500 | §18.2, N6-77, N6-78 |
+| **Found (C): the reads ask again whether the company is active, so the routes must know two more errors.** A2 has neither today; without them a suspension at the wrong moment is a 500 | §3.2, N6-79 |
 
 ## 1. Goal, and what is not in S06
 
@@ -161,7 +186,12 @@ Error order, `no-store` and the refusal records stay as they are. The field name
 
 - **A2 stays `GoalReadV1`** (v0.1 wanted a V2). `docs/contracts/README.md` §3 calls new fields in an answer a compatible change. No field is removed and none changes its meaning.
 - **`allowed_commands`** comes from the lifecycle table and the roles of the caller. It is a help for the screen, never a permission: the command route checks everything again. For `paused_budget` it leaves out the money check, so a resume can still be refused.
-- **`reason`** is the reason code of the event that belongs to the present `row_version`, or null.
+- **`reason`** is the reason code of the event that belongs to the present `row_version`. Null: that event has none, as for a new goal. **`unknown_to_this_version`: there is a code that this version of the API does not know, or no event explains the state.** The screen says "Reason not known to this version". A counter goes up, without the code.
+- **After a restore (S10 E24, X-33; comes with S10's migration 0012, not before):** A1 and A2: if `restored_goals` has a row of the kind `ended` or `paused` for the goal with the goal's present `row_version`, `reason` comes from this row and not from the event: `restored` is shown as "Paused by a restore", `erased_before_restore` as "Ended: erased before the restore". If the version differs, the row does not count; a row `way_back` never does. A window that was open before the restore is emptied when its session ends; one test shows it. *Until then such a goal would show the reason of its last event, so S10 must bring both together.*
+- **Whose data:** every read takes the person of the checked token and nothing else, so no caller can name a tenant. It checks the right itself, before it opens a connection, and asks again whether the company is active. Two barriers, each enough alone: the row policies, and the condition on the tenant in every statement and every join. An unknown goal and a foreign one are the same answer. Each view is one statement, in a transaction that can only read.
+- **`limit_minor`** (A4) is the lower of the person's own limit and our cap for one goal, as the ledger counts. `used_minor` and `reserved_minor` together are the ledger's number for the goal. The planning costs money too, so the tasks can add up to less than `used_minor`. A goal can be paused for money while `left_minor` is above 0, because the day or the month is used up; the screen must say that.
+- **One switch for the costs** (Q-219): `COSTS_ARE_SHOWN` in `contracts/goal_views.py`. Off: nobody has the right, no SQL runs, the form cannot be built. The session takes `may.read_costs` from the same function, so the button goes too.
+- **A stored row that does not fit** is a 500 of our own that holds nothing of the row, not even as its cause.
 - **`auto_cancel_at`** is set only in `paused_budget`: `status_entered_at` plus 7 × 24 hours.
 - **`short_text`** is the first 120 characters of the text, cut by the server.
 - **`time_zone`** is the zone the server already uses for its money windows, for goals and session alike.
@@ -176,10 +206,13 @@ Error order, `no-store` and the refusal records stay as they are. The field name
 | `stopped` | No final answer, and the goal is closed |
 | `waiting` | Everything else, also while the goal is paused |
 
-  The scheduler's own logic lives in `packages/orchestrator/…/runs.py:188-217`, which the API may not import. A test that may import both compares them on the same rows (S06-SEC-24), so that they cannot drift apart. S05 changes task answers, so this test must run again after S05.
+  The scheduler's own logic lives in `packages/orchestrator/…/runs.py:188-217`, which the API may not import. A test that may import both compares them on the same rows (S06-SEC-24), so that they cannot drift apart. S05 changes task answers, so this test must run again after S05: **its new final answers (`claims`, `review`) end no task here yet, just as they end none in the scheduler at the base of this package.**
 - **Money of A4 is added up in `packages/usage`**, beside the ledger, with the ledger's own rule: charged if settled, else the estimate. A test compares limit, used, reserved and left with the ledger. Never a number of the tenant or the platform.
 - **`security_compliance`** sees A1 to A3, not A4.
-- **`Allow` of `/v1/goals` becomes `GET, POST`.** Three existing test files fix it to `POST` (§18.2).
+- **`Allow` of `/v1/goals` becomes `GET, POST`,** in this order, built by our edge and not by the framework (§0.3). Six existing test files must follow (§18.2).
+- **Order of the checks** (A1, A3, A4; as for the event read today): 404 route, 405, 401, 403 (company, then right), 429, 422, then the read: 404, or for A1 422 for a cursor of no own goal. **A 403 comes before any work on the database but the one look at the company,** which every route makes first. In the read itself: company suspended meanwhile 403, company unknown 401, database away 503, a row that does not fit 500.
+- **A1 reads its query strictly; A2, A3 and A4 have none and ignore it,** as A2 does today. Nothing in a query, a header or a body names the company.
+- **A refused read is not recorded in `audit_log`, and no read asks for the money window,** as today.
 
 ### 3.3 S06b: conversation, proposal, voice (contract 0.9.0, migration 0007)
 
@@ -416,7 +449,7 @@ The process refuses to start unless all of this is true:
 
 1. `build_runtime` passes. It runs the **whole** `assert_profile_safety()` once (`api/bootstrap.py`), so none of its checks is copied or left out.
 2. `REVENUEOS_ENV` is `local` or `test`. Unset means production (D-12).
-3. It listens on 127.0.0.1 or ::1. The API has a default host but no check for it (`api/config.py:117`), so this check is new.
+3. It listens on 127.0.0.1 or ::1. This check is new.
 4. No relay, purge, monitor or agent database string is present.
 
 Further walls:
@@ -792,6 +825,31 @@ Also: `make bootstrap` installs the JavaScript part (`Makefile:179` says "not ap
 | N6-56 | a | No Wi-Fi, server on the same computer | Goals are read, Pause and Stop work |
 | N6-57 | a, b | Text with U+200E, U+200F, U+061C or a zero-width sign | Drawn as a visible sign; the text around it keeps its order |
 | N6-58 | a | Confirm, message or voice route in S06a | 404, and no button, text box or code for it in the built files |
+| N6-59 | a | Goal ID of another tenant, both ways; an ID that nobody has (A2 to A4) | The same answer for both: 404 |
+| N6-60 | a | Each barrier alone: only the condition, only the row policy, for every statement and each of the eight tables. *Before it, the set-up proves that the login has no way round the row security; if not, "not run"* | No row. *Faults: a condition taken out; row security switched off, table by table* |
+| N6-61 | a | Goals of three tenants made in turn, one with none, many of one moment; every page size | Exactly the own ones, once, newest first; also without an index |
+| N6-62 | a | Two goals of one tenant and one of another, with the same versions, task and run numbers | Each its own reason, plan, states and sums |
+| N6-63 | a | Each role, no role, an unknown one | As the table above; without the right no connection is opened |
+| N6-64 | a | Cursor cut, longer, in another spelling, with a tenant in it; of another tenant; of a goal with another time | 422, one text for all, never the value |
+| N6-65 | a | `limit` 0, 51, `+5`, `05`, empty, twice; an unknown name; `tenant_id=` | 422, all errors in one answer, no value in it |
+| N6-66 | a | Marks in everything private around a goal; a damaged row; an unknown reason | No mark in an answer, an error or a log; `unknown_to_this_version` and one count |
+| N6-67 | a | The switch for the costs is off | Nobody may read them, no connection, no form; A1 to A3 stay the same |
+| N6-68 | a | Day and month nearly used up; another goal with large sums | A4 does not change |
+| N6-69 | a | Open, measured, stopped, unknown, overrun and never started calls; more used than the limit | The ledger's sum; left 0, never below |
+| N6-70 | a | A goal changes while it is read | One statement for each view, so one moment. *Counted, not tried as a race* |
+| N6-71 | a | An insert in the transaction of a read | Refused by PostgreSQL |
+| N6-72 | a | Final answers that do not count: not used, refused, sent to a tool, not `measured`, `cannot_do` | The task has not ended |
+| N6-73 | a | Every method that is not served, on the six paths under `/v1/goals`: without a token, with one of a suspended company, with a body over the limit, with an override header | 405, one body; `Allow` once, with every served method, sorted; the store is not asked. *Faults: the framework's header; another order; `GET` everywhere* |
+| N6-74 | a | Paths beside a route: slash at the end, one part more, `plans`, `cost`, `Plan`, an empty ID | 404 without `Allow`. *Fault: slashes are redirected* |
+| N6-75 | a | A request that is wrong in every way, repaired step by step; each role on each view | 401, 403, 429, 422 in this order; a refused person causes one look at the company and nothing more. *Faults: query before right; query before limit; costs with `goal.read`; the store asked first* |
+| N6-76 | a | 36 bad queries of A1: signs, zeros, other digits, line end, NUL, broken bytes, 5,000 characters, twice, `;`, other spelling of the name; 7 good ones | 422 with every error listed; the good ones arrive as meant. *Faults: the last of two wins; unknown names left out; only the first error* |
+| N6-77 | a | A mark in value, name, cursor and path ID; names that other forms of the contract have; 80 unknown names | Only `loc`, `type`, `msg`; no mark in answer, headers or log; `*` for each unknown name; at most 50 errors. *Faults: input in the entry; input in the message; names of other forms; the query in the log* |
+| N6-78 | a | A cursor that the database does not know, and a broken one | The same 422, to the letter. *Faults: 404; an error that `validation.py` does not know* |
+| N6-79 | a | In the read itself: company suspended, unknown; no right; database away; a row that does not fit; any other error with a mark in it | 403, 401, 403, 503 with `Retry-After`, 500, 500; no mark. *Faults: each of the first three not caught* |
+| N6-80 | a | No goal, no plan, a foreign goal; A2, A3, A4 | One and the same 404. *Fault: a text of its own for "no plan"* |
+| N6-81 | a | `tenant_id` of another company in query, body and header of A3 and A4 | Ignored; the read gets the company of the token. *Fault: taken from the query* |
+| N6-82 | a | The switch for the costs is off | A4: 403 for everybody, the store is not asked; A1 and A3 as before. *Fault: the role alone decides* |
+| N6-83 | a | A read while the money window is closed; a refused read | Answered; no question for the money, no row in `audit_log`. *Faults: the window is asked; the read counts as a new goal* |
 
 ## 16. Test list (proposal)
 
@@ -913,6 +971,7 @@ Each has its own throwaway stack like `demo-s04.sh`, all expected values written
 | `packages/contracts/src/revenueos_contracts/goal_views.py` | **New:** list item, page, query and cursor, plan view, task state, costs |
 | `packages/contracts/src/revenueos_contracts/__init__.py`, `packages/contracts/{pyproject.toml,README.md,scripts/export_schemas.py}` | Exports, version, three new schemas |
 | `packages/contracts/tests/{test_goal_contracts,test_public_surface_and_artifacts,test_workflow}.py`; new `test_goal_views.py` | `:395` body of the wider answer, `:260` number of schema files (31), `:348` version |
+| **`packages/contracts/src/revenueos_contracts/validation.py` (v0.4)** | `GoalListQueryV1` into `_OWN_FIELD_NAMES`; `InvalidGoalCursorError` like `InvalidEventCursorError` |
 | `docs/contracts/{README,HTTP_ERRORS}.md`, `schemas/**`, `examples/goal_read.json` and new examples | Every schema carries the version, so all 31 files change by one line; three are new |
 | `tests/contract/test_contracts_s02.py:41`; new `tests/contract/test_contracts_s06.py` | Version; new forms |
 | Version pins: `packages/{agents,orchestrator,persistence,policy,usage}/pyproject.toml`, `apps/{api,workers}/pyproject.toml`, `uv.lock` | One line each |
@@ -923,11 +982,11 @@ Each has its own throwaway stack like `demo-s04.sh`, all expected values written
 |---|---|
 | `apps/api/src/revenueos_api/goal_views.py` | **New:** SQL and building of the answers for A1 to A3, `allowed_commands`, task states |
 | `packages/usage/src/revenueos_usage/goal_costs.py`, `__init__.py`; new `packages/usage/tests/test_goal_costs*.py` | **New:** the sums of A4, reading only, beside the ledger |
-| `apps/api/src/revenueos_api/store.py` | `_READ_GOAL_SQL` and `read_goal` wider; three methods that call the new module |
-| `apps/api/src/revenueos_api/app.py` | `Store` protocol, three routes, text at the top |
+| `apps/api/src/revenueos_api/store.py` | `_READ_GOAL_SQL` and `read_goal` wider; three methods that call the new module: **`list_goals(principal, query)`, `read_plan(principal, goal_id)`, `read_costs(principal, goal_id)` (v0.4; the cases use these names)** |
+| `apps/api/src/revenueos_api/app.py` | `Store` protocol, three routes, text at the top; **`Allow` built from all routes of the path; `TenantNotActive`, `TenantUnknown`, `NotPermittedError` and `InvalidGoalCursorError` in the reads, A2 too (v0.4)** |
 | `apps/api/src/revenueos_api/capabilities.py` | `goal.costs.read` for owner and supervisor |
 | `apps/api/src/revenueos_api/http_checks.py` | Query of A1, same strictness as the event query |
-| `apps/api/tests/test_app_unit.py` (fake store), new `test_goal_views_unit.py`, `test_goal_views_db.py` | – |
+| `apps/api/tests/test_app_unit.py` (fake store), new `test_goal_views_unit.py`, `test_goal_views_db.py`, **`test_goal_routes_unit.py` (v0.4, lies ready)** | – |
 
 **C3, local sign-in**
 
@@ -939,13 +998,18 @@ Each has its own throwaway stack like `demo-s04.sh`, all expected values written
 
 It uses `build_runtime`, `create_app` and `mint_token` as they are and **changes no file of `apps/api`**. The shared files (`pyproject.toml:26-35`, `uv.lock`, `Makefile:53-54` and the `bootstrap` list, `check_no_outbound.py:27-30`, `check_imports.py:44-50`) belong to C12a, in one small pull request first.
 
-**Existing tests that must change (C13a, QA).** Found by reading, not by a run:
+**Built already as new files only (v0.3):** `contracts/goal_views.py`, `usage/goal_costs.py`, `api/goal_views.py` and their tests. No route is served by them. What waits until S05 is done with the root files: exports, version, schemas and examples of the contract; `GoalReadV1` takes the fields of A2 over; `goal.costs.read` moves into `capabilities.py`; the routes and the strict query; `docs/contracts`; the version pins; and the tests below. `usage/__init__.py` stays as it is: `goal_costs` is imported directly.
+
+**Existing tests that must change (C13a, QA).** The first three found by reading; **the last three by a run of the API's unit tests against a trial of the routes (v0.4, T): 12 tests red, all for these reasons:**
 
 | File | Why |
 |---|---|
 | `tests/security/test_routing.py:29` | `ALLOW` has `/v1/goals: POST`; now `GET, POST` |
 | `tests/acceptance/test_error_precedence.py:476-488` | `PUT /v1/goals` expects `Allow: POST` |
 | `tests/security/test_s02_boot.py:81-97` | Fixed set of served paths; `DELETE /v1/goals` compares `Allow` letter by letter |
+| **`apps/api/tests/test_app_unit.py:323`, `:374`, `:386`** | `Allow: POST` for `/v1/goals`, 10 tests; `GET /v1/goals` is a 405 there today |
+| **`apps/api/tests/test_fourth_rulings.py`**, `test_routing_and_health_are_unaffected` | The same `Allow` |
+| **`apps/api/tests/test_spend_unit.py:191`** | The fixed set of routes; three new ones, "by someone who has looked at what it changes" |
 
 **With S05:** both stages touch `packages/contracts/**`, `docs/contracts/**` (S05 B2), `apps/api/**` (S05 B10), and `pyproject.toml`, `uv.lock`, `Makefile`, `tests/ci/check_*.py` (S05 B1). Rule: **S05 goes first on each of these if both are ready**, because more of S05 waits for them; S06a rebases. New modules keep the common lines few. `packages/usage` and `apps/web-server` have no other owner in S05's list.
 
@@ -1010,7 +1074,7 @@ It uses `build_runtime`, `create_app` and `mint_token` as they are and **changes
 - The pages of MDN, pnpm, W3C and WebKit could not be opened (network rule of this session). The MDN sentence on speech is quoted from a search summary; read the page before the notice text of §9.2 is approved.
 - Which company gets the audio in Edge and Safari, and what a remote `speechSynthesis` voice receives.
 - `MediaRecorder` with a fake device in the installed Chromium; real microphones; iOS behaviour; USB forwarding to a phone.
-- That the task states of §3.2 agree with `runs.py` for every state; this is a rule on paper until S06-SEC-24 runs. Whether every step of a goal has an event with its `row_version`, which `reason` needs.
+- That the task states of §3.2 agree with `runs.py` for every state. *Compared once* (v0.3, on S05's base with contracts 0.7.0): 600 invented goals with chance histories, no difference. It becomes a test with S06-SEC-24, and runs again when S05's new answers end tasks. Whether every step of a goal has an event with its `row_version`, which `reason` needs.
 - The three test files of §18.2 were found by reading. Others may break; only a run shows it. The same for splitting `_create_once`.
 - Whether a new contract version needs new recorded workflow histories (`packages/orchestrator/tests/test_replay.py` sorts them by version).
 - How much work a non-goal event is. The contract today ties every event type to the aggregate `goal` (`contracts/events.py:300,332`); whether every step behind the relay accepts a second value was not looked at.

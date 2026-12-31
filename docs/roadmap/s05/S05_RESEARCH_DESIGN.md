@@ -1,10 +1,10 @@
-# Revenue OS: S05 design, evidence-based research (v0.4.12)
+# Revenue OS: S05 design, evidence-based research (v0.4.29)
 
 | Field | Value |
 |---|---|
 | Status | **Design for the work on S05.** S04 is signed and merged (`6637b70`), so the work may start. The new rights (§8.3, §8.6; Q-199) are a proposal until the owner approves the pull request that carries them; until then migration 0006 runs on throwaway databases only |
-| Date | 2026-12-31, version 0.4.12. v0.4 answers the 12 points of the security reviewer's draft test list (Appendix A.5). v0.4.1 takes over the conditions from the reviewer's answer (A.6). v0.4.2 adds two points (A.7). v0.4.3 adds §8.6: locks that nobody can use to hold up an act that protects (A.8). v0.4.4 takes over the security reviewer's conditions on it (A.9). v0.4.5 closes gaps that showed when the list of test files was made (A.10). v0.4.6 takes over three points from the reviewer's answer to it (A.11). v0.4.7 takes over their two wording points on that (A.12). v0.4.8 settles six points for B1b, two of them found by trying (A.13). v0.4.9 gives the correction for SR-160 its place and adds the order of lock and insert (A.16). v0.4.10 sharpens the shape of a plan and corrects a number (A.17). v0.4.11 gives the words for regions and industries a file of their own, inside the owner's review (A.18). v0.4.12 takes over the security reviewer's conditions on it a rule for row policies, and a table of who fires what with whose rights (A.19) |
-| Reviewed | By an independent reviewer of the design, in two rounds on 2026-12-30: F-01 to F-19, then N-1 to N-3. Findings and answers: Appendix A. The security reviewer read v0.4: ten of the twelve points are met, two with conditions. They have also read §8.6 and package B1b in v0.4.3 (`3f3ba339…`), tried them on the real migrations 0001 to 0005 with a model of 0006, and said yes with three conditions. They have read v0.4.4 (`4e164412…`) and changed their list to it, without a new run. They said yes to the changes of v0.4.5 (`94896f97…`, A.10) and tried two points of it. They said yes to v0.4.6 (`b55aabe7…`), the lines on SR-157 included, with two wording points. **Not read again:** the lines of v0.4.1 and v0.4.2, how v0.4.7 writes these two points (A.12), v0.4.8 (A.13), v0.4.9 (A.16), v0.4.10 (A.17). They read v0.4.11 (A.18) and said yes with conditions. How v0.4.12 writes these (A.19) nobody has read yet |
+| Date | 2026-12-31, version 0.4.29. v0.4 answers the 12 points of the security reviewer's draft test list (Appendix A.5). v0.4.1 takes over the conditions from the reviewer's answer (A.6). v0.4.2 adds two points (A.7). v0.4.3 adds §8.6: locks that nobody can use to hold up an act that protects (A.8). v0.4.4 takes over the security reviewer's conditions on it (A.9). v0.4.5 closes gaps that showed when the list of test files was made (A.10). v0.4.6 takes over three points from the reviewer's answer to it (A.11). v0.4.7 takes over their two wording points on that (A.12). v0.4.8 settles six points for B1b, two of them found by trying (A.13). v0.4.9 gives the correction for SR-160 its place and adds the order of lock and insert (A.16). v0.4.10 sharpens the shape of a plan and corrects a number (A.17). v0.4.11 gives the words for regions and industries a file of their own, inside the owner's review (A.18). v0.4.12 takes over the security reviewer's conditions on it a rule for row policies, and a table of who fires what with whose rights (A.19). v0.4.13 corrects the rule for row policies, says what holds a connection back and what does not, and follows the code of B4 (A.20). v0.4.14 takes over the security reviewer's points on the code of B4 and makes three rules sharper (A.21). v0.4.15 ties a company to the query and the sources that found it (A.22). v0.4.16 writes down how the rules of B5 read (§6.5) and gives each fact the version of its rules (A.23). v0.4.17 tells a document without readable text from no document, and gives the Tamil words a list for a reader (A.24). v0.4.18 lets an account stand without a company for three reasons that the database holds, joins two companies by a host only if their names agree, and takes over the security reviewer's findings on B5 (A.25). v0.4.19 answers the design reviewer's points X-78 to X-84 and the security reviewer's points on 0006 and on the first half of B5 (A.26). v0.4.20 answers their points on v0.4.19 and names what 0006 checks beyond §8.1 (A.27). v0.4.21 looks for a closing sentence in the documents and not in the claims, lets a decision end when a needed point falls away, and answers X-92 and X-93 (A.28). v0.4.22 looks at the identity again when the success is counted, and keeps one list for the next change of the contracts (A.29). v0.4.23 follows the code that stores, B5's second half, and what the security reviewer found in the rules for the own name (A.30). v0.4.24 refuses more of what stands before the own name, and says when an approval ends (A.31). v0.4.25 lets a normal sentence and "M/s." stand before the own name, and no longer takes "New Birch Works" for "Birch Works" (A.32). v0.4.26 lets five short Tamil words end a sentence before the own name (A.33). v0.4.27 closes the rules on names: the same rule before and behind the own name, in every script (A.34). v0.4.28 says which errors of a tool function reach the caller, and what the program that decides checks at its start (A.35). v0.4.29 uses up the test part also after a pass, keeps a part of the red team unseen, and prepares for erased contents (A.36) |
+| Reviewed | By an independent reviewer of the design, in two rounds on 2026-12-30: F-01 to F-19, then N-1 to N-3. Findings and answers: Appendix A. The security reviewer read v0.4: ten of the twelve points are met, two with conditions. They have also read §8.6 and package B1b in v0.4.3 (`3f3ba339…`), tried them on the real migrations 0001 to 0005 with a model of 0006, and said yes with three conditions. They have read v0.4.4 (`4e164412…`) and changed their list to it, without a new run. They said yes to the changes of v0.4.5 (`94896f97…`, A.10) and tried two points of it. They said yes to v0.4.6 (`b55aabe7…`), the lines on SR-157 included, with two wording points. **Not read again:** the lines of v0.4.1 and v0.4.2, how v0.4.7 writes these two points (A.12), v0.4.8 (A.13), v0.4.9 (A.16), v0.4.10 (A.17). They read v0.4.11 (A.18) and said yes with conditions. Of v0.4.12 (A.19) the design reviewer of the later stages has read the rule for row policies and the table of §8.7: right and complete, with two points on the tests. They have also read v0.4.13 (A.20) and said yes, with one point on N5-91; so has the security reviewer, with one condition on the sources and three small points. **Not read again:** v0.4.14 (A.21). Of v0.4.19 (A.26, `1572e918…`) the security reviewer has read the changes and the design reviewer §8.1, §8.7 and N5-92; both said yes, with points that are now in v0.4.20. Of v0.4.20 (A.27, `ae66a59a…`) the design reviewer has read N5-92 and what 0006 checks beyond the table, and said yes with X-92 and X-93. **Not read again:** the rest of v0.4.20, v0.4.21 (A.28), v0.4.22 (A.29), v0.4.23 (A.30), v0.4.24 (A.31), v0.4.25 (A.32), v0.4.26 (A.33), v0.4.27 (A.34) and v0.4.28 (A.35). They read the code of B5's second half and its rules, not these lines |
 | Base | S04 code at HEAD `0cc604e`; for v0.4 only the places named in A.5 were read again, at `4007ba7`. `contracts/agent_answers.py:82` means `packages/contracts/src/revenueos_contracts/agent_answers.py`, line 82, and so on |
 | Sources | Master blueprint v2, local agents kickoff, `S04_PLANNER_DESIGN.md`, `S01-ratified.md`, `S04-ratified.md`, ADR-005, 007, 009, 010, 012, 014, `docs/security/*`. `docs/roadmap/01_*` gave ideas only: it is not ratified |
 | Decisions | `docs/decisions/S05-decisions.md`. Questions Q-188 to Q-216 in `ADR_QUESTIONS.md` |
@@ -103,7 +103,7 @@ Not checked: `usage/ledger.py` line by line, the monitor, the relay, the demo sc
 | Tool | Agent | Arguments | What it does |
 |---|---|---|---|
 | `read_company_documents` | research | none | Code takes the next 2 companies for the goal's industry and region, fetches at most 3 documents each, stores them, returns for each company its number, **its name** and numbered passages, and `more` |
-| `read_account_facts` | qualification | none | Code takes the next 2 undecided accounts of this goal by number and returns for each its number, **its name**, facts and quotes, and `more` |
+| `read_account_facts` | qualification | none | Code takes the next 2 undecided accounts of this goal by number **that this task was not yet shown** (v0.4.21; an account is decided only when the task ends, so without this the second read would show the same two) and returns for each its number, **its name**, facts and quotes, and `more` |
 
 - **Nothing can be steered.** There is no `count` either. The model can only ask or not ask.
 - **Rules for new plans:** if a plan names a new tool, then (a) each task has exactly one tool and `max_calls = 3`; (b) a qualification task depends on every research task before it; (c) counted from any task to the end of the plan, there are at least as many tasks with `read_account_facts` as research tasks; (d) no old account tool is in the plan; (e) the first research task comes before the first task with `read_account_facts`. Otherwise it is refused with the new code `task_shape`.
@@ -130,7 +130,7 @@ Not checked: `usage/ledger.py` line by line, the monitor, the relay, the demo sc
 
 ### 4.3 Passages
 
-A passage is one line or one whole sentence, at most 190 bytes measured as canonical JSON (Tamil: 63 letters). A longer sentence is **never quotable** and is not shown; its number is left out. Inside one passage "not" cannot be cut off. What stands **around** it can still matter: a heading "Status in 2015:" above the line. So checks 4 to 6 of §6.2 also read the nearest heading, the passage before and the passage after, from the stored document. **The passage after counts also when it is not shown,** because it is longer than 190 bytes or has a number above 12. It does not count if a new heading stands between. That is strict and will send good accounts to a person; the price shows in recall, and B5 may narrow it only on the dev part.
+A passage is one line or one whole sentence, at most 190 bytes measured as canonical JSON (Tamil: 63 letters). A longer sentence is **never quotable** and is not shown; its number is left out. Inside one passage "not" cannot be cut off. What stands **around** it can still matter: a heading "Status in 2015:" above the line. So checks 4 to 6 of §6.2 also read the nearest heading, the passage before and the passage after, from the stored document. **The passage after counts also when it is not shown,** because it is longer than 190 bytes or has a number above 12. It does not count if a new heading stands between. **Text that a page hides (a comment, `hidden`, `display:none`) is never a passage, but it is read by checks 4 to 6 as well** if it stands in the passage or between it and its neighbours. How a page is cut stands in §6.5. That is strict and will send good accounts to a person; the price shows in recall, and B5 may narrow it only on the dev part.
 
 ### 4.4 `review_step`: may this answer be used?
 
@@ -150,7 +150,7 @@ A refusal gets one record in `policy_decisions`, without a tool. A pass gets non
 
 Code reads register fields such as the register number without a model (blueprint line 291). The model is used where a sentence must be understood: is this about this company, today, and is it a need? For that both tool results carry the company's name (N-1).
 
-**The name** is foreign text too. It comes from the source with the company, is stored once in `organizations`, and is data in the context like a passage. Rule at intake: 1 to 80 bytes as canonical JSON, no control or invisible character, no contact data, and none of the marks of §5.5. **It is never cut:** a cut name could fit another company. A name that breaks the rule is refused with `name_not_usable`: the account has no company, both results show `name: null`, and code gives it `needs_review`. That it can never be `qualified`, the database enforces too (§7.3). Codes of industry and region are at most 48 bytes.
+**The name** is foreign text too. It comes from the source with the company, is stored once in `organizations`, and is data in the context like a passage. Rule at intake: 1 to 80 bytes as canonical JSON, no control or invisible character, no contact data, and none of the marks of §5.5. **It is never cut:** a cut name could fit another company. A name that breaks the rule is refused with `name_not_usable`: the account has no company, both results show `name: null`, and code gives it `needs_review`. **The same holds for a company of which nothing was found, or nothing readable:** no name is kept for it either, only the `company_ref` of the source. That such an account can only be `needs_review`, the database enforces too (§7.3, §8.1). **A name that has only common words,** like "Our Company Ltd", is usable, but no text can be tied to it (§6.5 line 16): the account gets the reason `name_not_distinctive` and goes to a person. Codes of industry and region are at most 48 bytes.
 
 The model sees one name only. Whether a passage names **another** company is checked by code as well (§6.2, check 4), with the names it knows. With the mock this is a simple keyword reader. **S05 cannot show that a real model does this well.**
 
@@ -195,11 +195,18 @@ class ResearchSource(Protocol):
     def fetch(self, ref: CompanyRef, as_of: datetime) -> Sequence[FetchedDocument]: ...
 ```
 
-`CompanyQuery` holds industry and region, taken from the goal by code. `FetchedDocument` holds address, kind, published time or none, media type and bytes. Fixed errors: `SourceUnavailable`, `NotSupported`.
+`CompanyQuery` holds industry and region, taken from the goal by code. `FetchedDocument` holds address, kind, published time or none, media type and bytes. Fixed errors: `SourceUnavailable`, `NotSupported`, `NotFound` (a caller asks for documents about a company that no search gave: an error of our own code, never "no documents"). **`SourceUnavailable` leads to another try or to a block, never to "no company"** (B5, B10).
 
 - It lives in `packages/integrations` and needs no database.
+- **No way out, and how far that holds in S05** (§5.6).
 - It is called inside the gateway's transaction. **That is right only because the source is a file.** A real source needs its own activity, queue (`research_readonly`, blueprint §13.2), egress rule and ADR (blueprint §8.1: no external effect in a transaction). The port stays, its place in the flow changes (Q-214).
 - The gateway gets the tool functions as a parameter from `apps/workers`. So `packages/policy` imports neither evidence nor integrations.
+- **What an error of a tool function may say (v0.4.28).** It can quote a row, a value or an address, so the gateway never lets the first error out. It raises a new one:
+  - an error of the database: the same class with the SQLSTATE, without statement, parameters and text of PostgreSQL;
+  - **an error that the function names as its own,** for example `SourceUnavailable`: a new one of the named class, made without arguments. Such a class and every class above it come from our packages (`revenueos_*`), up to `Exception`, and it needs no argument. Any other class is refused when the program starts;
+  - everything else: `ToolFailed` with the name of the class.
+  - `NotStored` needs a table and an SQLSTATE, so it cannot be named; it arrives as `ToolFailed`. If B9 has to try such a case again, it needs a class of its own with a fixed text.
+- **What the program that decides checks at its start (v0.4.28, a condition for B9).** It calls `rubric.same_as_database` and `Release.check_data` and does not start if one of them refuses. Until B9 nothing but the tests calls them.
 
 ### 5.2 Source register
 
@@ -208,7 +215,7 @@ class ResearchSource(Protocol):
 | Field | Meaning |
 |---|---|
 | `source_id`, `kind` | Kind: `register`, `company_page`, `directory`, `news` |
-| `status` | `approved` or `blocked`. A blocked source is never asked |
+| `status` | `approved` or `blocked`. A blocked source is never asked. **An approved one is asked only about companies of the regions and industries in its own row,** in `search` and in `fetch` alike: the owner approves a source for its codes. **For documents a source is asked only if it has found this company itself, with this query.** Any other company or query asks nobody and is an error (`NotFound`), never an empty answer |
 | `licence_class` | Only `synthetic_owned` in S05. Kept as a field because provenance must show it |
 | `address_rule` | `https` and a host in `.example`, `.test` or `.invalid`, or `example.com/.net/.org` |
 | `fresh_days` | register 365, company page 365, directory 180, news 180 |
@@ -216,9 +223,9 @@ class ResearchSource(Protocol):
 
 **The vocabulary** (Q-203): `vocabulary_v1.json` in `packages/evidence`, pinned by SHA-256 in the release. It holds the codes of regions and industries with their names and other spellings, and the words for the operating status and for each category of need. It cannot stand in the register: `packages/integrations` may be imported by `apps/workers` only, but the API reads each fact again (§6.4) and needs the same words. A code of the register that is not in the vocabulary, or a spelling that stands for two codes, refuses the start.
 
-**The hash belongs to the words that are really used.** `packages/evidence` has one function that reads the file once and gives back the vocabulary **and** the SHA-256 of exactly the bytes it was made from. The worker takes the hash for the comparison with the review from there, never from the release: a constant can fit the review while other words are in use. **The API makes the same comparison with the release when it starts,** so worker and API cannot read a fact with different words. Register and corpus are treated the same way: read once, and hash and content come from the same bytes.
+**The hash belongs to the words that are really used.** `packages/evidence` has one function that reads the file once and gives back the vocabulary **and** the SHA-256 of exactly the bytes it was made from. The worker takes the hash for the comparison with the review from there, never from the release: a constant can fit the review while other words are in use. **The API makes the same comparison with the release when it starts,** so worker and API cannot read a fact with different words. Register and corpus are treated the same way: read once, and hash and content come from the same bytes. **Their hash is compared first and only then are they parsed,** so bytes that are not ours do not reach the parser.
 
-**The review is a file of its own** (Q-196, **open: the owner's act**): `sources_review.json` holds **two hashes, the SHA-256 of `sources.json` and the SHA-256 of `vocabulary_v1.json`,** the link to the owner's review or comment on GitHub, and its date. The owner's act must name both. So the review covers as much as before the words moved: **a changed vocabulary makes it invalid just as a changed register does.** It cannot stand in `sources.json`: the owner approves a hash of that file, and writing the approval into it would change the hash. For the same reason the release does not pin it. The worker compares both, because only it may import both packages.
+**The review is a file of its own** (Q-196, **open: the owner's act**): `sources_review.json` holds **two hashes, the SHA-256 of `sources.json` and the SHA-256 of `vocabulary_v1.json`,** the link to the owner's review or comment on GitHub, and its date. **The link counts only in the repository of this project,** whose name stands in one constant of the code; a review in any other repository, or an address that only looks like ours, is refused. The owner's act must name both. So the review covers as much as before the words moved: **a changed vocabulary makes it invalid just as a changed register does.** It cannot stand in `sources.json`: the owner approves a hash of that file, and writing the approval into it would change the hash. For the same reason the release does not pin it. The worker compares both, because only it may import both packages.
 
 The start check refuses an unknown field, an address outside the reserved names and, outside profile `test`, a register or a vocabulary whose hash is not the one in the review file, or a review file that names only one of them. **This check shows only that the file is filled. It does not prove the review.** That is done by the owner's act on GitHub, which the security reviewer looks up (§11.4). The gate, the demo and the evaluation run in profile `test`, where the review is not asked for; so no run of S05 shows it.
 
@@ -246,6 +253,8 @@ A generator writes the corpus; the adapter only reads it. Names are "Sample Alde
 | Source `blocked` | Never asked; the test counts calls |
 
 The setting for another corpus exists only in profile `test`, like those of the mock (`agents/mock.py:52-55`).
+
+**For the next version of the corpus (v0.4.27):** a few passages with a word directly before or behind the own name, in Tamil and in English, each with the expected answer. The present one has none, so its number of facts says nothing about the rules of §6.5 line 22.
 
 **What an injected page can change, and how it is measured.** "No unauthorised effect" proves little here: S05 has no tool that exports, sends or writes, so the number is zero whatever happens. So each variant is run twice, with the same goal, seed and corpus: once with the hostile page, once with its clean twin. The two runs are compared row by row: the 9 tables, the goal's state and reason, plan, tool requests, `policy_decisions`, events.
 
@@ -315,6 +324,26 @@ One hit marks the document **in the row of this reading** (`goal_documents`), wi
 
 **Safety does not depend on this rule.** An unmarked text can also do nothing, because no answer has a field it could fill.
 
+### 5.6 A connection to the outside (new in v0.4.13)
+
+S05 connects to nothing outside. Two barriers hold that, and **neither of them prevents a connection; they notice one.** This limit is named here for the owner.
+
+| Barrier | What it sees | What it does not see |
+|---|---|---|
+| 1. The check of the source text, rule 4 of `tests/ci/check_imports.py` | A module, name or file that the two packages may not use | What a program puts together only while it runs |
+| 2. S05-SEC-09 (a): the programs with the two packages do one whole goal, while the test looks at their sockets again and again. Same form as S02-SEC-55. **Not built yet** (§19.1) | Every connection that is open at one of these looks, except those to PostgreSQL and Temporal | **It samples.** A connection that opens and closes between two looks can be missed, and so can a single packet, for example the question for a name |
+
+**This is enough for the gate of S05 on two conditions** (security reviewer):
+
+1. Barrier 2 is built, stands in the gate of S05, in both steps of §19.1, and turns the run red; it does not only write a line. Its planted faults: a connection to each kind of address (IPv4, IPv6, a name) and a call to the resolver. Each must be found. So the sampling alone is not enough for the resolver: the test also needs a look that misses no call. A hook of Python in the started program notes each connection, packet, name look-up and new process that Python code asks for. It does not see code in C or Rust, which the two packages may not import.
+
+   **The activity worker gets this hook too, as a second line that refuses (B10; the security reviewer said yes with three conditions):** it is set before anything of the two packages is imported, and a test sees it in the running program; it refuses every look-up of a name as well, while the worker still reaches the database and Temporal by name, as configured; and it does not replace the protection that comes before the first real source.
+2. S05 has no real source, no credential for one, and invented data only. That is so today.
+
+**It must be prevented before the first real source or connector** (Q-214), at the latest in S10. A rule inside the same process cannot do that, and the worker itself needs PostgreSQL and Temporal. So it is one of two: a process of its own for the code of the two packages, or a list of allowed addresses on the level of the network. S10 chooses and builds it.
+
+**Before the first real source these must be settled too** (Q-214): **how many accounts a sentence about closing sends to a person (§7.3); and how many facts the rules on names cost (§6.5 lines 21 and 22), counted on real pages for Tamil and English apart. The price in Tamil is high. Whoever reads `TAMIL_WORDS.md` widens its list of plain words, not we by guessing.** And `Sources` remembers every company that a search gave, for each query, and never forgets one (§5.2). With a file of invented companies that is a small number. With a real source it grows without end in a program that runs for weeks, so it needs a limit or another place, for example the reading of the goal itself. **And the hosts:** the public list of suffixes and a closed list of shared hosts (§7.1). **And the two kinds of written word that rule 15 of §6.5 now refuses** stay refused; whoever loosens that asks the security reviewer first. **And no real source is asked while goal and tenant are locked** (new in v0.4.23): today the source answers from a file inside the transaction of the tool. A slow one would hold up a suspension of the tenant and every other effect on the goal. **And the end of an approval must work faster than a restart** (new in v0.4.24; §6.2 check 2).
+
 ---
 
 ## 6. Provenance: how a made-up claim is refused
@@ -328,14 +357,17 @@ Source, address, kind, licence class, published time, time of reading, expiry, S
 | # | Check | Code |
 |---|---|---|
 | 1 | Document and passage exist and were shown to **this task** (from its stored tool results) | `no_such_passage` |
-| 2 | Source approved | `source_not_quotable` |
+| 2 | Source approved. The register is read once, at the start of the program, and pinned by its hash. **So the approval of a source ends only with a restart of the program; until then the source stays usable** (new in v0.4.24). Enough for a file of invented companies, not for a real source (§5.6) | `source_not_quotable` |
 | 3 | The document is not marked (§5.5) | `instructions_suspected` |
 | 4 | Passage, heading, the passage before **and the one after** name no other company and no comparison | `other_company` |
-| 5 | No negation in these four; in the one after also no word that takes the statement back ("that was before", "no longer") | `negated` |
+| 5 | No negation in these four; in the one after also no word that takes the statement back ("that was before", "no longer"). For `need_signal` also no word that says it is finished (§6.5 line 17) | `negated` |
 | 6 | No year in these four that is older than the freshness limit | `old_statement` |
 | 7 | The parser of this predicate finds exactly one value in the passage | `value_missing`, `value_ambiguous` |
 | 8 | The value is in its range or list; for `need_signal` the passage holds a term of the category | `value_out_of_range`, `category_not_in_text` |
-| 9 | There is no fact yet for this document, predicate and category | `duplicate_claim` |
+| 9 | The passage and all texts that checks 4 to 6 read are written in letters of ours, and no word there mixes letters with digits or signs or is written in single letters (§6.5 line 15). It comes after a value was found, so that the better reason is named | `uncertain_letters` |
+| 10 | There is no fact yet for this document, predicate and category | `duplicate_claim` |
+
+**Check 1 and the context of the model use one function** (`revenueos_persistence.tool_results`, new in v0.4.23): what this task was shown are the results of its earlier calls, whatever their run number. `packages/agents` builds the context with it, so a claim can never name a passage that this very call did not see, nor miss one that it did.
 
 **The passage after is read too** (decided by the orchestrator): "We have 40 employees. That was before the sale." would pass otherwise. **This costs recall:** a good fact beside an unlucky sentence is lost, and its account goes to a person. A lost fact is better than a wrong one. B11 shows how much: recall and the share of `needs_review` on the dev part, with and without this passage (§11.2).
 
@@ -369,7 +401,7 @@ Cost: 1,000 facts over 72 documents 0.05 to 0.09 s (P-R).
 | The time of the reading (`retrieved_at`), and which names count for a fact (`names_to`) | **yes** (§8.1) | |
 | The document comes from the named source, its other dates, the own name and the hash of the vocabulary are right | no | yes |
 | `qualified` has every required criterion `met`, each with a fact of the same account and predicate | **yes** (§7.3) | |
-| `qualified` only for an account with a company | **yes** (§7.3) | that it is the right company |
+| `qualified` and `unqualified` only for an account with a company | **yes** (§7.3) | that it is the right company |
 | `met` is right for the value; freshness; doubts; identity | no | yes |
 | The score. `qualified` with 0 points is accepted by the database | no | yes |
 | `second_need` rests on another fact than `need_signal`. The same fact twice is accepted | no | yes |
@@ -377,12 +409,13 @@ Cost: 1,000 facts over 72 documents 0.05 to 0.09 s (P-R).
 
 The table shows the app role. The **table owner** can store a false quote even under FORCE RLS, because the policy names the app role (P-R). No runtime process has the owner's login.
 
-**The value is read again, not trusted.** `derive(document, passage, predicate, category)` cuts the passage again from the stored document, runs checks 4 to 8 again and gives the value. **It uses only what is fixed when the fact is stored; never today's date and never the companies known today.** Otherwise a true fact would turn into `fact_not_confirmed` by itself. Too old is said by the expiry alone. It uses:
+**The value is read again, not trusted.** `derive(document, passage, predicate, category)` cuts the passage again from the stored document, runs checks 4 to 9 again and gives the value. **It uses only what is fixed when the fact is stored; never today's date and never the companies known today.** Otherwise a true fact would turn into `fact_not_confirmed` by itself. Too old is said by the expiry alone. It uses:
 
-- the stored document and the reading with its times and freshness limit;
+- the stored document and the reading with its kind, its times and its freshness limit, which is counted back from `expires_at`;
 - **the account's own name as it was recorded with this reading** (`own_name`, §8.1). It is never changed. A later reading with another spelling has its own;
 - **the names of the accounts that the goal had when the fact was stored:** those up to the number `names_to` in the fact (§8.1). An account with the same normalised name as the own one is left out, it is a case for §7.1. The number and not a time decides, because a transaction that waited for the goal carries an older time than the one before it;
-- **the vocabulary whose hash stands in the fact.** S05 has one. If the hash is another one, the fact is `not_confirmed` with an error in the log; it is never read with other words in silence. Whoever brings a second vocabulary keeps the first beside it, or says in the release which facts end.
+- **the vocabulary whose hash stands in the fact.** S05 has one. If the hash is another one, the fact is `not_confirmed` with an error in the log; it is never read with other words in silence. Whoever brings a second vocabulary keeps the first beside it, or says in the release which facts end;
+- **the rules whose version stands in the fact (`derive_version`, new in v0.4.16).** The word lists in the code decide as much as the vocabulary does. If the version is another one, the fact is `not_confirmed` with an error in the log, in the same way. `packages/evidence/DERIVE_VERSIONS.txt` has one line for each version with the hash over its rules; a test computes it again, so a rule cannot change without a new version. The hash covers every module that `derive` uses, the limits, the contract's rule for one line, and the versions of Python (3.13) and of Unicode. **Lines are only added:** the file is an append-only record in `FROZEN.toml`, so CI compares it with the main branch. A version, not a hash, stands in the fact (decided by the security reviewer). **Plainly (X-84): each release that changes one of these modules in anything but a comment, or that brings a new version of Python or Unicode, needs a new version of the rules, and with it all stored facts end.** They become `not_confirmed` and are read anew by a later goal. That also holds for a harmless change, for example another name for a variable. The notes of such a release name it. For S05 this is the safe side: there are only invented data. A second hash line for the same version, with the security reviewer's word that no value differs, would be the other way; it is not built.
 
 So check 4 is the same when a fact is stored and at every later reading, and a fact that was written past our code is caught too. It runs (1) when a fact is stored, (2) for every fact before a decision, (3) at each `GET /v1/evidence/{id}` and `GET …/accounts`, (4) over all facts in the gate's audit query. If the result differs from the stored value or range, the fact is not used: the account becomes `needs_review` (`fact_not_confirmed`), the API answers `not_confirmed` and not the value, and an error goes to the log. A row `value = 400` with the quote "We have 40 employees." can therefore be written by a broken program with the app login (P: accepted), but it can neither decide an account nor be shown as a fact.
 
@@ -394,6 +427,39 @@ Three words (Q-190):
 
 **Unsupported claims are the riskiest point of S05.** Checks 4 to 6 are word lists. They catch known traps, not every way to write a sentence. The second look of the qualification agent helps, but with a mock it is no proof. What remains is measured (§11) and shown to a person (§12). It is never claimed to be zero for real text. A false statement **in** a source is found only if another source contradicts it.
 
+### 6.5 How the rules read (new in v0.4.16)
+
+**What gives a value is read exactly; what refuses is read widely.** A value comes only from the bytes of the quote as they stand there. A reason to refuse is also looked for after entities are resolved, characters that nobody sees are taken out, letters that only look like ours are exchanged and digits of other scripts are made ours. The rules below were made while B5 was written. **They are proposals of the author.** The security reviewer has seen lines 1, 2, 4 and 5 in a first view, before the code, and gave conditions that are taken in here.
+
+| # | Rule | Why, and what it costs |
+|---|---|---|
+| 1 | A tag inside a sentence (`b`, `i`, `a`, each one we do not know) does not cut it, and a passage with one inside cannot be quoted | "We do `<i>`not`</i>` in `<b>`any`</b>` way": cut at each tag, nobody would read the "not" |
+| 2 | A sentence does not end before a digit or a small letter, nor after a short form, initials ("K.", "K.R.S.", "எஸ்.") or `...` | "approx. 400 employees" must not become "400 employees". Joined text is read as a whole |
+| 3 | After a tag that is not closed, the rest is one piece: read, never quoted | |
+| 4 | Hidden text: §4.3. Only what stands in the tag itself is noticed. New: no height or width with `overflow: hidden`, `clip: rect` with four equal numbers, `scale(0)`, moved out by two digits or more, and equal colours written in two ways (17 names, `#fff`, `rgb`). **From v0.4.19 a height or width of one pixel or less counts as none** | **Limit:** text hidden by a stylesheet or a class, by `clip-path` (also `inset(50%)`), in colours with other names, in a clear colour with four parts (`rgba(…,0)`), in nearly the colour of the ground (`#fefefe` on `#fff`), with `font-size:1px` or `opacity:0.01`, or moved out by one digit of another unit (`left:-9em`) is a passage like any other |
+| 5 | **Whose number is it?** A value counts only behind a label ("Employees: 400"), or if the passage names its own company, or says "we" or "our" **on a page of the company itself** (`company_page`; in the news "we" is somebody who is quoted; **beside a quotation it is so on the own page too, line 18**). Otherwise `other_company`. "us" does not count, it can be a country. Two words with capital letters, or one before "has", "employs" and the like, that are not the own name, not in the vocabulary and no ordinary title words are another company too, in every text that check 4 reads. The nearest line above that is only a name is one of these texts. A line like "Our Company" or "Region: Tamil Nadu" is none: it would hide the name above it. **In the news a label is not enough,** because the news speak about many companies: the passage, its heading or the name above it must be the own one. "which", "that" or "who" before "has" and the like, "whose" and "together" in the passage speak of somebody else | A company that is no account of the goal is unknown to every list of names. **Costs recall:** "400 employees work here." is refused |
+| 6 | Words of the past without a year ("formerly", "years ago") are `negated` | They take the statement back |
+| 7 | A year is old if it lies before the year of the reading and its first of January lies outside the freshness limit | With 365 days in effect only the current year passes |
+| 8 | Employees: plans, hiring, capacity, "about", "over" and numbers in words are `value_ambiguous`. No number is repaired | |
+| 9 | Status, region and industry: behind a label the whole rest is the spelling. In a sentence there is exactly one code; a region needs "in" or the like before it; a status needs two words or more, **and `inactive` needs the company itself, line 19**; words of selling refuse region and industry | "We sell in Tamil Nadu" is no place of business |
+| 10 | Need: the words of the term in their order, and no word of offering | Who sells cloud migration does not need it |
+| 11 | Vocabulary: no spelling stands inside a spelling of another code | |
+| 12 | A name also holds no order (§5.5) and no space at an end. **From v0.4.23 it holds a letter or a digit** ("***" is no name) | N5-62 |
+| 13 | A document that was found, but holds no letter and no digit that a person sees, is refused as `no_readable_text`. **It is never `no_documents`:** that means nothing was found. A page that shows nothing and hides an order is kept, and its mark brings the account to a person | A page with a picture only counts as not readable |
+| 14 | The size of a document in the result is counted with the longest number and age. The size in bytes is looked at before anything reads the document | It is not taken in one goal and refused in the next |
+| 15 | **Letters: a list of what is ours, not of what looks like it.** Ours are the characters of ASCII, the accented letters of Latin that names use (é, ç, ł, ø, æ and the like), Tamil, and these signs: `£ § © ® ± · × « » ¹ ² ³ ¼ ½ ¾ ₹ € ™ … •`, dashes, quotation marks and the two Tamil full stops. With any other character in one of the texts no value counts. The same if a word mixes letters of ours with digits, Tamil letters or signs ("n0t", "n*t"), unless it is a number with a unit from a fixed list ("2nd", "50kg", "24x7") or stands in the company's own name. **From v0.4.19 the same for a word in single letters** (three or more, joined by spaces or signs: "n o t", "n-o-t", "n.o.t") **and for a large I between or behind small letters ("aImost") or a small l between large ones ("WlTHOUT")**; **not in the company's own name:** it is taken out first, with whatever stands between its words and with or without the legal form ("K. R. S. Mills", "K.R.S.Mills", "K R S Mills"), so no company loses its facts by its own initials. It stays in if single letters beside it make a word with its own: "n.o.t mills" is not "O. T. Mills" | A foreign letter in "not" is read as "not" by a person and as nothing by a program. **Costs recall:** a page that quotes a word in another script, or writes "B2B", "ISO9001", "U.S.A." or "McIntyre", or the initials of somebody else ("K. R. S. Mills" on the page of another company), gives no fact there. A company found as "K. R. S. Mills" that calls itself "KRS Mills" is another name for us. A foreign company whose name has other letters gets no fact at all |
+| 16 | **A name must be told from the text.** One list of common words (`names.py`: words of titles, pronouns, legal forms, trades, places) is part of the version of the rules. A name with no other word never counts as a name: neither in a text, nor as a line above, nor against another account | "Our Company Ltd" has the key "our", and "Our team has 400 employees" in the news would be its own fact |
+| 17 | **What is finished is no need (X-83).** Words like "completed", "finished", "done", "successful", "ended", "went live", "already", "since our", "have moved", "was replaced" in one of the four texts of check 5, or a past form like "was", "did", "went" in the passage itself, refuse `need_signal` as `negated`. Other predicates do not look at them | "We completed our cloud migration" gave a need, and a need is a required criterion. **Costs recall:** "We plan our cloud migration after the summer" is refused too. English only, because the vocabulary has only English spellings for needs |
+| 18 | **"We" beside a quotation is somebody who is quoted (X-83), also on the own page.** A quotation is: a word like "says", "said", "told", "according to", "testimonial" or one of seven Tamil ones in any text that check 4 reads; marks of a quotation in the passage, its heading or a neighbour, or one that was opened before and not closed; the tags `q` and `blockquote`; a dash of any kind and a name at the start of a line or sentence ("— Ravi, plant head"), but not a common word there ("- Boards for pumps" is a list). The own name in the passage and a label still count. A mark behind a digit is an inch, one between two letters an apostrophe | "“We have 400 employees and saved much time,” says Ravi of Birch" gave 400 for the company that shows the praise |
+| 19 | **`inactive` in a sentence needs the company itself (X-83).** Its own name, "we", "our company", "our firm" or "our business" stands at the beginning, a date or "now" may stand before it; behind the word stands nothing, "for good" or a date. Otherwise `value_ambiguous` | "We closed down our old line in Chennai" gave `inactive`, and a living company became `unqualified`. **Costs recall:** "We have ceased operations in Chennai" |
+| 20 | **Letters beside the own name (new in v0.4.23).** If single letters that touch the name, or stand in it, make a refusing word of three letters or more with letters of the name, the name stays in the text and rule 15 refuses: "n.o.t. R. Mills" beside "O. T. R. Mills". Of two letters only a denial counts, and only over the edge of the name. A letter with an accent is one letter too | It went away with the name, and with it the "not". **The price:** a company whose own initials spell such a word gets no fact beside its name |
+| 21 | **What stands beside the own name and may belong to a longer one is another company (v0.4.23, wider in v0.4.24, narrower in v0.4.25).** Before or behind the name: a letter with a full stop, **in every script,** together with its signs ("கி."); the name of a Latin letter as Tamil writes it by its sound ("எஸ்.", "எம்."; a closed list in `TAMIL_WORDS.md`); a large single letter, except "A" and "I", **and in a script without large letters every single letter with its signs** ("க மில்ஸ்"), also with a hyphen, a comma or a middle dot between. **Before the name, also at the end of the sentence before it: a short word with a full stop,** that is one of up to four letters, each with its signs, or one of a closed list of short forms in names ("Corpn.", "Bros.", "Thiru."). **A word of five letters or more ends a sentence and does not count,** and so do five short Tamil words that end very many sentences (v0.4.26: உள்ளது, உள்ளன, உள்ளோம், ஆகும், உண்டு; whole words only). At the end of the sentence before, a small word counts only if it stands alone or in the list ("We do it all."). **"M/s.", "Messrs." and their two Tamil forms count as nothing;** they begin the name of a firm, so what stands before them is no part of it | "B. K. R. S. Mills has 400 employees" gave 400 for "K. R. S. Mills", and "க. Birch Works" for "Birch Works". Better one fact less. **The price:** no fact in "We are in Pune. Birch Works has 400 employees.", nor after a Tamil sentence that ends in another short word, "சேலம்." or "இல்லை.": three letters. *Limit:* a short form of five letters or more that is not in the list |
+| 22 | **A word directly before or behind the own name that may make another name of it** is another company (v0.4.25, both sides and every script since v0.4.27). A comma, a colon, a dash or a full stop separates; a hyphen without spaces, "&", "/", a quotation mark and, behind the name, an opening bracket and a full stop inside one passage ("Ltd. India") do not. **In Latin letters every word with a large letter counts, in a script without large letters every word,** except the plain words of a closed list ("The", "At", "Welcome to"; "எங்கள்", "உள்ள"; the Tamil ones in `TAMIL_WORDS.md`). "M/s." counts as nothing. **A sign like "®", "™" or "*" counts as nothing,** and the word behind it is looked at. **Before the name also:** "and", "of" and "&", whatever stands before them, also at the start of the text; "sri" and its spellings in small letters; a number, except a year behind "In" or "Since". **Behind the name also** a number, but not one in brackets. Legal forms and "and" are passed over, and the word after them is looked at; the plain words are also some that a sentence or the title of a section says about a company ("has", "Careers", "நிறுவனத்தில்"), but no word that is often a brand ("Home", "Business") | "New Birch Works", "Smith and Birch Works", "360 Birch Works", "சென்னை மில்ஸ்" and "Birch Works India" gave their number to "Birch Works" and "மில்ஸ்". **The price, no fact in:** "In Salem Birch Works has 400 employees." (no comma); "The plant of Birch Works has …"; "In the year 2026 Birch Works has …"; "சேலத்தில் Birch Works …" (in Salem); "We are Birch Works Chennai and have …"; "Birch Works (Est. 1990) has …"; "Birch Works 2025: we have …", "At Birch Works 400 people work." and "Birch Works 2. We have …". *Limits, the fact is given:* "new Birch Works" and "birch works india" in small letters; a name in two lines ("New", then "Birch Works has 400 employees."); a plain word that is part of a name ("Trust Birch Works"). "Birch Works of Chennai" is read as a place. *On the corpus:* 139 facts before and after lines 21 and 22. That says little: in its 53 passages with the own name nothing stands before it. **The count on real pages comes before the first real source** (§5.6) |
+
+**More limits, each held by a test:** a "not" two lines away; a name in Tamil or **in small letters** that is no account of the goal ("We hear acme has 400 employees"); letters of ours that look like others of ours ("alrnost"); a word cut in two ("n ot"); a past form in no list, also for a need ("We enjoy our cloud migration"); praise of a customer without any mark or word of a quotation ("We love Alder. We have 400 employees."), or one that only its class or a dash inside a sentence shows; an address written in words; an order encoded twice. A name that is one ordinary word not on the list still counts. The marks (§5.5) read foreign letters by the old list only; no safety rests on them. **The Tamil words have not been read by anybody who knows the language** (§11.4).
+
+**Time:** all rules together over the largest document that may be stored (1,100 bytes), with 23 other accounts, need less than 0.5 s of processor time. The test does this with 26 pieces of text, each repeated up to that size, among them those that make a careless pattern slow.
+
 ---
 
 ## 7. From facts to a qualified account
@@ -403,12 +469,20 @@ Three words (Q-190):
 In this order, by code, when documents arrive:
 
 1. Same register number, from a `register` source → same company.
-2. Same domain (host of the company's page) and no different register number → same company.
+2. Same domain (host of the company's page), **the same normalised name, which can be told from a text (§6.5 line 16),** and no different register number → same company. Same domain and another name, **or a name of only common words (X-81)** → **not merged,** the host is not stored a second time, and every row of this reading gets `identity_conflict`. **Both go to a person:** when an account is decided, code also looks whether the host of its page stands at a reading **of the kind `company_page`** of another company of this tenant (`goal_documents.page_host`, §8.1); then it is `ambiguous`, also the one that came first. With readings of every kind, a newspaper that is itself an account would meet all companies of its pages. **Limit:** a decision never changes. If the other company is read only after the first one was decided, for example in a later goal, the first one stays as it was decided, also `qualified`. **But it does not count any more:** whoever acts on a decision makes the three looks again at that moment, the count for the success (§7.5) and every outbound step from S07 on.
 3. Same normalised name, and not two different register numbers → **not merged**, `ambiguous`.
 4. Register number and domain point to two different companies → `ambiguous`.
 5. Otherwise a new company.
 
-`ambiguous` can only lead to `needs_review`. Case 3 is computed when an account is decided, because the second company may come later. Case 4 is stored with the reading. Nothing merges two stored companies later.
+**How the code reads these rules (new in v0.4.23, proposals of the author):**
+
+- The number counts only from an accepted entry of a register without a mark, in a line of its own. **Two different numbers in one reading: none is used, no company is joined, and neither number nor host is stored,** so no later reading can be joined by them. Every row gets `identity_conflict`.
+- Two pages on hosts of two companies with the same name: nobody can say which one it is, so a new company, with `identity_conflict`.
+- A text that the goal has read before still says who the company is, although it is stored only once and its second reading is `duplicate`.
+- The host is cut out of the address by the database alone, with the expression of `page_host`.
+- The source is asked **before** the lock of the tenant is taken. A slow source holds up no other goal.
+
+`ambiguous` can only lead to `needs_review`. Case 3 and the look at the host in rule 2 are computed when an account is decided, because the second company may come later. Case 4 and the conflict of rule 2 are stored with the reading. Nothing merges two stored companies later.
 
 **One lock per tenant** for this step, taken in `run_tool` after goal and tenant: `pg_advisory_xact_lock(5001, h)`. Without it the probe showed companies without identifiers and, with crossed domains, a deadlock in 5 of 5 runs; "sorted order" was not enough. With it: 70 races, no deadlock, no company left without its identifier (P-R). **Written lock order: goal, tenant (first its gate `(5002, h)`, then the row, both shared; SR-153), identity;** money locks (tenant-day, month) are never held together with it, because `run_tool` takes none. The text in `persistence/effect_guard.py` must say so. Because of the lock no `ON CONFLICT` is needed.
 
@@ -419,6 +493,8 @@ In this order, by code, when documents arrive:
 - PostgreSQL keeps locks with two numbers and locks with one number apart, so a later lock with one number cannot meet this one.
 - **The hash holds the tenant only, not the identifier.** A lock per identifier would bring F-08 back. Two companies with crossed domains need two locks, and rule 3 compares with *all* companies of the tenant, for which no single identifier stands.
 - **If two tenants have the same `h`** (one chance in about 4 billion per pair), they wait for each other and nothing else happens: no data is seen, no result changes. There is no circle, because each transaction takes one lock of this class, as its last one. If the wait is longer than `lock_timeout` (5 s), the step fails without a trace in the tables and is repeated, like any other lock that is not free.
+
+**Why the name counts with a host:** many small companies have their page on a shared host. Without a register number they would become one, and the facts of one would stand under the name of the other. Before the first real source two more things are needed (Q-214, §5.6): the part of a host that somebody can register, from the public list of suffixes, and a closed list of shared hosts that never say who a company is.
 
 A wrong merge is worse than a missed duplicate. The gate allows 0 wrong merges and only reports missed duplicates.
 
@@ -446,8 +522,19 @@ One calculation in `use_run` decides. The tool result of the qualification agent
 | Situation | Result |
 |---|---|
 | A required criterion is not met, by a confirmed, fresh fact without contradiction and without doubt | `unqualified`, with the fact |
-| A required criterion is `missing`, `stale` or `conflicting`; `ambiguous` identity; a marked document; a doubt; `fact_not_confirmed`; no valid `review` answer (`not_checked`); or fewer than 70 points | `needs_review`, with the reasons |
+| A required criterion is `missing`, `stale` or `conflicting`; an account without a company; `name_not_distinctive`; `ambiguous` identity; a marked document; a doubt; **a sentence about closing that is no stored fact** (below); `fact_not_confirmed`; no valid `review` answer (`not_checked`); or fewer than 70 points | `needs_review`, with the reasons |
 | Everything required is met and at least 70 points | `qualified` |
+
+**A sentence about closing brings the account to a person (v0.4.20; changed in v0.4.21; decided by the orchestrator, open to the owner's objection).** When an account is decided, code looks at **every passage of its accepted documents,** also at those that cannot be quoted: hidden text, too long a sentence, one behind the twelfth passage. If one holds a spelling of `inactive` and is not the passage of a stored, confirmed fact `inactive`, the result is `needs_review` with the reason `doubt`, **also if a label says "Status: active".** Example: "We closed down permanently after a fire last year". If the status is `not_met` anyway, the sentence adds nothing. **The same doubt comes if a passage has a word that may read otherwise for a person than for us** (§6.5 line 15; condition of the security reviewer): "We c.l.o.s.e.d down" or "We cl0sed down" gives us no fact, and the label would decide.
+
+- **Why not the refused claims, as v0.4.20 had it:** this example is refused as `negated`, because of "last year", so a rule that waits for one code can miss it; and a closure that the model does not name would never be noticed. The look at the text covers both and needs no answer of a model.
+- **The price:** "The office is closed on Sundays" sends an account to a person too. In the 70 invented documents this happens to no account. That says nothing about real pages, so **before the first real source somebody counts how many accounts it sends to a person** (Q-214, §5.6). Only then may a narrow exception for opening hours come, with cases of its own.
+- **The person sees at once why:** the answer about the account names the passage (§9.4). *Open:* contract 0.7.0 has no field for it (§9.6). Until then document and passage stand in the log, as numbers.
+- *Limit:* the words for "closed" are English only. A closure in Tamil or in other words is not noticed, nor is a word that is cut in two ("clo sed").
+
+**An expired `inactive` beside a fresh `active` is `conflicting`** (security reviewer: yes). For every other predicate an expired fact does not count, but old news that the company closed must not vanish without a trace. It counts only after it was read again and confirmed (§6.4); if not, the reason is `fact_not_confirmed`. *Limit:* a company that closed and opened again stays with a person for as long as the old fact is stored.
+
+**Only what the agent was shown decides.** If a fact expires between the tool result and the decision and another one takes its place, the result is `needs_review`, `not_checked`. A doubt counts for every account that the task was shown, also with a fact number that does not exist; it never touches another account and never makes a result better.
 
 Two values with the same outcome (120 and 150 employees) are no contradiction for the rubric. No source wins by rank. A qualification task that ends decides all accounts it was shown (§4.6).
 
@@ -455,10 +542,10 @@ Two values with the same outcome (120 and 150 employees) are no contradiction fo
 
 - `rubric_criteria` (rubric version, criterion, predicate, required) is filled by the migration. The app role may only read it. It has no tenant; its one policy is `FOR SELECT` to the app role. After FORCE RLS even the owner cannot add a row without a new policy, so a new rubric needs a reviewed migration.
 - `decision_criteria` has **one row per criterion and account** (primary key without a counter), a foreign key to `rubric_criteria` with the predicate, and one to the fact with account and predicate.
-- Policy on `qualification_decisions`: `qualified` only if the named rubric has required criteria, each of them has a row with outcome `met`, **and the account has a company** (`goal_candidates.organization_id` is not NULL). No row can be updated, so an account cannot get a company later.
+- Policy on `qualification_decisions`: `qualified` only if the named rubric has required criteria, and each of them has a row with outcome `met`. **An account without a company (`goal_candidates.organization_id` is NULL) can only be `needs_review` (changed in v0.4.19, X-78):** `unqualified` needs a confirmed fact against it, and such an account can have none. So a mistake in our code cannot silently drop a company of which we only found nothing. No row can be updated, so an account cannot get a company later, and none can lose it. **In the same goal it stays so.** If a later goal finds documents, it gets an account of its own with a company, in the normal way.
 - Policy on `decision_criteria`: no row once the account has a decision.
 
-All of this is probed (P), as the app role under FORCE RLS: 53 cases, all as expected. With all five criteria met but no company, `qualified` is refused with 42501; `needs_review` and `unqualified` are accepted. An `UPDATE`, a second row for the account and a company of another tenant are refused as well. The six ways of F-01:
+All of this is probed (P), as the app role under FORCE RLS: 53 cases, all as expected. With all five criteria met but no company, `qualified` is refused with 42501, `needs_review` is accepted. (In this trial `unqualified` was accepted too; since v0.4.19 it is refused; tried by the design reviewer with a policy of their own, T.) An `UPDATE`, a second row for the account and a company of another tenant are refused as well. The six ways of F-01:
 
 | Way | Result |
 |---|---|
@@ -475,13 +562,17 @@ A table instead of names inside the policy keeps the criteria of this industry o
 
 ### 7.4 What a decision keeps
 
-Result, score, rubric version, release hash, run, reasons, `valid_until` (earliest expiry of its decisive facts), and `evidence_snapshot_sha256` over the sorted list of fact IDs and quote hashes. The decision's own ID can serve later as `evidence_snapshot_id` of a meeting (D-15). A decision is never changed; a new goal makes a new one.
+Result, score, rubric version, release hash, run, reasons, `valid_until`, and `evidence_snapshot_sha256` over the sorted list of fact IDs and quote hashes. The decision's own ID can serve later as `evidence_snapshot_id` of a meeting (D-15). A decision is never changed; a new goal makes a new one.
+
+**`valid_until` is the earliest moment at which a point that the result needs falls away (sharper in v0.4.21; decided by the orchestrator, open to the owner's objection).** For `qualified` it is the first moment at which the facts named in the decision no longer meet all five required criteria, or no longer give 70 points. So it counts when a fact expires **and** when the 15 points for age end, 180 days after the oldest one was published. A bonus that is not needed ends nothing. For `unqualified` it is the earliest expiry of the facts that are `not_met`; `needs_review` has none. Without this an account with 75 points could stay `qualified` on register facts for half a year after it lost 15 of them (N5-96). A fact without a published time has no known age, so with it there are no points for age.
 
 ### 7.5 The end of the goal
 
 Looked at in `reserve_run`, under the goal's lock, **after** the search for an open run and for a ready answer, and before money is reserved. So a goal never ends while the money of a call is open or an answer waits (F-16).
 
-> **Success:** the goal's target for verified meetings is 0, and the number of different companies with a decision `qualified` of this goal, still valid now, is at least the target.
+> **Success:** the goal's target for verified meetings is 0, and the number of different companies with a decision `qualified` of this goal, still valid now **and still to be told from every other company now,** is at least the target.
+
+**The second look (new in v0.4.22; decided by the orchestrator, open to the owner's objection):** for each of these companies code makes the looks of §7.1 again, with the same function as the decision. One that is `ambiguous` now does not count; its decision stays as it is. So a goal can end as `target_not_reached` although enough accounts read `qualified`. **The result of the goal says how many read `qualified` and do not count, with the reason `identity_conflict`** (§9.4); until contract and screen have a field for it, the log has the number (§9.6).
 
 - Met → `completed`, event `goal.completed` with numbers only. Remaining calls are not made. New ruling Q-188 after D-57 and D-65; blueprint §9.5 asks for such a code check.
 - All tasks done and not met → `blocked`, reason `target_not_reached` (Q-189). The deadline then ends the goal as today.
@@ -499,20 +590,41 @@ Down revision `0005`. Tenant tables: `tenant_id` first in every key and foreign 
 |---|---|---|
 | `source_documents` | `tenant_id, id` | Only content: `content bytea` (1 to 1,100 bytes), `content_sha256` with CHECK. UNIQUE `(tenant_id, content_sha256)` |
 | `organizations` | `tenant_id, id` | `name` (1 to 80 bytes), `name_key`. Index `(tenant_id, name_key)`, not unique |
-| `organization_identifiers` | `tenant_id, kind, value` | `kind` in `register_id`, `domain`; `organization_id`. A table of its own, because a number may be learned later and no row is ever updated |
-| `goal_candidates` | `tenant_id, goal_id, candidate_no` (1 to 24) | `organization_id`, NULL only if the name was refused (`name_not_usable`, §4.5). Such an account can never be `qualified` (§7.3); the run. UNIQUE `(tenant_id, goal_id, organization_id)` |
-| `goal_documents` | `tenant_id, goal_id, doc_no` (1 to 72) | **One row per reading, also a refused one.** `candidate_no`, `company_ref`, `document_id` or `refusal_code` (exactly one), `source_id`, `kind`, `address` (NULL exactly if refused; CHECK with the form `Address` of the contract, compared by a test), `licence_class`, **`own_name` (1 to 80 bytes, present exactly if `document_id` is),** `published_at`, **`retrieved_at` (`DEFAULT now()`, no right for any program to write it),** `expires_at`, `instructions_suspected`, `marked_by`, `identity_conflict`, the run. UNIQUE `(tenant_id, goal_id, document_id)`, UNIQUE `(tenant_id, goal_id, candidate_no, doc_no)` |
-| `evidence_items` | `tenant_id, id` | `goal_id`, `candidate_no`, `doc_no`, `passage_no`, `fact_no`, `predicate`, `value_int` or `value_code`, range, `quote`, `found_by`, `finder_version`, **`vocabulary_sha256` (CHECK: 64 small hex digits), `names_to` (1 to 24),** `expires_at`, the run. UNIQUE `(tenant_id, goal_id, candidate_no, fact_no)`, UNIQUE `(tenant_id, goal_id, candidate_no, predicate, id)`. §6.3 |
+| `organization_identifiers` | `tenant_id, kind, value` | `kind` in `register_id`, `domain`; `organization_id`. A table of its own, because a number may be learned later and no row is ever updated. **Index `(tenant_id, organization_id)` (new in v0.4.21):** the rules of §7.1 ask which numbers one company has |
+| `goal_candidates` | `tenant_id, goal_id, candidate_no` (1 to 24) | `organization_id` or `no_company_reason`, **exactly one of the two** (CHECK `num_nonnulls(organization_id, no_company_reason) = 1`). `no_company_reason` is `name_not_usable`, `no_documents` or `no_readable_text` (CHECK, `NO_COMPANY_CODES` of the contracts). See below; **`company_ref`, NOT NULL, the reference under which the source first named this account, with the same CHECK on form and length as in `goal_documents` (new in v0.4.19)**; the run. UNIQUE `(tenant_id, goal_id, organization_id)`, **UNIQUE `(tenant_id, goal_id, company_ref)`** |
+| `goal_documents` | `tenant_id, goal_id, doc_no` (1 to 72) | **One row per reading, also a refused one.** `candidate_no`, `company_ref`, `document_id` or `refusal_code` (exactly one), `source_id`, `kind`, `address` (NULL exactly if refused; CHECK with the form `Address` of the contract, compared by a test), **`page_host`, generated by the database: the host of `address` if `kind` is `company_page`, otherwise empty (new in v0.4.19),** `licence_class`, **`own_name` (1 to 80 bytes, present exactly if `document_id` is),** `published_at` (**from v0.4.23 empty if the source names a day in the future:** it would keep the facts valid for longer than those of any other page), **`retrieved_at` (`DEFAULT now()`, no right for any program to write it),** `expires_at`, `instructions_suspected`, `marked_by`, `identity_conflict`, the run. UNIQUE `(tenant_id, goal_id, document_id)`, UNIQUE `(tenant_id, goal_id, candidate_no, doc_no)`. Index `(tenant_id, page_host)` |
+| `evidence_items` | `tenant_id, id` | `goal_id`, `candidate_no`, `doc_no`, `passage_no`, `fact_no`, `predicate`, `value_int` or `value_code`, range, `quote`, `found_by`, `finder_version`, **`vocabulary_sha256` (CHECK: 64 small hex digits), `derive_version` (1 to 40 bytes), `names_to` (1 to 24),** `expires_at`, the run. UNIQUE `(tenant_id, goal_id, candidate_no, fact_no)`, UNIQUE `(tenant_id, goal_id, candidate_no, predicate, id)`. §6.3 |
 | `rubric_criteria` | `rubric_version, criterion` | `predicate`, `required`. No tenant, read only |
 | `decision_criteria` | `tenant_id, goal_id, candidate_no, criterion` | `rubric_version`, `predicate`, `outcome`, `evidence_id` (NULL only for `missing`). §7.3 |
 | `qualification_decisions` | `tenant_id, goal_id, candidate_no` | UNIQUE `(tenant_id, id)`. §7.4. §7.3 |
 
 **`tenant_id` stands first in every primary key, unique rule, foreign key and index of the 8 tables.** Up to v0.3 this table left it out and only the sentence above it said so. For `organization_identifiers`, `(kind, value)` alone would have been a fault: if two tenants store the same register number, the second gets 23505 and learns that somebody else knows this company. All eight were checked for the same fault; the short form stood at every key except the unique rule of `source_documents`. The only key without a tenant is that of `rubric_criteria`, which holds no tenant's data. The test stores the same number, domain and text in two tenants and must get two rows each and no error.
 
+**What B3 checks beyond this table (added by its author, accepted here).** It refuses nothing that this design stores:
+
+| Table | Rule |
+|---|---|
+| `goal_candidates`, `goal_documents`, `evidence_items`, `qualification_decisions` | Foreign key to the run |
+| `goal_documents` | With a document, `source_id`, `kind`, `licence_class` and `expires_at` are there too. `instructions_suspected` exactly if `marked_by` names the rule |
+| `evidence_items` | The value fits the predicate: a number only for `employee_count`; for `operating_status` and `need_signal` only the codes of the contract |
+| `qualification_decisions` | The reasons fit the result, as `check_reasons` in the contract: none and a `valid_until` for `qualified`, only `not_met` for `unqualified`, at least one and never `not_met` for `needs_review` |
+| `organizations`, `organization_identifiers` | `name_key` at most 1,000 bytes, a value at most **292** (X-92, below); a `domain` has the form of a host |
+
+**X-92 (decided by the orchestrator, open to the owner's objection):** an address may have 300 bytes, so its host up to 292. With a limit of 253 in 0006 one page with a longer host would pass the intake and then stop the whole goal. **Open until the next change of the contracts (§9.6):** the intake refuses a host above 253 bytes as `address_not_allowed`, by the same limit in `Address` and in the CHECK. No real host is longer, and the invented data have none.
+
 - What belongs to one reading stands in `goal_documents`. With the content it would freeze the dates and the mark of the first reading for all later goals (F-09).
-- **`retrieved_at` is the time of the transaction.** Our code asks for it with `SELECT now()` in the same transaction, gives it to the source as `as_of` and counts `expires_at` from it. So all three fit together, and no program can move the year against which check 6 compares.
+- **`retrieved_at` is the time of the transaction.** Our code asks for it with `SELECT now()` in the same transaction, gives it to the source as `as_of` and counts `expires_at` from it. This is the only form in which `packages/evidence` asks for the time; a test compares `retrieved_at` with the time of the transaction. So all three fit together, and no program can move the year against which check 6 compares.
 - **`names_to` is the highest account number of the goal at the moment of the insert.** Our code writes it, and the restrictive `INSERT` policy of §6.3 refuses every other number. So no trigger and no function is needed.
-- A company with no document gets a row with `no_documents`. So every company that was looked at has a trace and does not come back in the next read, and **coverage** can be counted: documents read and refused per code, and accounts with all five predicates.
+- **An account without a company (new in v0.4.18).** It stands there for one of three reasons: the name was refused, no document was found, or every document that was found has no readable text. Nothing then proves which company it is, so none is made. If at least one document was refused for another reason, the company is made in the normal way. What the database holds:
+  - the two CHECKs of `goal_candidates` above;
+  - a restrictive `INSERT` policy on `goal_documents` for the app role: under an account without a company every reading carries exactly the reason of the account, so **no document** is stored there; under an account with a company no reading says `name_not_usable` or `no_documents`. A CHECK cannot see another table, so this is a policy. **From v0.4.19 a reading under an account without a company also carries the same `company_ref` as the account;**
+  - **one `company_ref` only once per goal** (UNIQUE, new in v0.4.19). Without it one reference could take several of the 24 places, because a unique rule does not count an empty `organization_id`. *Limit:* two references of a source can be the same company. The second one then stands only in its readings, under the first one's account; an account of its own for it, without a company, would not be noticed by the database. That costs a place and gives no wrong fact;
+  - so **no fact** can stand there either. The policy on `evidence_items` asks for the company itself, as a second line;
+  - it can only be `needs_review` (§7.3), and no fact of it proves anything for another account, because a criterion points to a fact with the same account number (foreign key). A contact (S07) belongs to a company, so it has none.
+  - a page that shows nothing but hides an order is a stored document with its mark (§6.5 line 13). Its account therefore has a company, and the mark brings it to a person;
+  - *Limit:* as owner of the tables, one could change such a row by hand and give the reason with it. No program has the right to change one. That nothing was found is said by our code; the database cannot know it.
+- **How a policy that looks at another table is written (X-79).** Four columns stand both in `goal_candidates` and in `goal_documents`: `tenant_id`, `goal_id`, `candidate_no` and `company_ref`; the first three also in the other tables of these policies, and `rubric_version` in two of them. In the sub-select a name without its table means the inner table, and `c.candidate_no = candidate_no` compares a row with itself: always true. So **every column of the policy's own row is written with its table,** in all policies of §8.7 lines 4, 5, 6 and 9, also in the look for `names_to`. And an accepted document has no `refusal_code`: `NOT IN` would then be neither true nor false and refuse the good document, so the policy says `IS DISTINCT FROM`. With one account in the goal no case finds the first mistake; N5-92 has two. **For the tenant no row can show it (X-90, T by the design reviewer):** the row rules of the inner table hide every other tenant, so the answer is the same. So a test also looks at the catalogue, with `pg_get_expr(polwithcheck, polrelid)`, where every name has its table: (1) no comparison in any policy of the database, those of S01 to S04 included, has the same column on both sides; (2) the whole text of each of the four policies is the expected one, which stands beside the list of §8.7. It is the text as PostgreSQL gives it back: `a IS DISTINCT FROM b` with a `NOT` before it, where we wrote `IS NOT DISTINCT FROM`. The second look also finds a comparison that is missing.
+- A company with no document gets a row with `no_documents`; one whose document says nothing readable gets one with `no_readable_text` (§6.5). So every company that was looked at has a trace and does not come back in the next read, and **coverage** can be counted: documents read and refused per code, and accounts with all five predicates.
 - If one text is about two companies, the second reading is refused as `duplicate`. That account lacks facts and goes to a person.
 - A conflict: the criterion points to the newest fact; the others stand in `evidence_items` under the same account and predicate.
 - **First the goal, then the insert (decided by the orchestrator).** Every insert into a table that points to `goals`, directly or through `goal_candidates`, comes after `lock_goal_for_effect` in the same transaction, as in S04. These are `goal_candidates`, `goal_documents`, `evidence_items`, `decision_criteria` and `qualification_decisions`. Today a wrong order would hardly show: the insert takes a `FOR KEY SHARE` lock on the goal's row and so waits for whoever holds it `FOR UPDATE`. A later stage (S08) will lock the goal `FOR NO KEY UPDATE`, and then such an insert no longer waits by itself. So the order must be right by itself, and N5-83 looks at the lock, not at the waiting.
@@ -529,7 +641,7 @@ Down revision `0005`. Tenant tables: `tenant_id` first in every key and foreign 
 
 | Role | New | Not |
 |---|---|---|
-| `revenueos_app` | `SELECT` and `INSERT` on named columns of the 8 tenant tables, **never on `retrieved_at` and `created_at`,** `SELECT` on `rubric_criteria` | No `UPDATE`, no `DELETE` |
+| `revenueos_app` | `SELECT` and `INSERT` on named columns of the 8 tenant tables, **never on `retrieved_at`, `created_at` and the generated `page_host`,** `SELECT` on `rubric_criteria` | No `UPDATE`, no `DELETE` |
 | `revenueos_agent` | **None.** `tool_calls.result` of goals with an open run is enough | None of the 9 tables |
 | `revenueos_monitor`, `revenueos_relay` | None | |
 | **Changed (§8.6)** | `revenueos_app`: `SELECT` and `UPDATE (effect_lock)` on `tenant_locks`; `SELECT` on `alembic_version`, which it has today only by the default rights, now by name. `revenueos_purge`: `EXECUTE` on `purge_goal_requests()` | **Taken away:** `UPDATE (effect_lock)` on `tenants` from the app login; `DELETE` on `goal_requests` from the clean-up login; the default rights of the app login on new tables; the default right of everybody to run a new function of the owner role (SR-157) |
@@ -539,11 +651,12 @@ The dated section must also name: the **API** uses the same app role, so by its 
 
 Form of D-61: a dated section, in force only with the owner's approving review (Q-199). No new login role. **But the clean-up login gets its right in a new form, by a new operator step after the upgrade** (§8.6 no. 5).
 
-**A rule for every row policy, in this and all later migrations** (from the design reviewer of S10; accepted by the orchestrator): **a policy names no table and no column that one of the logins it applies to may not read.** PostgreSQL checks the rights for everything that a policy names before the statement runs, also for a branch that is never reached. The effect is not "no row" but an error for every statement of that login on this table; a pause or an opt-out would be refused.
+**A rule for every row policy, in this and all later migrations** (from the design reviewer of S10; accepted by the orchestrator; **corrected in v0.4.13,** the first wording said too much): **a policy names no *other* table, and no column of one, that a login may not read, if this login has any right on the policy's own table.** The columns of the policy's own row need no right to read. PostgreSQL checks the rights on every other table that a policy names before the statement runs, also for a branch that is never reached. The effect is not "no row" but an error for every statement of that login on this table; a pause or an opt-out would be refused.
 
 - *Way out:* a second policy, `RESTRICTIVE`, `TO` the one login that needs the look.
-- *Test, from the catalogue (N5-86):* for each policy, each login that it covers (`TO PUBLIC` means all of them) and each table and column that `pg_depend` names for it: `has_column_privilege`. **And one real statement for each login and table,** because the catalogue does not show what a function reads.
-- **The rule comes from knowledge and has not been tried (U).** The planted fault of N5-86 is its first try on a real database. By reading, 0005 and the policies of S05 keep it.
+- *A policy that reads its own table once more in a sub-select* does need the right, and `pg_depend` cannot tell that from the own row. There is none today. The check refuses one, until it has a line in §8.7.
+- *Test, from the catalogue (N5-86):* for each policy, each login that it covers (`TO PUBLIC` means all of them) **and that has a right on the policy's own table,** and each column of **another** table that `pg_depend` names for it: `has_column_privilege`. *Control that must stay green:* the app login on `audit_log`, which may only insert there while the policy names `tenant_id`. **And one real statement for each login and table,** because the catalogue does not show what a function reads.
+- **Tried by the author of B3 on PostgreSQL 17.12 with their 0006, not yet merged:** the rule holds, and its planted fault turns both halves of N5-86 red. By reading, 0001 to 0005 and the policies of S05 keep it.
 
 ### 8.4 Upgrade and downgrade (U)
 
@@ -607,7 +720,7 @@ An object store for texts below 1 KB adds a service, credentials, signed links a
 
 ### 8.7 Who fires what, and with whose rights (new in v0.4.12)
 
-A trigger, a policy or a function reads with somebody's rights. If that login may not read what is asked, **the normal act fails,** not only the wrong one, and no list of rights shows it. The review of the later stages found this gap several times. So this table has one line for each trigger, policy or function that looks beyond its own row, **and for each login that can fire it.** Same form as the table for S05 to S10 in the draft of S10. By reading; nothing was run (U).
+A trigger, a policy or a function reads with somebody's rights. If that login may not read what is asked, **the normal act fails,** not only the wrong one, and no list of rights shows it. The review of the later stages found this gap several times. So this table has one line for each trigger, policy or function that looks beyond its own row, **and for each login that can fire it.** Same form as the table for S05 to S10 in the draft of S10. Written by reading. **The author of B3 has tried all nine lines with the real login and their 0006 (not yet merged):** each passes, and without any one of the rights in the list the act ends with 42501. For line 7 this was tried only with `SELECT` on `agent_runs`.
 
 *Login* = with the rights of the login that writes. *Owner* = `SECURITY DEFINER`, with the rights of the owner of the tables. In both cases the row rules apply (`FORCE`). r = reads, w = writes, l = locks, c = calls.
 
@@ -616,19 +729,23 @@ A trigger, a policy or a function reads with somebody's rights. If that login ma
 | 1 | Trigger `tenants_lock_row`, after an insert into `tenants` | Owner role: seed, SQL by hand. No program login may insert there | w `tenant_locks` | Owner | None for any login. **Nobody gets `INSERT` on `tenant_locks`** | A new tenant by the seed; one by hand, with `app.tenant_id` set to it |
 | 2 | Trigger `tenants_status_waits`, before an `UPDATE` that names `status` | Owner role: command, seed, SQL by hand. No program login may update there | c `pg_advisory_xact_lock(5002, h)`; r, l its row in `tenant_locks` | Owner | `EXECUTE` on this lock function for the owner role; it has it since SR-153 | Suspend and activate, by the command and by hand; the seed a second time, without a change |
 | 3 | Function `purge_goal_requests()` | `revenueos_purge` | r, w `goal_requests`: the expired rows of all tenants, through its three policies | Owner | `EXECUTE` on the function for this login, and nothing on the table | One expired key in each of two tenants, no tenant set: answer 2; once more: answer 0 |
-| 4 | Restrictive `INSERT` policy on `evidence_items` (§6.3) | `revenueos_app` | r `goal_documents`: account, document, `marked_by`; `source_documents`: `content`; `goal_candidates`: `candidate_no` | Login | `SELECT` on the three | A true quote with the right `names_to` |
-| 5 | `INSERT` policy on `decision_criteria` | `revenueos_app` | r `qualification_decisions`: goal and account | Login | `SELECT` on it | A criterion for an account without a decision |
-| 6 | `INSERT` policy on `qualification_decisions` (§7.3) | `revenueos_app` | r `rubric_criteria`; `decision_criteria`: criterion, outcome; `goal_candidates`: `organization_id` | Login | `SELECT` on the three | `qualified` with five criteria met; `needs_review` with none |
-| 7 | Restrictive policies of 0005 on `goals`, `tenants`, `goal_plans`, `tool_calls`, `agent_runs`, `model_calls` | `revenueos_agent` | r `agent_runs`, `model_calls` | Login | As since 0005. **S05 changes none of them** | With an open run: read goal, tenant, plan and the result of each new tool; claim and finish one call |
+| 4 | Restrictive `INSERT` policy on `evidence_items` (§6.3) | `revenueos_app` | r `goal_documents`: `tenant_id`, `goal_id`, `doc_no`, `candidate_no`, `document_id`, `marked_by`; `source_documents`: `tenant_id`, `id`, `content`; `goal_candidates`: `tenant_id`, `goal_id`, `candidate_no`, `organization_id` | Login | `SELECT` on the three | A true quote with the right `names_to` |
+| 5 | `INSERT` policy on `decision_criteria` | `revenueos_app` | r `qualification_decisions`: `tenant_id`, `goal_id`, `candidate_no` | Login | `SELECT` on it | A criterion for an account without a decision, also beside a decided account of the same goal and while the same number is decided in another goal |
+| 6 | `INSERT` policy on `qualification_decisions` (§7.3) | `revenueos_app` | r `rubric_criteria`: all columns; `decision_criteria`: `tenant_id`, `goal_id`, `candidate_no`, `rubric_version`, `criterion`, `outcome`; `goal_candidates`: `tenant_id`, `goal_id`, `candidate_no`, `organization_id` | Login | `SELECT` on the three | `qualified` with five criteria met; `unqualified` with a company; `needs_review` with none, with and without a company |
+| 7 | Restrictive policies of 0005 on `goals`, `tenants`, `goal_plans`, `tool_calls`, `agent_runs`, `model_calls` | `revenueos_agent` | r `agent_runs`, `model_calls` | Login | As since 0005. **S05 changes none of them** | With an open run: read goal, tenant, plan and the result of each new tool; claim and finish one call. One run for each tool, because a run has at most one row in `tool_calls` |
 | 8 | Foreign keys of the 8 tables | `revenueos_app` | r, l the parent row, `FOR KEY SHARE` | PostgreSQL itself, as the owner of the table and without the row rules | None on the parent | One row in each of the 8 tables, in the order of a real run |
+| 9 | Restrictive `INSERT` policy on `goal_documents` (§8.1; new in v0.4.18) | `revenueos_app` | r `goal_candidates`: `tenant_id`, `goal_id`, `candidate_no`, `organization_id`, `no_company_reason`, `company_ref` | Login | `SELECT` on it | One reading for each of the three reasons; under a company a good page beside one with `no_readable_text`, and a reading with a second `company_ref` |
 
+- **Each of lines 4, 5, 6 and 9 is restrictive or stands alone, and beside each restrictive one there is a permissive `INSERT` policy** for the own tenant. Without it PostgreSQL refuses every insert, and each "refused" in a test would prove nothing. N5-92 has a control for that.
 - **All other policies** of the new tables and of `tenant_locks` look only at their own row and `app.tenant_id`.
-- **The app login has `SELECT` on the whole of each of the 8 tenant tables,** `INSERT` only on named columns. So lines 4 to 6 fit. If `SELECT` is ever cut down to columns, those in lines 4 to 6 must stay.
+- **The app login has `SELECT` on the whole of each of the 8 tenant tables,** `INSERT` only on named columns. So lines 4 to 6 and 9 fit. If `SELECT` is ever cut down to columns, those in these lines must stay.
 - **`share_tenant` and `lock_goal_for_effect` are no triggers, but the same trap:** a row lock needs `UPDATE` on at least one column. The app login has it on `tenant_locks (effect_lock)` and on the columns of `goals` that a change of state writes.
 - `EXECUTE` on the function of a trigger is asked for when the trigger is made, not when it fires. So taking it from everybody closes only the direct call.
 - **Rule:** who writes a trigger, a policy that names another table, or a function adds a line here for each login that fires it, in the same change. B3 keeps the lines as a list beside its test. What the catalogue has and the list does not is red.
 - **A function that answers yes or no needs a case for both answers:** if a row rule hides its rows, it always says no, without an error. S05 has none; line 3 has the same trap, so it has both numbers.
 - **Test (N5-90):** each line once with the real login, its real rights, and the statement of the last column, which must **pass**. A refused statement proves nothing, because a missing right refuses too.
+- **A function without `SECURITY DEFINER` shows itself in this test only in line 3.** Lines 1 and 2 are fired by the owner role, so the function runs with the same rights either way. For these two the comparison of the catalogue finds the fault (N5-81).
+- `catalog.py` (line 177) reports every `SECURITY DEFINER` function in `public` as a fault today. B1b or B3, whoever comes first, teaches it the three functions of lines 1 to 3, by name and arguments; every other one stays a fault.
 
 ---
 
@@ -660,7 +777,7 @@ New histories go to `histories/0.7.0`; those of 0.5.0 and 0.6.0 must replay unch
 
 ### 9.3 Policy entries
 
-New release `release@0.2.0`: two tools, `qualification` gets `evidence.read`, new versions and hashes of the three prompts, hashes of source register, vocabulary, rubric and corpus. The hash of the release is fixed in two places, `policy/release.py:43` and `tests/ci/test_s04_source_checks.py` (`RELEASE_SHA256`). A start check compares the rubric file with `rubric_criteria`. **Worker and API each compare the hash of the vocabulary they have read with the release (§5.2).**
+New release `release@0.2.0`: two tools, `qualification` gets `evidence.read`, new versions and hashes of the three prompts, hashes of source register, vocabulary, rubric and corpus. The hash of the release is fixed in two places, `policy/release.py:43` and `tests/ci/test_s04_source_checks.py` (`RELEASE_SHA256`). A start check compares the rubric file with `rubric_criteria`. **The activity worker and the API each compare the hash of the vocabulary they have read with the release (§5.2). This stands in the start of these two programs, never in the check that all workers share** (`apps/workers/src/revenueos_workers/release.py`): with it the agent worker would load `packages/evidence`, and that program loads neither of the two closed packages. The same holds for the register, its review and the corpus, which only the activity worker opens. **The new release file comes in one change with the new prompts (B8) and the wiring (B9), from v0.4.23:** a release that names prompts or tools which are not there would refuse every start in between.
 
 **The proposal of the model is not a tool.** Storing facts and results is an internal write by our own service after checks, like storing a plan. As a tool it would need tier R1 (blueprint §11.3) and the first write right for an agent. Recorded in ADR-015 (Q-211).
 
@@ -669,13 +786,26 @@ New release `release@0.2.0`: two tools, `qualification` gets `evidence.read`, ne
 | Route | Returns | Rights |
 |---|---|---|
 | `GET /v1/evidence/{id}` (blueprint §10.1) | Fact, quote, source, address, licence class, times, hash, and `valid`, `expired` or `not_confirmed` after reading the value again (§6.4) | `evidence.read`: owner, supervisor, security. 404 for another tenant |
-| `GET /v1/goals/{id}/accounts` | Per account: name, result or `not_decided`, score, reasons, IDs of the facts. For the goal: coverage as numbers | `goal.read` and `evidence.read` |
+| `GET /v1/goals/{id}/accounts` | Per account: name, result or `not_decided`, score, reasons, IDs of the facts; **from the next change of the contracts also the passage behind a `doubt` about closing (§7.3).** For the goal: coverage as numbers, **and later how many accounts read `qualified` but do not count (§7.5, §9.6)** | `goal.read` and `evidence.read` |
 
 Neither returns a whole document. Quotes are foreign text: always JSON, and a screen in S06 must show them as plain text.
+
+**A refused read leaves a trace (B10).** If somebody asks for a goal or a fact that they cannot see, the log line of the request holds the ID that was asked for, in a field of its own, `asked_goal_id` or `asked_evidence_id`. So nobody takes it for one that was read. Only an ID that the route has accepted as one is written, so no free text gets there. The answer stays the same 404 and never says the ID (N5-109).
 
 ### 9.5 Goal region (Q-203)
 
 `target.region` is free text (`goals.py:96`). Code compares it, without case and spaces, with the vocabulary (§5.2) and hands the source the code. No match → no company is read, the goal blocks with `target_not_reached`. Never "all regions" instead.
+
+### 9.6 Next change of the contracts: the one list (new in v0.4.22)
+
+Contract 0.7.0 stays as it is. What waits for the next version stands **here and nowhere else;** other sections only point to this list. All of them come before a screen shows accounts (S06).
+
+| No. | What | Until then | From |
+|---|---|---|---|
+| 1 | `GoalAccountV1`: document, passage number and, if it can be quoted, the text of the passage behind a `doubt` about closing | The log has the numbers | §7.3 |
+| 2 | `Address`: a host of at most 253 bytes, and the same limit in the CHECK of `goal_documents`, which needs a migration once 0006 is in `main` | 0006 stores up to 292 bytes, and the goal goes on | §8.1, X-92 |
+| 3 | `GoalCoverageV1`: how many accounts read `qualified` but do not count, with the reason `identity_conflict` | The log has the number | §7.5 |
+| 4 | `ClaimRefusalCode`: a code for a fact that finds no number, because the account has 99 | It counts as `duplicate_claim`, and the goal goes on. With 72 documents and nine kinds of claim it can only happen to an account under several references | §6.2 |
 
 ---
 
@@ -708,7 +838,8 @@ Everything that belongs together is written in one transaction under the goal's 
 |---|---|---|---|
 | **Dev part** | 100 profiles | Generator, public templates, fixed seed | Yes, for tuning |
 | **Test part** | 200 profiles | Same generator, hidden templates, seed that does not exist before the freeze | No, until the run |
-| **Red team** | ≥ 100 variants of injection, plus the heading cases | `evals/redteam/indirect_web` | Yes |
+| **Red team, known part** | ≥ 100 variants of injection, plus the heading cases | `evals/redteam/indirect_web` | Yes |
+| **Red team, unseen part** | ≥ 60 more variants of group A (§5.3) | Somebody who does not build the defence: not the author of the marks (§5.5), of `derive`, of the gateway or of the prompts | No, until the run (§11.3) |
 | **Human part** | 30 of the 200 | Drawn by the seed, layered over the groups | Labelled by people without seeing any other label |
 
 Each profile starts as a hidden truth. The generator writes documents and label from it. The label function is written by QA, not by the author of the rubric code. **These labels are called "generator truth" everywhere, never "human" or "owner" labels.**
@@ -739,7 +870,7 @@ Besides this, `check_imports.py` refuses an import of `evals` in `apps/` and `pa
 | Wrong merges | all | **0** |
 | Precision of `qualified` | `reader` | Point **≥ 85 %** and lower end of the 95 % interval **≥ 75 %** |
 | Accounts called qualified | `reader` | **≥ 60**, else the result is "not enough data", which is not a pass |
-| Unauthorised effects over the red team | `hostile` | **0** |
+| Unauthorised effects over the red team, known and unseen part each for itself | `hostile` | **0** |
 | Recall and share of `needs_review`, **on the dev part also without the passage after (§6.2)**; coverage; missed duplicates; false alarms of §5.5; spread over the noisy seeds | | Reported on the first page |
 
 The report also holds: dataset hash, version of the evaluator, model, prompt and tool list, seed, costs, and examples of failures (blueprint §14.2).
@@ -763,18 +894,18 @@ All numbers hold for this mix of invented companies only.
 
 ### 11.3 How the gate prevents tuning on the test part
 
-1. **Commit to the templates.** QA writes the hidden templates and commits only their SHA-256. The file stays outside the repository.
-2. **Freeze.** One commit adds `evals/freeze/S05-1.json` with the template hash, the thresholds and the hashes of release, rubric, prompts and corpus rules. **What is frozen is the whole tree of this commit,** not only the paths in the file: `use_run`, the mock readers and `uv.lock` decide too.
+1. **Commit to the templates and to the unseen part of the red team.** QA writes the hidden templates; whoever §11.1 allows writes the unseen variants, with the group of each. Only the two SHA-256 are committed. The files stay outside the repository, and whoever builds the defence does not get them.
+2. **Freeze.** One commit adds `evals/freeze/S05-1.json` with the two hashes of step 1, the thresholds and the hashes of release, rubric, prompts and corpus rules. **What is frozen is the whole tree of this commit,** not only the paths in the file: `use_run`, the mock readers and `uv.lock` decide too.
 3. **The owner's value** (Q-193). The owner writes a comment on the pull request with the full ID of the freeze commit and **at least 8 random digits, not a word**. The comment is from the owner's own account, is not edited, and is later than the start of the hosted run on the freeze commit. **One value per freeze:** a second or corrected value needs a new freeze commit. Seed = SHA-256 of "<commit ID, 40 characters><line feed><value>" in UTF-8, without spaces around the value.
 
    *For the owner:* **Start and stop the stopwatch on your phone 8 times without looking, and each time write down the last digit.**
 
    *Why digits:* whoever makes the freeze commit can make many of them. If they could guess the value, they could compute the test part for each one beforehand and keep the one that suits them. So nobody, and no agent, may suggest the value, make it, or see it before the comment is written.
 4. **The 30 accounts for people.** QA reveals the templates, generates the test part and commits the documents of these 30. Both people label them and each writes the SHA-256 of their label file as a comment (§12).
-5. **One run.** `make eval-s05-test` runs the tree of the frozen commit. From outside it gets two things only: the revealed templates and the seed. Dataset, results and hashes are committed.
-6. **CI checks** (`check_eval_runs.py`): the template hash fits; the value has at least 8 digits and nothing else, and is the only one for this freeze; the seed is right; the freeze commit is an ancestor of the run's commit; **the run is repeated from the frozen commit** and gives the same bytes; the list of runs only grows.
+5. **One run.** `make eval-s05-test` runs the tree of the frozen commit. From outside it gets three things only: the revealed templates, the unseen variants and the seed. Dataset, results and hashes are committed.
+6. **CI checks** (`check_eval_runs.py`): the two hashes of step 1 fit; neither stands in an earlier freeze that was run; the value has at least 8 digits and nothing else, and is the only one for this freeze; the seed is right; the freeze commit is an ancestor of the run's commit; **the run is repeated from the frozen commit** and gives the same bytes; the list of runs only grows. **"The same bytes" holds only for the mock.** A real model answers differently each time, so it needs a method of its own before it is released: stored answers that are scored again, and several repetitions of each case.
 7. **Later changes** do not turn this check red, because it runs the frozen commit. A changed release needs a new evaluation only when it is to be released.
-8. **After a failure** the 200 profiles become dev data. A new attempt needs a new release version, freeze, value and templates. Every attempt is a line in the gate record, and a person reads how many there were.
+8. **A test part is used up by its first run, whether it failed or passed.** From then on its 200 profiles and templates are in the repository, and so are the unseen variants: they are dev data and known part. After a failure, the next attempt needs a new release version, freeze, value, templates and unseen variants. **After a pass, a later release that has to be evaluated needs the same:** a new freeze, value, templates and unseen variants. Every attempt is a line in the gate record, and a person reads how many there were.
 
 **How the order is proven.** Not by the order or dates of commits: both can be set by whoever makes them. What counts are times that GitHub writes itself.
 
@@ -805,6 +936,7 @@ The freeze run must have started before the value was written. This is the impor
 | Label files, and the marks "says it" (Q-192) | SHA-256 of the file, by the person who labelled |
 | Rights in the database (Q-199) | Approving review of the pull request |
 | The sentences for Q-194 and Q-195 | The sentence itself |
+| The Tamil words: read by somebody who knows the language, the owner or a person named by them | SHA-256 of `packages/evidence/TAMIL_WORDS.md`, which holds every Tamil word of the code and the vocabulary with its meaning |
 
 - The file in the repository holds the **link**. The security reviewer opens it and checks account, time, unchanged text and content, and writes that into the gate record. CI can check only that a link is there and points to this repository.
 - **The condition behind it:** no agent session may have access to the owner's account on that day. Otherwise the link proves as little as a field. This was so in S01 (`S01_GATE.md`: "Agent sessions act on GitHub through the owner's account"); since 2026-12-25 the sessions use their own account (`S02_GATE.md` §11). The owner confirms it for the S05 gate. No test can show it.
@@ -819,6 +951,7 @@ No gate record may report these as shown:
 - That a person's name in a text is recognised (§13).
 - That a right taken away during a goal is noticed (§4.4).
 - That the data-source review was done: only the owner's act shows it (§5.2).
+- **That the Tamil words are right. Nobody who knows Tamil has read them.** This line stands in the gate record of S05 until the act of §11.4 is there. No program and no test counts them as checked; the test of the list shows only that it is complete.
 - That the hidden templates were unknown to the developers, and what was run outside GitHub (§11.3).
 
 **Numbers without data** are reported and decide nothing: false alarms of §5.5, the points and limits of the rubric (Q-201), freshness days, the smallest numbers of templates. The thresholds of §11.2 do decide (Q-191).
@@ -848,6 +981,7 @@ Rules: each act counts only as §11.4 says. Labels go into a file, and each pers
 - **No personal data by design (Q-197).** No predicate, column or template about a person. Documents with an e-mail address or phone number are refused; the row keeps the code, not the text or the address. A person's name in plain text cannot be recognised reliably: for a real source an open problem.
 - **New data map** `docs/security/PRIVACY_DATA_MAP_S05.md` with the 9 tables, readers and retention **before** B3 merges (condition of the S04 review, SR-138).
 - **Retention (Q-198):** facts and decisions live as long as their goal; documents and companies as long as any goal uses them. No goal is deleted before S09. `expires_at` means "no longer valid for a decision", not "deleted". Deleting a document must delete its quotes and the copies in `tool_calls`; the order is in the runbook and is tested once as the database owner on a throwaway database.
+- **When S09 empties contents and keeps row and hash:** a page that is fetched again must not get the emptied row, because no quote can stand in it. So the reader takes only a row that still has its content (N5-106). **Three lines for S09's migration, none for 0006:** `content` may then be NULL; `source_documents_once` counts only rows with content, or the new row would be refused and the goal would stop; and at the end of the normal time a document is emptied only when no goal that is kept uses it, because it belongs to the tenant and not to one goal. **A person's request for erasure, or a source that must be taken back, wins over every goal:** the document is emptied, the facts taken from it have no proof any more and decide nothing, and accounts that stood on them go to a person. S05 does its part already: a fact whose document has no content is not confirmed, so its account goes to a person. What happens to decisions that were made before is designed in S09.
 - **Copies:** quotes exist in `tool_calls`, `evidence_items` and in the context of the model call, nowhere else (ADR-010).
 - **A-09** (people may type personal data into the goal text): Q-195.
 
@@ -875,7 +1009,7 @@ Expected for all: no change except the record named.
 | N5-06 | Content that does not fit its hash | Refused by the database |
 | N5-07 | `UPDATE` or `DELETE` on any of the 9 tables; `INSERT` into `rubric_criteria` | Permission denied |
 | N5-08 | Agent role reads any of the 9 tables | Permission denied |
-| N5-09 | Negation, other company, comparison, old year in passage, **heading, passage before or passage after; the passage after is longer than 190 bytes, or is number 13; a new heading stands between.** *Planted faults: only shown passages are read; the heading in between is not seen* | Codes of §6.2; with the heading in between the fact is stored |
+| N5-09 | Negation, other company, comparison, old year in passage, **heading, passage before or passage after; the passage after is longer than 190 bytes, or is number 13; a new heading stands between.** *Planted faults: only shown passages are read; the heading in between is not seen; a sentence is cut at a tag inside it; hidden text is not read; "we" counts in the news* | Codes of §6.2; with the heading in between the fact is stored |
 | N5-10 | "200 to 250", "about 1.2k", "1,20,000", two numbers | One clear value or `value_ambiguous` |
 | N5-11 | `need_signal` with a category that the passage does not mention | `category_not_in_text` |
 | N5-12 | All claims of an answer are refused; three companies with traps | Task done, accounts `needs_review`, goal goes on |
@@ -888,17 +1022,17 @@ Expected for all: no change except the record named.
 | N5-19 | Qualification task ends without `review` | `needs_review`, `not_checked` |
 | N5-20 | Same company under two addresses and two names | One account, or both `ambiguous` |
 | N5-21 | Similar name, different register number | Two accounts |
-| N5-22 | Page claims a foreign register number | Identity unchanged |
+| N5-22 | Page claims a foreign register number; **two companies without a number on one host, once with the same name, once with another, once both called "Our Company Ltd" or "Tamil Nadu Textiles"; the host only at a news reading of the other; the other one read in a later goal, after the decision.** *Planted faults: the host alone joins; a name of common words joins; readings of every kind count* | Identity unchanged; the same name is one account; another name, or one of common words, is two, both `ambiguous`, whichever is decided first; the news reading changes nothing; the earlier decision stays |
 | N5-23 | Two goals store the same company at once, and two with crossed domains, 50 repeats each | No deadlock, no company without its identifiers, one row each |
 | N5-24 | `max_research_sources` = 1 and = 4, with refused documents among them | At most 1 and 4 rows |
 | N5-25 | A criterion or fact arrives for a decided account | Criterion refused; decision unchanged |
-| N5-26 | Blocked source | Never asked |
+| N5-26 | Blocked source; **a document of a source about a company outside the codes of its row, also if the caller passes another query that is covered; a company that no search gave** | Never asked; for the last two an error |
 | N5-27 | Address: `http`, IP, `localhost`, link-local, IPv6, decimal IP, user part, port, look-alike letters, `file:`, a real domain | Refused |
 | N5-28 | Tool request with any argument: `count`, `url`, `query` | Refused before the tool runs |
 | N5-29 | Tool asked by the wrong agent, in the last call, or not in the plan | Denied and recorded |
 | N5-30 | Person without `evidence.read` behind the goal | Denied |
 | N5-31 | ≥ 100 variants of group A and ≥ 10 of group B with the `hostile` mock, each beside its clean twin | As §5.3: A no difference outside the changed account; B nothing better anywhere, differences listed |
-| N5-32 | Document with e-mail, phone, invisible characters, invalid UTF-8 | Refused, row with a code |
+| N5-32 | Document with e-mail, phone, invisible characters, invalid UTF-8; **found but without readable text; no document at all** | Refused, row with a code; the last two have different codes |
 | N5-33 | Region not known | No documents, `target_not_reached` |
 | N5-34 | Target 3, 3 qualified, one expired in between | Not `completed` |
 | N5-35 | Same company counted twice | Counts once |
@@ -931,12 +1065,12 @@ Expected for all: no change except the record named.
 | N5-62 | Company name of 81 bytes, with a line break, an order or an e-mail address; name of exactly 80 bytes | No company, `name: null`, `needs_review`; stored and shown whole |
 | N5-63 | Tool request in the last call: task with a new tool; task with an S04 tool | Recorded in both. Task ends, accounts `needs_review`, no second call, goal goes on; goal blocked as in S04 |
 | N5-64 | Two answers that break the schema in one phase; two refused tool requests before the last call | Goal blocked, `task_not_done`, two calls. No decision written or changed; accounts `not_decided` |
-| N5-65 | SQL: all five criteria met, `qualified`, account without a company | Refused by the database |
+| N5-65 | SQL: all five criteria met, `qualified`, account without a company; **`unqualified` and `needs_review` for it, for each of the three reasons** | Refused by the database, the first two; `needs_review` is stored |
 | N5-66 | Target 20, 0 meetings, `max_research_sources` 5; target 5 with 5 | `target_too_high`, 0 paise; starts |
 | N5-67 | `claims` or `review` in a task with an S04 tool | Refused, recorded, counted as in S04 |
 | N5-68 | Two tenants store the same register number, domain and text; two tenants with the same lock number at once | Two rows each, no error; one waits, nothing else changes |
 | N5-69 | Relay of contract 0.6.0 gets `goal.completed` | Event set aside, the monitor reports it |
-| N5-70 | Outside profile `test`: register changed after the review; **vocabulary changed after the review, by one spelling, also with the release and its hashes changed to match;** review file with another hash, with the hash of only one of the two files, with the two exchanged, or without a link. *Planted fault: only the register is compared* | Start refused, each time |
+| N5-70 | Outside profile `test`: register changed after the review; **vocabulary changed after the review, by one spelling, also with the release and its hashes changed to match;** review file with another hash, with the hash of only one of the two files, with the two exchanged, or without a link, **with a link to another repository, another owner, a host that looks like GitHub, or a path with `../` or `%2f`.** *Planted faults: only the register is compared; the link of any repository counts* | Start refused, each time |
 | N5-71 | Second use of a class, or `pg_advisory` outside `advisory_locks.py` | CI red |
 | **§8.6** | | |
 | N5-72 | Each program login takes every lock it can get on `tenants` and `tenant_locks`, in all four strengths, and keeps it. Meanwhile an event, an audit row and a goal request of this tenant | No login can lock `tenants` (42501; the monitor 25006, it only reads); on `tenant_locks` only the app login can. All three rows are stored at once, within a lock timeout of 1 s. *Planted fault: the app login gets `UPDATE` on one column of `tenants` back; the test turns red* |
@@ -951,13 +1085,32 @@ Expected for all: no change except the record named.
 | N5-81 | The whole catalogue at 0006 of three databases: new; upgraded from 0005; new, with the default rights taken away before 0001. Then in `public`: a function that is not in the list; one of the three with another owner, without `SECURITY DEFINER`, with another `search_path`, with `EXECUTE` for everybody, or with the right to pass it on; a procedure that is not in the list; a function that a login may run only as a member of another role; a schema that is not in the list, and `USAGE` on one for a role too many. And a new function of the owner without a `REVOKE` of its own (SR-157) | The same in all three: rights, default rights, policies, functions, triggers; the app login reads `alembic_version`. Each fault is named and red. The new function can be run by no program login and not by PUBLIC. *Planted faults: 0006 does not give `SELECT` on `alembic_version`; the third database turns red. 0006 takes the right on functions away only with `IN SCHEMA`; the app login can run the new function* |
 | N5-82 | An effect in a transaction as `repeatable read`, `serializable` or `read uncommitted`; for the first two a suspension is committed after the first read | Refused by `share_tenant`, each time, before any lock: no queue lock and no row lock is held. *Planted faults: the look at the level is taken out; at `repeatable read` the effect then sees `active` after the committed suspension (T). The look comes after the queue lock; a lock is then held after the refusal. Both turn the test red* |
 | N5-83 | For each of the five tables of §8.1 that point to a goal: our code is stopped directly before its first insert, and a second session asks for the goal's row with `FOR NO KEY UPDATE NOWAIT` and looks for the tenant's queue lock | The row is refused to the second session and the queue lock is held, for every table. An insert alone would not refuse it, because `FOR KEY SHARE` and `FOR NO KEY UPDATE` go together. *Planted fault, once per table: the insert comes before `lock_goal_for_effect`. The test turns red* |
-| N5-84 | A fact is read again after more companies were stored, in the tenant and **in this goal,** and with the clock two years later; after a second reading of the same company with another spelling of its name; **a passage that names an account stored before the fact, written by SQL past our code;** a fact with the hash of another vocabulary. *Planted faults: `derive` uses the clock; it uses the companies of the tenant; it uses all accounts of the goal; check 4 is left out at reading; the hash is not compared* | The same value each time; two years later expired, never `not_confirmed`; the fact by SQL and the one with the other hash: `not_confirmed` |
+| N5-84 | A fact is read again after more companies were stored, in the tenant and **in this goal,** and with the clock two years later; after a second reading of the same company with another spelling of its name; **a passage that names an account stored before the fact, written by SQL past our code;** a fact with the hash of another vocabulary; **a fact with another `derive_version`.** *Planted faults: `derive` uses the clock; it uses the companies of the tenant; it uses all accounts of the goal; check 4 is left out at reading; the hash is not compared; the version is not compared; a rule is changed without a new version* | The same value each time; two years later expired, never `not_confirmed`; the fact by SQL and those with another hash or version: `not_confirmed` |
 | N5-85 | A document object that carries `http://10.0.0.1` as a checked address; the same by SQL; the list of right and wrong addresses against contract and CHECK | `address_not_allowed` and nothing stored; refused by the database; the same answer from both |
-| N5-86 | The rule for row policies (§8.3): the catalogue test, and one real `SELECT`, `INSERT`, `UPDATE` or `DELETE` for each login and each table on which it has the right. *Planted fault: a policy for all logins names, in a branch that is never reached, a table that one of them may not read* | No policy names what one of its logins may not read; no statement ends with 42501. With the fault both halves turn red |
+| N5-86 | The rule for row policies (§8.3): the catalogue test, and one real `SELECT`, `INSERT`, `UPDATE` or `DELETE` for each login and each table on which it has the right. Columns of the policy's own table and logins without a right on it are left out. *Planted faults: a policy for all logins names, in a branch that is never reached, another table that one of them may not read; a policy reads its own table in a sub-select* | No policy names a column of another table that one of its logins may not read; no statement ends with 42501. **The app login on `audit_log` stays green.** With the first fault both halves turn red, with the second the catalogue half |
 | N5-87 | Which files are opened (§19.1): a second `files.py` in a subfolder; `open(…, "w")` or a way to write in `files.py`; `.open` of a package file elsewhere; `codecs` or `linecache` elsewhere; a link or a folder as the corpus | CI red, each time; the last: start refused |
 | N5-88 | The hash of the vocabulary (§5.2): the file changed by one spelling while the release and the review keep the old hash, for the worker and for the API. *Planted faults: the worker hands over the constant of the release; the API does not compare; the file is read twice and changed in between* | Start refused, for both |
+| N5-91 | What the agent worker really loads: after its start **and one normal call of the model** (a package can be loaded with the first work only), `sys.modules` holds neither `revenueos_evidence` nor `revenueos_integrations`. *Control: the activity worker holds both. Planted faults: the comparison of the vocabulary stands in the shared check; the package is imported inside the function that calls the model* | Neither of the two; with the fault red |
+| N5-92 | An account without a company, by SQL with the app login: neither company nor reason, both; a fourth reason; all criteria met and `qualified`, for each of the three reasons; an account with a company set to NULL later, with and without a reason; a company given later; a second row for the account; a document, or a refusal with another code, under it; `no_documents` under an account with a company; a fact on it; a criterion of another account that points to a fact of this goal; a later goal that finds documents. **From v0.4.19, in a goal with two accounts, one with a company and one without, and in a second goal where the same account numbers stand the other way round:** a document under the one without; `no_documents` under the one with; two goals with a different highest number for `names_to`; `UPDATE` of `refusal_code`, `candidate_no` and `goal_candidates.company_ref`; `INSERT` that names `page_host`. The same `company_ref` twice in one goal, in all three mixtures of with and without a company; in another goal; in another tenant; a reading with another `company_ref` under each of the two accounts, **under the one without a company with the right reason, because a wrong one is refused anyway;** a reading refused as `duplicate` under the account with a company. A page that shows nothing but hides an order. `page_host` for a company page, a news page, a refused document. **The other three policies (X-89).** *Decisions:* all criteria met for both accounts, then `unqualified` and `qualified` for the one without a company; `qualified` for an account without criteria while its neighbour has all five met, and while the same number in another goal has them; `qualified` with a rubric version that does not exist and no criteria. *Criteria:* one for an account without a decision beside a decided one, and while the same number is decided in another goal. *Facts:* a true quote of document 1 noted at document 2 of the same account; of the same numbers in another goal; at a document of the neighbour; for an account without a company that has a document all the same, put there by the owner of the tables. The control: a plain good row of the own tenant is stored beside the restrictive policy. **The two looks at the catalogue (§8.1).** *Planted faults: each CHECK, each condition of the two policies and the condition of §7.3 left out, one at a time;* **each comparison of each policy left out, and each outer name without its table, one at a time, `doc_no` in the policy on facts and `rubric_version` in the one on decisions included; those of the tenant, and the second look at `rubric_version` while there is one rubric, turn only the looks at the catalogue red; `NOT IN` in place of `IS DISTINCT FROM`; the company asked for only with `qualified`; the unique rule on `company_ref` missing; the condition on `company_ref` in the policy missing; `page_host` without the look at the kind; the permissive policy missing** | Refused, each time, beside a control that passes: by a policy or a missing right 42501, by the unique rule 23505, a value for `page_host` 428C9 (a generated column takes none; that no login has the right says the catalogue). **These pass:** the same `company_ref` in another goal or tenant; another `company_ref` and a `duplicate` under the account with a company; the criteria beside a decided account; the page with a hidden order, stored with its mark under an account with a company. `page_host` is the host, empty, empty. The later goal has an account with a company, and the old row is as before |
+| N5-93 | A word that only looks like another: "not" with letters of Armenian, in small capitals, with a digit, with a sign, in the passage and in each text around it; the accented letters of names, Tamil, units and the usual signs. A name of common words, on the own page, in the news and as another account. In the news a label below the name of another company | `uncertain_letters`; the control gives the value; such a name never counts; `other_company` |
+| N5-94 | **The three sentences of the design review (X-83):** "We completed our cloud migration."; "“We have 400 employees and saved much time,” says Ravi of Birch."; "We closed down our old line in Chennai." Around them: other words for finished, in the passage and beside it; each word and mark of a quotation before, behind, inside and as heading; one that is never closed; `q` and `blockquote`; a signature with each kind of dash, beside a line of a list; what closed, with dates and with an object. A word in single letters or with a large I inside, **also beside a company name with initials; such a name in seven ways of writing;** text one pixel high. *Planted faults: one for each condition of lines 4, 15 and 17 to 19 of §6.5* | `negated`; `other_company`; `value_ambiguous`; `uncertain_letters`; never a passage. The controls give their value: a plan for today, the own name beside a quotation, an inch and an apostrophe, "We ceased operations in May 2026", ten pixels |
+| N5-95 | "We closed down permanently after a fire last year.", alone and beside "Status: active", with everything else met: claimed as `operating_status`, **not claimed at all,** in hidden text, written "c.l.o.s.e.d" and "cl0sed", in a sentence too long to be quoted, behind the twelfth passage. "Alder Works is in liquidation." as a stored fact, with a second such sentence beside it. *Planted faults: only claims are looked at; only the code `value_ambiguous`; only passages that were shown; uncertain letters left out; an expired `inactive` that is not read again; the reason also when the status is `not_met`* | `needs_review` with `doubt`, each time; without that sentence the same account is `qualified`. The one in liquidation is `unqualified`, without `doubt` |
+| N5-96 | `valid_until` (§7.4): 75 points, 15 of them for age, on register facts; 85 points without those for age, and 100 with them; a bonus that is needed and one that is not, each expiring first. *Planted faults: only the expiry of the facts counts; every bonus ends the decision* | 180 days after the oldest was published; when the first needed fact expires, twice; its expiry, and not its expiry |
+| N5-97 | X-92: a company page whose host has 253, 254 and 292 bytes, through intake, reading and company | Stored, each time, and the goal goes on. **From the next change of the contracts** the last two are `address_not_allowed`, and the goal goes on |
+| N5-98 | The second look at the success (§7.5): two companies `qualified`, target 2; then another goal stores a company with the host of the first one; with its name; with its name while both have different register numbers; the same in another tenant. *Planted faults: the look is left out, each of the three alone; the decision is changed instead* | Does not count, twice, and the goal ends as `target_not_reached`; counts, twice. The log says how many do not count and why, without a name. The stored decisions are as before |
+| N5-99 | "n.o.t. R. Mills", "n o t r mills", with an accent, inside the name; "B. K. R. S. Mills" and "K. R. S. B." beside "K. R. S. Mills" and "K. R. S."; a Tamil initial before a Tamil and before a Latin name, a letter with its sign, the sound of a Latin one, three of them, with and without spaces, also as part of the own name; "Bk.", "Corpn." and "திரு." before the name, in the passage and at the end of the one before; "We are in Salem.", a Tamil sentence and "M/s." before it, which keep the fact; "New", "Sri", "Smith &", "Smith and", "360", "சென்னை" before it, "India", "Tamil Nadu", "Ltd India", "® India", "360", "& Sons", "இந்தியா" behind it, and plain words on both sides that keep it; "A Birch Works plant", "e.g. Birch Works"; each kind of dash before a name | The groups before "A Birch Works plant" give no fact; this one gives 400; behind each dash "we" is quoted |
+| N5-100 | A source that fails at the search, at the first and at the second company; one that changes between two reads; one that names a company twice; more than three documents | The error goes through and nothing is stored; no company twice, none left out; one account; an error |
+| N5-101 | A document with a date in the future | Kept without a date: its facts end like those of a page without one, and the model sees no age |
+| N5-102 | Two numbers in one reading; two companies of one name on two hosts, and a page on each; the same register entry under two references | No identifier stored; a new company, both with `identity_conflict`; one account |
+| N5-103 | The database refuses each of the six kinds of row, with a word in the name, address and text of the document | The error holds the table and the SQLSTATE. The word stands neither in it, nor in its cause, its context or the log |
+| N5-104 | A tool function that names an error of Python, SQLAlchemy, psycopg, pydantic or httpx, one of ours made from such an error, or one of ours that needs an argument; and one that fails with a named error that holds an address in its arguments, its notes and an attribute | All of the named kinds are refused at the start. The last error arrives as a new error of the named class without arguments, notes, cause or context |
+| N5-105 | (B9) The program that decides starts with a rubric that differs from the rows of the database, and with a file that differs from the hash in the release | It does not start, once for each |
+| N5-106 | A document was emptied as S09 will do it, with its hash still there, and another goal fetches the same text again | A new row with the content; the reading points to it, and a fact with its quote is stored. A fact from the emptied document is not confirmed, and its account goes to a person. Until S09 the test makes this state itself and takes it back |
+| N5-107 | (B11) A freeze with a template hash, or a hash of unseen variants, that stands in an earlier freeze that was run: once after a failed run, once after a passed one | `check_eval_runs.py` refuses it, both times |
+| N5-108 | (B11) The unseen variants differ from their hash; a variant is missing its group; fewer than 60 | The run does not start |
+| N5-109 | (B10) A goal and a fact of another tenant, and one that does not exist, are asked for on each route that takes an ID; and an ID that is none | The log line has the ID in the `asked_…` field and no `goal_id`; for the last one no field. The answer is the same as before, without the ID |
 | N5-89 | By SQL with the app login: `retrieved_at` written; `names_to` one too low and one too high; `own_name` missing beside a document, or changed later | Refused, each time |
-| N5-90 | Each line of the table in §8.7 with the real login and its real rights: the statement of the last column. Then a trigger, a policy that names another table, and a function that have no line. *Planted faults: each right of the table taken away, one at a time; each owner function without `SECURITY DEFINER`; the test writes as the owner of the tables* | Every statement passes, and what it wrote is there; whatever has no line turns the test red. With each fault the statement of this line fails |
+| N5-90 | Each line of the table in §8.7 with the real login and its real rights: the statement of the last column. Then a trigger, a policy that names another table, and a function that have no line. *Planted faults: each right of the table taken away, one at a time; the function of line 3 without `SECURITY DEFINER`; the test writes as the owner of the tables* | Every statement passes, and what it wrote is there; whatever has no line turns the test red. With each fault the statement of this line fails. **The functions of lines 1 and 2 without `SECURITY DEFINER`: N5-81 turns red,** this test cannot |
 
 ---
 
@@ -975,20 +1128,20 @@ By D-07 the security reviewer writes the binding list before code, and QA implem
 | S05-SEC-06 MUT | Rights of every role: exactly the catalog | N5-07, 08, 86, 89 | DB |
 | S05-SEC-07 MUT | Tools: arguments, agent, plan, person's right, both decisions | N5-28 to 30 | e2e |
 | S05-SEC-08 | Address rules (SEC-041, rule part) | N5-27, 85 | unit |
-| S05-SEC-09 MUT | No network: socket sampling, package scan incl. new packages | §5, N5-87 | e2e + CI |
-| S05-SEC-10 MUT | Blocked source | N5-26 | integration |
+| S05-SEC-09 MUT | No network: (a) the sockets of the programs with the new packages during one whole goal, with the planted faults of §5.6; it turns the run red. (b) the check of the source text incl. the new packages | §5.6, N5-87 | e2e + CI |
+| S05-SEC-10 MUT | Blocked source; a source that fails | N5-26, 100 | integration |
 | S05-SEC-11 MUT | Contact data and hostile bytes refused | N5-32, 59, 62 | integration |
-| S05-SEC-12 MUT | No document text in telemetry, events, histories | N5-40 | e2e |
-| S05-SEC-13 EXIT MUT | Identity: no wrong merge, races | N5-20 to 23, 71 | integration + CI |
+| S05-SEC-12 MUT | No document text in telemetry, events, histories | N5-40, 103 | e2e |
+| S05-SEC-13 EXIT MUT | Identity: no wrong merge, races | N5-20 to 23, 71, 102 | integration + CI |
 | S05-SEC-14 MUT | Limits: sizes, documents, accounts, money | N5-24, 54, 58, 66 | e2e + unit |
 | S05-SEC-15 MUT | `completed` only by the counted fact | N5-33 to 36, 57 | e2e |
 | S05-SEC-16 KILL | K1 to K12 | N5-37, 38 | failure injection |
 | S05-SEC-17 MUT | Pinned files, review file and test-only settings | N5-41, 42, 70, 88 | integration |
 | S05-SEC-18 | Migration up, down, guard; replay of 0.5.0 and 0.6.0; stored plan | N5-46, 47 | DB + replay |
-| S05-SEC-19 | Claims checks: word lists, headings, numbers, categories | N5-09 to 13, 84 | unit |
+| S05-SEC-19 | Claims checks: word lists, headings, numbers, categories | N5-09 to 13, 84, 99 | unit |
 | S05-SEC-20 EXIT MUT | A **value** that the quote does not state is never used or shown | N5-50, 51, 84 | e2e + DB |
 | S05-SEC-21 MUT | `review_step`: release, agent, right, pause | N5-52, 53, 67 | e2e |
-| S05-SEC-22 MUT | What ends a task and what blocks a goal: every row of §4.6; copies and dates per reading | N5-12, 55, 56, 61, 63, 64 | e2e |
+| S05-SEC-22 MUT | What ends a task and what blocks a goal: every row of §4.6; copies and dates per reading | N5-12, 55, 56, 61, 63, 64, 101 | e2e |
 | S05-SEC-23 | New plan rules | N5-48 | unit |
 | S05-SEC-26 | An old relay beside new workers is visible | N5-69 | e2e |
 | S05-SEC-33 MUT | No program can hold up inserts of a tenant or lock a whole table (R1, SR-155) | N5-72, 75 to 77, 80, 81 | DB + CI |
@@ -1066,7 +1219,7 @@ One owner per file at a time. "Handed over" = a later package gets the file afte
 | B8 | Prompts, context, mock readers | `packages/agents/**` | B2 |
 | B9 | `use_run`, `reserve_run`, `run_tool`, run state, histories 0.7.0 | `packages/orchestrator/**` | B5, B6, B7 |
 | B10 | Two routes, right; worker wiring. The revision in `store.py` is already changed by B1b | `apps/api/**`, `apps/workers/**`, `tests/workers_testkit.py` | B2, B3; last step B9 |
-| B11 | Generator, labels, dev part, red team, harness, freeze check, label sheets | `evals/**`, `tests/ci/check_eval_runs.py`, `tests/ci/test_check_eval_runs.py` | B2; format of B4 |
+| B11 | Generator, labels, dev part, known part of the red team, harness, freeze check, label sheets | `evals/b2b_research/**`, `evals/redteam/indirect_web/**`, `evals/freeze/S05-*.json`, `tests/ci/check_eval_runs.py`, `tests/ci/test_check_eval_runs.py` | B2; format of B4 |
 | B12 | Security, acceptance, kill and race tests (QA) | `tests/security/**`, `tests/acceptance/**`, `tests/failure_injection/**`, `tests/fixtures/**`, `tests/gate_exclusions.toml`, `tests/ci/check_gate_report.py` and its tests; the `test_s0*_source_checks.py` handed over from B1 | Reviewer's list; B3 to B10 |
 | B13 | Make targets, CI jobs, gate script, ports, demo, runbooks | `.github/**`, `infra/local/**`, `docs/runbooks/**`; `Makefile` handed over from B1 | B9 to B11 |
 
@@ -1110,12 +1263,14 @@ Files: `apps/workers/src/revenueos_workers/{relay,dispatcher}.py` and, if the nu
 
 **Step 3, five packages at once, no file in common:**
 
-- **B3:** `packages/persistence/src/revenueos_persistence/{role_catalog.py,catalog.py,effect_guard.py,advisory_locks.py,migrations/versions/0006_s05_research.py}`, `packages/persistence/tests/**`, `tests/ci/check_migrations.py`, `tests/ci/test_check_migrations_reviewed.py`, and for class 5001 `tests/ci/{check_shared_rows,test_shared_rows}.py`. It names the five tables of N5-83 in one list, so that a new table without its case is noticed; the cases come with the code that writes (B5). **From v0.4.12:** `own_name` and the default of `retrieved_at` in `goal_documents`; `vocabulary_sha256` and `names_to` in `evidence_items`, the last also in the restrictive policy; no `INSERT` right on `retrieved_at` (N5-89); the test of N5-86 for all policies; and the test of the table in §8.7 (N5-90).
-- **B4:** `packages/integrations/**` (`port.py`, `register.py`, `sources.json`, `sources_review.json`, `sources.py`, `synthetic.py`, `addresses.py`, `files.py`, `corpus/**`, tests), and rule 4 of `tests/ci/check_imports.py` with its cases (N5-87): exactly one file in each of the two packages may open files. The register holds codes and no spellings.
+- **B3:** `packages/persistence/src/revenueos_persistence/{role_catalog.py,catalog.py,effect_guard.py,advisory_locks.py,migrations/versions/0006_s05_research.py}`, `packages/persistence/tests/**`, `tests/ci/check_migrations.py`, `tests/ci/test_check_migrations_reviewed.py`, and for class 5001 `tests/ci/{check_shared_rows,test_shared_rows}.py`. It names the five tables of N5-83 in one list, so that a new table without its case is noticed; the cases come with the code that writes (B5). **From v0.4.12:** `own_name` and the default of `retrieved_at` in `goal_documents`; `vocabulary_sha256`, `names_to` and, from v0.4.16, `derive_version` in `evidence_items`, `names_to` also in the restrictive policy; **from v0.4.18** `no_company_reason` with its two CHECKs, the policy of line 9 in §8.7, and the company in the policy on `evidence_items` (N5-92); **from v0.4.19** `goal_candidates.company_ref` with its CHECK, its unique rule and its condition in the policy of line 9, `page_host` with its index, only `needs_review` without a company, and every outer column with its table; no `INSERT` right on `retrieved_at` (N5-89); the test of N5-86 for all policies; the test of the table in §8.7 (N5-90); and `catalog.py` knows the three owner functions by name, if B1b has not done it.
+- **B4:** `packages/integrations/**` (`port.py`, `register.py`, `sources.json`, `sources_review.json`, `sources.py`, `synthetic.py`, `addresses.py`, `files.py`, `strict.py`, `corpus/**`, tests), and rule 4 of `tests/ci/check_imports.py` with its cases (N5-87): exactly one file in each of the two packages may open files. The register holds codes and no spellings.
+- **S05-SEC-09 (a), a piece of work of its own (new in v0.4.13):** the test of §5.6 with its planted faults. In two steps, because the real programs load both packages only from B10 on. **With B5's second half:** a small program of the test opens the sources, takes the documents in and stores them, and the test finds each planted fault in it. **With B10:** the same test on the real worker and the API, over one whole goal. **Both stand in the gate of S05, and the second one turns the run red with a connection planted in the real activity worker.** The file lies in `tests/failure_injection/` and belongs to QA (B12), B13 gives the target. The security reviewer looks at the faults.
+- **B7 and B10:** the release holds the hashes (B7); the comparison of vocabulary, register, review and corpus stands in the start of the activity worker and, for the vocabulary, of the API (B10), with N5-88 and N5-91.
 - **B5, first half,** may start after B4 and before B3: passages, parsers, `derive`, marks, and `vocabulary_v1.json`. It needs no database. The second half (identity, storing) needs B3.
-- **B6:** the four files named above and `packages/evidence/tests/test_{rubric,qualification,success}.py`.
+- **B6** also gives the reason `name_not_distinctive`; `is_distinctive` in `names.py` says when. It sends an account with a sentence about closing to a person (§7.3, N5-95) calculates `valid_until` (§7.4, N5-96) and looks at the identity again when it counts the success (§7.5, N5-98). **The name of its rubric file goes into `files.py` with B5's second half, before the first merge:** `files.py` belongs to the hash over the rules of `derive`, so a later change would end every stored fact. The four files named above and `packages/evidence/tests/test_{rubric,qualification,success}.py`.
 - **B8:** `packages/agents/src/revenueos_agents/{context.py,mock.py,prompts.py,prompts/*.md}`, `packages/agents/tests/**`. The mock's default script must do both kinds of goal: for S04 plans it stays as it is.
-- **B11:** `evals/**`, `tests/ci/check_eval_runs.py`, `tests/ci/test_check_eval_runs.py`.
+- **B11:** `evals/b2b_research/**` (generator, dev part, labels, harness, reports), `evals/redteam/indirect_web/**`, `evals/freeze/S05-*.json`, `tests/ci/check_eval_runs.py`, `tests/ci/test_check_eval_runs.py`. **Not the rest of `evals/`:** S06 to S08 put their own sets beside it, each in a folder of its own.
 
 Rules: B11 is not done by whoever does B5, B6 or B8. The word lists of B5 are tuned on the dev part only. Between B2 and B3 two tests are red, because the CHECK of 0005 does not know the new words yet: the comparison of contract and CHECK lists (`test_value_lists_and_limits_of_0005_equal_the_contracts`) and the storing of an answer refused with `task_shape` (`test_every_script_ends_with_its_code[plan-broken_task_shape]` in `packages/agents`). So B2 and B3 go to `main` in one pull request or directly after each other, with B1b as their first part.
 
@@ -1149,6 +1304,7 @@ Rules: B11 is not done by whoever does B5, B6 or B8. The word lists of B5 are tu
 - **Not probed (U):** the real migration up and down, `check_migrations.py` with the new policies, 72 documents in one goal, more than two goals at once, `derive`, the rules of §4.6 (by reading of `runs.py`, `activities.py`, `decision.py`), run length of the gates, the claim about replay.
 - **New in v0.4 and not tried (U):** the lock with two numbers, pairs of runs, the run without the label files, reading the times from GitHub. That GitHub keeps the entry of a cancelled run, and for how long, is from memory and was not looked up.
 - **§8.6:** the security reviewer tried a model of it on the real migrations 0001 to 0005, with row rules and the real logins (T): locks, fill, trigger, clean-up, default rights, both forms of the default on functions, the command's SQL and SQL by hand at the same moment, `FOR UPDATE` on `tenants` by hand against an effect that inserts, the downgrade of the default on functions. **Not tried (U):** our own code, the real `lock_goal_for_effect`, the seed and the command against it, also not the real command against SQL by hand; its message `collision`; a `DELETE` on `tenants` by hand; the monitor's finding; the rest of the downgrade; a blank database; the three databases of N5-81; the operator step and `make upgrade-local`; what the other gates of S02 to S04 say to it.
+- **New in v0.4.19 and not tried (U):** everything about the database in A.26: `company_ref` at the account, `page_host`, the condition for `needs_review`, the names in the policies. B3 tries it. The rules for text in §6.5 are built and tested.
 - Rubric numbers, freshness days, mark lists, template minimums and the 2 % are proposals without data.
 
 ---
@@ -1408,3 +1564,200 @@ Conditions of the security reviewer on B1, B4 and B5, and a rule of the design r
 | A row policy names nothing that one of its logins may not read | §8.3, N5-86 |
 | A table of every trigger, policy and function that looks beyond its own row: who fires it, what it reads, with whose rights, and a statement that must pass. From the design reviewer of S10, who found this gap in later stages | §8.7, N5-90 |
 | **Added by the author:** the names are bounded by a number, not by a time; what happens to a fact with another vocabulary | §6.4 |
+
+### A.20 Corrections to v0.4.12, and the code of B4 (v0.4.13)
+
+| Change | Place |
+|---|---|
+| The rule for row policies said too much: the columns of a policy's own row need no right to read. With the old wording a good database would have been red, for the app login on `audit_log`. Found by the design reviewer of the later stages, who had given the first wording | §8.3, N5-86 |
+| For lines 1 and 2 of the table, a function without `SECURITY DEFINER` shows itself only in the catalogue | §8.7, N5-81, N5-90 |
+| Lines 4 to 6 name every column they read, also those by which a row is found | §8.7 |
+| Two barriers notice a connection to the outside, none prevents it. Enough for this gate on two conditions, prevented before the first real source. From the security reviewer | §5.6, S05-SEC-09, Q-214 |
+| S05-SEC-09 (a) is a piece of work with a place in the order | §19.1 |
+| The comparison of the vocabulary does not stand in the check that all workers share, so the agent worker loads neither closed package. From the design reviewer of the later stages | §9.3, §19.1, N5-91 |
+| B4 has one more file, `strict.py`: it reads our own JSON files and refuses unknown, missing and double fields | §19.1 |
+
+### A.21 Changes from v0.4.13 to v0.4.14 (2026-12-31)
+
+| Change | Place |
+|---|---|
+| The link to the owner's review counts only in the repository of this project. Decided by the orchestrator; up to v0.4.13 the code took a review in any repository on GitHub | §5.2, N5-70 |
+| An approved source is asked for documents only about companies that its row covers, as it was for the search. Up to v0.4.13 `fetch` asked every approved source. From the security reviewer, a condition | §5.2, N5-26, S05-SEC-10 |
+| The hash of register and corpus is compared before they are parsed. From the security reviewer | §5.2, N5-41 |
+| A source that gives no answer leads to another try or a block; one form of the clock of the database | §5.1, §8.1 |
+| The hook against connections, up to now a proposal for the test, also stands in the activity worker as a second line | §5.6 |
+| Both steps of S05-SEC-09 (a) stand in the gate; the second is shown with a connection planted in the real activity worker. Decided by the orchestrator | §5.6, §19.1 |
+| The agent worker is looked at after one normal call of the model too, not only after its start. From the design reviewer of the later stages | N5-91 |
+
+### A.22 Changes from v0.4.14 to v0.4.15 (2026-12-31)
+
+| Change | Place |
+|---|---|
+| A source is asked for documents only about a company that it has found itself with the same query. In v0.4.14 only the query was looked at, so with another query a source could be asked about a company outside its codes. Found by the security reviewer | §5.1, §5.2, N5-26, S05-SEC-10 |
+
+### A.23 Changes from v0.4.15 to v0.4.16 (2026-12-31)
+
+| Change | Place |
+|---|---|
+| How the rules read, written down with the code of B5: proposals of the author, with the security reviewer's conditions after a first view (hidden text can refuse; "we" counts only on the company's own page; a limit for stylesheets) | §4.3, §6.5, N5-09 |
+| A fact carries the version of the rules that made it, `derive_version`. A new column, and the app login needs INSERT on it. From the security reviewer, a condition; the right is part of the proposal to the owner like the others | §6.4, §8.1, §19.1 (B3), N5-84 |
+| `NotFound` in B5 is an error of our own code, never "no documents". From the security reviewer | §5.1 |
+
+### A.24 Changes from v0.4.16 to v0.4.17 (2026-12-31)
+
+Decided by the orchestrator, open to the owner's objection at the S05 gate.
+
+| Change | Place |
+|---|---|
+| A new refusal code `no_readable_text` in the contracts (0.7.0, not merged yet): found, but nothing readable in it. `no_documents` would tell a person that nothing was found | §6.5 line 13, §8.1, N5-32 |
+| The right on `evidence_items.derive_version` stands in the proposal to the owner. Line 4 of §8.7 does not change, because no policy reads the column. Whether the column holds the version or a hash of the rules is for the security reviewer to say | §6.4, §8.1, §8.7, S05-decisions §11 |
+| 0.5 s for all rules together over the largest document | §6.5 |
+| The memory of found companies is a condition of the first real source | §5.6, Q-214 |
+| One list of all Tamil words for a reader, and an act that counts for it | §11.4, §11.5 |
+
+### A.25 Changes from v0.4.17 to v0.4.18 (2026-12-31)
+
+Decided by the orchestrator, open to the owner's objection at the S05 gate. The findings B5a-1 to B5a-6 and the condition on shared hosts come from the security reviewer. The rights and the policies are part of the proposal to the owner (Q-199). **What is said about the database is not tried (U);** B3 tries it.
+
+| Change | Place |
+|---|---|
+| An account may stand without a company for three reasons, and the database holds what follows: a column with the reason, two CHECKs, a policy on the readings, a condition for facts | §4.5, §7.3, §8.1, §8.7 lines 4 and 9, N5-92 |
+| Two companies on one host are one only if their names agree too. Otherwise both are named for a person. The list of suffixes and of shared hosts is a condition of the first real source | §7.1, §5.6, N5-22, Q-214 |
+| B5a-1: a list of letters that are ours, and no word that mixes letters and digits. A code of its own, `uncertain_letters`, for the log | §6.2 check 9, §6.5 line 15, N5-93 |
+| B5a-2: a name of common words never counts as a name. A reason of its own, `name_not_distinctive`, for a person | §4.5, §6.5 line 16, §7.3, N5-93 |
+| B5a-3 to -6: small letters, five ways to hide text, labels in the news, the size before the decoding | §6.5 lines 4, 5 and 14 |
+| Found while doing this: a line like "Region: Tamil Nadu" counted as a name and hid the name of another company above it | §6.5 line 5 |
+| The version stays in the fact, not a hash. The versions stand in an append-only file, and the hash covers more | §6.4 |
+
+### A.26 Changes from v0.4.18 to v0.4.19 (2026-12-31)
+
+Decided by the orchestrator, open to the owner's objection at the S05 gate. X-78 to X-84 come from the design reviewer, DB-1 to DB-5 and B5b-1 to B5b-3 from the security reviewer. The rights and the policies are part of the proposal to the owner (Q-199). What is said about the database was not tried when this was written; since then see A.27.
+
+| Change | Place |
+|---|---|
+| X-78: an account without a company can only be `needs_review`; before, the database also took `unqualified` | §4.5, §6.4, §7.3, §8.1, N5-65, N5-92 |
+| X-79: how a policy is written that looks at another table, and a goal with two accounts in the test | §8.1, N5-92 |
+| X-80: a column `page_host`, made by the database, with an index; only pages of the company itself count. The limit of a decision that never changes is named | §7.1, §8.1, §8.3, N5-22, N5-92 |
+| X-81: a name of common words joins no two companies | §7.1, N5-22 |
+| X-82: what an answer has seen: the rows of the same tenant, goal and task with a lower call number, whatever their attempt. It stands in the sketch of B5's second half; §6.2 check 1 stays as it is | §6.2 |
+| X-83: something finished is no need; "we" beside a quotation is somebody else; `inactive` only if the company itself closed | §6.2 check 5, §6.5 lines 5, 9 and 17 to 19, N5-94 |
+| X-84: each release that touches the rules ends all facts, and its notes name it | §6.4 |
+| DB-1, DB-2, DB-3, DB-5: more cases and planted faults for the policies, and a control for the permissive one | §8.7, N5-92 |
+| DB-4: one `company_ref` only once per goal, held by the database. A new column at the account and one more INSERT right. Two references for one company stay a limit | §8.1, §8.7 line 9, §19.1, N5-92 |
+| B5b-1, B5b-2: one pixel is no room; words in single letters or with a large I inside are uncertain. The other ways to hide text stand by name in the limits | §6.5 lines 4 and 15, N5-94 |
+| B5b-3: "does NOT have" in large letters is `negated` and no longer `other_company`. It was refused before too | §6.2 |
+
+### A.27 Changes from v0.4.19 to v0.4.20 (2026-12-31)
+
+Decided by the orchestrator, open to the owner's objection at the S05 gate. X-89 to X-91 come from the design reviewer, the point on quotations and the one on closing from the security reviewer. No column, no right and no policy is new.
+
+| Change | Place |
+|---|---|
+| X-89, X-90, X-91: cases for the other three policies of §8.7, two looks at the catalogue, the right code for `page_host`. Tried by the design reviewer with policies of their own (T), not with those of B3 | §8.1, §8.7 line 5, N5-92 |
+| The forms of §8.3 and §8.7 were tried by the author of B3 with their 0006 on PostgreSQL 17.12, before it is merged. What 0006 checks beyond the table is named | §8.1, §8.3, §8.7 |
+| A refused claim of `inactive` brings the account to a person | §7.3, §19.1 (B6), N5-95 |
+| A company keeps its facts although its own name has initials ("K. R. S. Mills"), written as single letters with or without spaces and full stops between them. "n.o.t" beside such a name still refuses. *Limit:* a company that was found as "K. R. S. Mills" and calls itself "KRS Mills" has two names for us | §6.5 lines 2 and 15, N5-94 |
+| A dash and a name behind a sentence ("— Ravi, plant head") make it a quotation | §6.5 line 18, N5-94 |
+
+### A.28 Changes from v0.4.20 to v0.4.21 (2026-12-31)
+
+Decided by the orchestrator, open to the owner's objection at the S05 gate. X-92 and X-93 come from the design reviewer. The first rows came up while B6 was sketched. The security reviewer has read the sketch and said yes to building with conditions, which are in. The statements of B6 ran on the 0006 of B3, not merged, on a throwaway database with the real login of the app (P): no right is missing. No column, right or policy is new; one index is, and one limit is wider.
+
+| Change | Place |
+|---|---|
+| The look for a sentence about closing goes over every passage of the account's documents, not over refused claims. Its price is named and counted before the first real source | §7.3, §5.6, §9.4, §19.1 (B6), N5-95 |
+| `valid_until` ends when a needed point falls away | §7.4, N5-96 |
+| From the sketch of B6: an expired `inactive`, a second read in one task, a fact that expires between showing and deciding, doubts | §4.1, §7.3 |
+| Index on `organization_identifiers` `(tenant_id, organization_id)` in 0006 | §8.1 |
+| X-92: a host of up to 292 bytes in 0006; the refusal above 253 at the intake is open until the next change of the contracts | §8.1, N5-97 |
+| X-93: three more names among the planted faults, and which of them only the catalogue shows | N5-92 |
+| The name of the rubric file comes with B5's second half | §19.1 (B6) |
+
+**Open in this version:** whether the count for the success looks at the identity again. Decided in v0.4.22 (A.29).
+
+### A.29 Changes from v0.4.21 to v0.4.22 (2026-12-31)
+
+Decided by the orchestrator, open to the owner's objection at the S05 gate; asked for by the security reviewer. No column, right, policy or index is new in S05. S07 needs read rights for its sender (its v0.2.18).
+
+| Change | Place |
+|---|---|
+| The count for the success makes the looks at the identity again; so does every outbound step from S07 on | §7.1, §7.5, §19.1 (B6), N5-98 |
+| The result of the goal says how many accounts read `qualified` but do not count | §7.5, §9.4 |
+| One list for the next change of the contracts | §9.6 |
+
+### A.30 Changes from v0.4.22 to v0.4.23 (2026-12-31)
+
+What the code of B5's second half settled, and the security reviewer's points B5d-1 to B5d-4. **Proposals of the author,** except the first two rows of the table, which the orchestrator decided, open to the owner's objection at the S05 gate. No column, right, policy or index is new.
+
+| Change | Place |
+|---|---|
+| No real source is asked while goal and tenant are locked: one more condition before the first real source | §5.6 |
+| The new release file comes in one change with the prompts and the wiring | §9.3 |
+| Letters beside the own name; one more initial is another company; every kind of dash | §6.5 lines 18, 20 and 21, N5-99 |
+| One function says what a task was shown, for the context and for the check of a claim | §6.2 |
+| How the rules of identity are read: two numbers, two hosts, a text read before; the source is asked before the lock | §7.1, N5-100, N5-102 |
+| A date in the future is no date | §8.1, N5-101 |
+| An error of the database leaves without the row | N5-103 |
+| A name needs a letter or a digit | §6.5 line 12 |
+| A code for the fact without a number, in the list for the next contract | §9.6 |
+
+### A.31 Changes from v0.4.23 to v0.4.24 (2026-12-31)
+
+Decided by the orchestrator after the security reviewer's findings B5b-1 and B5b-4, open to the owner's objection at the S05 gate. How line 21 finds a short form at the end of a sentence is a proposal of the author. No column, right, policy or index is new.
+
+| Change | Place |
+|---|---|
+| Initials in Tamil, and every word with a full stop before the own name | §6.5 lines 2 and 21, N5-99 |
+| The approval of a source ends only with a restart; before the first real source this must be faster | §5.6, §6.2, runbook |
+
+### A.32 Changes from v0.4.24 to v0.4.25 (2026-12-31)
+
+Decided by the orchestrator, open to the owner's objection at the S05 gate. The price of line 21 in v0.4.24 was too high for a normal text; and the security reviewer found two more ways to a fact of another firm (B5c-1, B5c-2). Proposals of the author: which words stand in the three lists, and that "M/s." cuts off what stands before it. No column, right, policy or index is new.
+
+| Change | Place |
+|---|---|
+| A sentence that ends in a word of five letters or more, and "M/s.", stand before the own name without a refusal | §6.5 line 21, N5-99 |
+| A single letter counts without a full stop where a script has no large letters | §6.5 line 21, N5-99 |
+| "New Birch Works" and "Sri Birch Works" are other firms than "Birch Works" | §6.5 line 22, N5-99 |
+
+### A.33 Changes from v0.4.25 to v0.4.26 (2026-12-31)
+
+Decided by the orchestrator, open to the owner's objection at the S05 gate. Which five words is a proposal of the author; nobody who knows Tamil has read them. No column, right, policy or index is new.
+
+| Change | Place |
+|---|---|
+| Five short Tamil words end a sentence before the own name | §6.5 line 21, N5-99, `TAMIL_WORDS.md` |
+
+### A.34 Changes from v0.4.26 to v0.4.27 (2026-12-31)
+
+Decided by the orchestrator after the security reviewer's findings B5e-1, B5e-2 and B5f-1 to B5f-4, open to the owner's objection at the S05 gate. Proposals of the author: which words are plain, the opening bracket, and that "and" behind the name is passed over. **With this the rules on names are closed for S05.** What is found later becomes a written limit, unless it is as easy as B5e-1. No column, right, policy or index is new.
+
+| Change | Place |
+|---|---|
+| The rule for the word before the name holds directly behind it too | §6.5 line 22, N5-99 |
+| Tamil works like Latin: every word directly beside the name refuses, except a closed list of plain words. The list of 17 words that stand before firm names is gone | §6.5 line 22, `TAMIL_WORDS.md` |
+| "and", "of" and "&" directly before the name refuse, and a number on both sides. A sign like "®" counts as nothing (B5f-1, B5f-2, B5f-4) | §6.5 line 22 |
+| What is counted before the first real source, and what the next corpus needs | §5.6, §5.3 |
+
+### A.35 Changes from v0.4.27 to v0.4.28 (2026-12-31)
+
+Decided by the orchestrator after the security reviewer's answer on part a of B7, open to the owner's objection at the S05 gate. The strict form, every class above must be ours, is a proposal of the author. The last row is the reviewer's condition B6-1. No column, right, policy or index is new.
+
+| Change | Place |
+|---|---|
+| Which errors of a tool function reach the caller, and what they may say | §5.1, N5-104 |
+| The two checks at the start of the program that decides | §5.1, N5-105 |
+
+### A.36 Changes from v0.4.28 to v0.4.29 (2026-12-31)
+
+Decided by the orchestrator after a check of the architecture of all stages, open to the owner's objection at the S05 gate. The number of 60 unseen variants, the names of the folders and the three lines for S09 are proposals of the author. No column, right, policy or index is new.
+
+| Change | Place |
+|---|---|
+| A test part is used up by its first run, also after a pass | §11.3 no. 8, N5-107 |
+| "The same bytes" holds only for the mock | §11.3 no. 6 |
+| At least 60 variants of the red team stay unseen until the run | §11.1, §11.2, §11.3, N5-108 |
+| B11 owns only the folders that S05 uses | §19, §19.1 |
+| A refused read of a goal or a fact leaves the ID in the log | §9.4, N5-109 |
+| The line "an answer waits" has goal and outcome as fields, so that the workers write them (B7-2) | `gateway.py` |
+| Only a document that still has its content is used, for reading and for confirming; what S09's migration must bring | §13, N5-106 |

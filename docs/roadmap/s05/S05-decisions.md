@@ -176,3 +176,160 @@ Decided by the orchestrator in the same way as section 2, **open to the owner's 
 | 4 | Q-199 | No row policy names a table or column that one of its logins may not read. A test holds it for every migration from 0006 on (§8.3) |
 | 5 | Q-199 | **Changes the proposal in 4.1:** in `goal_documents` the app login gets no INSERT on `retrieved_at` and gets it on the new column `own_name`; in `evidence_items` it gets it on the new columns `vocabulary_sha256` and `names_to` |
 | 6 | Q-199 | Every trigger, policy and function that looks beyond its own row has a line in the table of §8.7, with the login that fires it, the rights it uses and a statement that must pass. This adds no right |
+
+## 9. Corrections and one limit, 2026-12-31
+
+Decided by the orchestrator in the same way as section 2, **open to the owner's objection at the S05 gate.** The § numbers refer to the design v0.4.13.
+
+| # | Belongs to | Addition |
+|---|---|---|
+| 1 | Q-199 | Corrects row 4 of section 8: a row policy names no **other** table, and no column of one, that a login may not read, if this login has a right on the policy's own table. The columns of its own row need no right (§8.3). This changes no right |
+| 2 | Q-214, **a limit the owner should know** | S05 notices a connection to the outside, it does not prevent one (§5.6). The security reviewer calls this enough for the S05 gate if the test of the sockets (S05-SEC-09 (a)) is built, stands in the gate and turns the run red, and as long as there is no real source, no credential for one and invented data only |
+| 3 | Q-214 | Before the first real source or connector, at the latest in S10, a connection must be prevented: by a process of its own for the code of the two packages, or by a list of allowed addresses on the level of the network |
+
+## 10. Two points made sharper, 2026-12-31
+
+Decided by the orchestrator in the same way as section 2, **open to the owner's objection at the S05 gate.** The § numbers refer to the design v0.4.14.
+
+| # | Belongs to | Addition |
+|---|---|---|
+| 1 | Q-196 | The link to the owner's review counts only if it leads to a review or a comment in the repository of this project (§5.2). The check still shows only that the file is filled; the security reviewer looks the review up (§11.4) |
+| 2 | Q-214 | The test of the sockets (S05-SEC-09 (a)) has two steps, and both stand in the gate. The second one turns the run red with a connection planted in the real activity worker (§19.1) |
+
+## 11. One column, one code, and what a reader of Tamil must do, 2026-12-31
+
+Decided by the orchestrator in the same way as section 2, **open to the owner's objection at the S05 gate.** The right in row 1 is part of the proposal that waits for the owner's review (Q-199). The § numbers refer to the design v0.4.17.
+
+| # | Belongs to | Addition |
+|---|---|---|
+| 1 | Q-199, Q-190 | **Adds to the proposal in 4.1:** in `evidence_items` the app login gets INSERT on the new column `derive_version`, which names the rules that made the value. A fact of other rules is not read with today's rules and counts as not confirmed (§6.4). No other login gets anything |
+| 2 | Q-190 | A document that was found but holds nothing readable is refused with a code of its own, `no_readable_text`. `no_documents` says only that nothing was found (§6.5) |
+| 3 | Q-214 | Before the first real source, the memory of the companies that a search gave needs a limit or another place. Today it is never emptied, which is right only for a file (§5.6) |
+| 4 | Q-196, **a limit the owner should know** | Nobody who knows Tamil has read the Tamil words in the code and in the vocabulary. They stand in one list, `packages/evidence/TAMIL_WORDS.md`. They count as read only with a comment by the owner, or by a person named by the owner, that names the SHA-256 of this list (§11.4). Until then the record of the S05 gate says that they are unread |
+
+## 12. An account without a company, two companies on one host, and names that say nothing, 2026-12-31
+
+Decided by the orchestrator in the same way as section 2, **open to the owner's objection at the S05 gate.** The right in row 1 and the two policies are part of the proposal that waits for the owner's review (Q-199). The § numbers refer to the design v0.4.18.
+
+| # | Belongs to | Addition |
+|---|---|---|
+| 1 | Q-199, Q-200 | **Widens the rule that only a refused name leaves an account without a company.** It may also stand without one if no document was found, or none with readable text. The condition: the database holds it, not only the code. So the reason stands in a column of its own, `goal_candidates.no_company_reason`, with exactly these three values; such an account has no document and no fact, can never be `qualified`, and proves nothing for another account (§8.1). The app login gets INSERT on the column. Nobody can change it later. A later goal that finds documents makes the company in the normal way |
+| 2 | Q-200, Q-214 | Two companies on the same host are one only if their names agree too. Otherwise nothing is joined, and both are named for a person. Before the first real source: the public list of suffixes, and a closed list of shared hosts (§7.1) |
+| 3 | Q-190 | A value counts only if the passage and the texts around it are written in our letters, and no word there mixes letters and digits (§6.5 line 15). **The price:** a company whose own page or name uses another script, except Tamil, gets no facts and goes to a person |
+| 4 | Q-200, Q-202 | A company whose name has only common words, like "Our Company Ltd", is never recognised by its name in a text. Its account goes to a person with the reason `name_not_distinctive` (§6.5 line 16) |
+| 5 | Q-190 | The rules that made a value are named in the fact by a version, not by a hash (left to the security reviewer, who decided it). The list of versions only grows (§6.4) |
+
+## 13. When two companies are the same, what the database holds for an account without a company, and three kinds of sentence, 2026-12-31
+
+Decided by the orchestrator in the same way as section 2, **open to the owner's objection at the S05 gate.** The columns, the rights and the policies in rows 2 and 3 are part of the proposal that waits for the owner's review (Q-199); until then they stand on throwaway databases only. The § numbers refer to the design v0.4.19.
+
+| # | Belongs to | Addition |
+|---|---|---|
+| 1 | **Q-200, changes its answer** | The row Q-200 above says "same register number or same domain only". **From now on:** same register number, or same domain **and the same name, if that name has a word of its own.** Two companies on one domain with other names, or both with a name of only common words like "Our Company Ltd", are not joined; both go to a person. A decision that was already made does not change if the other company is read later (§7.1) |
+| 2 | Q-199, Q-200 | **Adds to the proposal in 4.1:** `goal_candidates` gets the column `company_ref`, the reference of the source under which the account was first named. The app login gets INSERT on it; nobody can change it. One reference stands only once in a goal, and the readings of an account without a company carry the same one. **Limit:** two references of a source for the same company are not noticed by the database (§8.1) |
+| 3 | Q-199, Q-200 | An account without a company can only be `needs_review`; row 1 of section 12 said only that it can never be `qualified`. `goal_documents` gets the column `page_host`, which the database fills by itself; no login can write it (§7.3, §8.1) |
+| 4 | Q-190 | Three kinds of sentence no longer give a fact: a need that is already finished; "we" beside a quotation, also on the company's own page; a line or a hall that closed, and not the company (§6.5 lines 17 to 19). **The price:** some true facts are lost and their accounts go to a person |
+| 5 | Q-190 | A word in single letters ("n o t") or with a large I inside ("aImost") makes a text uncertain, and text one pixel high counts as hidden (§6.5 lines 4 and 15). What is still not noticed stands there by name |
+| 6 | Q-190 | **Each release that touches the rules for a fact, or the version of Python, ends all stored facts.** They are read anew by a later goal. The notes of such a release say so (§6.4) |
+| 7 | Q-196 | The list of Tamil words has seven more, for "says" and the like. A reading of the earlier list would not cover it; there was none (§11.4) |
+
+## 14. A page that says the company closed, 2026-12-31
+
+Decided by the orchestrator in the same way as section 2, **open to the owner's objection at the S05 gate.** The § number refers to the design v0.4.20.
+
+| # | Belongs to | Addition |
+|---|---|---|
+| 1 | Q-190, Q-201 | If a page says that the company closed, but in words from which we take no fact, the account goes to a person, also if a label on the page says "active" (§7.3) |
+
+## 15. Closing sentences, the end of a decision, and two points on 0006, 2026-12-31
+
+Decided by the orchestrator in the same way as section 2, **open to the owner's objection at the S05 gate.** The § numbers refer to the design v0.4.21.
+
+| # | Belongs to | Addition |
+|---|---|---|
+| 1 | Section 14, Q-190, Q-201 | To notice that a company closed, code looks at every passage of the account's documents, not only at what the model claimed. A sentence such as "closed on Sundays" also brings the account to a person (§7.3) |
+| 2 | Q-214 | Before the first real source somebody counts how many accounts this sends to a person. Only then may there be a narrow exception for opening hours, with cases of its own (§5.6, §7.3) |
+| 3 | Q-201 | A decision `qualified` ends as soon as a point that it needs falls away, not only when a fact expires (§7.4) |
+| 4 | Migration 0006 | A host of up to 292 bytes is stored. The intake refuses one above 253 bytes from the next change of the contracts on; until then this is open (§8.1) |
+| 5 | Migration 0006 | One more index, for the register numbers of a company (§8.1) |
+
+## 16. Which company it is, asked again, 2026-12-31
+
+Decided by the orchestrator in the same way as section 2, **open to the owner's objection at the S05 gate.** The § numbers refer to the design v0.4.22.
+
+| # | Belongs to | Addition |
+|---|---|---|
+| 1 | Q-189, Q-200 | When the goal counts its qualified companies, code looks again whether each can still be told from every other one. One that cannot does not count, although its decision stays. The same look comes before every outbound step from S07 on (§7.1, §7.5) |
+| 2 | Q-189 | So that nobody is puzzled by a target that was not reached, the result of the goal says how many accounts read "qualified" but do not count, and why. Until the contract has a field for it, the log has it (§9.6) |
+
+## 17. Conditions before the first real source and for the new release, 2026-12-31
+
+Decided by the orchestrator in the same way as section 2, **open to the owner's objection at the S05 gate.** The § numbers refer to the design v0.4.23.
+
+| # | Belongs to | Addition |
+|---|---|---|
+| 1 | Q-214 | Before the first real source: no source is asked while a goal and its tenant are locked. Today the invented source answers from a file, so nothing waits (§5.6) |
+| 2 | Q-199 | The release with the two new tools comes in one change with the new prompts and with the code that uses them (§9.3) |
+
+## 18. The end of an approval, and names with initials, 2026-12-31
+
+Decided by the orchestrator in the same way as section 2, **open to the owner's objection at the S05 gate.** The § numbers refer to the design v0.4.24.
+
+| # | Belongs to | Addition |
+|---|---|---|
+| 1 | Q-214 | Before the first real source: the approval of a source must end faster than with a restart. Today it ends only with a restart of the workers, and until then the source stays usable (§5.6, §6.2) |
+| 2 | Q-196, **a limit the owner should know** | `packages/evidence/TAMIL_WORDS.md` now also holds the names of twelve Latin letters as Tamil writes them by their sound, for initials like "எஸ்.". Nobody who knows Tamil has read them, as with the other words of this list |
+| 3 | §6.5 | What stands with a full stop before the name of a company, and is not surely part of it, refuses the fact. Better one fact less than one of another company |
+
+## 19. What may stand before the name of a company, 2026-12-31
+
+Decided by the orchestrator in the same way as section 2, **open to the owner's objection at the S05 gate.** The § numbers refer to the design v0.4.25. Row 1 narrows row 3 of section 18, whose price was too high.
+
+| # | Belongs to | Addition |
+|---|---|---|
+| 1 | §6.5 line 21 | A word of five letters or more with a full stop ends a sentence: "We are in Salem. Birch Works has 400 employees." gives the fact. Shorter ones and a closed list of short forms in names refuse it as before. **The price that stays:** a sentence that ends in a short word, "We are in Pune.", also hides the fact |
+| 2 | §6.5 line 21 | "M/s.", "Messrs." and their two Tamil forms before a name count as nothing |
+| 3 | §6.5 line 21 | In a script without large letters every single letter beside a name counts as an initial, also without a full stop |
+| 4 | §6.5 line 22, **a limit the owner should know** | "New Birch Works" and "Sri Birch Works" are other firms than "Birch Works", so they give no fact for it. In Tamil this works only for the words of a closed list. With another word before the name, the fact may be the one of another firm |
+| 5 | Q-196 | The words of rows 2 and 4 stand in `packages/evidence/TAMIL_WORDS.md`, unread like the others |
+
+## 20. Five Tamil words that end a sentence, 2026-12-31
+
+Decided by the orchestrator in the same way as section 2, **open to the owner's objection at the S05 gate.** The § numbers refer to the design v0.4.26.
+
+| # | Belongs to | Addition |
+|---|---|---|
+| 1 | §6.5 line 21, Q-196 | Section 19 row 1 hid the fact after every Tamil sentence that ends in a short word. Five words that end very many sentences no longer do: உள்ளது, உள்ளன, உள்ளோம், ஆகும், உண்டு. They stand in `TAMIL_WORDS.md`, unread like the others |
+
+## 21. What may stand beside the name of a company, the last rules for S05, 2026-12-31
+
+Decided by the orchestrator in the same way as section 2, **open to the owner's objection at the S05 gate.** The § numbers refer to the design v0.4.27. It replaces row 4 of section 19.
+
+| # | Belongs to | Addition |
+|---|---|---|
+| 1 | §6.5 line 22 | A word directly before or behind the name of a company makes another name of it, unless it stands in a closed list of plain words: "Birch Works India" is not "Birch Works". Tamil works in the same way as English |
+| 2 | §6.5 line 22 | "and", "of" or "&" directly before the name does the same, and a number on either side: "Smith and Birch Works", "360 Birch Works", "Birch Works 360" |
+| 3 | §6.5 line 22, **a price the owner should know** | Some normal sentences give no fact any more, for example "In Salem Birch Works has 400 employees." without a comma and "At Birch Works 400 people work.", and in Tamil most sentences in which a word stands directly beside the name. On the invented documents of S05 it costs nothing, but they hold no such sentence. How much it costs is counted on real pages before the first real source |
+| 4 | §6.5, **limits the owner should know** | In small letters nobody can see that "birch works india" is another firm. The rules on names are closed for S05; what is found later is written down as a limit |
+| 5 | Q-196 | The plain words in Tamil stand in `packages/evidence/TAMIL_WORDS.md`, unread like the others |
+
+## 22. What an error of a tool function may say, 2026-12-31
+
+Decided by the orchestrator in the same way as section 2, **open to the owner's objection at the S05 gate.** The § numbers refer to the design v0.4.28.
+
+| # | Belongs to | Addition |
+|---|---|---|
+| 1 | §5.1 | An error of a tool function can quote a row, a value or an address. The gateway never lets it out. The caller gets a new one: of the same kind, if it is an error of the database or one of ours that the function has named, without anything the first one said; otherwise only the name of its class |
+
+## 23. The evaluation, and contents that are erased later, 2026-12-31
+
+Decided by the orchestrator in the same way as section 2, **open to the owner's objection at the S05 gate.** The § numbers refer to the design v0.4.29.
+
+| # | Belongs to | Addition |
+|---|---|---|
+| 1 | §11.3 | The 200 test profiles are used up by their first run, also when it passed. A later release that has to be evaluated needs new templates, a new freeze and a new value of the owner |
+| 2 | §11.3 | Repeating a run with the same result holds only for the mock. A real model needs its own method before it is released |
+| 3 | §11.1 | At least 60 attacks in web pages are written by somebody who does not build the defence, and stay unseen until the run |
+| 4 | §19 | B11 owns only the folders of `evals/` that S05 uses |
+| 5 | Q-198 | When S09 empties a document, a page that is fetched again is stored anew. S09's migration must allow that |
+| 6 | Q-198 | "Documents live as long as any goal uses them" holds only for the normal time. A person's request for erasure, or a source that must be taken back, wins over every goal: the document is emptied, its facts decide nothing any more, and accounts that stood on them go to a person |

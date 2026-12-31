@@ -2,7 +2,7 @@
 
 For QA (QA), in the same pull request as B1b, B2 and B3. Belongs to `S05_RESEARCH_DESIGN.md` v0.4.7, §8.6 and §19.1. Written 2026-12-31 by the author of the design; fourth version: the rows "New test" in 1.3 follow v0.4.7.
 
-**Base:** text search and reading in `ad24/final/sr153h/tests` (S04 with SR-153). `ad24/final/j12a` was only compared by file list. Nothing was run. Line numbers are from `sr153h` and will move, so search again on the real base. **B1b covers the first part of 0006 only;** what B3 adds to the tables and lists comes on top.
+**Base:** text search and reading in the builder's tree `sr153h/tests` (S04 with SR-153). the tree `j12a` was only compared by file list. Nothing was run. Line numbers are from `sr153h` and will move, so search again on the real base. **B1b covers the first part of 0006 only;** what B3 adds to the tables and lists comes on top.
 
 **Terms:** "old step B" = `s02-operator.sh after-migration`. "New step" = `s05-operator.sh clean-up-right`. "Set the tenant" = `app.tenant_id` set to this tenant in the same session. SEC-33 and SEC-34 are the rows of `S05_SECURITY_TEST_LIST.md`; where this file and that list differ, the list counts.
 

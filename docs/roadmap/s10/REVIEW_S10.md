@@ -238,7 +238,7 @@ RDS and every other managed service, Temporal, a real provider, S3, Terraform, p
 | **Lock list v0.4** | `e56f7040` | **Holds** |
 | **S07 v0.2.5** | `bd07f90a`, `ae3e6bb5` | **Yes, with one condition:** P-02 concerns S07's own stops too and has to be in the text before they are built. Plus one sentence in §4.4 (7.6) |
 
-No finding overturns a design. J-01 to J-15 are answered in the text, except J-12, which lies with the builder. What the answers leave open is in P-01 to P-06.
+No finding overturns a design. J-01 to J-15 are answered in the text, except J-12, which lies with the builder of S04. What the answers leave open is in P-01 to P-06.
 
 ### 7.2 New findings
 
@@ -679,7 +679,7 @@ The note kept apart, R1a, "no switch", the lost note and the longer life of the 
 
 The coordinator decided this after section 9:
 
-- **X-01 is taken: the goal `FOR NO KEY UPDATE`, no lane, no trigger, no new right.** The change in S04's code is a step of S08 with its own proof on the real code. the builder confirms by reading whether an insert relied on waiting for an effect. If that finds something, the lane is the fallback; it stays in an appendix.
+- **X-01 is taken: the goal `FOR NO KEY UPDATE`, no lane, no trigger, no new right.** The change in S04's code is a step of S08 with its own proof on the real code. The builder of S04 confirms by reading whether an insert relied on waiting for an effect. If that finds something, the lane is the fallback; it stays in an appendix.
 - **X-02 falls away with the lane,** except two sentences that hold anyway: a reply can reach a person later, and an item that stays `received` too long is a finding with holder and login.
 - **X-07:** the route passes 1a only once, directly after the pause. Later looks read without a lock.
 
@@ -699,7 +699,7 @@ All 54 paths in 101 forms ran alone without an error, in the decided form, with 
 
 ## 11. The conditions for the weaker goal lock (2026-12-31)
 
-The builder found no place in S04's code that relies on an insert waiting for an effect. That agrees with my reading in 9.2, and the main run keeps the decided form. I compared their three conditions with S05 to S09.
+The builder of S04 found no place in S04's code that relies on an insert waiting for an effect. That agrees with my reading in 9.2, and the main run keeps the decided form. I compared their three conditions with S05 to S09.
 
 **1. "No unique key of `goals` contains a column that the app changes." Right.**
 
@@ -1914,3 +1914,91 @@ Case for N7-119 and N10-119: stop released after R12, then a file with a suspens
 - **The late run for an open or an ended row; `restored` and `fetched` for one login each; the monitor makes the second half; the suspension goes the whole way of §8:** fit S08, S10 and §29 and §30 here.
 - **`organization_id` is `NOT NULL`:** fits S05 §8.1. An account without a company can have no contact.
 - **Lock list:** no place and no strength changes. The new key lets only the same cause wait for itself, as the old key does for connectors. **The mark W stays until part A has run.**
+
+## 33. S05 design v0.4.19: §8.1, §8.7 and N5-92 (2026-12-31)
+
+Read: `1572e91808782ea8` at commit `0300105`. **Tried (T):** the four policies of §8.7 lines 4, 5, 6 and 9, written by me from the words, on small tables of my own (PostgreSQL 17.12, app login, `FORCE` row rules; `revprobe6/policies31.py`, result `policies31.out`; container removed). Each outer name once without its table, each comparison once left out, and three other ways to go wrong. *Limit:* these are my policies, not those of B3.
+
+**Yes to §8.1 and §8.7, DB-4 included. N5-92 finds every way of writing the policy of line 9 wrong but one (X-90). For the other three policies it does not yet (X-89).**
+
+### 33.1 The policy of line 9 and DB-4
+
+**As the words stand, no name means the inner row.** Four columns stand in both tables: `tenant_id`, `goal_id`, `candidate_no` and, new, **`company_ref`**. `refusal_code` stands only in `goal_documents`; without its table the policy is the same (T). Please name the four in §8.1; today the example has only one.
+
+| Written wrong | Found by the words of N5-92 (T) |
+|---|---|
+| `candidate_no` or `goal_id` without its table, or not compared | Yes: a document under the one without a company |
+| `company_ref` without its table, or not compared | Yes: another reference under the one without a company. **Only this one case finds it, and only if the reading carries the right reason;** with a wrong reason it is refused anyway. Please say so in the case |
+| `NOT IN` | Yes: the good page is refused |
+| The reference asked for under an account with a company too | Yes: the second reference |
+| `tenant_id` without its table, or not compared | **No, by no case: X-90** |
+| Under a company only "empty or `no_readable_text`" allowed | No. One control more: a reading refused as `duplicate` under an account with a company **passes** |
+
+**The unique rule works (T):** the same reference twice in one goal gives 23505 in all mixtures; in another goal it passes. Without the rule both are stored. It fits b3 and b11 of the sketch, and the synthetic source, where a company has the same `ref` in every register row. `page_host` gives the host, empty, empty (T).
+
+### 33.2 X-89 (medium, N5-92): the other three policies need cases of their own
+
+N5-92 plants "one outer name without its table, in each policy". One is not enough: each name can be forgotten alone. These cases find what is missing (each T: right with the right policy, wrong with the fault):
+
+| Policy | Add this case | Otherwise unseen |
+|---|---|---|
+| **6, decisions** | In the goal with two accounts, all criteria met for both: `unqualified` and `qualified` for the one without a company: refused. N5-65 does not say that a second account stands beside it | `candidate_no` in the question for the company |
+| | **`qualified` for an account without criteria, while its neighbour has all five met; and while the same number in another goal has them: refused** | `candidate_no` and `goal_id` of the criteria. **An account would be `qualified` on the facts of another** |
+| | **`qualified` with a rubric version that does not exist, and no criteria: refused** | `rubric_version`. The policy then finds some rubric, but no criterion that is missing, and **stores `qualified` without any criterion** |
+| **5, criteria** | A criterion for an account without a decision, **beside a decided account,** and while the same number is decided in another goal: passes. Also in the last column of line 5 | `candidate_no`. The second account of a goal could get no criteria any more |
+| **4, facts** | A true quote of document 1, noted at document 2 of the same account; and of the same numbers in another goal: refused | `doc_no`, `goal_id` |
+| | A true quote at a document of the neighbour account: refused with **42501**. With the fault it is 23503, because the foreign key still holds | `candidate_no`; no hole |
+| | A fact for an account without a company **that has a document all the same** (put there by the owner of the tables; beside it an account with a company): refused | **The whole question for the company in line 4.** Today "a fact on it" is refused because there is no document. So the planted fault "each condition left out" stays green here |
+
+The second look at `rubric_version` (all required criteria met) cannot be told from the right one while there is one rubric. It would refuse too much, not too little.
+
+### 33.3 X-90 (medium, N5-92): the tenant cannot be tested with rows
+
+"Each of the three comparisons of **tenant**, goal and account number left out" is a planted fault that never turns red. The row rules of the inner table hide every other tenant, so `tenant_id` without its table, or not compared at all, changes no answer, in all four policies (T; also with the same goal number in a second tenant). Whoever builds N5-92 as written gets a red mutation run, or takes the fault out.
+
+*Write:* for the tenant the test looks at the catalogue. `pg_get_expr(polwithcheck, polrelid)` gives every name with its table. Two looks:
+
+1. **No comparison has the same column on both sides** (`c.candidate_no = c.candidate_no`). That found **every** forgotten name, all 23 of them, the tenant too, and nothing in the right policies (T). The words of N5-92 find 7 of the 23; with the cases of 33.2 it is 16, and the rest are the six for the tenant and the second look at `rubric_version`. It is one short pattern and also guards every later policy.
+2. **The whole text of each of the four policies equals the expected one,** which stands beside the list of §8.7. That also finds a comparison that was left out. The first look cannot.
+
+The cases with rows stay: they say that the rule itself is right.
+
+### 33.4 X-91 (low, N5-92): the code for `page_host`
+
+An `INSERT` that names `page_host` with a value ends with **428C9** (a generated column takes none), also without the right to the column; only with `DEFAULT` it is 42501 (T). N5-92 expects 42501 for a missing right. So expect 428C9 for this case, and let the catalogue say that no login has the right.
+
+## 34. S05 design v0.4.20: N5-92, and what 0006 checks beyond the table (2026-12-31)
+
+Read: `ae66a59a` at commit `4734fc6`; beside it the real 0006 of B3 (`b3_work`, `45fa9657…`, not merged), its two test files, its list of planted faults and the contract. **By reading only; nothing of mine was run.** The results of the planted faults are those in the log of B3's author.
+
+**Yes. Every way that I found is covered by the words of the design. The extra rules refuse nothing that S05's flow stores today, but for one corner case (X-92).**
+
+### 34.1 Are the ways covered?
+
+- **The four real policies:** every column of the own row that also stands in an inner table is written with its table. They are my policies of section 33 in another form, but for the facts: there the account is joined to the reading. In that form `tenant_id`, `goal_id` and `candidate_no` without a table cannot even be made, because three tables have them.
+- **Forgotten names:** the look for a column compared with itself finds each of them, in all policies of the database. B3's pattern also sees `IS NOT DISTINCT FROM` and `<>`.
+- **Left-out comparisons:** goal, account, document and reference by rows; tenant and rubric by the whole text of the policy, which `role_catalog.py` holds as PostgreSQL gives it back.
+- **The new cases of X-89 stand in N5-92,** and B3's tests have each of them, `qualified` with a rubric that does not exist and no criteria included.
+
+**X-93 (low, N5-92 and B3's list of faults): three names are not planted, and one sentence is too narrow.**
+
+1. N5-92 asks for *each* outer name. B3's list has 15. Missing: `g.doc_no = doc_no` in the policy on facts, and `r.rubric_version = rubric_version`, twice, in the one on decisions. The look at the catalogue would find all three (tried on my policies, section 33), so this is a gap in the proof, not in the guard.
+2. "Those of the tenant turn only the looks at the catalogue red" is also true for the **second** look at `rubric_version` (all required criteria met), while there is one rubric. Add it. Otherwise somebody expects a red row there.
+
+### 34.2 Do the extra rules refuse something that the flow needs?
+
+| Rule | Checked against | Answer |
+|---|---|---|
+| Foreign key to the run | Each of the four rows is written by a run that is stored before it. A task that ends without a decision writes none (N5-64) | Fits |
+| With a document: source, kind, licence, expiry | Every source has all four. A reading that is refused as a whole may leave them empty | Fits |
+| `instructions_suspected` exactly with `marked_by` | b13; a refused reading has neither | Fits |
+| The value fits the predicate | `check_value` in the contract; any code for industry and region. The false row of N5-50 (400 beside "40 employees") can still be stored, as the test needs | Fits |
+| The reasons fit the result | `check_reasons`, word for word; the same twelve reasons. A refused claim of `inactive` uses `doubt`, which is there | Fits |
+| `name_key` at most 1,000 bytes | A name has at most 80 bytes. The worst single letter I know grows from 3 to 33 bytes, so about 860 | Fits |
+| **A `domain` at most 253 bytes** | The contract allows an address of 300 bytes and does not limit the host | **X-92** |
+
+**X-92 (low, `organization_identifiers`): a host of 254 to 292 bytes passes the intake and is then refused here.** `Address` takes it, `goal_documents` stores it with its `page_host`, and the next insert, the domain of the company, ends with 23514. Then the whole step is rolled back and tried again until its limit, and the goal is blocked. One page of a source would stop a goal; the design wants such a page refused and the goal to go on. Real host names have at most 253 characters, so only a wrong or hostile page does this, and the invented data have none.
+
+*Write one of two:* in 0006 a value of at most **292** bytes (300 less `https://`), one number, before the merge; or the intake refuses such a host as `address_not_allowed`, by the same limit in `Address` and in the CHECK. The second is cleaner, but it changes the contract. For B3 I would take the first. One case: a page whose host has 260 bytes.
+
+*A note for B5, no fault of 0006:* `name_key()` gives the key with a space on both sides. If B5 takes the spaces away, the key of a name made of signs only ("***") is empty, and the CHECK refuses it (at least 1 byte). So store it as the function gives it, or refuse such a name as `name_not_usable`.

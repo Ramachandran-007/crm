@@ -4319,3 +4319,252 @@ The failure-injection total is 197 + 102 + 301 = 600, as pinned.
    - QA's repeats and sweeps are QA's runs.
    - The check of 49.5 is by names.
    - The 2 skips in my local EXIT run passed on the FI stack, and the hosted gate-s01 ran them in gate mode.
+
+## 50. SR-153: a suspension can wait without end behind new effects (2026-12-31)
+
+*Text for the first commit after the S04 merge, appended after §49. Nothing above this section changes. It does not change the verdict of §49.*
+
+### 50.1 What was asked, and on what it was run
+
+The S07/S08 review (F-15) found that new `FOR SHARE` locks pass a `FOR UPDATE` that is already waiting. The question: is the same true of the S04 suspension, and is what the S04 records say about suspension still true?
+
+- **Code:** commit `4007ba7`, as a `git archive` copy (tree `86c34cd8…`). The main tree was clean at `4007ba7`.
+- **Database:** a throwaway cluster of my own, compose project `revenueos-fi-s03review-s02`, image `postgres:17.12-bookworm` (17.12), 2 cores. It is removed at the end of each run (`down` rc 0). Nothing ran on the local, gate or FI stacks.
+- **Schema:** the repository's own `tests/fixtures/s02_scratch.sh`: the operator steps, the real migrations to `0005` and the after-steps. Then the real seed (`revenueos-seed tenants`, owner role).
+- **Effects:** the real `lock_goal_for_effect` on the real app engine (`create_app_engine`, `lock_timeout` 5 s per connection). Each effect ran in a `tenant_transaction` with the same `SET LOCAL transaction_timeout = '5s'` that `activities.py` uses. Each effect had its own goal of tenant R, and the effects ran in a loop.
+- **Suspension:** the real `seed.set_tenant_status(R, "suspended")` (owner role). As a second form, the same `UPDATE` with `SET LOCAL lock_timeout = '5s'`.
+- **Files:** in `scratchpad/s03review/s04lock/`:
+
+| File | sha256 |
+|---|---|
+| `probe.py` | `0e930b7d…` |
+| `probe_fix.py` | `5ce73fee…` |
+| `run.sh` | `89adba5f…` |
+| `run_fix.sh` | `36f2eeea…` |
+| `full.out` (70 runs) | `263e9fd4…` |
+| `fix.out` (32 runs) | `3f4bbeda…` |
+
+### 50.2 Which locks, and who suspends
+
+- **The guard** (`effect_guard.py`) locks the goal `FOR UPDATE`, then the tenant row `FOR SHARE`, then reads the rest in a statement of its own. It is called by `activities.py`, `gateway.py` and the ledger. The API takes no lock on `tenants`.
+- **The suspension** is `UPDATE tenants SET status = …` (`seed._SET_STATUS`). That is a row lock that conflicts with `FOR SHARE`.
+- **Who writes it today:** only the operator command `revenueos-seed set-tenant-status` (owner role; profiles `local` and `test`; only the seeded IDs), or direct SQL by an operator. There is no route. Nothing else in the product writes `tenants`.
+- **Time limits:** the owner session had `lock_timeout = 0`, so the command waits without a limit. The app session had 5 s.
+
+### 50.3 How long a suspension waits
+
+These are seconds until the suspension committed. Effects ran back to back, except in the last column. "≥30" means it did not commit within my 30 s limit; it committed only after I stopped the effects.
+
+| Effects at once | 10 ms each | 50 ms each | 10 ms each, 20 ms gap |
+|---|---|---|---|
+| 1 | 0.04, 0.04, 0.05 | 0.06, 0.07, 0.07 | 0.03, 0.04, 0.04 |
+| 4 | 0.08, **8.2**, 0.05 | 1.4, 0.04, 0.26 | 0.05, 0.04, 0.03 |
+| 5 | 3.5, 0.7, 2.1 | 2.3, **4.6**, 3.7 | 0.05, 0.05, 0.03 |
+| 8 | **15.4, ≥30, ≥30** | **≥30, ≥30, ≥30** | 0.03, 0.24, 0.06 |
+| 16 | 7.6, **23.9**, 3.7 | **≥30, ≥30, ≥30** | 1.8, 0.5, 4.7 |
+| 32 | **≥30**, 1.2, **≥30** | **≥30, ≥30, ≥30** | **≥30, ≥30, ≥30** |
+
+- While the suspension waited, up to 14,893 effects got their lock and were allowed.
+- **`lock_timeout = 5s` does not end the wait.** Of 16 runs, none ended with a lock timeout. Four committed after more than 5 s (11.3, 17.7, 20.5 and 21.4 s), and six reached my limit. Each single wait is short; the sum is not limited.
+- A transaction that only takes the locks took 3.9 ms (median) and at most 19 ms.
+- **Realistic load today:** one activity worker runs 5 activities at once (`AT_ONCE`), for all tenants together. So at most 5 effects of one tenant run at once. Between two activities of one goal, Temporal adds a round trip; the 20 ms gap is my assumption of that, not a measurement. Under that load, with the 20 ms gap, the wait stayed at 0.05 s or less. Back to back, with 4 or 5 effects at once, it was up to 8.2 s (one run of 4 at 10 ms), so "at most 5 s" is not true even at today's load. From 8 effects at once it can be without end.
+
+### 50.4 Can an effect start after the suspension has committed?
+
+**No.** In all 102 runs:
+- 0 effects were allowed after the suspension had committed;
+- every later effect was refused with `tenant_not_active`;
+- there were 0 errors.
+
+One limit: an effect that took its lock between the commit and the return of the command cannot be told apart in the log. PostgreSQL rules it out, because `FOR SHARE` waits for the `UPDATE` and then sees the new row.
+
+### 50.5 Are the S04 records still true?
+
+- **`S04_GATE.md`, row SR-122** ("A suspension that is committed first is never followed by an effect in the database"): **true as written** (50.4).
+- **`S04-ratified.md`:** says nothing about suspension.
+- **§49.8 point 4** ("No open finding blocks the gate"): stays true; see 50.6.
+- **Not true as written:** S04 design §9.3, "a suspension waits for the running effect (at most 5 s)". That holds for one effect. From 4 effects at once it can be longer, and from 8 it can be without end. The same goes for the docstring of `effect_guard.py`, "one that comes later waits until the effect is committed": it waits until *no* effect holds the row, and new ones keep taking it.
+
+### 50.6 SR-153 (medium, does not block the S04 gate)
+
+**SR-153: a suspension of a tenant can wait without end while effects of that tenant keep running, and `lock_timeout` does not bound it.**
+
+**Why medium:** the suspension is a safety control. Its delay has no upper bound, and the operator command neither ends nor says why it waits.
+
+**Why it does not block the S04 gate:**
+1. The gate's statement holds: once the suspension is committed, no effect follows.
+2. In S04, no effect leaves the system: the model is the mock, the data is synthetic, and there are no sends.
+3. With one activity worker of 5 and a short gap between activities, the measured wait stayed at 0.05 s or less; back to back it reached 8.2 s once, and it always ended.
+4. The command never reports a suspension that has not happened; it waits visibly.
+
+**Due:** before the first of these:
+- a second activity worker, or more than 5 activities at once;
+- any effect that leaves the system (S07);
+- a route or screen that suspends.
+
+S07's `platform_lock` stop (F-15 of the S07/S08 review) has the same cause and needs the same correction.
+
+**Correction (tried in my copy only, not repository code):** a fair gate in front of the row lock.
+- Effects: between the goal lock and the tenant `FOR SHARE`, take `pg_advisory_xact_lock_shared(N, h)`, where `h` is from the tenant ID.
+- The suspension: take `pg_advisory_xact_lock(N, h)` in its own transaction, then the same `UPDATE`.
+- Heavyweight locks wait in order, so a new effect waits behind a waiting suspension.
+- `N` must not be 5001 (S05). A shared `h` of two tenants only makes one wait briefly for the other.
+- The gate must come before the tenant row lock. In the other order, an effect holds the row and waits for the gate while the suspension holds the gate and waits for the row: a deadlock.
+
+**Measured with the gate:**
+- 32 runs, with 5, 8, 16 and 32 effects at once, back to back, of 10 and 50 ms each, with and without `lock_timeout`.
+- The longest wait was 0.083 s.
+- 0 effects were allowed after the commit; 0 errors; 0 deadlocks.
+
+**Also:**
+- The operator command gets its own `lock_timeout` (for example 10 s). With the gate, the wait is bounded by `transaction_timeout` (5 s), so a timeout means something is wrong, and the command says so.
+- A test with at least 16 effects at once, back to back: the suspension commits within 1 s, and no effect is allowed after it. Planted fault: without the gate, this test must turn red (50.3 shows it would).
+- The S04 design §9.3 gets a dated addition in place of "at most 5 s", and the `effect_guard.py` docstring is corrected with the code.
+
+**Not run:** the gate on the real workers under Temporal, and more than one worker process. Times come from 2 cores with the database on the same 2 cores; on other machines they differ, but the starvation does not depend on speed.
+
+Next finding ID: SR-154.
+
+## 51. Three weaknesses of a taken-over program: SR-154, SR-155, SR-156 (2026-12-31)
+
+*Text for the first commit after the S04 merge, appended after §50. Nothing above this section changes. It does not change the verdict of §49. All three were named to the owner in the text of PR 4 before the signature.*
+
+### 51.1 What was asked, and on what it was run
+
+The orchestrator asked about three things found while S07 to S10 were being designed:
+- whether a lock right can hold up protective acts through foreign keys;
+- whether a whole-table right lets a login lock a whole table;
+- whether the tool gateway can say yes to a refusal it does not know.
+
+**Run:** model tables on my own throwaway PostgreSQL 17.12 (2 cores; removed). These were models, not the migrations. Each part was run once; the SR-122 part had 30 rounds per form.
+
+**Read:** the code of 4007ba7 (`effect_guard.py`, `gateway.py`, `decision.py`, `activities.py`, `role_catalog.py`, the migrations, `infra/local/db/init/10-roles-and-databases.sh`, `s02-operator.sh`). I did not migrate a database to read its rights; the exact-catalogue test compares them and was green at the gate.
+
+### 51.2 SR-154 (medium, does not block the S04 gate): a lock right permits every row lock
+
+**The weakness.** The app role has `UPDATE (effect_lock)` on `tenants` so that it can take `FOR SHARE` (SR-122, OD-17). PostgreSQL ties all four row-lock modes to an UPDATE right on any column, so the same right permits `FOR UPDATE`. Every table with a foreign key to `tenants` takes a key lock on the tenant's row at each insert, and `FOR UPDATE` blocks that.
+
+| Held on the parent row | Insert with a foreign key to it |
+|---|---|
+| `FOR UPDATE` | 55P03 at lock_timeout 1 s |
+| `FOR NO KEY UPDATE` | done |
+| `FOR UPDATE` on a separate lock table that no foreign key names | done |
+
+The same holds for `users`. A stop that names a user waited while the users row was held `FOR UPDATE`; a stop without a user was stored.
+
+**In S04.** The app sets its tenant itself, so a taken-over app can do this to any tenant. It holds up:
+- other logins' inserts under that tenant, such as the agent's model-call claims;
+- the suspension. The `FOR SHARE` that the design wants already does that (§50).
+
+It cannot do anything here that it could not already stop another way: it starts the work, it holds the goal rows, and it has no connection limit. No data becomes wrong or leaks.
+
+**From S07 on** it matters. Opt-outs, holds and stops are written by other logins, under parents that a taken-over login could lock.
+
+**What closes it** (accepted by the orchestrator; in the first migration after S04, S05's 0006):
+- **A.** The lock column moves to `tenant_locks`, one row per tenant. No foreign key names that table. No program login keeps an UPDATE right on `tenants`.
+- **R1, checked by the catalogue.** No program login has an UPDATE, DELETE or TRUNCATE right on a table that a protective table names by foreign key. The same form applies to `users` (`user_locks`) and to connectors (`connector_locks`).
+- **R2.** A protective act that would wait on a lock a program login can hold uses two halves, always:
+  - first it is stored and counted by every later effect, without that lock;
+  - then a second half takes the lock and records "settled".
+  - This covers opt-out, hold, end of a permission, connector stop, withdrawal of an approval and end of a role.
+- **R3.** A trigger on `tenants` that fires before a change of `status` takes the exclusive gate and then the `tenant_locks` row, so hand-written SQL is covered.
+
+Tried on models (30 rounds each): with the trigger, no effect was in flight across the commit of a suspension in any round. Without it, there was one in each of the 30 rounds. A and R3 therefore have to land in the same migration.
+
+The table owner can still switch the trigger off (tried), so CI and the monitor must check that it is on. The owner may not set `session_replication_role` (42501, tried).
+
+**What still bounds a wait.** The time limits of a program login can be switched off by that login, so they bound nothing. The bound is the operator: the command names the holder, and a person ends the session. The first half of every protective act no longer waits on any program login.
+
+**Records.**
+- The comment in `role_catalog.py` ("the right only permits FOR SHARE on the tenant") is false. It is corrected with the SR-153 patch (§52).
+- Design §9.3 ("the right changes nothing, but it permits the lock") is incomplete, not false.
+- §9 of this review states the purpose of the right correctly, but I did not look at `FOR UPDATE` there. This finding records that gap.
+- The SR-122 row of the S04 gate stays true.
+
+### 51.3 SR-155 (low, does not block the S04 gate): a whole-table right lets a login lock the whole table
+
+**The weakness.** A right on a whole table to UPDATE, DELETE or TRUNCATE lets a login run `LOCK TABLE` in every mode, `ACCESS EXCLUSIVE` included, across all tenants. Column rights give no mode at all (42501), and a whole-table INSERT right gives only `ROW EXCLUSIVE`.
+
+**At 4007ba7** the only such right is `revenueos_purge`'s DELETE on `goal_requests`, granted by operator step B. With it, the clean-up login can lock that table:
+- in the model, the app's INSERT and its SELECT both got 55P03, for another tenant too;
+- so no customer can create a goal, or repeat a request, until that session ends. Its session's own limits do not end it.
+
+No protective act uses `goal_requests`. No S04 record says anything about `LOCK TABLE`, so none is false.
+
+**Related, not tried:**
+- The init script's default privileges give the app SELECT, INSERT and UPDATE on every new table. Each migration revokes them, and the exact-catalogue test is the only guard.
+- The app login has no connection limit.
+
+**What closes it** (accepted by the orchestrator; in S05's first migration, before any retention of a protective table):
+- the clean-up deletes through a function that belongs to the owner role; the clean-up login gets EXECUTE only;
+- the default privileges grant nothing;
+- CI checks that no program login has an UPDATE, DELETE or TRUNCATE right on a whole table;
+- a connection limit for the app, and reserved connections for the operator, are to be decided with it.
+
+### 51.4 SR-156 (low, does not block the S04 gate): a refusal the gateway does not know becomes a yes
+
+**The weakness.** `gateway._facts` sets `tenant_active = reason != "tenant_not_active"` and `held = reason == "held"`. A refusal with any other reason therefore reaches `decide` as "all well". The design reviewer tried this with made-up reasons: `run_tool` then allows the tool.
+
+**At 4007ba7 it cannot happen** (read, not run):
+- `NotAllowedReason` has three values. `NotAllowed` is built only in `effect_guard.py`, once for each value.
+- `goal_not_found` returns before the decision. The other two each make `_goal_is_active` false.
+- The other callers refuse too: `request_tool` and `review_plan` with a KeyError, `_goal_at_work` with the reason, `_effect` with everything except `held`.
+
+It becomes reachable with the first new reason, such as S07's stops.
+
+**What closes it** (queued for the start of S05):
+- every refusal means no;
+- `_effect` names the reasons it lets pass;
+- one test runs over all reasons and all callers, with a planted reason that nobody knows.
+
+**Records.** No S04 record says that every refusal is a no in the gateway. The `run_tool` lines of this review (§11 and §22) describe only the three reasons that exist. They stay true.
+
+### 51.5 Result
+
+No S04 record is false except the comment of 51.2, which is not a frozen record. None of the three blocks the S04 gate. SR-154 and SR-155 close with S05's first migration, SR-156 at the start of S05. The new rights go to the owner with S05's pull request.
+
+Probe files are in the security reviewer's scratch folder, `s03review/tlprobe/`: `schema.sql` 01f595a1…, `probe.py` 4e5ebce5…, `probe.out` 0eda939d….
+
+Next finding ID: SR-157.
+
+## 52. The owner's signature and the merge of S04, checked against GitHub (2026-12-31)
+
+*Text for the first commit after the S04 merge, appended after §51. Nothing above this section changes. It does not change the verdict of §49.*
+
+Everything below was read with read-only `gh api` (REST) and `git` on 2026-12-31. I ran no test for this section.
+
+**1. Signature.**
+- Review `6570708527` on pull request 4 is `APPROVED`, by `Ramachandran-007` (`OWNER`). It was given on commit `4007ba7a8e35` at 2026-12-31T05:31:31Z, with an empty body, so it asks for no changes.
+- It is the only review of the pull request. No review was dismissed, and the pull request has no review comments and no other comments.
+- `4007ba7` is the last of the 30 commits of the pull request; nothing was pushed after it. The ruleset asks for an approval of the last push and dismisses an approval on a new push.
+- The hosted run 52868279431 on `4007ba7` (`pull_request`, attempt 1) passed all 13 jobs, 00:12:01 to 00:47:50, before the approval. It is the only run on that commit, and all 13 check runs of the commit belong to it and come from GitHub Actions (integration 15368).
+
+**2. Required checks: D-68 met, SR-132 in part.**
+- `protect-main` (30478315) is active on `main`, has no bypass actors, and was last changed at 05:29:36Z, before the approval and the merge, and not since. So what I read now is what was in force at the merge.
+- It requires 9 checks, each from GitHub Actions (15368). Their names are the nine of `S04_GATE.md` §12, compared line by line, and each has exactly one green check run on `4007ba7`.
+- The four parts of the suites are not required by name. The job "all suites …" always runs and is red unless the result of the parts is `success`, so a failed, cancelled or skipped part turns it red (read in `ci.yml` at `6637b70`). This is what §9 of the gate says.
+- The ruleset also forbids deleting `main` and changing its history, and asks for a pull request with one approval.
+- **Still open from SR-132 (§33 of the S03 review):** `strict` is false, so a pull request need not be up to date with `main` before its merge. D-68 rules which checks are required, not this. It had no effect on this merge: `main` did not move after the run (point 3), and the merge commit has the same tree as `4007ba7` (`86c34cd83f91`), so `main` got exactly the tree that was tested and approved. For later merges the rule of §9 (all jobs green on the last commit) stays the control. Whether `strict` is turned on is the owner's question; I do not decide it.
+
+**3. The merge.**
+- Pull request 4 was merged at 05:32:00Z as `6637b70817073eda`. It is a true merge commit with the parents `f8027e08796a` and `4007ba7a8e35`, and it is GitHub-verified. `main` points to it.
+- `f8027e0` is the merge of S03 (2026-12-27). It was `main` when the run started: a newer commit on `main` could not have been taken away again, because the ruleset forbids it.
+- The pull request was merged by the agent account, not by the owner (account not named here).
+
+**4. SR-115.** The author address of `6637b70` is a GitHub `users.noreply` address and its committer is GitHub's no-reply address (addresses not printed). The same holds for author and committer of all 31 commits from `f8027e0` to `6637b70`.
+
+**5. `S04_GATE.md`** (sha256 `6ce97859336a40054efecb63465fc91a57213aaf8afdfe18b59f5c6ae8a92263`, 60403 bytes).
+- The diff against `6637b70` changes line 3 to `SIGNED` and replaces the two placeholder lines of §12 with the record. The table of §9 is as the owner saw it.
+- Every fact of §12 agrees with points 1 to 4. Two of them I can check only in part:
+  - "Read back with `gh api` before the merge": I cannot see when it was read. I can see that the ruleset has not changed since 05:29:36Z, so the state read before the merge is the one I read.
+  - "the text of the pull request, which the owner could read before approving": the text now is byte for byte `pr_body7.md` as sent to me (sha256 `0d0428fca950…`, 10160 bytes). REST does not show when the text was last edited, and GraphQL is blocked here, so that it was in place at 05:31:31Z rests on the orchestrator's record.
+- **What the owner could read is stated fairly.** §12 lists what the text held (SR-153 to SR-157 and the way back of the runbook), as lines 44 to 62 of that text say, and it says plainly that SR-158 was not in it. It claims for me only what I wrote: none of SR-153 to SR-156 blocks the gate (§50.6, §51.2 to §51.5), and SR-157 exposes nothing in S04 (§54.3, which comes with its patch). It claims nothing for me about SR-158.
+- "see `S04_SECURITY_REVIEW.md` from §50 on": in this commit the review holds SR-153 to SR-156. SR-157 and SR-158 follow in §54 and §55, with their patches; until then they are written only in §12 and, for SR-157, in the text of the pull request.
+
+**6. `README.md`** (sha256 `397a8ef05225f7dc7726f25d4727cb448d81f2ce6fa1191118d30e3a3303724f`): S04 is signed off on 2026-12-31 with a mock model and synthetic data only, and S05 is next and not started. All 12 files it links to exist. "Not started" holds for the build; the S05 design is a draft (design only, not in force).
+
+**7. This review.** The diff against `6637b70` only appends: the text before is unchanged, then §50 and §51 follow, each byte for byte as I wrote it (sha256 `8832bd73db4a…` and `f26e36e19ffb…`), and this section is to follow them. No other file changed. Both guards ran on the working tree before this section was added: `check_frozen_records.py` 260 records, 0 findings; `check_question_ids.py` 187 registered, highest Q-187, 0 findings.
+
+**Result:** the signature, the merge and the record agree with GitHub. The commit can go as it is.
+
+Next finding ID: SR-159. SR-157 and SR-158 are given already; §54 and §55 come with their patches.

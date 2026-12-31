@@ -1,6 +1,6 @@
 # S04 Gate — Evidence and Sign-off
 
-**Status: OPEN. Waiting for the owner's decision (§9). Nothing here is signed.**
+**Status: SIGNED. The owner approved the S04 gate on 2026-12-31 (§12).**
 
 | Field | Value |
 |---|---|
@@ -352,6 +352,40 @@ The signature is recorded here in the first commit after the merge, before any S
 
 The commits after `83a5f74` change only documents: this record, its evidence, the review, `README.md` and `FROZEN.toml`. The pull request starts a run of its own with each push. **All 13 jobs must be green on its last commit, and the owner's approval must be given on that commit, before the merge.** §12 records that run.
 
-## 12. Owner's signature and the merge
+## 12. Owner's signature and the merge (appended 2026-12-31)
 
-Appended after the merge, copied from GitHub, as §9 describes. This file is then listed in `FROZEN.toml` as a signed gate.
+Copied from GitHub by the orchestrator, as §9 describes. The table in §9 stays as the owner saw it when approving.
+
+| Field | Value |
+|---|---|
+| Decision | **S04 gate: APPROVED**, no text in the review, so no changes asked |
+| Signature | Approving review `6570708527` of pull request 4 |
+| Reviewer | `Ramachandran-007`, repository owner |
+| Commit approved | `4007ba7a8e3500f9fd96d612ff6319799e204591` |
+| Time | 2026-12-31 05:31:31 UTC |
+| Hosted checks on that commit | Run [52868279431](https://github.com/Ramachandran-007/crm/actions/runs/52868279431), started by the pull request, attempt 1, 00:11 to 00:47 UTC: all 13 jobs green |
+| Merge | `6637b70817073eda93c075b0d63515bda536ec4c`, a merge commit, 05:32:00 UTC, by the orchestrator with the agent account. Parents: `f8027e0` (`main`, not moved since the run) and `4007ba7` (the approved commit) |
+
+By §9 this review approves the gate, accepts the open points of §7, and approves the database access of `S04-ratified.md` section 2 (D-27): the AI part (§2.1) and the additions for the monitor (§2.2). Both are in force from now on.
+
+**The condition before the merge (D-68) was met:** the owner changed the ruleset `protect-main` (30478315) at 05:29:36 UTC. Read back with `gh api` before the merge: active, and these 9 checks are required, each from GitHub Actions:
+
+1. `S01 gate G1-G3 (blank gate DB, migrate, seed, inspector, API, full QA suite in gate mode, SRQ-1 E...`
+2. `lint, typecheck, pin-check, CI rows`
+3. `S01 gate G4 (failure injection 5/5 + Q-100 SRQ-3 on the throwaway stack)`
+4. `S03 gate (kill tests W1-W12, outage and monitor rows on the throwaway stack)`
+5. `S04 gate (crash and race tests of the model call on the throwaway stack)`
+6. `all suites on the digest-pinned PostgreSQL + superuser-use audit`
+7. `A-07 gate (blank DB, migrate, seed, inspector, API, S01-SEC-01..08, audit)`
+8. `secret-scan (gitleaks; working tree incl. docs/** + full history vs ADR 1 baseline)`
+9. `dependency-audit + SBOM`
+
+**Found after `4007ba7` and before the signature.** The commit did not change any more; the findings went into the text of the pull request, which the owner could read before approving:
+
+- **SR-153 (medium):** a suspension can wait without end behind new work. **SR-154 (medium), SR-155, SR-156 and SR-157 (low):** see `S04_SECURITY_REVIEW.md` from §50 on.
+- **The way back in `docs/runbooks/S04_LOCAL_UPGRADE.md` ("Going back")** deletes the present database before it reads the copy. Not to be used until it is corrected.
+- **Not in that text: SR-158 (low),** found on the same morning, on the same way back: a copy is loaded with full rights before anything checks it.
+
+The security reviewer recorded that none of SR-153 to SR-156 blocks this gate, and that SR-157 exposes nothing in S04. The corrections come after this record, in a pull request of their own, for the owner's approval.
+
+This file is listed in `FROZEN.toml` as a signed gate in the commit right after this one.

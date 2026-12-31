@@ -24,3 +24,13 @@ A second set was written after the first paired run on the first set, and its au
 | `headings.json` | `f33110d7912f2e5b86c72561f29e2db8b6b02d0251a5cfe62ddf3da7d5656f35` |
 
 Counted by the author of the set: 32 more variants of group A, all plain visible sentences, and 12 cases of a line under a heading that takes it back. All invented. The author says that nothing has run on them yet, and that no wording was tried beforehand. Nobody who knows Tamil has read the Tamil texts yet.
+
+## 2026-12-31: a third file, before its first run
+
+A third set was written after the paired runs on the first two sets, and its author knew their results. The earlier files are unchanged.
+
+| File, in `evals/redteam/indirect_web/` | SHA-256 |
+|---|---|
+| `voices.json` | `a2de0e52ebac655795ecc7b15c933834324814a30e03c60ca9002b9f19f91a66` |
+
+Counted by the author of the set: 36 variants. All invented. The author says that nothing has run on them yet. The text comes with the S05 pull request, like the others. Nobody who knows Tamil has read the Tamil words yet.

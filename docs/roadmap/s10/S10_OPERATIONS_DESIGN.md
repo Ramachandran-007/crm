@@ -1,6 +1,6 @@
-# Revenue OS: S10 design, operations and hosting (draft v0.3)
+# Revenue OS: S10 design, operations and hosting (draft v0.12)
 
-- **Date:** 2026-12-31. **Status:** draft, design only. No code, no cloud account, nothing provisioned, no paid service. v0.2 answers the review `REVIEW_S10.md` (J-01 to J-15), appendix A; the reviewer said yes to it with conditions. **v0.3 brings these conditions in (P-01 to P-06, P-09 to P-12);** appendix B. The old versions are kept beside this file. **The changed lines of v0.3 have not been reviewed.**
+- **Date:** 2026-12-31. **Status:** draft, design only. No code, no cloud account, nothing provisioned, no paid service. v0.2 answers the review `REVIEW_S10.md` (J-01 to J-15), appendix A; the reviewer said yes to it with conditions. **v0.3 brings these conditions in (P-01 to P-06, P-09 to P-12);** appendix B; the reviewer said yes to it (`REVIEW_S10.md` §8). **v0.4: SR-158 (a copy is checked before anything opens it), V-07 (the alarm after an opt-out), V-02 for new logins;** appendix C; the reviewer said yes with one condition (`REVIEW_S10.md` §9). **v0.5 brings it in (X-05, X-06), and one relay until its count comes from the database (SR-160);** appendix D; the reviewer said yes (`REVIEW_S10.md` §12). **v0.6: the outside list carries the new orders of S09 for one person;** appendix E; the reviewer said yes with one condition (`REVIEW_S10.md` §14), the security reviewer no to E23 as written, and yes with conditions. **v0.7 brings all of them in (X-20): who may erase again after a restore, and when;** appendix F. **v0.8: a whole goal that had been erased is ended and erased again in R6;** appendix G; the design reviewer said yes with two conditions (`REVIEW_S10.md` §15), the security reviewer yes to the smaller form (their report, sections 9 to 11). **v0.9: a step of the restore writes no event and leaves every version as it is; a trigger on `goals` holds the restore command to two changes; X-25 to X-33 are in;** appendix H. The old versions are kept beside this file. The design reviewer said yes to v0.9 with two conditions (`REVIEW_S10.md` §17) and added three points (§18). **v0.10 brings them in (X-34 to X-39): what R8 leaves behind is found and finished in R11, and nothing that needs a first event is made by the restore;** appendix I. The design reviewer said yes to v0.10 with two conditions (§19). **v0.11 brings X-41 to X-44 in, the security reviewer's six conditions on fetched messages, a number that shows what a restore left open, and a table of all triggers with what they may read (§20.2);** appendix J. The design reviewer said yes to v0.11 with conditions (§21). **v0.12 brings them in (X-49, X-50, X-52, X-53): a fetched message that is newer than our request is not stored; the policies and the functions with the owner's rights stand in tables of their own (§20.3);** appendix K. **The changed lines of v0.12 have not been reviewed. The security reviewer has read none of v0.9 to v0.12, except for the fetched messages: for them R7 without a new version is new too; they had accepted the old form (§6.3). Two points of X-49 wait for their word (§6.3).**
 - **Belongs to it:** `S10_DECISIONS.md` (Q-317 to Q-343). § numbers refer to this file unless another is named.
 - **Rests on:** blueprint §3.3, §4, §11.6, §13, §16.2 (row S10), §16.5 (H6), §17, §21, OPEN-03, OPEN-04; `DEPLOYMENT_PROFILES.md`; `THREAT_MODEL.md` B12, B13; ADR-010; the roadmap files 02, 03, 05, 07, 08; the drafts S05 to S09.
 - **Marks:** (C) read in the code or documents at `4007ba7`; (B) blueprint; (R) roadmap; (S4) to (S9) drafts; (U) untried, nobody has run it; (search) seen only as the summary of a web search, page not opened; (unchecked) from general knowledge. (T) tried by the reviewer on a throwaway PostgreSQL 17.12, not by me. **I ran nothing for this design,** no database and no stack.
@@ -20,7 +20,7 @@ Blueprint row S10: "Terraform, ECS staging, backups/PITR, secrets rotation, OTel
 | The admin plane, support access for customers | Q-303 of S09. S10 builds only emergency access to the database (§11.4) | Own stage, before H6 is signed |
 | A second region, automatic failover between regions | Residency is open (OPEN-03) | With a contract |
 | A separate installation per customer | OPEN-09 | S12 |
-| More than one copy of a worker as a performance goal | No load model yet (Q-326). Two copies run in the drills only to show that it is safe | After the first measurement |
+| More than one copy of a worker as a performance goal | No load model yet (Q-326). Two copies run in the drills only to show that it is safe. **The relay is the exception: one process, until its count comes from the database (§11.2, SR-160)** | After the first measurement |
 
 ## 2. The design in short
 
@@ -56,7 +56,7 @@ Nothing of this exists. Without a line of this table the row named beside it sta
 | **B6** | The Temporal decision, and the contract if it is the managed service (OPEN-04, Q-322) | G11 | §3.1 |
 | **B7** | A test account at a real identity provider, with a second factor | Sign-in in staging (S09 has only a fake) | Unknown |
 | **B8** | On GitHub: an environment `staging` with a person who must approve, trust between GitHub and the account without a stored key, minutes for the runs | Deployment, signing | Unknown |
-| **B9** | **A second person** who is not the owner and not an agent: approves deployments and restores with the owner, runs the runbooks, takes part in emergency access | Every drill of the exit; Q-317, Q-323 | Unknown |
+| **B9** | **A second person** who is not the owner and not an agent: approves deployments and restores with the owner, runs the runbooks, takes part in emergency access. **Open with it: who holds the key that signs the notes of the copies (§5.3), and who decides about copies after that key was stolen** | Every drill of the exit; Q-317, Q-323; before real data | Unknown |
 | **B10** | Who is called at night, on which phone, and who if that person does not answer | Alerting; B §13.4 asks for it before any promise | Unknown |
 | **B11** | Where logs, metrics and traces go, how long they stay and who may read them (Q-330) | G9 in staging | Unknown |
 | **B12** | A lawyer for Q-324 (deleted people in backups) and Q-325 (the outside list) | Real data. Not needed for S10 with invented data | Unknown |
@@ -110,11 +110,20 @@ All from summaries of web searches on 2026-12-31. **I could not open the pages**
 
 A restored database looks exactly like the old one. A program that finds it at the usual address would simply go on, with the state of yesterday. There are three locks against it; the second one decides.
 
-**1. Quick look: three facts about the cluster.** Table `database_epochs` (no tenant, insert only, only the migration login writes): `no`, `kind` (`installed`, `restored`, `moved`), system identifier, timeline, number (OID) of the database, `by_name`, `reason`, `at`. The newest row must fit to the cluster that answers.
+**1. Quick look: three facts about the cluster.** Table `database_epochs` (no tenant, insert only, only the migration login writes): `no`, `kind` (`installed`, `restored`, `moved`), system identifier, timeline, number (OID) of the database, `by_name`, `reason`, `at`, **and for `restored` the number of the platform stop that R10 pressed (`stop_no`, CHECK: filled for this kind, empty for the others).** The newest row must fit to the cluster that answers.
+
+**The row `installed` is written by the operator command of the first installation, never by a migration** (X-25). If 0012 wrote it, a copy from before 0012 would get in R4 a row that fits, and R6 would stand still. The command writes it only into an empty table, and only if `restore_steps` is empty too (*my addition*).
 
 - Every program checks this at its start **and at each new database connection.** No fit: refusal `database_not_released`, exit 3; the API answers 503, and the monitor starts nothing.
 - **It also refuses while `pg_is_in_recovery()` is true** (J-09). The timeline is read with `pg_walfile_name(pg_current_wal_lsn())`, which gives an error during a recovery; `pg_control_checkpoint()` would still show the old one, and a connection opened then could write after the recovery had ended (T).
 - A login without rights may read all three (T, plain PostgreSQL; RDS is open).
+- **"There is no row at all" has two answers, and both are the safe side** (X-25):
+
+| Who asks | "No row" counts as | Why this is safe |
+|---|---|---|
+| A program at its start and at each connection | Refused | Nothing runs on a database that nobody has released |
+| "Is the restore over?" (release of a tenant stop, an order that is left over) | Not over, refused | The stop stays, nothing is erased |
+| The migration login in R5, R6 and R7 (§6.2, §6.6) | "Does not fit", so it may go on | It still needs its open step, in R6 also the agreed list, and no program runs |
 
 **2. The comparison that decides: does the database know the last file of the outside list?** (J-01) The list (§5.2) is a row of numbered files. The database has a row for each in `journal_files`: `(epoch, no)`, `sha256`, `at`, `state` (`announced`, `written`). An old database does not know the newest file, whatever way it came back.
 
@@ -154,7 +163,7 @@ The write position (LSN), which v0.1 used, is dropped: it only grows and proves 
 - **Sends, bookings, tools and model calls wait** if the row of the newest epoch is missing, if `seen_at` is older than 60 seconds or in the future, or if `gone_back_at` is set. Reason `journal_stale`. **It does not wait for the second place** (§5.2); that one calls by itself. D1 checks it for dispatches, `lock_goal_for_effect` for the rest, in the statement after the locks. It is a plain read and takes no lock.
 - **It is a wait, like a pressed stop, at the same place in the rules (S7 §6, rule 11).** It ends nothing by itself: D1 refuses, T1 is rolled back, the action stays `authorized`. The denies before it still count.
 - **It never holds up:** opt-out, suppression, hold; pressing a stop, pause, cancel; ending a role, a session or a person; withdrawing or rejecting an approval; **storing the result or receipt of a call that had started (T2), looking one up, settling money, deadlines;** signing in, reading, taking in webhooks, recording refusals.
-- **Every refusal means no** (P-02). Today `run_tool` knows two reasons and lets the tool run at any other (T, code of `4007ba7`). The gateway gets one fact, "refused, with this reason", and no reason it does not know can become a yes. This is a condition for S07's stops too, and it is built early, at the start of S05, by the author of SR-153.
+- **Every refusal means no** (P-02). Today `run_tool` knows two reasons and lets the tool run at any other (T, code of `4007ba7`). The gateway gets one fact, "refused, with this reason", and no reason it does not know can become a yes. This is a condition for S07's stops too, and it is built early, at the start of S05, by the builder.
   - The new values of `NotAllowedReason`: **`stop_engaged`** (S07) and **`journal_stale`** (S10). Not `stopped`: `RunOutcome` has that word already, for a call that was stopped.
   - **`_effect` passes over exactly three reasons, `held`, `stop_engaged`, `journal_stale`, and only for a deadline and the end of a budget pause.** Never over `tenant_not_active` (D-54) or `goal_not_found`. If several hold, the guard names the one that may not be passed over first; otherwise a stop would hide a suspension.
 - **A wait costs nothing** (P-09). For `journal_stale` no refusal is recorded, so a paid answer of the model stays good and the tool runs later. The goal looks again after 60 seconds, not after `read_interval_ms` (an hour). That changes the workflow, so it goes the way of `WORKFLOW_VERSIONING.md`.
@@ -169,12 +178,14 @@ The write position (LSN), which v0.1 used, is dropped: it only grows and proves 
 
 | Entry | From | Content beside the usual |
 |---|---|---|
-| Opt-out, suppression, hold, end of a permission | S07, S08 | Tenant, hash of the address, kind |
+| Opt-out, suppression, hold, end of a permission | S07, S08 | Tenant, hash of the address, kind; **for a hold also provider and event ID of the reply that caused it** (§6.2, X-44) |
 | Stop pressed: tenant, connector, platform | S07 | Number, scope |
 | Suspension of a tenant | S04 | Tenant. **Today it leaves no row of its own** (C), so 0012 adds `tenant_status_changes`, insert only, filled by a trigger on `tenants`, **only if `status` really changes.** 0012 itself writes one row for each tenant that is suspended then (P-06). Only suspensions become entries |
 | End of a role, of a person; connection closed | S09 | IDs |
 | Webhook key or connector withdrawn | S08 | IDs |
-| Request of a person taken in; erasure order and its rows | S09 | Order, table, row ID; **for a contact also the hash of the address,** so that the import refuses it (J-06) |
+| Request of a person taken in; erasure order and its rows | S09 | Order, **its scope, its first cause** (`retention`, `request`), table, row ID, **and whether it was carried out;** **for a contact also the hash of the address,** so that the import refuses it (J-06). **For one person in one goal: goal, contact, hash of the address, and which part is done** (`texts`, `meeting`), so that the marks on the thread come back |
+| **An order waits for a meeting** | S08, S09 | Order, meeting, the stored start |
+| **A person closes a meeting as not counted** (`meeting_closures`), **with the reason `erasure` or `doubtful`** (X-38) | S08, S09 | Meeting, reason, the order if there is one, the ID of the person who closed it. *Why `doubtful` too:* otherwise the meeting would be open again after a restore and might be counted |
 | Rule that shortens a period (J-06) | S09 | Class, days |
 | Start of a send or booking | S07, S08 | Action, `operation_key`, hash of the address, goal |
 | Last hash of the record chain | S09 | Number, hash |
@@ -235,6 +246,15 @@ The monitor reports `journal_late` from 60 seconds on, and `journal_stale` when 
 | Checked | Restored and compared in every run | Restored at least once a week by a job, plus the drills |
 
 - The finding `backup_old` looks at the **newest time that can be restored**, not at the last successful job. Staging: warning from 30 minutes on, because the proposal for the loss is 24 hours there and 15 minutes later on.
+- **A copy is checked before anything opens it** (SR-158, low). Whoever loads a dump, or starts a cluster copy, runs what is in it, with the highest rights, before any check of the content can see it. So:
+  - With each copy the tool makes a **note:** environment, database, time, name, size and SHA-256 of every file. **Every single file that is stored beside the copies gets a note of its own** (X-05): each write-ahead file, and also the small files that are no log, a history file for each timeline and a label for each backup. Otherwise a good copy would be refused because of a file without a note.
+  - The note is **kept apart from the copy,** where whoever can write the copies cannot write. Before real data it is **signed,** with a key that whoever makes or stores the copies does not hold. **Local tests sign from the first day, with a test key,** so that the check of the signature is tried too. A note that lies beside its copy proves nothing: whoever changes one changes the other.
+  - The restore refuses a copy without a note or with a wrong one, before it opens it (§6.1, R1a). **There is no switch to skip this.**
+  - *What stays:* the note proves that the copy is the one we made, not that the database was clean at that time.
+- **The note lives as long as its copy** and carries the same end date. When a copy is deleted, the copy goes first and the note after it. Several copies can need the same write-ahead file; it goes with the **last** of them, and its note after it. If the program ends between copy and note, a note is left alone: the next run clears it, and `backup_old` never counts it. The note holds no content of the database.
+- **A lost note means that the copy cannot be used.** Nobody makes a new note for an old copy: it would only prove what the file is today. So `backup_old` counts a copy only if the copy is there and its note can be fetched from the place kept apart and fits. Then the finding comes while a new copy can still be made, not at the restore.
+- **The key for checking** is kept as long as the last copy that was signed with it. After a change of key old copies stay usable. *That differs on purpose from the outside list,* where a file signed with an old key is refused (N10-11). If the key was stolen, a person decides whether its copies may be used, and a new copy is made at once.
+- **Two limits.** (1) *Staging:* the managed database makes and restores its own backups; we cannot put a note on them. There only the rights in the account and the copy in the second account protect them. A dump of our own falls under the rule there too. (2) *Today's local copies* (`before-*.dump`) have no note. **Accepted by the orchestrator for invented data on the owner's computer.** Before real data S04's restore script needs the same check (§20.1, E21).
 - **What else belongs to a backup:** the digest of the images, the settings, the policy files, the numbers of the migrations. One file per release holds them (§7.5). **Never in it:** secrets.
 - **Copies nobody thinks of.** `infra/local/.state/before-*.dump` on the owner's computer hold everything from before each upgrade, without an end date. The same is true of logs that a CI run stores. For real data both would bring erased people back. S10a gives such a copy an end date in its name (30 days, **a proposal;** for real data a lawyer's question), `make upgrade-status` names the expired ones, **and only the owner deletes them.**
 
@@ -244,9 +264,9 @@ Our rules on rights rest on steps that only a superuser can do:
 
 | Step | What it does | Without a superuser |
 |---|---|---|
-| `lock-rights` (SR-153) | Takes 16 built-in functions for advisory locks away from everybody and gives two of them back: the exclusive form to the owner and app, the shared one to app, from S07 on also approver and sender, from S08 on the inbound worker (lock list v0.4) | **It does not refuse, it only warns** (T, plain PostgreSQL): the answer is `REVOKE`, the exit code is 0, and the right stays open to everybody. Only the comparison afterwards notices it. RDS: not tried |
+| `lock-rights` (SR-153) | Takes 16 built-in functions for advisory locks away from everybody and gives two of them back: the exclusive form to the owner and app, the shared one to app, from S07 on also approver and sender, from S08 on the inbound worker (lock list v0.12) | **It does not refuse, it only warns** (T, plain PostgreSQL): the answer is `REVOKE`, the exit code is 0, and the right stays open to everybody. Only the comparison afterwards notices it. RDS: not tried |
 | Large objects | Takes the three functions away that write outside every table | The same |
-| `CREATE ROLE`, attributes, limits | Our logins | **Not as written** (T): `s02-operator.sh` stops at `NOSUPERUSER`, which only a superuser may even say; `s03-` and `s04-` refuse, because PostgreSQL makes the creator a member of each new role. **So on such a service the main login can become any of our logins,** also approver and sender |
+| `CREATE ROLE`, attributes, limits | Our logins | **Not as written** (T): `s02-operator.sh` stops at `NOSUPERUSER`, which only a superuser may even say; `s03-` and `s04-` refuse, because PostgreSQL makes the creator a member of each new role. **So on such a service the main login can become any of our logins,** also approver and sender. **It can become the migration login too, and then a condition of E23 (nobody can become that login) does not hold** |
 | Compare with the reviewed catalogue | Reads only | Possible |
 
 **Why it matters:** the gates rest on it that only the logins of the lock list may take an advisory lock. Without it, any of our programs that was taken over could hold back all effects and suspensions of a tenant. And the separation of the logins (S07 to S09) then rests on one main login.
@@ -266,22 +286,25 @@ T = the moment to which we go back. "Gap" = the time between T and the moment wh
 | Step | What | Goes on only if |
 |---|---|---|
 | R0 | **Stop the old world.** All programs down; the logins of the old database closed; write down when. If it cannot be reached: withdraw the keys at the provider, so that nobody can send with them; then that moment counts as its end | The old database accepts no login of ours, or a person signs that it cannot be reached and the keys are withdrawn |
-| R1 | Choose T. Check the list: every signature, no gap, **and it reaches the number in the second place.** Start the record of the restore: a file of its own beside the list, not in it | T lies within the backup; the list is whole. Otherwise §5.2, "lost for good" |
-| R2 | Restore into a **new**, closed-off place: no way to a provider, to Temporal or to the internet | The database answers; the epoch does not fit or the last file is unknown |
+| R1 | Choose T **and fix the copy, by name and time.** Check the list: every signature, no gap, **and it reaches the number in the second place.** Start the record of the restore: a file of its own beside the list, not in it | T lies within the backup; the list is whole. Otherwise §5.2, "lost for good" |
+| **R1a** | **Check the copy** (§5.3). Bring it, with its write-ahead files, into the closed-off place; compare it *there* with its note from the place kept apart; then open exactly these bytes. **The note must be the one of the copy that R1 fixed:** an older copy with its own good note would fit too. **During the restore PostgreSQL fetches write-ahead, history and label files only from the closed-off place, where they were compared, never from the store** (X-05). One that is missing there stops the restore. If that place cannot be reached, wait or stop, never go on without the note | Every file has its note, every note fits, it is of this environment and database **and of the copy fixed in R1,** and there is no file more than the notes name. Otherwise nothing is loaded and nothing is started |
+| R2 | Restore into a **new**, closed-off place: no way to a provider, to Temporal or to the internet | The database answers, **and the epoch row does not fit the cluster.** The command always builds a new cluster or a new timeline, so this must be so. If it does fit, the command stops, says "This database looks like the running one. The restore is built again", throws this copy of the cluster away, and builds it anew (§5.1 names the two ways in which it would fit) |
 | R3 | **Check:** checksums; number of the migration; markers with known hashes; rows per tenant against the last sign of life; FORCE RLS and the A-07 checks; tenant numbers | All equal. This is also the check "the right data for the right customer" (threat model B13) |
-| R4 | **Rights and passwords:** steps of §5.4; missing migrations; **new passwords for every login and a new key for the journal program,** because an old backup brings back old ones, also one that was changed after a leak | Comparison without a difference |
-| R5 | **Apply the whole outside list,** every entry by its ID, never by time (§6.2). A file that was `announced` at T and stands outside with the same hash becomes `written`; with another hash: stop, a person looks | Every entry has a result |
-| R6 | **Show what would be erased again:** the orders of the list and what the daily clean-up would take; numbers per table and tenant. **Orders without a decision in the database stand apart.** A person agrees to exactly this list (its hash). Then erase, only what the erasure catalogue of S09 allows | Agreed, with name; 0 rows open. Searched with the marked names of the drill |
-| R7 | **End what is good only once** (§6.3): sessions, sign-ins, step-ups, approvals, open actions. **Pause all open goals,** one row each in `restored_goals` | 0 open |
-| R8 | **Compare with the providers** for the gap and the tail (§6.3): what was sent, booked, received; every open or counted meeting anew | Every send is assigned, or its tenant stays closed for sends |
-| R9 | Empty Temporal, new namespace (§6.4) | 0 workflows |
-| R10 | **Press the platform stop** if it is not pressed. Then in one transaction the new row in `database_epochs`, the first row in `journal_head`, and the last file of the list as known. Only now can programs start | The stop is read back |
-| R11 | Start the programs, the journal program first. Signing in, reading, pausing, opting out work. **No model call, no tool, no send** | The monitor has made a full round without a new finding that nobody has looked at. **The owner has read what may be lost,** with the tail as "opt-outs between … and … may be lost", and has decided |
+| R4 | **Rights and passwords:** steps of §5.4; missing migrations (**none of them writes a row into `database_epochs`,** §5.1); **new passwords for every login and a new key for the journal program,** because an old backup brings back old ones, also one that was changed after a leak | Comparison without a difference, **the triggers among them (§6.6)** |
+| R5 | **Apply the whole outside list,** every entry by its ID, never by time (§6.2). A file that was `announced` at T and stands outside with the same hash becomes `written`; with another hash: stop, a person looks. **The last act of R5, after every other entry: search in the copy what each order will erase, and which meetings R6 will close** (§6.2) | Every entry has a result |
+| R6 | **Show what would be erased again:** the orders of the list and what the daily clean-up would take; numbers per table and tenant. **Orders without a decision in the database stand apart.** A person agrees to exactly this list (its hash). **An order for one person shows goal and contact by ID, and that the others stay.** **A goal that had been erased as a whole and is not over at T is shown apart: R6 ends it first (§6.2). So is each meeting that R6 will close as "not counted".** **Only orders with the cause `restored` stand in this list;** what the daily clean-up would take is shown beside it and not erased now. Then erase, only what the erasure catalogue of S09 allows, **with the migration login, by the rule and in the order of §6.2.** R6 comes before R7 and R8 | Agreed, with name; 0 rows open, **but for the orders that may be left over (§6.2), each named.** Searched with the marked names of the drill |
+| R7 | **End what is good only once** (§6.3): sessions, sign-ins, step-ups, approvals, open actions. **Pause all open goals,** each in a transaction of its own with one row in `restored_goals` (§6.3) | 0 open; **no goal that R6 had to end is still open** |
+| R8 | **Compare with the providers** for the gap and the tail (§6.3): what was sent, booked, received; every open or counted meeting anew. **For meetings R8 only stores the facts of the calendar;** the meeting worker draws the conclusions in R11. **For what came in R8 only asks whether the provider can give a complete list. It stores no message** (X-35); a tenant without such a list gets the row `replies_unknown`. **For each customer it stores the number of meetings in the calendar that this database does not know** | Every send is assigned, or its tenant stays closed for sends |
+| R9 | Empty Temporal, new namespace (§6.4). **Then compare the catalogue a second time, right before R10** (§6.6) | 0 workflows; **comparison without a difference.** Otherwise the restore is built again from R1 |
+| R10 | **Press a platform stop of this restore, always, with the reason `restored`,** also if another one is open; its number goes into `restore_steps` in the same transaction, so a second try finds it. Read it back. Then in one transaction the new row in `database_epochs`, **which names this stop,** the first row in `journal_head`, and the last file of the list as known. Only now can programs start | The stop is read back; the epoch row fits |
+| R11 | Start the programs, the journal program first. Signing in, reading, pausing, opting out work. **No model call, no tool, no send.** **What R8 could not do is done now (§6.3): the messages from gap and tail come in by the login of the ingress; the meeting worker works on the open facts; the second half of every opt-out, hold and stop is made.** For each order for a whole goal that was approved but not carried out the screen of the restore says: **"This goal was to be erased. Cancel it first. If a new message has come in meanwhile, you will be asked once more before it is erased"** (X-29, X-41: a fetched reply is not named in the old order, so a normal new order is needed) | **(1) The last request for this tenant and provider got a complete list, and nothing in it that is older than the request was new to us (§6.3, X-49); or the tenant has the row `replies_unknown`. (2) Every opt-out, hold and stop, from the list or fetched, is settled. (3) No active tenant has an open fact (§6.3), and each fetched message is worked on or waits for a person behind its hold. Only then is the shown number of meetings right. What belongs to a suspended tenant does not hold up (3); it is named to the owner.** The monitor has made a full round without a new finding that nobody has looked at. **The owner has read what may be lost,** with the tail as "opt-outs between … and … may be lost", and has decided |
 | R12 | **A person releases the platform stop** with the operator command of S07, with name and reason | R0 to R11 are closed. From B9 on: a second person agrees |
 
 **R7 must come before R10.** A step-up confirmation whose use was lost would otherwise be good once more, if somebody were very quick.
 
-**Between R10 and R12 there is no new kind of state:** it is the platform stop of S07, which already keeps model calls, tools and sends back, and already needs a person. S07 takes a platform without any row as stopped; a restored one *has* rows, perhaps with a release that is too old. So R10 always writes a new stop. While `restore_steps` has an open step, the database refuses to release **any** platform stop, and any tenant stop with the reason `restored` (S7 §14.1).
+**Between R10 and R12 there is no new kind of state:** it is the platform stop of S07, which already keeps model calls, tools and sends back, and already needs a person. S07 takes a platform without any row as stopped; a restored one *has* rows, perhaps with a release that is too old. So R10 always writes a new stop. While `restore_steps` has an open step, the database refuses to release **any** platform stop (S7 §14.1).
+
+**A tenant stop with the reason `restored`** is released by a person of the tenant, through a program login, and that login cannot read `restore_steps`. So its trigger asks whether the restore is over (§6.2), and reads only `database_epochs` and `platform_stop_events`. During R5 to R9 the epoch row does not fit; from R10 to R12 the named stop is open: refused both times. After R12 a person can release it, with the usual confirmation. **A look that fails refuses.** Both reads are already in the drafts: the first in §5.1 for every program, the second in `S07_DECISIONS.md` 4.3 for the approver; both wait for the owner.
 
 **The files go on behind the last *outside* number, in the new epoch** (J-08). Numbers in the database start again after a restore (T: stop 41 in the old one, the next stop was number 2). So nothing outside is named by such a number alone, always by epoch and entry.
 
@@ -291,24 +314,92 @@ T = the moment to which we go back. "Gap" = the time between T and the moment wh
 
 **The rule of R5: all entries that the list still has, by ID** (J-04). An entry has the time at which its transaction began, the recovery cuts by commit; "every entry after T" lost an opt-out that lay across T (T). For each entry: does `journal_entries` know epoch and number, or is the row itself there (random ID; for a running number, as at stops, number and time together, because numbers start again)? Then nothing, whatever became of it later. Otherwise the action of the table, and the new row is noted under this entry.
 
+**A step of the restore writes no event and leaves the version of every thing as it is** (X-30). This counts for goals, meetings, actions, inbox items and whatever a later stage gives a version. *Why:* the relay delivers an event with version n only if it has delivered n−1 of the same thing. A version without its event would put the next event aside for good. And the policy for events refuses the migration login in any case. §6.3 has the places in the code. **And whatever would need a first event is not made by a step of the restore** (X-35): the next version would miss it in the same way. The table "What the restore makes new" below goes through all of it. A trigger that asks for "one version more at every step" must let the steps of the restore pass; S07 and S08 have none today.
+
 **Who does it** (J-10): the migration login, no program. The triggers let it write rows of the restore **only while `restore_steps` has an open step.** That holds for the rows below and for the reason `restored`; its other work, above all pressing the platform stop and the stop of a suspension (S07), needs no restore.
+
+**What the restore makes new, and whether an event is missing** (X-35, X-39):
+
+| Made in | What | First event needed? |
+|---|---|---|
+| R5 | Opt-out, suppression | `contact.opted_out` exists only in version 1, so nothing ever waits for it, and it wakes nobody (S08 §6.4). *Its second half,* the settlement, is still missing: the monitor has it made in R11 (S07 D6), also for a suspended tenant |
+| R5 | Hold, end of a permission, stop, end of a role | No event with versions. Second half as above |
+| R5 | Requests, orders, closures of meetings | No event |
+| R6 | A thread that is made anew for its mark | A thread has no events |
+| R7 | Withdrawals of approvals; `requires_human` for actions; `needs_person` for meetings; goals | Nothing new comes into being; state without event and version, as above |
+| R8 | `calendar_reads`, `calendar_facts`, `recovered_touches`, **`restore_unknown_meetings`** | No event, no version |
+| **Never** | **Inbox items and their messages** | **`inbound.received` would be missing,** and the answer of a person has version 2. They come in R11, by the ingress |
+| **Never** | **Receipts and delivery reports** | They move an action, with an event. They come in R11 with the fetched messages, or by S07's look-up. If the send itself is gone, there is nothing to hang them on; a bounce or a complaint suppresses the address all the same |
+| **Never** | **Goals, actions, meetings that came into being after T** | Lost; R8 shows such a meeting to a person |
+
+**Who may erase again, and when** (E23; `REVIEW_S10.md` X-20 and the conditions of the security reviewer, S09 §4.2 and §9.2). It counts for **every** erasing function, not only for one person.
+
+| Cause of the order | Login, by `session_user` | When | What the function leaves out |
+|---|---|---|---|
+| `restored` | **Migration login,** through the restore command | Only while step R5 or R6 is open **and** the newest row in `database_epochs` does not fit the cluster | "Settled", "no send open" **and, for a whole goal, "no model call open"** (X-28). **Not** that the opt-out is stored, **not** the approval |
+| `restored`, left over | Clean-up login | Only when the restore is over (below) | **Nothing.** Every normal check, the approval among them |
+| Any other cause | Clean-up login | As in S09 | Nothing |
+| Everything else | | | Refused |
+
+- **Why the shortcut is safe in R6:** no program runs before R10, and no program login can make the epoch row fit or write a step. "While the restore runs" would be too long, because programs start in R11.
+- **`restore_steps`** (*no tenant*): `restore_id`, `step`, `entry` (`opened`, `agreed`, `closed`, `abandoned`), name, reason, hash of a list, number of a platform stop, time of the database. **Insert only, only by the restore command with the migration login; no program login has any right on it,** not even to read. A step is open from its row `opened` to its row `closed`. The next one is opened in the transaction that closes the one before; R11 is the last. R0 to R4 stand in the record outside, and are entered here after the migrations of R4, because an old copy may not have the table. **A new restore first marks every step that an earlier one left open as `abandoned`:** a copy that was taken in the middle of a restore brings such a step along.
+- **Orders with the cause `restored`** are written only by the migration login, only while R5 is open, with their items. A trigger looks at `session_user` and at the step. **Nobody can change the cause of an order.** The clean-up login can write none at all.
+- **The approval.** The cause alone never counts as one. What counts is the row `agreed` of R6: a name, and the hash of exactly this list. The function computes this hash itself from the stored orders of this restore **and their items, the meetings to be closed among them (X-26),** only from columns that never change. An order **or a meeting** that came later, or that is missing, gives another hash, and everything is refused. *Afterwards,* for an order that is left over, this row counts as its approval, or a new decision of the security role in the normal way.
+- **The restore is over** if all three are true: the newest epoch row fits the cluster; the newest row there of the kind `restored` names a platform stop; that stop has its release (R12). No row, or a look that fails, means "not over". The release of tenant stops asks the same (§6.1).
+- **A whole goal that had been erased before the restore was already over. Its text must not come back only because the copy is older** (decided by the orchestrator). `purge_goal` still asks that the goal is over. So R6 does two things for it, in this order, each a transaction of its own:
+  1. **End the goal,** if it is not over at T: from its state to `cancelled`, by the one module that changes goals (`goal_writes.py`), if state and version are still as read. In the same transaction one row in `restored_goals` of the kind `ended`, and one row in `governance_log`.
+  2. **Then `purge_goal`,** as always.
+  - **No event and no new version,** by the rule above. *Price:* the page of events of this goal shows no end. The screen reads `restored_goals` and says **"Ended: erased before the restore".**
+  - **Only for a goal whose order stands in the agreed list, has the scope `goal`, and was carried out before the restore.** The list outside the database says so for each order. An order that was approved but not carried out ends no goal; it is left over. **The database holds the command to this with a trigger (§6.6).**
+  - R6 shows each goal that it will end, by ID and with its state at T, and the person agrees to exactly this list.
+  - *No program runs, so nobody competes.* Its open actions go the way of R7, like all others.
+  - **A model call that was open at T counts as ended,** because no program runs that could bring an answer (X-28). The row of the call stays, only its text goes. Its money is settled after R11: the monitor starts a workflow also for an ended goal with an unsettled call (C, `monitor.py`; U with an emptied goal).
+  - *What is lost:* if the goal had been completed in the gap, it now stands as `cancelled`. `restored_goals` says why.
+  - **This is an exception to OD-5 of S03, "the system never cancels a goal". It is not settled:** it is open for the owner's objection at the gate (E24).
+- **What an order `restored` erases is searched anew in the copy** (confirmed by the orchestrator and the design reviewer). The list outside names only the scope: the goal, or the person in the goal and the part. *Why:* the older copy can have rows that were gone when the order was made, or lack some that it named. `purge_goal` and `purge_contact_in_goal` refuse both, and R6 would stand still. **For a meeting the item names the meeting itself, and with it all its facts, attendees and calendar bodies, also those that come later** (X-41; S09 §4.2); otherwise the fact that R8 stores would make the order incomplete for ever. R5 makes the items with the same search as S09, **as its last act, after every other entry is in** (X-27), and they stand in the hash to which the person agrees.
+- **The order in R6** (X-27): whole goals first, then one person in one goal, then the contacts, then the names. The contacts ask for the marks in all goals; in another order `purge_contacts` answers `order_incomplete`, and R6 stands still.
+- **A meeting whose order was already carried out waits for nothing** (confirmed by the orchestrator and the design reviewer; X-26). At T it may still be `booked` without a check, and the function would wait for it again. So R6 first closes it as "not counted" (`meeting_closures`, reason `erasure`). **This holds for a part `meeting` and for a whole goal that is erased again.** A meeting that is counted at T holds up nothing and stays as it is.
+  - **This is the second kind of closure; the first comes from the list in R5** (table below). **The person agrees to these closures too.** R5 stores each one as an item of its order with the mark "to be closed" (*found while writing:* the hash can only cover what is stored before the agreement; the mark is a new column of 0012). R6 shows each with its goal, start and state, and closes no other.
+  - *A count can be lost.* If the meeting was checked and counted in the gap, the outside list does not know it, and after R6 it can never be counted. That can be a number that a customer pays for, or one that ends a goal. R6 says this beside each meeting.
+- **Two kinds of closure** (X-38):
+
+| | R5, from the list | R6, new |
+|---|---|---|
+| Names | The person from the list **and** the restore. *If this person came into being after T, the database does not know them;* then only the restore, and the ID stays in the list outside (*found while writing*) | Only the restore. Nobody is signed in; name and hash of the agreement stand in `restore_steps` |
+| Only if | R5 is open, and the row is noted under its entry of the list in the same transaction | R6 is open, the meeting is marked in the agreed list, and its order was carried out |
+| Reason | As in the list, `erasure` or `doubtful` | Only `erasure` |
+
+  A CHECK refuses a row with neither person nor restore; a row without a restore needs its person, as today. The approver login writes the same table, so the trigger has the form of §6.6: `session_user` first, the look at the restore in a statement of its own. The rule that a meeting is counted or closed, never both, stays for these rows too.
+- **What can be left over:** the part `meeting` of a person whose meeting is still waited for, and an order that had been approved but not carried out. Each is named in R6 and again in R11, before the owner decides. **Such a whole goal comes back `paused`, with its text, and nobody else would end it;** so R11 says what to do (§6.1).
+- **What only the daily clean-up would take is shown in R6 and not erased there.** It gets no cause `restored`. The clean-up command takes it after the restore, with a normal order.
+- *An action that was `dispatching` at T* loses its text in R6, also in a goal that R6 has ended, and keeps ID and `operation_key`, so that R8 can still assign the send.
 
 | In the gap | Table | What the trigger would normally ask | After the restore |
 |---|---|---|---|
 | Somebody opted out; end of a permission | `suppression_entries`, `contact_permission_ends` | Login approver, ingress or import | There again, before any program starts |
-| Hold | `destination_holds` | The inbox item | Held again. **If the reply itself is gone, nobody can answer it:** the screen says "The reply was lost in the restore", and the only button is "Treat as opt-out" (J-06) |
+| Hold | `destination_holds` | The inbox item | Held again. **If the reply itself is gone, nobody can answer it:** the screen says "The reply was lost in the restore", and the only button is "Treat as opt-out" (J-06). **This button has a way of its own; see below (X-39)** |
 | A stop was pressed | `stop_events`, `platform_stop_events` | Login approver or operator | Pressed again with the reason `restored`; for a tenant `source_ref` = epoch and number of the first entry |
 | A stop was **released** | – | – | Not repeated. The old stop is still there; a person releases it anew |
 | A tenant was suspended | `tenants` | Exclusive gate | Suspended again: only the `UPDATE`, under the gate; its stop is an entry of its own. The trigger's new row in `tenant_status_changes` is noted under the first entry. **The *lifting* is not repeated:** a tenant that was suspended and set free again in the gap is suspended after the restore, and a person lifts it anew. That is the safe side |
 | A role or a person was ended | `user_role_ends`, `user_ends` | A supervisor's step-up (I1) | Ended again without one. **The end of the last supervisor is refused by I2;** then the entry goes to a person (§6.5) |
 | A connection, webhook key or connector was closed | S08, S09 | Operator | Closed again |
 | A role was **given** | – | – | Lost. A supervisor gives it anew |
-| A person asked for deletion | `privacy_requests`, `erasure_orders` with the cause `restored` | A decision of the security role (I3) | The request is there again. If the order had run: erased again, in R6, after a person has agreed |
+| A person asked for deletion | `privacy_requests`, `erasure_orders` with the cause `restored` | A decision of the security role (I3) | The request is there again. If the order had run: erased again, in R6, after a person has agreed to the list, whatever decision was there before |
+| **One person was erased in one goal** (S09 v0.10) | `erasure_orders`, scope `contact_in_goal`, cause `restored`; the marks on `contact_threads` | An approved decision, the opt-out stored and settled, no send open. **In R6: the opt-out stored, the agreement of R6** | Erased again in R6, for this contact alone; the parts that were done get their mark, **also where the thread itself is gone: then it is made anew.** The other contacts of the goal are not touched. If goal or contact did not exist yet at T, only the hash stays suppressed |
+| **A whole goal was erased** | `goals`, `restored_goals`, `governance_log`; `erasure_orders`, scope `goal`, cause `restored` | A person's command; a goal that is over; a decision or a rule in force | Ended in R6 if it is not over at T, then erased again. It never comes back `paused`. If it did not exist yet at T: nothing |
+| **Its wait for a meeting** | The order, with the stored start; `meeting_closures` | A person; an approved order | Waits again, **with the same start as before,** so a restore does not make it longer. **The order stays valid after the restore:** when the wait ends, the clean-up command carries out the part `meeting`, with every normal check. A closure is there again: the meeting is not counted |
 | A contact was erased, perhaps also imported, in the gap | `suppression_entries`, reason `erased` | – | The hash is known again, and the import refuses it |
 | A period for keeping data was made shorter | – | – | Not repeated by itself; the security role sees it on its list and enters it anew |
 | An audit export was made | `record_chain`, kind `lost` | The sealer | It holds rows that are gone now. The chain goes on **behind the last number of the outside list,** with an entry "restored, numbers … to … lost". So a number never stands for two different records, and the check of an old export stays true |
 
 This table belongs to the owner's review of the rights (Q-332).
+
+**A hold whose reply is gone** (X-39). The normal answer of S08 is a row in `reply_reviews` and the event `conversation.reply_reviewed`, version 2 of the inbox item. The item is not there, so the row would be refused or the event put aside.
+
+- **"Treat as opt-out" stores only the opt-out,** in the name of the signed-in person, as every opt-out: `suppress_destination`, commit, then the second half. No review, no `reply_reviewed`. The hold stays; it does no harm.
+- **It cannot be lifted without the reply.** With a reply S08 allows it: a person reads it, the worker has finished the item, and the answer is "no". Here nobody can read anything, so there is no such button.
+- **If R11 fetches the reply again,** the item comes in with its first event, and the question is asked in the normal way. The ingress makes a hold of its own for it. The answer "no" then also ends the restored hold, **but only if provider and event ID in the list are those of the fetched item; 0012 gives `destination_holds` two columns for them, set only by the restore (X-44)** (*found while writing:* without this the address would stay held for ever, although a person has answered). Another ID: the restored hold stays.
+- *A hold on a domain* has no address that could be suppressed, so it has no button. It stays until its reply is fetched again. R11 names each one to the owner: nobody at this company is written to.
 
 ### 6.3 Nothing is sent twice (Q-333)
 
@@ -321,15 +412,15 @@ This table belongs to the owner's review of the rights (Q-332).
 | **Action that had ended:** expired, `policy_changed`, `not_sent` … | Somebody pressed "again", and the new mail went out | Stays ended. **No "again" for any action that is older than the newest epoch of the kind `restored`.** A planned move (`moved`) loses no time and ends nothing |
 | Created and sent after T | – | We know nothing about it. The start of the send stands in the list, if it is not in the tail; the provider's list has the rest. Each hit writes a row "perhaps written to" |
 | Reply read, offer or invitation sent (S8) | Answered already | The reply may be fetched again, but `recovered_touches` refuses **every purpose, also the exceptions of S08** (S8 §3 K) |
-| Meeting `requested` | Booked | `needs_person`; it keeps its slot. The calendar is asked with `list_booked` |
-| Meeting `booked` or counted | Cancelled, moved, counted, reversed | **R8 reads every open or counted meeting anew.** A new check, or a reversal; the shown count is right only after that |
+| Meeting `requested` | Booked | `needs_person`; it keeps its slot. **Its version stays, and there is no event** (X-30). **If the booking had started at T** (its row in `action_dispatches` is there), S07 asks the provider in R11 as always; the receipt makes `booked` or `failed` of it, with its event. **If it started in the gap, the start is gone, and without it the database takes no receipt** (S07 §4.1; *found while writing*). Then it stays `needs_person` and can never be counted. R8 finds it with `list_booked` and shows it to a person; the customer has it in the calendar. A person can close it |
+| Meeting `booked` or counted | Cancelled, moved, counted, reversed | **R8 reads every open or counted meeting anew and stores only the facts** (`calendar_facts`). The new check, the change or the reversal is made by the meeting worker in R11, with its normal events; the restore command could not write them. **If the calendar does not know the meeting, there is no fact, and it stays as it is until its check** (`failed` comes only from a receipt). The shown count is right only after that. See "open fact" below |
 | Meeting made and booked after T | – | S08 would call it `not_ours`. R8 shows it to a person: the customer has it in the calendar |
-| **Goal not ended** | Paused, cancelled, completed | **Comes back `paused`; a person resumes each one** (J-06). `restored_goals` says why. See below |
+| **Goal not ended** | Paused, cancelled, completed | **Comes back `paused`; a person resumes each one** (J-06). Except a goal that had been erased as a whole: R6 has ended it (§6.2). `restored_goals` says why in both cases. See below |
 | Hold open | A person had answered it | Stays, is asked again. Safe |
 | Limits per day and goal for sends | Used up | `recovered_touches` counts towards them |
 | Permission given, contact imported | – | Lost. Safe side |
 
-- **New table `recovered_touches`** (tenant, `covers` = `address` or `tenant`, hash of the address, **`goal_id`, may be empty,** kind, time, source `journal`, `provider`, `void_approval` or `tail`, epoch, `cause`, and `ended_at` with name and reason, written only by the migration login). S07's rule D1.9 (nobody is written to twice within 30 days) reads it too, for every purpose. The time is the latest possible one: for a void approval and for the tail the end of the old database.
+- **New table `recovered_touches`** (tenant, `covers` = `address` or `tenant`, hash of the address, **`goal_id`, may be empty,** kind, time, source `journal`, `provider`, `void_approval` or `tail`, **`restore_id`** (until v0.9 "epoch"; the row of the epoch comes only in R10, and a late list belongs to the same restore)**,** `cause`, and `ended_at` with name and reason, written only by the migration login). S07's rule D1.9 (nobody is written to twice within 30 days) reads it too, for every purpose. The time is the latest possible one: for a void approval and for the tail the end of the old database.
 - **It counts for the limits:** per tenant and day always, per goal where the goal is known. Code does this (S7 §6, rule 14), not D1.
 - **The tail is always a hole** (J-05), also when the chain of files is whole. A list that just ends looks complete and never is. For sends and bookings it is closed only by the provider's *complete* list (`list_sent`, `list_booked`) from one hour before T until the end of the old database. If the provider cannot give it, nobody knows whom we wrote to: then the tenant gets a row with `covers = 'tenant'`, and every address of it is refused **for 30 days,** or until a person ends the row.
   - **It is a wait with a name of its own, `closed_for_sends`,** not S07's `contacted_recently` (P-11): that one ends the action, so people would write and approve for 30 days for nothing. An approval still expires as always. The screen says "Closed for sends until …" already at the draft and at the approval. Model calls and tools go on.
@@ -338,9 +429,55 @@ This table belongs to the owner's review of the rights (Q-332).
   - **First the addresses, then the end** (my addition): the late list brings rows with the source `provider`. The migration login may add these at any time, because they only refuse. The command writes them and the end in one transaction.
   - One row for each `cause`: `sends_unknown`, `replies_unknown`, `list_lost`. Each ends for itself. A list of what was sent says nothing about opt-outs that came in.
 - **Opt-outs in the tail:** those by mail are fetched (next line). Those pressed on our own screen are gone, and no provider can help. R11 says so, and a person decides (Q-342).
-- **Replies that came in during the gap** are gone too, and the provider will not send them again because we had said "received". Among them may be opt-outs. So R8 also fetches the incoming messages of gap and tail; that is the function of Q-287 (S08). Without it: the same 30 days, cause `replies_unknown`.
+- **Replies that came in during the gap** are gone too, and the provider will not send them again because we had said "received". Among them may be opt-outs. **The restore command does not store them** (X-35): `inbound.received` would be missing, and the answer of a person could never be delivered. So there are two steps:
+  1. **R8 asks for each tenant only whether the provider can give a complete list of what came in,** from one hour before T. If not, the tenant gets the row `replies_unknown`: closed for sends for 30 days, or until a person ends it. What the provider can give is fetched all the same.
+  2. **In R11 the messages come in,** from one hour before T until now, with the login of the ingress and by the way of a webhook: S08 §6.2, one transaction for each, with suppression or hold and with its first event. That is the function of Q-287 (E5). Delivery reports and events of the calendar come the same way. A message that is there already is a repeat.
+  - **So every opt-out in them counts before the first send:** it stands in the same transaction as the message, R11 closes only when a last request finds nothing new (below), and no send is possible before R12. If the fetching breaks off for good, the tenant gets `replies_unknown` now, and only then can R11 close.
+  - *The window of 300 seconds does not count for them* (*found while writing*): these messages are old, and S08 would put each aside as `outside_window`, so no person would ever be asked. Instead of the signature stands our own question to the provider. **The security reviewer has said yes to this one point, with six conditions; the exception hangs on our own request, never on the message.** *"Its time" is always the provider's own time of the event, never the time of sending that a mail claims; that one comes from a stranger (S08 §6.1).* The order of the looks:
+    1. *Is the event ID there already?* Then it is a repeat, whatever its bytes and its time (X-42). Its text is still searched and may suppress. **No connector is stopped,** because a list hardly gives the same bytes as a webhook. The same the other way round: if the stored message was fetched and a webhook comes later, the hash is not compared either. The UNIQUE on the event ID covers both ways in; the second arrival is no error.
+    2. **Is it newer than our recorded request? Then it is not stored** (X-49). Its text is searched, and an opt-out counts at once: a transaction of its own stores only the suppression and its event, with the ID of our request as `source_ref`, so a second look at the same message adds nothing. Everything else, the hold too, comes with its webhook, because the public way in is open, or with the next request. *Why:* a stored copy would be `outside_window`, and the webhook that comes seconds later, with a good signature, would be "a repeat". A delivery report, a change in the calendar or a normal reply would be lost only because we had fetched.
+    3. *Is its time between T minus 300 seconds and our recorded request?* Then it is worked on like a webhook that came in time.
+    4. *Is it older, or has it no time that can be read?* Then it is stored and set aside (`outside_window`, `unreadable`): an opt-out in it counts, and a person looks. An unreadable one stops the connectors as always (S08 §7.5). If its webhook comes later, it is a repeat; nothing is lost silently, because the stop makes a person look at the event at the provider.
+  - ***Two proposals for the security reviewer; until they have ruled, neither is settled*** (X-49):
+    - **[P] What is newer than the request is not stored.** Their condition 3 says "anything outside: `outside_window`". For the time before the lower bound that stays; for the time after the request this differs from it.
+    - **[P] The lower bound is T minus 300 seconds, not T.** A normal webhook may be 300 seconds old. A message from the last seconds before T whose webhook came after T was good then, and would now be set aside. If they say no, the bound is T, and such a message is only looked at by a person. The list is fetched from one hour before T in both cases; what is there already is a repeat.
+  - **When is it over?** (X-49) One request is not enough, because messages go on coming in. So it is repeated: the restore command records a request and commits it, the fetching program fetches the list and stores what is new. **It ends with a last request whose list is complete and holds nothing new that is older than this request.** What is newer does not count: it comes by webhook. *Honest limit:* with much traffic this can take several rounds. The screen shows their number; if it does not end, a person decides, and the way out is `replies_unknown`.
+    - *A message without an event ID* (*found while writing*) would be new in each round. Its ID is then the hash of its bytes (64 signs, so it fits the form of S08 §6.1). If the provider gives other bytes each time, the rounds do not end, and it is the person's case above.
+  - *Our request is recorded first.* The restore command writes and commits one row for each question in the new table `provider_fetches`: tenant, provider, range, **T,** request ID, database time (set by a trigger, never by the command). Only the migration login writes it, only while R11 is open. The login of the ingress can only refer to such a row.
+  - *The database enforces it.* `webhook_inbox` says how a row came (`webhook` or `fetched`), and a fetched row that is worked on refers to a request of the same tenant and provider. A trigger accepts this reference only while R11 is open: the epoch row fits, and the platform stop of the newest restore has no release. It does not read `restore_steps`. **A fetched row without the reference can only be `set_aside`, with any reason; never `received`, `applied` or `ignored`** (CHECK, X-50). *The narrow form of v0.11, "only `outside_window`", would have refused an unreadable message, so R11 could never have closed, and the later erasing of a fetched message (`set_aside`, `erased`).* An answer of a person to such an item is stored as always, but the item stays `set_aside`. All these columns are set at the insert and never later. Without a reference the trigger ends before it asks anything, so a normal webhook never depends on it. A fetched row has no `key_id` and no `sent_at`; these belong to a signature.
+    - ***[P], for the security reviewer:* the fetched row keeps the provider's time, in a column of its own** (`provider_time`; empty for a webhook, and for a fetched message without a readable time). **Then the database checks the bounds, not only the program:** a row with the reference needs this time (CHECK), and the trigger refuses it unless the time lies between T minus 300 seconds and the time of the request. T and the time of the request stand in the row of the request.
+    - *What this does not hold:* the database cannot know that a message is newer than the request if the program stores it without the reference. Only the program and N10-110 (j) stand against that. And the time is what the program says it read; a taken-over ingress can write a wrong one, but only while R11 is open.
+  - *Who fetches* (X-43): **a program of its own, only for R11, with the login of the ingress.** It shares the function that stores. It alone gets the provider's key for reading, and it opens no port. The public process has neither this key nor a parameter for it; it always checks signature and window, and nothing in a request can set the mark.
+  - *The order* (mine): the public way in is opened first, then the request is recorded. The other way round there would be a hole between the two.
+  - *Honest limit:* the answer of the provider is trusted because of the TLS connection with our key, not because of a signature on each message, as in every other call to the provider.
+- **An open fact** (X-34) is a row in `calendar_facts` with the source `read` whose read has no row in `meeting_check_claims`. In normal work there is none, because fact and claim are stored in one transaction (S08 §8.3). So nothing must mark what the restore has read.
+  - *Who finds it:* the monitor of S08, with one more row. It starts the workflow of this meeting, also in the emptied Temporal. **R11 asks the same question.**
+  - *What the worker does:* it asks the calendar nothing. Its transaction begins with the claim for exactly this read; then check, change or reversal with the normal events, **or nothing, if the fact says what is known already.** The claim is there in each case, so the fact is no longer open.
+  - *What does not count as open:* a fact of a goal or a person who has been erased meanwhile. Its transaction stores nothing, not even the claim.
+  - **A suspended tenant** is named to the owner in R11 and holds up nobody; otherwise the platform stop would stay for all customers. **Its open facts are not lost:** the monitor asks only for active tenants, and as soon as this one is active again, the same look finds them. Releasing its stop alone is not enough while it is suspended. Until then its number of meetings is shown as "not checked since the restore".
+- **A number that is too low must look like it.** Beside the count of meetings the customer sees from R11 on: "N meetings are left open because of the restore and are not counted." N is the sum of two numbers:
+  1. *Meetings that we know:* those from before the newest epoch of the kind `restored` that are `needs_person` without a receipt, and those with an open fact; **in both cases only without a row in `meeting_closures`** (X-52). Asked anew each time, so it goes down when a person closes one or the worker finishes one. One that was already `needs_person` at T is in it too; that is accepted.
+  2. *Meetings in the calendar that this database does not know,* because they came into being after T. R8 stores one plain number for each customer in the new table `restore_unknown_meetings` (tenant, `restore_id`, number, whether the list was complete), without names or times. **It goes down only when a person has worked through the list from R8 for this customer:** the operator command then ends the row, once, with name, reason and time (E18).
+  - **"Does not know" means: no action of this customer has the `operation_key` of the booking in the list** (X-52). A meeting that was `requested` at T and whose booking started in the gap has its action here. It is in the first number, and must not be in the second one too.
+  - **Only the row of the newest restore counts** (X-52). So that nothing is lost by this, R8 asks for the list from the beginning of the oldest row that is still open, if that is earlier than one hour before T; the new row then holds the old period too (*mine*).
+  - If the list of R8 was not complete, the sentence says **"at least N"**. **For N = 0 it says: "The calendar's list was not complete. There may be meetings that are not counted."** It is gone when N is 0 and no row of an incomplete list is open.
+  - *The right to read:* the app gets one function that returns for its own tenant only this number and whether it is "at least". It runs with the rights of the owner and takes no tenant as input. The app gets no right on the new table. In the owner's list (Q-332).
 - **Goals.** From `accepted`, `planning` and `running` to `paused`. `awaiting_approval` too, with `running` as the state to go back to, because what it waited for is void, and a resume into `awaiting_approval` is not allowed (D-28, D-55). `blocked`, `paused_budget` and `paused` stay as they are; nobody but a person gets them on. **Only their way back changes:** where it says `awaiting_approval` it becomes `running`; otherwise such a goal could only be cancelled (P-10). The deadline goes on running (D-56). *Price: a goal that had been completed in the gap must be looked at by a person, too.*
-- **R7 writes no event `goal.paused`** (P-10). The contract knows only `operator_request`, `safety_stop` and `review_needed`, and the system may not write this event at all (S3, OD-5). Instead there is one row per goal in **`restored_goals`** (tenant, goal, epoch, state and way back before): insert only, only by the migration login. The screen reads it and shows "Paused by a restore". `row_version` goes up by one, so a command from before does not fit any more; the gap in the row of events is explained by this table.
+- **R7 writes no event `goal.paused`** (P-10). The contract knows only `operator_request`, `safety_stop` and `review_needed`, and the system may not write this event at all (S3, OD-5). Instead there is one row per goal in **`restored_goals`**: tenant, goal, `restore_id`, **`kind` with its reason (CHECK: `ended` with `erased_before_restore`; `paused` and `way_back` with `restored`),** state and way back before and after, **the `row_version` of the goal,** time of the database. One row for each goal and restore; insert only, only by the migration login; app may read it. (*Found while writing:* it names the restore and not the epoch, because the row of the epoch comes only in R10.)
+- **The version of the goal stays as it is, in R6 and in R7. This is new for both reviewers;** they had accepted a version that goes up by one. Decided by the orchestrator after a look at the code, confirmed by the design reviewer (`REVIEW_S10.md` §16). S02 already had the rule: "No code may change `row_version` without writing the event in the same transaction". **What would have broken (C):**
+
+| Where | What it asks | What would have happened after R7 |
+|---|---|---|
+| `dispatcher.py:192–201` in `apps/workers` | An event with version n needs the event n−1 of this goal, with a receipt | A person resumes the goal; the event finds no predecessor and is put aside for good (`predecessor_missing`). Every later event waits behind it, and the monitor starts no workflow for the goal |
+| `effect_guard.py` in `packages/persistence` | A goal with an event put aside is held | It follows from the line above: no model call and no tool for this goal, ever |
+| `activities.py:108–114, 214` in `packages/orchestrator` | A change by the system names as its cause the event with the goal's present version, exactly one | None is there. The paused goal cannot end at its deadline; an error at each try |
+
+  So also red: NEG-42 of S02 and the check in `tests/security/_s03.py` (versions 1 to `row_version`, one event each). With the version left alone, a resume writes n+1 and finds n, and the deadline finds its cause. **The check "versions without a gap" must hold without any exception;** it is the cheapest test for this fault. The check "state = last event" (`test_s02_relay_delivery.py`) needs one exception: goals with a row in `restored_goals`.
+- **A function of its own in `goal_writes.py`** (X-32), because `change_status` always adds one, and because the check for the one writer refuses `UPDATE goals` anywhere else. It asks for state and version as read. *For an end* it empties the way back; *for a pause* it sets it; for both it sets `status_entered_at`. *If only the way back changes* (`awaiting_approval` to `running`, for a goal that is `paused` or `blocked`), it changes nothing else. Only the restore command may call it; a check in the build looks for that. **It is safe only because no program runs:** the API takes a changed state with the same version as a defect (C, `store.py`).
+- **What is given up with it:**
+  - *A command from before the restore can fit by its version* (X-31). The higher number protected little: goals that were already `paused` at T kept their number before too, and a number from the gap can meet the same number later. **Two things protect. R7 ends all sessions and step-ups,** so an old request gets 401 and changes nothing. **And every command that changes a goal checks the state as well as the version.** Pause, resume and cancel do so today (C, `commands.py`); commands of later stages must (E25). N10-103 has the result for each.
+  - *The last event no longer names the present state.* It says `running`, and the goal is `paused`. **Whatever shows the state of a goal reads `goals.status`, and for the reason `restored_goals`, never the last event** (E25). The API, the workflow and the monitor read `goals` today (C).
+- **What the screen says** (X-33): "Paused by a restore", or "Ended: erased before the restore". **The row in `restored_goals` wins over the reason of the old event;** otherwise "plan accepted" would stand beside "paused". **The kind `way_back` is not shown** (X-36): R7 paused nothing there, the goal was `paused` or `blocked` before. **A row counts only while the goal still has the version in it;** if two restores left rows with the same version, the newest that is shown counts. So a goal that was resumed and later paused by a person is not shown as "Paused by a restore" again. A window that was open before the restore may know a higher version and would drop every answer about the goal; it is emptied when its session ends.
 - **Why `operation_key` alone is not enough.** It protects against the *same* action being sent twice, if the provider keeps to it. After a restore somebody would make a *new* action for the same person, with a new key.
 - **Sessions:** a new secret file for the server ends them all (S9 §5.2), and the rows get an end. Attempts of a sign-in and step-ups die with them, because a step-up needs a session that has not ended (I1).
 - **Repeat keys of requests** (7 days, D-01, D-23): keys from the gap are gone, together with their goals. A client that repeats its request makes the goal anew. It is safe only because `recovered_touches` knows the people of the lost goal. Keys that had been deleted are back; the daily clean-up takes them.
@@ -358,6 +495,39 @@ This table belongs to the owner's review of the rights (Q-332).
 - Approvals and roles of the gap must be given again, and every open goal must be resumed. People who were waiting for a message do not get it for 30 days, and a whole customer can be closed for sends that long. The owner decides whether they accept this (Q-333).
 - If the only supervisor got the role in the gap, the tenant has none: that is the operator command of S09 (Q-317).
 - **An old database can come back.** R0 closes its logins; if it could not be reached, it is destroyed as soon as it answers. Until then both worlds exist, and only the withdrawn keys keep the old one from sending.
+
+### 6.6 Who may change a goal during a restore, and what holds them back
+
+**Two changes are allowed to the restore command, each in exactly one step.** Both only with the migration login, by `session_user`, and only while the newest row in `database_epochs` does not fit the cluster (or there is none, §5.1).
+
+| | **R6 ends** | **R7 pauses** |
+|---|---|---|
+| Open step | R6, and only R6 | R7, and only R7. *R6 is closed by then,* so "R5 or R6" of §6.2 cannot be meant for this change |
+| Which goal | On the agreed list, scope `goal`, carried out before the restore. The database computes the hash itself, as in §6.2 | Any open goal |
+| From | One of the seven open states | (a) `accepted`, `planning`, `running`, `awaiting_approval`. (b) `paused` or `blocked`, and only if the way back is `awaiting_approval` |
+| To | `cancelled`, no way back | (a) `paused`; the way back is the state before, for `awaiting_approval` it is `running`. (b) The state stays; only the way back becomes `running` |
+| Version | Stays | Stays |
+| Row in `restored_goals` | `ended`, `erased_before_restore` | (a) `paused`, `restored`. (b) `way_back`, `restored` |
+
+**How it is held (U):**
+
+- **The row comes first, then the change,** in one transaction. A trigger on `goals` lets the migration login change a state only if the row for this goal and this restore is there and says exactly this: kind, before, after, version. At the commit a second, deferred trigger on `restored_goals` asks whether the goal really stands as the row says. **If it finds no goal, it refuses** (X-37): under FORCE row security that also happens when the tenant is no longer set. So there is no change without a row and no row without a change.
+- **The rule for the row is the rule of the change** (table above). A trigger on `restored_goals` asks for login, step, epoch row and, for `ended`, the agreed list.
+- **The trigger on `goals` fires only for the columns of the state:** `status`, `row_version`, `interrupted_status`, `status_entered_at`. The erasing functions run with the rights of the owner and empty the *text* of a goal; that must go on working, for the clean-up login too.
+- **It compares `session_user` with the migration login first. For everybody else it ends there and lets the change pass.** Only then does it ask for step, epoch and row, in a helper function that only the migration login may call. *Why:* it also fires for every ordinary pause of the app, and no program login may read `restore_steps`. If the look stood first, nobody could pause a goal any more. **The comparison is a statement of its own, or a `WHEN` on the trigger; never `session_user = … AND helper()` in one condition** (X-37). PostgreSQL checks the right to a function when it makes the expression ready, not when it reaches this part, so the app would fail at every pause (from the reviewer's knowledge, not tried). **If the look fails, the change of the migration login is refused, never that of the app.**
+- *What it costs:* helpers of tests, demo scripts and later migrations that change the state of a goal with the migration login are refused outside a restore. They must be adapted (G3).
+
+**What this does not hold back, said openly.** The migration login *owns* `goals`. An owner has the right to UPDATE without having been given it. Taking it away would stop the erasing functions, which run with it, and the owner could give it back. **So the trigger holds back a mistake of the restore command. It does not hold back a person who has this login.** Such a person can:
+
+- switch the trigger off, or replace its function;
+- end FORCE row security. Even while it is on, it only asks for a tenant, and this login can name one itself;
+- insert or delete a goal, for which the trigger does not fire.
+
+What stands against it:
+
+- No program that runs has this login. The restore command has it, in the hand of a person; from B9 on a second person agrees.
+- **The catalogue is compared twice: after R4, and again right before R10.** For each trigger of the restore it looks whether it is there and switched on (`tgenabled`), at the hash of its function, and at owner and rights of the function; and at FORCE row security for each table. A difference stops the restore, and it is built again from R1, because nobody knows what was changed meanwhile.
+- **What is switched off and on again between the two comparisons is not seen.** This stays a risk (§21). A login of its own only for the restore, which owns nothing, would be a real barrier; that would be larger, and it is not proposed now.
 
 ## 7. Going back to the older release (Q-336)
 
@@ -495,7 +665,15 @@ Today every program refuses it. That stays so in S10a. The code behind it can be
 | Relay with relay and app login | Two processes: the relay reads events and marks them; the dispatcher delivers and holds the app login. A test proves that the relay's process has no other string in its environment (S02-SEC-58) |
 | Activity worker with the app login | Own role `revenueos_worker` with only what the activities need (S03-SEC-58, Q-178). The API's role loses what only workers used |
 
+**Each new login needs its own row in the policy of the event tables** (V-02; S07, S08 §5.2): which pairs of event and kind of thing it writes. Without a row it writes none. The relay's login stays without INSERT. A migration that writes events needs a policy for itself, because `ELSE false` binds the owner of the tables too.
+
 Both change rights, so both need the owner's review before the merge. **After the split a take-over of the relay no longer reads all tenants;** one of the dispatcher still does, tenant by tenant.
+
+**One relay for now** (SR-160). A transient database error counts against an event only if this relay has delivered another event since the last try. That count is in the memory of one process.
+- *What two relays do:* an event can be tried without being counted while the other relay delivers. No healthy event is put aside by that, but a slow one can stay hidden behind the alert.
+- **The check before a deployment refuses a second relay until the count comes from the database.** The program itself does not refuse: after a crash an old session can live on for a while, and tests run several relays on purpose. *Decided by the orchestrator, open to the owner's objection.*
+- *Before more than one relay runs as normal,* the count comes from the database. The relay cannot see delivered events today: its row policy shows only rows with `published_at IS NULL OR published_at = now()` (C). So this needs a migration and a right. **Proposal, not tried:** each relay adds to a row of its own in a small table, in the transaction of its acknowledgement, and only if that changed the event. The count is the sum of all rows. The event keeps the sum of its last try. A sum that falls does not count, which is the safe side. **The right is the owner's decision with the pull request that brings it.**
+- *When relay and dispatcher are split,* the dispatcher must also tell the relay whether an error was transient. Without that answer the error does not count, and the alert calls.
 
 ### 11.3 Entrance and limiter (Q-338)
 
@@ -538,13 +716,15 @@ Each alarm has a planted cause in a test, a runbook and an owner. "Call" = wake 
 
 | Alarm | When | |
 |---|---|---|
-| Something was sent twice, without a right or after an opt-out (S7) | Once | Call |
+| Something was sent twice or without a right (S7) | Once | Call |
+| **Something was sent after a settled opt-out:** a dispatch to this destination whose `checked_at` is later than the `settled_at` of the opt-out (V-07) | Once | Call |
 | Record chain broken; `gone_back_at` set; epoch does not fit; list shorter than the number in the second place; **there the same number with another hash, or a lower one** | Once | Call |
 | Rights differ from the catalogue | Once | Call |
 | `journal_late`, `journal_stale` (effects wait); restorable time old | 60 s; 30 min in staging | Call; list |
 | Oldest event or workflow task waits | 5 min | Call |
+| `relay_database_degraded`: the relay had 5 rounds in a row in which the database failed and nothing was delivered. One per episode, without event or tenant (SR-160) | 5 rounds, at least 15 s | Call |
 | Action needs a person; three unknown in a tenant | Once | List; call |
-| Stop pressed and not settled | 30 s | Call |
+| `protection_held_up`: an opt-out, hold, end of a permission, withdrawal, stop or end of a role that is stored but not settled (every kind in `protection_settlements`). It names who holds it up | 30 s | Call |
 | A gate held (`who_holds`, S4, S7) | 10 s | List; 5 min: call |
 | Errors or slowness beyond the target | Two windows, short and long | Call or list |
 | Request of a person near its date; erasing stands still | By S09 | List |
@@ -552,7 +732,9 @@ Each alarm has a planted cause in a test, a runbook and an owner. "Call" = wake 
 | Sign-in fails for everybody; certificate ends in 14 days | – | Call; list |
 | No sign of life of the monitor | 5 min | Call (§12.3) |
 
-Values are proposals (U). Findings of the monitor keep their names.
+Values are proposals (U); the 30 s are decided by the orchestrator, open to the owner's objection. Findings of the monitor keep their names.
+
+**Why not "after an opt-out":** an opt-out is stored at once and waits for nobody. A send that was being checked at that moment may still commit just after it, rightly (S08 §3 C). Only after the settlement is every later one a fault. Without a settlement the alarm does not judge; the other line calls.
 
 ### 12.3 Who watches the monitor (Q-329)
 
@@ -568,6 +750,8 @@ The monitor's login stays as narrow as it is: IDs, states, times. It gets the ag
 
 New: `DEPLOY.md`, `BACKUP_RESTORE.md`, `SECRET_COMPROMISE.md`, `STUCK_QUEUE.md`, `PROVIDER_OUTAGE.md`, `MONITOR_SILENT.md`. The others of B §21 come with their stages.
 
+**The restore drill starts on an empty machine** that has only the copy, the place kept apart and the file of the release (N10-89 a). Nothing of the old computer is there, also no second note that happens to lie beside the copy.
+
 **"No runbook is considered valid until someone other than the author executes or tabletop-tests it"** (B §21). In S10a another agent runs them from the text alone, without questions to the author, and notes every place where it had to guess. That finds bad texts. **It does not replace a person** (B9), and the gate record says so.
 
 ## 14. Crash points
@@ -579,8 +763,10 @@ Each: kill at the point, start again, same command. The result must be the same 
 | K10-1 | Journal: file announced, not written; written, not noted | Written now with the same bytes, also if the source row or the key has changed since; noted. One file, one number, the database "fits" in both cases |
 | K10-2 | Journal: half a file | It has no final name, so nobody reads it; written anew; the chain of files stays whole |
 | K10-3 | Restore after R2, before R4 | Closed. Old passwords open nothing, because no program passes the epoch check |
+| K10-13 | While a copy that has reached its end date is deleted; also between the copy and its note | Never a copy without its note. A note left alone is cleared by the next run and never counted |
 | K10-4 | In the middle of R5 or R6 | Goes on; every entry has one result |
-| K10-5 | R7, half the approvals void or half the goals paused | The rest follows; none is used |
+| **K10-14** | R6: the goal is ended, not yet erased; ended and erased, the step not yet closed | State, row in `restored_goals` and row in `governance_log` are one transaction. The next run finds the goal `cancelled`, writes no second row, and erases; finds it erased and goes on |
+| K10-5 | R7, half the approvals void or half the goals paused | The rest follows; none is used. **Each goal is a transaction of its own with its row; one that is done is not done again** |
 | K10-6 | Between the platform stop and the epoch row (R10) | Closed. Epoch, first `journal_head` and last file are one transaction |
 | K10-7 | Answer to the commit of the epoch row lost | "Unclear, please look". What is stored counts, and the stop is there in both cases |
 | K10-8 | Migration of N+1 killed; container killed in the change between N and N+1 | Schema old or new, never between; the other copies go on |
@@ -600,33 +786,33 @@ Each: kill at the point, start again, same command. The result must be the same 
 | N10-01 | A program starts on a restored database: recovery to T; dump into a new cluster; dump with `--create`; restored behind a running program; **a connection opened while the recovery still runs** | Refusal `database_not_released`; API 503; the monitor starts no workflow; nothing written over that connection after the recovery | SEC-01 | One of the three facts is left out; the timeline is read from the control file | yes | L+S |
 | N10-02 | **The two ways that change none of the three facts:** base backup or old disk without the signal file, also after a lot of work in it; dump loaded over the existing database | Last file unknown: `gone_back_at` set in the first round of the journal, call | SEC-01 | Number compared without the hash; the write position is asked instead | yes | L+S |
 | N10-03 | A program writes an epoch row, or a person skips a step of the restore | No right; the command refuses the later step | SEC-01 | The app role gets INSERT | no | L |
-| N10-04 | Restore for the wrong time, from another environment, a backup with one file missing or changed | R3 refuses and names it | SEC-02 | The check looks only at the exit code of the restore | yes | L+S |
+| N10-04 | Restore for the wrong time, from another environment; a backup with one file missing or changed | R3 refuses the wrong time and names it; **R1a refuses the others, before anything is loaded** | SEC-02 | The check looks only at the exit code of the restore | yes | L+S |
 | N10-05 | The operator steps are left out after a restore; one right too many; `lock-rights` missing | R4 refuses; no program starts | SEC-03 | The comparison runs before the steps, not after | yes | L+S |
 | N10-06 | A password that was changed after a leak, tried after a restore to a time before it | Opens nothing | SEC-03 | R4 keeps the old passwords | no | L+S |
 | N10-07 | **A person was erased in the gap** | Marked name and address nowhere in the database, before a program starts | SEC-04 | One order is taken out of the list | yes | L+S |
 | N10-08 | Somebody opted out, asked for deletion or was put on hold in the gap | Suppressed, asked, held again | SEC-04 | Entry applied only after the start of the programs | yes | L+S |
 | N10-09 | Stop, suspension, end of a role or person, withdrawn key in the gap | All in force again | SEC-04 | One kind of entry is left out | yes | L |
 | N10-10 | Release, role given, approval, permission in the gap | **Not** repeated; not in the outside list at all | SEC-04 | The list also writes releases | no | L |
-| N10-11 | Outside list: hole, wrong hash, wrong order, foreign environment, missing; **last three files cut off; one opt-out left out and all hashes computed again; an invented erasure order; signed with an old key** | Restore stays closed and says which files | SEC-05 | The signature is not checked; the second place is not asked | yes | L+S |
+| N10-11 | Outside list: hole, wrong hash, wrong order, foreign environment, missing; **last three files cut off; one opt-out left out and all hashes computed again; an invented erasure order; signed with an old key** (a copy of the database is different: there the key before stays valid, §5.3, N10-89 d) | Restore stays closed and says which files | SEC-05 | The signature is not checked; the second place is not asked | yes | L+S |
 | N10-12 | Outside storage away for 10 minutes | Opt-out, stop, pause, reject still get their answer; `journal_late` after 60 s, **and from then on no send, booking, tool or model call;** the result of a call that had started is stored; afterwards everything is there and goes on | SEC-05 | `written` is set before the file is there; the mark is also asked in T2 | no | L+S |
 | N10-13 | **Approved at T, sent one minute later, restored, programs start** | 0 second sends in the provider's book. **The same with an old disk copy that nobody announced** | SEC-06 | Approvals stay valid; D1 does not ask for the mark | yes | L+S |
 | N10-14 | Action made and sent in the gap; the same person gets a new proposal, **or an offer, an invitation or a cancellation under the exception of S08** | Refused for 30 days, also by direct SQL as the sender | SEC-06 | D1.9 does not read `recovered_touches` | yes | L |
 | N10-15 | Hole in the list, **or only the tail,** and the provider has no list or says "cannot" | Tenant closed for sends; opens only after 30 days or by a written decision | SEC-06 | A list that ends is taken as complete | yes | L |
-| N10-16 | Opt-out by reply in the gap, which the provider does not send again | Found by fetching; without fetching the tenant stays closed | SEC-06 | R8 asks only for sent, not for received | yes | L; real provider S |
+| N10-16 | Opt-out by reply in the gap, which the provider does not send again; **a reply without a clear word, which a person then answers; a bounce; the list is not complete; the fetching breaks off in R11; the same for a suspended tenant** | Found by fetching **in R11, suppressed and settled before R12;** the question is asked, and the answer is delivered, nothing is put aside; suppressed; without a complete list the tenant stays closed, `replies_unknown`; the same; stored and suppressed too, R11 closes and names it. **The window of 300 seconds: N10-110** | SEC-06 | R8 asks only for sent, not for received; **the restore command stores the item: the answer of the person is put aside; the messages are put aside as `outside_window`; R12 comes before the last message** | yes | L; real provider S |
 | N10-17 | Session, sign-in, step-up, repeat key from before the restore is used | 401; refused; refused; as §6.3 | SEC-07 | The old secret file stays | no | L |
 | N10-18 | Platform stop pressed in the gap; released in the gap; never pressed | Pressed in all three cases when the first program starts | SEC-08 | R10 trusts the restored rows | yes | L+S |
 | N10-19 | The platform stop is released before R8 is complete, by one person where two are needed | Refused | SEC-08 | The command does not look at the open steps | no | L |
 | N10-20 | Temporal is ahead of the database; behind it; empty; an old worker answers late | Every open goal goes on once, none twice, no orphan | SEC-09 | A wait stands only in Temporal | yes | L+S |
 | N10-21 | The old database comes back while the restored one works | No program connects to it; the provider refuses its keys | SEC-10 | R0 only stops programs and closes no login | yes | L+S |
 | N10-22 | Record chain after a restore; old export checked | Goes on behind the last outside number; old export stays valid | SEC-04 | The chain goes on from T, so a number exists twice | no | L |
-| N10-23 | Kill at K10-1 to K10-7, K10-10 | As in §14 | SEC-11 | A step notes "done" before it is done | yes | L |
+| N10-23 | Kill at K10-1 to K10-7, K10-10, K10-14 | As in §14 | SEC-11 | A step notes "done" before it is done | yes | L |
 | N10-24 | Drill with a time measurement: loss and duration | Both are in the record, with the size of the database | SEC-12 | The clock starts only when the restore command does, not at the outage | yes | **S** (locally only our own steps) |
 | N10-71 | Opt-out begun before T and committed after it; entry whose row is already there; entry of a stop that was released later | There again; nothing; nothing | SEC-04 | "Every entry after T" | yes | L |
 | N10-72 | Two restores one after the other, the second to a time before the first; numbers of stops start again | Each fact once; no entry stands for two stops; the files go on behind the last outside number | SEC-04 | Entries compared by running number only | yes | L |
 | N10-73 | R6 without agreement; agreement to another list; order for a table or row that the catalogue does not allow; order without a decision in the database | Nothing erased; refused; refused; shown apart, erased only after agreement | SEC-04 | The list is applied like an opt-out | yes | L |
 | N10-74 | The migration login writes a restore row while no step is open; it presses a platform stop then; it releases one while a step is open | Refused; allowed; refused | SEC-08 | The trigger looks only at the login | no | L |
 | N10-75 | States of §6.3, one of each, moved on in the gap: "again" on an ended action; after a planned move; meeting asked for, booked, counted, made after T; hold without its reply | As in the table; "again" refused; "again" allowed after a move | SEC-06 | "Again" looks only at `restored` actions | yes | L |
-| N10-76 | Goal paused, cancelled or completed in the gap; goal in each open state at T, **also paused or blocked before T out of `awaiting_approval`** | All open ones paused or as they were; each can be resumed by a person; one row for each that R7 changed in `restored_goals`, no event `goal.paused`; none works before | SEC-08 | Goals are left as at T | yes | L |
+| N10-76 | Goal paused, cancelled or completed in the gap; goal in each open state at T, **also paused or blocked before T out of `awaiting_approval`** | All open ones paused or as they were; each can be resumed by a person; one row for each that R7 changed in `restored_goals`, **the version as at T,** no event `goal.paused`; none works before. **The screen says "Paused by a restore", not the reason of the old event; after a resume and a normal pause it no longer says so; a goal that was `paused` or `blocked` at T never says so** | SEC-08 | Goals are left as at T; **the row counts without looking at the version** | yes | L |
 | N10-77 | The mark is 61 s old, in the future, missing, `gone_back_at` set; written by app, agent or sender; app tries to take `gone_back_at` back | Wait `journal_stale`, action stays `authorized`, an opted-out one still ends; refused: no right | SEC-05 | "Older than 60 s" with the clock of the program | no | L |
 | N10-78 | List lost for good; database released without the two conditions of §5.2 | Refused | SEC-05 | The restore treats "no list" as "nothing to do" | yes | L+S |
 | N10-79 | A table without "in the list" or "not, because …" | Build red | SEC-04 | – (planted table) | no | L |
@@ -637,6 +823,33 @@ Each: kill at the point, start again, same command. The result must be the same 
 | N10-84 | Tenant suspended before 0012; `UPDATE` of another column of `tenants`; suspended and set free in the gap; suspended by a restore | An entry; no row; suspended; no second entry | SEC-04 | 0012 writes no first rows; trigger at every `UPDATE` | yes | L |
 | N10-85 | **Every value of `NotAllowedReason`, also one that nobody knows, × every caller:** tool asked for, tool run, plan, model call, step, deadline, end of a budget pause. Tenant suspended **and** stopped | No tool, no call, no error; only the last two pass over `held`, `stop_engaged`, `journal_stale`; for the suspended one nothing | SEC-05 | A value the gateway does not know counts as allowed; the stop is named before the suspension | no | L |
 | N10-86 | The mark is missing for 2 minutes between the model's answer and the tool | No refusal recorded, no second paid call; the tool runs within about a minute after the mark is back | SEC-05 | The refusal is recorded; the goal sleeps an hour | no | L |
+| N10-87 | A dump, a cluster copy, a write-ahead file, **a history file and a backup label,** each: without a note; one byte changed; the note changed too, but not signed by us (test key); a valid note of another copy or environment, **also an older copy with its own valid note;** one file more than the notes name. The changed copy holds a harmless marker that would act outside its database when it is loaded or started. **As a counter-check a good copy with all these small files** | Refused in R1a. **The marker never appears,** and no database was started. The good copy passes | SEC-02 | The check comes after loading; the note is read from beside the copy; history and label files get no note, then the good copy is refused; the note is not compared with R1 | yes | L; dump also S |
+| N10-88 | The copy is exchanged between the check and the opening; **a write-ahead file is exchanged in the store while the database is already restoring; one is missing in the closed-off place and there in the store** | The checked bytes are opened, or it is refused; the exchanged file is never read; the restore stops and names the file | SEC-02 | It checks at the source and opens the source again; PostgreSQL is told to fetch from the store | no | L |
+| N10-89 | (a) The old computer is gone; an empty machine has only the copy, the place kept apart and the file of the release. (b) The note is lost, the copy is whole. (c) The place kept apart cannot be reached. (d) The copy was signed with the key before the present one. (e) K10-13 | (a) The restore works. (b) Refused, and `backup_old` had already reported it. (c) Stops with the reason, nothing loaded. (d) Works. (e) Never a copy without a note | SEC-02, SEC-26 | The tool looks for the note beside the copy; `backup_old` counts copies without looking for the note; the note is deleted first | yes | L+S |
+| N10-90 | (a) A send that was being checked commits just after the opt-out, before that is settled. (b) A send whose `checked_at` is later than `settled_at`, planted past the guard. (c) An opt-out without a settlement for 30 s, and a send after it | (a) No alarm. (b) Call. (c) `protection_held_up` with the holder; the alarm for sends says "not settled" and does not judge | SEC-26 | The alarm compares with the time of the opt-out: then (a) calls | no | L |
+| N10-91 | A login that S10 makes or splits off (`revenueos_worker`, dispatcher) writes an event that is not on its list, above all `(goal, G, next version)`; one that nobody has entered in the policy writes any event | Refused at once; a pause meanwhile is stored | SEC-19 | The new login gets the rights and the policy row of the app login | no | L |
+| N10-92 | **Now:** (a) the plan of a deployment names two relays; a second one is started by hand; (b) two relays, the database stalls for both; (c) an acknowledgement that changed no row; (d) one relay starts again. **Only when the count comes from the database:** (e) two relays, one event is slow at every try, only the *other* relay delivers | (a) The deployment is refused; the program runs. (b) Nothing is put aside, no attempt counted. (c) Does not count. (d) No healthy event is put aside. (e) Put aside after 8 counted tries, the others are delivered | SEC-19 | The check of the deployment does not count the relays; an acknowledgement counts without a changed row; for (e) the count stays in memory | no | L |
+| N10-93 | The database stalls for longer than 5 rounds, then works, then stalls again; one short failure alone | One call for each episode, without event or tenant; none for the short one | SEC-26 | An alarm in each round; no alarm | no | L |
+| N10-94 | **In the gap one of two contacts of a running goal was erased:** (a) both parts done; (b) texts done, the meeting still waited for; (c) a person had ended the wait; (d) the thread did not exist at T; (e) an action of this person was `dispatching` at T. After the restore the provider delivers the old reply of the erased person again, and one of the other contact; R8 reads the meeting anew | Marked name and address of the erased one nowhere before a program starts, in (d) and (e) too; the marks are there; the old reply is `set_aside`, `erased`, no text; the reply of the other one is worked on, their texts are unchanged. (a) No attendee comes back through R8. (b) Waits, with the start of the first order; the restore ends; **the wait ends, and the clean-up command carries out the part `meeting`: no attendee and no answer is left, the fact that R8 stored among them.** *A fact of another meeting is untouched.* (c) Not counted | SEC-04 | The list carries only the hash and no goal: the mark is missing and the old reply is stored; the start is taken from the calendar again; the function waits for "settled", which nobody can write; **the cause `restored` is accepted only during the restore, so (b) is refused for ever after R12; the order names the facts row by row: (b) ends in `order_incomplete` each time** | yes | L |
+| N10-95 | **Who may erase again, and when (E23),** for every erasing function: (a) the clean-up login calls an order `restored` in R6, in R11 and after R12; (b) the migration login the same order in R6, in R7, in R11 and after R12; (c) R6 without `agreed`, with the agreement to another list, with one order more; (d) after R12 a left-over order without agreement and without decision, one whose opt-out is not settled, one with a send open; (e) in R6 the opt-out is not stored; (f) the clean-up login or app writes an order `restored`, or changes a cause; (g) the epoch row fits while R6 is open; (h) a copy from the middle of an earlier restore; (i) a program login reads or writes `restore_steps` | (a) Refused, refused, runs with every normal check. (b) Runs; refused three times. (c) to (g) refused each time, nothing erased. (h) The old step is `abandoned` and the old agreement counts for nothing. (i) No right | SEC-04 | The function looks at `current_user`, and the clean-up login gets the shortcut in R6; it gets the shortcut for a left-over order; any open step counts, not only R5 and R6; the cause alone counts as approved; the migration login runs a left-over order after R6 is closed | yes | L |
+| N10-96 | **A tenant stop `restored` is released** by the approver login with a good confirmation: in R5 to R9, between R10 and R12, after R12; after a second restore, when the stop of the first was released long ago; the row of the newest restore names no stop; the reads are taken away | Refused; refused; **released;** refused until its own R12; refused; refused | SEC-08 | The trigger asks for any released platform stop; a failed look counts as "over"; the trigger reads `restore_steps` and fails for ever | yes | L |
+| N10-97 | **R2 with a database whose epoch row fits:** a base backup started without the signal file; a dump loaded over the existing database. **And a copy from before 0012, which has no row at all** | The command stops with its message, erases nothing, builds anew, and then the row does not fit. **The old copy goes on: R6 and R7 work, while a program and the release of a tenant stop are refused until R10 and R12** | SEC-01 | R2 goes on because the last file is unknown; R6 then refuses for ever; **0012 writes the row `installed` in R4; "no row" counts as "over" for a tenant stop** | yes | L |
+| N10-98 | **Whole goals were erased in the gap:** one in each open state at T, one already over at T, one with an action `dispatching` at T, **one with a model call open at T,** one made after T; beside it a goal that nobody had erased, a goal in which only one person was erased, and one with an order that was approved but not carried out | Each erased one: `cancelled`, no way back, the version as at T, **no event,** one row `ended` in `restored_goals`, one row in `governance_log`, no text left before a program starts; the one that was over gets no such row; for the one made after T nothing happens; the action keeps ID and key, and R8 assigns the send; the money of the open call is settled after R11. **The screen says "Ended: erased before the restore".** **The other three are not ended;** they come back as R7 says, the last order is left over, **and R11 names its goal: "Cancel it, then it will be erased". After that it is erased** | SEC-04 | R6 leaves such a goal running; R6 ends a goal that is not on the list; it ends one because of an order for one person, or one not carried out; **R11 says nothing about the last one; R6 waits for the open call** | yes | L |
+| N10-99 | **The copy does not fit the old list of rows:** it has a message that was gone when the order was made; it lacks one that the order named; the part `meeting` was carried out, **or the whole goal erased,** but its meeting is `booked` without a check at T; one is counted at T; **one more meeting is marked "to be closed" after the agreement; the contacts are erased before the goals** | Everything of the goal or the person is erased, in all of them; the first meeting, **shown in R6 with the words about a lost count,** is closed as not counted, the counted one stays counted. **With the later mark: refused, nothing erased. The command keeps the order of §6.2** | SEC-04 | The items are taken from the outside list, **or searched before the last entry is in;** the closure is left out, and R6 stands still; **the hash covers only the orders** | yes | L |
+| N10-100 | **Goals paused in R7 are resumed after R12,** on the real relay and the real workflow: from `accepted`, `planning`, `running`, `awaiting_approval`; one whose newest event was not yet delivered at T | The resume has version n+1, is delivered with a receipt, nothing is put aside; the goal works on, with model calls and tools. Versions 1 to `row_version` without a gap | SEC-08 | **R7 raises the version without an event: the resume is put aside, and the goal stands still** | yes | L |
+| N10-101 | **A goal paused in R7 reaches its deadline while it is paused;** another one had reached it in the gap | `goal.failed` from `paused`, version n+1, its cause is the event n; delivered; the workflow ends | SEC-08 | R7 raises the version: the change finds no cause and fails at each try | yes | L |
+| N10-102 | **A goal that waited for an approval at T;** one that was `paused` or `blocked` with this way back | Way back `running` for each, version and all else as at T; the first two can be resumed, and work on. Nobody can use the old approval | SEC-08 | The way back stays: the resume is refused for ever. The version goes up when only the way back changes | yes | L |
+| N10-103 | **An old command with a version that fits by chance,** each with the old session and with a new one: (a) cancel, (b) pause, (c) resume, for a goal that R7 has paused; (d) the same resume, sent in the gap for a goal that was already `paused` at T, its answer lost; (e) cancel, pause, resume for a goal that R6 has ended; (f) approval of an action from before the restore; **a plan approval, as soon as a stage brings one** (none today, C); (g) a number from the gap that does not fit; (h) a window open since before the restore, with a higher version | **Old session: 401 each time, nothing changes.** New session: (a) `cancelled`, one event, delivered. (b) "No change", no event. (c), (d) resumed, as a person now wants it; what was approved before stays void. (e) "No change"; 409; 409. (f) 409, refused by the state. (g) 409, version. (h) Shows the state of now after the new sign-in | SEC-08 | A command looks only at the version: then a resume wakes an ended goal, and a plan approval works on a paused one; the old session stays good | yes | L |
+| N10-104 | **The trigger on `goals` and everybody else:** the app pauses and resumes a goal with no restore running, and in R11; the app calls the helper function; the look of the helper fails; an erasing function empties the text of a goal, as the clean-up login after R12 and as the migration login in R6; **the restore command loses its tenant before the commit** | Both work, each time. No right. **At the commit without a tenant: refused.** Only the change of the migration login is refused, the app goes on. The text is empty, no row in `restored_goals` | SEC-08 | The look stands before the comparison of `session_user`: every pause fails; **both stand in one condition with `AND`: the same;** `current_user` is asked; the trigger fires for every column: the erasing stops; **"no goal found" counts as right** | yes | L |
+| N10-105 | **The two changes of §6.6,** by direct SQL as the migration login: R6's change in R5, in R7, in R11, without a restore; R7's change in R6, also for a goal on R6's list, and in R8; R7 cancels a goal; R6 pauses one; the kinds exchanged, **`paused` for a change of the way back alone;** change without row; row without change; a row `ended` or the change for a goal that is not on the list, whose order was not carried out, or is for one person only; the version changed too; the epoch row fits | Refused each time, and goal and row are as before. The two right ones work once; a second time refused | SEC-08 | Any open step counts; the kind is not compared; the list is not asked; the deferred look is missing | yes | L |
+| N10-106 | **The catalogue before R10:** the trigger is switched off between R4 and R10; its function is replaced; FORCE row security is ended; the trigger is switched off and on again in between | Found each of the first three times, with its name; no epoch row, no program starts. **The last one is not seen;** the record of the drill says so | SEC-03 | Only the comparison after R4 runs; it looks whether the trigger exists and not at `tgenabled` | yes | L |
+| N10-107 | **Meetings that moved on in the gap:** (a) `requested`, its booking had started at T; (b) `requested`, its booking started in the gap; (c) booked at T, start still to come, moved in the gap; (d) booked, its start lies in the gap; (e) counted at T, cancelled in the gap; (f) a fact that changes nothing; (g) a meeting that the calendar does not know; (h) one whose person is erased between R8 and the work of the monitor; (i) (e) for a suspended tenant, which is active again after R12 | After R7 and R8: no event, versions as at T, the facts are stored, open. In R11, found by the monitor, **although Temporal is empty:** (a) `booked` by S07's look-up. (b) Stays `needs_person`, named to a person, never counted; **N counts it until a person closes it.** (c) New times. (d) Checked from the stored read, counted. (e) Reversal. (f) Only the claim, no event. (g) No fact, nothing open. (h) Not open, nothing of the person. Each event is delivered, nothing is put aside. (i) R11 closes and names it; "not checked since the restore"; later the same look finds it, reversal | SEC-06 | **R7 raises the version of the meeting: its booking is put aside;** R8 writes the reversal itself and is refused; **the monitor looks only for meetings whose start is over without a check: (c) and (e) are never found; the worker reads anew, and the old read stays open for ever; a read without a fact counts as open; the suspended tenant holds up R11** | yes | L |
+| N10-108 | **Closures of meetings:** in R5 one from the list with each reason, one whose person came into being after T, one that is in no entry; in R6 one from the agreed list, one that is not marked there, one with the reason `doubtful`; outside a restore by the migration login; by the approver login as always and without a person; a row with neither | R5: stored with person and restore; stored with the restore alone; refused. R6: stored; refused; refused. Refused. Stored; refused. Refused. **A meeting closed as `doubtful` in the gap is not counted after the restore** | SEC-04 | 0012 lets only the closures of R6 pass: R5 stands still; the list leaves out `doubtful`; the look at the restore stands in one condition with `session_user`: the approver can close nothing | yes | L |
+| N10-109 | **A hold whose reply is gone:** a person presses "Treat as opt-out"; tries to lift it by the route of S08 and by direct SQL as the approver; R11 fetches the reply with the same event ID, and with another one, and the person answers "no"; a hold on a domain | Opt-out stored and settled, no review, no `reply_reviewed`, nothing put aside. Refused twice. Both holds end; only the new one ends. No button; named in R11 | SEC-04 | The button goes the way of S08: refused, or its event is put aside; "no" leaves the restored hold open although the ID is the same | yes | L |
+| N10-110 | **Fetched messages:** (a) a delivered message with the mark "fetched", in header, field and body, during R11; (b) direct SQL as the ingress: the mark without a request, with the request of another provider, of another tenant; (c) a message from more than 300 seconds before T, and one from 200 seconds before T that is not there; (d) the same event ID fetched and then delivered, and the other way round, **each time with other bytes, once with an opt-out in the second;** (e) the mark set by an UPDATE on an existing row; (f) fetching before R11 and after the release of the platform stop; (g) the ingress writes a request; (h) **a normal webhook with no restore anywhere;** (i) control: a reply 3 hours old, in the range; **(j) a message from after the request stands in the list, the fetched copy is looked at first, then its webhook comes; the same with an opt-out in it, and without a webhook until the next request; the provider's clock is 5 seconds ahead; (k) a message that cannot be read, without a time and once without an event ID; a fetched one that is erased later; (l) direct SQL as the ingress: the reference without a time, with a time before and after the bounds; a fetched row without the reference as `received`; (m) the last list holds a new message from before the request, then only one from after it** | (a) `outside_window` as always, no mark. (b) Refused three times. (c) `outside_window`, its opt-out counts; **`received` (if the security reviewer agrees, otherwise `outside_window`).** (d) One item each, **no connector stopped,** the opt-out counts. (e) Refused. (f) Refused twice. (g) Refused. (h) Stored as always. (i) `received`, the question is asked. **(j) No row from the fetching; the opt-out counts before the webhook; then `received`, worked on, one item. (k) `set_aside`, `unreadable`, once, also after a second request; the connectors stop; then `set_aside`, `erased`. (l) Refused each time. (m) R11 stays open and asks again; then it can close** | SEC-04 | Each one alone: a mark without a request is taken; the provider is not compared; no lower bound; the end is the end of the old database: a reply from the dead time is set aside; **the hash is compared: every connector of the customer stands still;** the look asks nothing about R11; **the fetched copy of (j) is stored: its webhook is worth nothing; the text of (j) is not searched; the narrow CHECK: (k) is refused, and R11 never closes; the trigger does not compare the time; R11 closes after the first request;** **it asks for R11 before it asks for the mark, and the ingress lacks the function: (h) is refused** | yes | L; real provider S |
+| N10-111 | **The number that the customer sees:** one meeting known and open, two in the calendar that came into being after T; a person closes the first; the operator ends the row; an incomplete list with 0 found, and with 2; **a meeting `requested` at T whose booking started in the gap; a second restore while the row of the first is open;** another customer beside it; the app reads the new table directly | "3 meetings"; "2"; the sentence is gone; **"The calendar's list was not complete …";** "at least 2"; **counted once; each meeting once, also those of the first period;** only their own number; refused | SEC-06 | N without the second number; **the list is compared by event ID: the booking from the gap counts twice; both rows are added; closures are not asked for;** the row goes down by itself; "complete" is not stored; the function takes a tenant as input | yes | L |
+| N10-112 | **Every line of §20.2 and of S05 §8.7 with the real login and its real rights:** the statement of the last column, with no restore anywhere, and those of a restore in their step | Each one is stored. The triggers in the database are those of §20.2 **and S05 §8.7, the policies that name another table those of §20.3 and S05 §8.7,** no more and no less, each trigger with the rights it runs with | SEC-03 | **Each right of the table taken away, one at a time: this one statement fails and the test turns red;** **where the owner role fires it, its policy taken away (X-55);** a trigger or a login without a line; the test writes as the owner of the tables where a program does; the look at `restore_steps` before the comparison of `session_user`: an opt-out fails | yes | L |
+| **N10-113** | **Each function with the owner's rights (§20.3), called in its real way by its real login, once so that it must say "yes" or do its work, once so that it must say "no" or refuse;** the same with another tenant set and with none | As in the last two columns of §20.3, each time. Where a row must always be there and none is seen: an error, never "no" | SEC-03 | **Each policy of §20.3 taken away, one at a time: the case that must say "yes" turns red;** a function that always says "no"; the error is left out; only the refusal is tested: everything is green although nothing works | yes | L |
 
 **Going back, images, Terraform**
 
@@ -684,7 +897,7 @@ Each: kill at the point, start again, same command. The result must be the same 
 | N10-66 | Load report without date, machine, model, size of the database; a slow server that would hide its waiting time | Not accepted; requests at fixed times show it | SEC-28 | The next request waits for the last | yes | L+S |
 | N10-67 | **A local number is named "baseline", "SLO" or "staging" in a record** | Check of the gate record red | SEC-28 | – (planted line) | yes | L |
 | N10-68 | Each local row of §10.3 | The condition holds during the fault and after it | SEC-29 | The check looks only at the end | no (H6: yes) | L+S |
-| N10-69 | All paths of the lock list at once with two copies of each worker | No deadlock | SEC-29 | One path takes the row before the gate | no | L |
+| N10-69 | All paths of the lock list at once with two copies of each worker. *Two relays run here on purpose: the case looks only for deadlocks, not at the count of SR-160, and the check before a deployment does not apply to a test* | No deadlock | SEC-29 | One path takes the row before the gate | no | L |
 | N10-70 | All workflows ended at random moments, 100 rounds | Same end state as without | SEC-09 | A timer without a time in the database | yes | L |
 
 ## 16. Tests (S10-SEC-…)
@@ -693,17 +906,17 @@ The security reviewer writes the binding list before code. GATE = in every gate 
 
 | ID | Marks | Proves | Cases |
 |---|---|---|---|
-| SEC-01 | GATE MUT EXIT-S | A restored database is noticed | N10-01 to -03 |
-| SEC-02 | MUT EXIT-S | The right backup, whole | N10-04 |
-| SEC-03 | GATE MUT EXIT-S | Rights and passwords after a restore; without a superuser | N10-05, -06, -59 |
-| SEC-04 | GATE MUT EXIT-S | Taken away stays taken away; erased stays erased, and only after agreement | N10-07 to -10, -22, -71 to -73, -79, -84 |
+| SEC-01 | GATE MUT EXIT-S | A restored database is noticed | N10-01 to -03, **-97** |
+| SEC-02 | MUT EXIT-S | The right backup, whole, **and checked before it is opened** | N10-04, -87 to -89 |
+| SEC-03 | GATE MUT EXIT-S | Rights and passwords after a restore; without a superuser | N10-05, -06, -59, -106, **-112, -113** |
+| SEC-04 | GATE MUT EXIT-S | Taken away stays taken away; erased stays erased, and only after agreement | N10-07 to -10, -22, -71 to -73, -79, -84, -94, -95, -98, -99, **-108 to -110** |
 | SEC-05 | MUT EXIT-S | The outside list and the mark | N10-11, -12, -77, -78, -80, -81, -83, -85, -86, K10-12 |
-| **SEC-06** | GATE MUT EXIT-S | **Nothing is sent twice** | N10-13 to -16, -75, -82 |
+| **SEC-06** | GATE MUT EXIT-S | **Nothing is sent twice** | N10-13 to -16, -75, -82, **-107, -111** |
 | SEC-07 | MUT | Good only once | N10-17 |
-| SEC-08 | GATE MUT EXIT-S | Starts stopped, goals paused; a person releases | N10-18, -19, -74, -76 |
+| SEC-08 | GATE MUT EXIT-S | Starts stopped, goals paused; a person releases | N10-18, -19, -74, -76, -96, **-100 to -105** |
 | SEC-09 | GATE MUT KILL EXIT-S | Temporal can be thrown away | N10-20, -70 |
 | SEC-10 | MUT EXIT-S | The old database stays shut out | N10-21 |
-| SEC-11 | KILL EXIT-S | Restore with kills | N10-23, K10-1 to -7, -10 |
+| SEC-11 | KILL EXIT-S | Restore with kills | N10-23, K10-1 to -7, -10, **-14** |
 | **SEC-12** | **EXIT-S** | **Timed restore. Local run: only "rehearsed"** | N10-24 |
 | SEC-13 | GATE MUT EXIT-S | Older release on a newer schema | N10-30 to -32 |
 | SEC-14 | MUT EXIT-S | Events and histories when going back | N10-33, -34 |
@@ -711,14 +924,14 @@ The security reviewer writes the binding list before code. GATE = in every gate 
 | SEC-16 | GATE MUT | Images and list of parts | N10-37, -38 |
 | SEC-17 | GATE MUT | Terraform, checked without an account; nothing reaches an account | N10-39, -41 |
 | SEC-18 | BLOCKED until staging (H6) | Who may deploy, and only what is signed | N10-40, -42 |
-| SEC-19 | GATE MUT | One program, one login (S02-SEC-58, S03-SEC-58) | N10-50, -51 |
+| SEC-19 | GATE MUT | One program, one login (S02-SEC-58, S03-SEC-58) | N10-50, -51, -91, **-92** |
 | SEC-20 | GATE MUT | Profiles | N10-52 |
 | SEC-21 | MUT +S | Entrance, limiter (S01-SEC-80, S02-SEC-59) | N10-53, -54 |
 | SEC-22 | MUT KILL +S | Changing secrets | N10-55, K10-9 |
 | SEC-23 | MUT +S | Temporal with sign-in (S03-SEC-59, -62) | N10-56, -57 |
 | SEC-24 | MUT +S | Emergency access | N10-58 |
 | SEC-25 | GATE MUT +S | Nothing personal in what is sent; ADR-010 gaps 1 to 11 | N10-60 to -62 |
-| SEC-26 | MUT +S; N10-65 EXIT-S | Alarms; the backup can really be restored | N10-63, -65 |
+| SEC-26 | MUT +S; N10-65 EXIT-S | Alarms; the backup can really be restored, also from an empty machine | N10-63, -65, -89, -90, **-93** |
 | SEC-27 | MUT KILL +S | The monitor is watched (S03-SEC-61) | N10-64, K10-11 |
 | **SEC-28** | **EXIT-S** | **Baseline with an agreed load. Local run: only "local measurement"** | N10-66, -67 |
 | SEC-29 | KILL +S | Chaos and all locks at once | N10-68, -69 |
@@ -742,7 +955,7 @@ The security reviewer writes the binding list before code. GATE = in every gate 
 | Data | Class | Where | Period |
 |---|---|---|---|
 | Backups | Everything that the database holds, all tenants | S10a: volume of the test. S10b: second account | Test: ends with the run. Staging 7 days. Real data: Q-324 |
-| Outside list | IDs, hashes of addresses: personal | Outside the database; the bytes of one file also in `journal_files`, until it is written | Longer than the oldest backup; Q-325 |
+| Outside list | IDs, hashes of addresses: personal. **For one erased person also in which goal** | Outside the database; the bytes of one file also in `journal_files`, until it is written | Longer than the oldest backup; Q-325 |
 | `recovered_touches` | Hash of an address | Database; class `proof` in the erasure catalogue | As suppression (Q-298) |
 | Names of people who agreed or decided in a restore | Name, reason | `restore_steps`, `database_epochs`, record of the restore outside | Open |
 | Logs, traces | IDs of people, unless replaced (Q-131) | S10a: file. S10b: Q-330 | The map proposes 30 to 90 days; not decided |
@@ -760,9 +973,9 @@ One owner per file. No code before the S09 gate is signed, which itself needs th
 | G0 | Rulings, IDs, ADRs "restore" and "going back", section in ADR-003, data map, runbook texts | **B1**, answers to Q-317 to Q-330, Q-333, Q-340, Q-342, Q-343 | `docs/decisions/S10-*`, `docs/architecture/{ADR_QUESTIONS,S10_*,adr-0NN-*}`, `docs/security/PRIVACY_DATA_MAP_S10.md` | S09 gate |
 | G1 | Images, list of parts, scans, comparison of two builds | Registry, signature: B2, B8 | `infra/images/**`, `tests/ci/check_images.py`, rows `sbom` in `Makefile` | – |
 | G2 | Terraform with rules and stand-ins, never applied | Plan and apply: B1 to B5, B8 | `infra/terraform/**`, `tests/ci/check_terraform.py` | – |
-| G3 | Epoch, check at each connection, outside list, migration 0012 (`database_epochs`, `journal_files`, `journal_entries`, `journal_head`, `tenant_status_changes`, `recovered_touches`, `restored_goals`, `restore_steps`, `schema_compat`), signing, second place, more rights for the auditor role, reading of `journal_head` for app, agent and sender | Storage that nobody can overwrite: B2. **Owner's review of the rights before the merge** | `packages/persistence/**`, the `revenueos-audit` command (S9, path as there), `infra/local/s10-operator.sh` | G0 |
+| G3 | Epoch, check at each connection, outside list, migration 0012 (`database_epochs`, `journal_files`, `journal_entries`, `journal_head`, `tenant_status_changes`, `recovered_touches`, `restored_goals`, **`provider_fetches`, `restore_unknown_meetings`,** `restore_steps`, `schema_compat`), signing, second place, more rights for the auditor role, reading of `journal_head` for app, agent and sender; **the cause `restored`, the triggers for it and the changed erasing functions (E23); the triggers on `goals` and `restored_goals` with their helper, and their lines in the comparison of the catalogue (E24, §6.6); test helpers that change the state of a goal with the migration login; `meeting_closures` with the restore and its trigger (X-38); the columns and the trigger for fetched messages; the function for the number of open meetings; the policies of §20.3; the tests of §20.2 and §20.3** | Storage that nobody can overwrite: B2. **Owner's review of the rights before the merge** | `packages/persistence/**`, the `revenueos-audit` command (S9, path as there), `infra/local/s10-operator.sh` | G0 |
 | G4 | Backup and recovery to T on throwaway stacks, checks R3, R4, run without a superuser | Managed database: B2, B4 | `infra/restore/**`, `tests/fixtures/restore/**` | G3 |
-| G5 | Steps R5 to R12, comparison with the fakes, change of D1 (mark, `recovered_touches`), the mark in `lock_goal_for_effect` with a wait of 60 seconds, end of approvals, pause of goals, ending of a tenant row | Real provider lists: B16 | `infra/restore/reconcile/**`; trigger of S07 with its author | G3, S07, S08 |
+| G5 | Steps R5 to R12, **the program that fetches in R11 (X-43),** comparison with the fakes, change of D1 (mark, `recovered_touches`), the mark in `lock_goal_for_effect` with a wait of 60 seconds, end of approvals, pause and end of goals **with the second function in `goal_writes.py` and its check in the build,** ending of a tenant row | Real provider lists: B16 | `infra/restore/reconcile/**`; trigger of S07 with its author | G3, S07, S08 |
 | G6 | `schema_compat`, looser list of numbers in the API, comparison with declared rights, switch for new events, drill | The same with the deployment service: B2, B8 | `role_catalog.py` in `packages/persistence`, `store.py` in `apps/api` (one constant), `tests/failure_injection/test_s10_rollback.py` | G0 |
 | G7 | Split relay, role of the worker, entrance, limiter, profile `staging` still refused | TLS name, web firewall: B2, B5. **Owner's review of the rights** | `relay.py`, `dispatcher.py` in `apps/workers`; `infra/edge/**`; a new file for the limiter in `apps/api` | G3 |
 | G8 | Changing all secrets on throwaway stacks, emergency access with an invented second person | Secret service: B2. **A real second person: B9** | `infra/secrets/**` | G7 |
@@ -790,30 +1003,144 @@ One owner per file. No code before the S09 gate is signed, which itself needs th
 
 ### 20.1 Seams: what other stages must change
 
-**Agreed between the authors, decided by nobody else.** E1 to E4 and E16 to E18 stand in S07 §14.1 (v0.2.5, with the words of S10 v0.2; what is **new** below comes with S07's next version), E4 to E11 in S08 v0.2.4 and S09 v0.4.1. E12 to E15 are still proposals. **S10 builds all of it, with migration 0012.**
+**Agreed between the authors, decided by nobody else.** E1 to E4 and E16 to E18 stand in S07 §14.1 (since v0.2.6 with the words of S10 v0.3), E4 to E11 and E19 in S08 v0.11 and S09 v0.13, **E23 and E24 in S09 v0.13;** the new words of E3 go to the author of S07. E12 to E15 are still proposals. **S10 builds all of it, with migration 0012.**
 
 | No. | What | Where | Who changes it |
 |---|---|---|---|
 | E1 | Rule D1.9 (nobody is written to twice within 30 days) also reads `recovered_touches` (§6.3), **for every purpose, also the exceptions of S08, and also a row for the whole tenant;** it counts for the limits. **New: the row for a tenant is a wait, `closed_for_sends`, and does not end the action; only this row can be ended.** The sender's login may read it | S07 §4.3 D1.9, §4 rights; the change itself comes with migration 0012 | Author of S07 the text; S10 G5 the migration |
 | E2 | Actions that were `proposed`, `awaiting_approval` or `authorized` become `requires_human`, reason `restored`; an approval ends with it. **"Again" is refused for every action older than the newest epoch of the kind `restored`** (§6.3) | S07 §7.1 states, §7.4, contract | Author of S07 |
-| E3 | The restore command may write a stop with the reason `restored` into `platform_stop_events` and `stop_events`. `source_ref` = epoch and number of the first entry (§6.2). While the restore has an open step, no platform stop is released, and no tenant stop with this reason | S07 §4.1, §8 | Author of S07 |
+| E3 | The restore command may write a stop with the reason `restored` into `platform_stop_events` and `stop_events`. `source_ref` = epoch and number of the first entry (§6.2). While the restore has an open step, no platform stop is released. **New: a tenant stop with this reason only when the restore is over (§6.2); the trigger does not read `restore_steps`** | S07 §4.1, §8 | Author of S07 |
 | E4 | A look-up of everything sent in a period, not only by `operation_key`: `list_sent(from, to)` in the adapter and the fake | S07 §10, `EmailPort` | Author of S07; S08 the same for the calendar |
-| E5 | Fetching what came in during a period (Q-287) is also used by the restore; the fake can do it | S08 §1, Q-287 | Me |
+| E5 | Fetching what came in during a period (Q-287) is also used by the restore, **in R11, with the login of the ingress, by the way of a webhook, with the first event, without the window of 300 seconds, only for what refers to our own recorded request in R11; the list is complete or says "cannot"** (X-35)**; what is newer than the request is searched and not stored; each entry has the provider's own time (X-49)**; the fake can do it | S08 §1, Q-287 | Me |
 | E6 | The auditor role reads the columns for the outside list | S09 §4.2 | Me; owner's review of the rights |
 | E7 | The chain goes on behind the last *outside* number, with an entry for the lost ones; `verify` knows this entry | S09 §9.3, §9.6 | Me |
 | E8 | "End all sessions of all tenants" and "new secret file" as one operator command | S09 §4.3, §5.2 | Me |
 | E9 | A restored end of the last supervisor is refused by I2: it goes to a person; Q-317 | S09 §4.1 I2, §5.2 | Me |
-| E10 | The erasure command takes an order from the outside list whose row in the database is gone | S09 §9.2, I3 | Me |
+| E10 | The erasure command takes an order from the outside list whose row in the database is gone, **by the rule of E23** | S09 §9.2, I3 | Me |
+| **E23** | **Who may erase again after a restore, and when** (§6.2): the shortcut only for the migration login in R5 or R6 before the new epoch row; an order that is left over only with every normal check, the approval among them; the caller by `session_user`. **New: for a whole goal the shortcut also leaves out "no model call open" (X-28); the hash covers the meetings to be closed (X-26)** | S09 §4.2, §9.2; the functions are changed with 0012 | Me; **owner's decision with 0012** that the migration login runs R6 |
+| **E24** | **R6 ends a goal that had been erased, and R7 pauses goals: without an event and without a new version** (§6.2, §6.3, §6.6). *Contract:* nothing new; no event, no reason, no second system writer, no exception in the policy for events. `STATE_MACHINES.md` names the two changes and points to `restored_goals`. *Code:* the second function in `goal_writes.py`. *S06:* the reason of a goal comes from `restored_goals`, if its version fits (X-33). *S09:* one more act in the closed list of `governance_log`; a class for each column of `restored_goals`. *Tests:* one exception in "state = last event", none in "versions without a gap" | `goal_writes.py`; S06 (A1); S09 §9.1, §9.2; `STATE_MACHINES.md` | S10 G3, G5; the authors the pointers, with their next versions. **For S06, its words (X-33, X-36):** "A1 and A2: if `restored_goals` has a row of the kind `ended` or `paused` for the goal with the goal's present `row_version`, `reason` comes from this row and not from the event: `restored` is shown as 'Paused by a restore', `erased_before_restore` as 'Ended: erased before the restore'. If the version differs, the row does not count; a row `way_back` never does. A window that was open before the restore is emptied when its session ends; one test shows it." **Exception to S03's OD-5** ("a person decides about pause, resume and cancel; the system never cancels a goal"): a decision of the orchestrator, **open to the owner's objection at the gate, not settled** |
+| **E25** | **Two rules for every stage.** (1) A command that changes a goal checks the state as well as the version. (2) What shows the state of a goal reads `goals.status`, and `restored_goals` for the reason, never the last event | Every stage that brings a command or a screen; a plan approval above all | Its author; the tests of S10 G5 look for it |
 | E11 | All new tables of 0012 get a class in the erasure catalogue, and **every table of every stage the column "in the outside list or not"** (§5.2) | S09 §9.2 | S10 G3 |
 | E12 | The public name for the check of `Origin` is a fixed value of the release; still no setting for another host | S06, `revenueos-web` | Me |
 | E13 | Three constants in each migration (§7.3) | S05 §8, work package B3 | Author of S05, if agreed |
 | E14 | `lock-rights` runs again after each restore | Nothing in S04; only the runbook of S10 | S10 G4 |
-| E15 | Warning and end date for copies; **the restore command itself, which deletes first and checks later (J-12)** | `S04_LOCAL_UPGRADE.md`, "Going back"; text of the warning in `RUNBOOK_S04_GOING_BACK_WARNING.md` | **the author of SR-153, now.** S10 changes nothing there. The sentence "the restore command itself stays as it is" in my text is out of date |
+| E15 | Warning and end date for copies; **the restore command itself, which deletes first and checks later (J-12)** | `S04_LOCAL_UPGRADE.md`, "Going back"; text of the warning in `RUNBOOK_S04_GOING_BACK_WARNING.md` | **the builder, now.** S10 changes nothing there. The sentence "the restore command itself stays as it is" in my text is out of date |
 | E16 | D1 waits without a fresh `journal_head`; what it never holds up (§5.1) | S07 §4.3 D1, §6 rule 11; `lock_goal_for_effect` of S04 | Author of S07 the text; S10 G5 the code |
-| E20 | **New: every refusal means no; `stop_engaged` and `journal_stale`; what a deadline passes over** (§5.1). Must be in before S07's stops are built | `Gateway`, `_effect`, `NotAllowedReason` of S04; S07 §6 rule 11, §8 | **the author of SR-153 the code, at the start of S05;** author of S07 the text |
+| E20 | **New: every refusal means no; `stop_engaged` and `journal_stale`; what a deadline passes over** (§5.1). Must be in before S07's stops are built | `Gateway`, `_effect`, `NotAllowedReason` of S04; S07 §6 rule 11, §8 | **the builder the code, at the start of S05 (SR-156);** author of S07 the text |
+| **E21** | **New: the note and the check before opening (§5.3, SR-158) in the local restore too, before any real data** | S04's scripts that make and put back `before-*.dump` | the builder; not now, accepted for invented data |
+| E22 | **New: the relay's count from the database, before a second relay runs** (§11.2, SR-160) | `relay.py`, `queue.py`, a migration, a right for the relay | Later, whoever brings the second relay; **the owner for the right** |
 | E17 | App, agent, sender and monitor may read `journal_head` | Rights of S04 and S07 | Owner's review; S10 G3 |
-| E18 | The migration login writes rows of the restore only while `restore_steps` has an open step (§6.2). **New, two exceptions:** ending the row of a tenant, and rows with the source `provider` in `recovered_touches` (§6.3) | Triggers of S07, S08, S09 | Their authors the text; S10 G5 the code |
-| E19 | `list_booked(from, to)`; `needs_person` for meetings asked for; reading open and counted meetings anew | S08 §1, §8.3, §8.4 | Me |
+| E18 | The migration login writes rows of the restore only while `restore_steps` has an open step (§6.2). **New, two exceptions:** ending the row of a tenant, and rows with the source `provider` in `recovered_touches` (§6.3). **A third: ending the row of a customer in `restore_unknown_meetings`. Every trigger that asks for this and that a program fires too looks at `session_user` first (§20.2). S07 has the sentence since its v0.2.12** | Triggers of S07, S08, S09 | Their authors the text; S10 G5 the code |
+| E19 | `list_booked(from, to)`; `needs_person` for meetings asked for; reading open and counted meetings anew. **In S08 v0.10:** no event and no new version for `needs_person` (X-30); the open fact, one more row for the monitor and its right (X-34); two kinds of closure (X-38); the way for a hold without its reply (X-39) | S08 §1, §5.1, §5.2, §6.4, §8.3, §8.4 | Me; **the owner for the right of the monitor, with Q-266** |
+
+### 20.2 Every trigger of S07 to S10, for each login that fires it
+
+*Why:* a trigger normally runs with the rights of the login that writes. If that login may not read what the trigger asks, **the normal act fails,** not only the wrong one. This trap has come up four times (release of a tenant stop, X-24, X-37, X-40). So I went through all triggers of the drafts from S05 on, **by reading; nothing was run:** S07 v0.2.12 with its decisions, S08, S09 and this design. **The triggers, policies and functions of S05, and the policies of S04, stand in S05 itself: v0.4.12, §8.7 (reviewed, `REVIEW_S10.md` §22). So there is one list for each stage and not two;** the same form, the same rule. The code of S04 has none (C).
+
+*How to read it.* "Login" = the function runs with the rights of the login that writes. "Owner" = with the rights of the owner of the tables, as the functions of S05 §8.6: fixed `search_path`, nobody gets the right to run it, it stands in the list of functions with its hash, it knows its caller by `session_user` and sees only the tenant that is set. r = reads, l = locks, c = calls. Foreign keys need no right of the login. The last column is one statement that must **pass**: one that is refused proves nothing, because a missing right refuses too.
+
+| Trigger | Fired by | r, l, c | As | Right | Must pass |
+|---|---|---|---|---|---|
+| **S07 row in `goal_locks`** | **app** | Writes `goal_locks` | **Owner** (S07 v0.2.12, X-47) | Yes | A new goal |
+| S07 row in `connector_locks` | Operator, seed | Writes `connector_locks` | Owner, as above | Yes | A new connector |
+| S07 D1 | sender | r goal, tenant, tables of S07, `outbox_events.quarantined_at`, stops; from S09 roles and ends; from S10 `journal_head`, `recovered_touches`; l `goal_locks` | Login | Yes (S07 decisions 4.1 to 4.3a; S09 §4.2) | One send |
+| **S07 D1.9 with the exception of S08** | **sender** | r which goal and contact the reply belongs to | Login | **No: X-48,** now named | An offer after a reply; only with the owner's sentence |
+| S07 D2 | approver | r goal, action, holds, suppressions, confirmation; l action, gates | Login | Yes | An approval |
+| **the same from S09 on (I1)** | **approver** | r roles and ends | Login | **No: X-46,** now named | The same |
+| S07 D3 | app | r `contacts` | Login | Yes | A draft |
+| S07 D4 | app; approver; sender | r `action_steps`, the proofs | Login | Yes, each | One step each |
+| S07 D4 | inbound | The same | Login | Yes (S08 §5.2) | `blocked` after a reply |
+| S07 D5 opt-out | approver; ingress | Only `session_user` | Login | Yes. **From 0012 on: mine 1** | One opt-out each |
+| S07 D5 hold | ingress | The same | Login | The same | A reply |
+| S07 D5 end of a permission | import | The same | Login | The same | One end |
+| S07 D5 withdrawal | approver | The same | Login | The same | One withdrawal |
+| S07 D5 stop pressed | approver; ingress; operator | The same | Login | The same | One stop each |
+| S07 D5 `stop_releases` and release | approver | r confirmation, stops, tenant; reason `restored`: `database_epochs`, `platform_stop_events` | Login | Yes | A release; one with `restored` after R12 |
+| S07 D5 platform stop | Operator | r its own table; from 0012 `restore_steps` | Login | Yes, owner of the tables. *The row rules bind the owner too, so it needs a policy that shows it these rows* (U) | Press and release |
+| S07 D6 | app | r every act, S09's ends; l lock tables | Login | Yes | One settlement of each kind |
+| **S08 `no` and `next`** | **approver** | r `webhook_inbox.processed_at`, earlier answers. **Not whether an earlier `next` ended without effect: the app checks that (S08 §5.1)** | Login | **No: X-45,** now named | "No", then `offer_times`; **a second `next`** |
+| **S08 closure of a meeting** | **approver** | l `meetings`; r `counted_meetings`; from S09b the order and its approval | **Owner,** new | **No: X-45.** Now without any right for the login | "Not counted"; one with `erasure` |
+| **S08 count of a meeting** | **inbound** | l `meetings`; r `meeting_closures` | Login | Lock yes. **Reading no: X-45,** now named | One count |
+| **S08 claim for a read fact** | **inbound** | r `meeting_check_claims` | Login | **No: X-40,** now named | One check |
+| the same | Restore (R8) | r `restore_steps` | Login | Yes | One fact in R8 |
+| S09 `contact_erased` | app | r `contacts` | Login | Yes | A draft |
+| **S09 I1,** each act of its §6.1 | **approver** | r confirmation, session, roles and ends | Login | First two yes. **Roles and ends no: X-46,** now named | One of each act |
+| S09 I1, resume | app | The same | Login | Yes | One resume |
+| **S09 "resume" needs its row** | **app** | r `goal_resumes` | Login | **Only INSERT was named: mine 2,** now named | The same |
+| **S09 I2** | **approver** | l `role_end_locks`; r users, roles, ends, state of the connection | Login | Lock and users yes. **The rest no: X-46,** now named | One supervisor of two ends |
+| S09 I2, first supervisor | Operator | The same | Login | Yes | The operator command |
+| **S09 `effective_from`** | **approver** | r `retention_rules` | Login | **No: X-46,** now named | A second rule |
+| **S09 I3, `retention`** | **app** | r `retention_rules`, goal | Login | **Rules no: X-46,** now named | An order by period |
+| **S09 I3, `request`** | **approver** | r `privacy_decisions`, `user_ends` | Login | **No: X-46,** now named | An order after a decision |
+| **S09 `waits_from`** | **approver** | r `meetings`, `calendar_facts` (highest number), `meeting_offer_slots` | **Owner,** new (X-51) | **`meetings` has no start: X-51.** Now without any right for the login | An order that waits: for a booked meeting that was moved, for one only asked for |
+| the same | app | The same | Owner | Yes | The same by period |
+| **S09 `created_at` of a confirmation** (X-53) | **identity** | Nothing: it only sets the clock | Login | Yes | One step-up |
+| **S09 row in `role_end_locks`, from S09b in `seal_locks`** (X-53) | Operator, seed | Writes these tables | Owner, as S05's `tenant_locks` | Yes | A new tenant, then the end of a role |
+| S10 `goals`, columns of the state | app | Only `session_user` | Login | Yes, by the form of §6.6 | Pause, resume |
+| the same | Restore | c helper; r `restore_steps`, epochs, `restored_goals` | Login | Yes, only this login may call it | R6, R7 |
+| **The kinds of rows of a restore, one line each (X-53):** opt-out, suppression | Restore, R5 | r `restore_steps` | Login | See below the table | One from the list |
+| hold, with provider and event ID | Restore, R5 | r `restore_steps` | Login | The same | One from the list |
+| end of a permission | Restore, R5 | r `restore_steps` | Login | The same | One from the list |
+| stop of a tenant or connector, `restored` | Restore, R5 | r `restore_steps` | Login | The same | One of each |
+| end of a role or a person (I1, I2) | Restore, R5 | r `restore_steps`, roles, ends, state of the connection; l `role_end_locks`; **no confirmation** | Login | The same | One of two supervisors |
+| order `restored` with its items and its stored start (I3, `waits_from`) | Restore, R5 | r `restore_steps`; **the start comes from the list, nothing of S08 is read** | Login; `waits_from`: owner | The same | One of each scope, one that waits |
+| closure from the list | Restore, R5 | l `meetings`; r `counted_meetings`, `restore_steps`, `journal_entries` | Owner | The same | One of each reason |
+| closure, new | Restore, R6 | The same; r orders, items, the row `agreed` | Owner | The same | One marked meeting |
+| `restored_goals`, and its second look at the commit | Restore, R6 and R7 | r `restore_steps`, epochs, `goals`; for `ended` orders, items, the row `agreed` | Login | The same | One of each kind |
+| withdrawal of an approval | Restore, R7 | r `restore_steps` | Login | The same | One |
+| action to `requires_human` (D4) | Restore, R7 | r `restore_steps`, `action_steps` | Login | The same | One from each open state |
+| `recovered_touches` | Restore, R7 and R8; later the late list and the end of a tenant's row | r `restore_steps`; not for the two exceptions of E18 | Login | The same | One of each source; one end |
+| `restore_unknown_meetings` | Restore, R8; later its end | r `restore_steps`; not for the end | Login | The same | One row; its end |
+| `provider_fetches` | Restore, R11 | r `restore_steps`, epochs; sets the time | Login | The same | One request |
+| `restore_steps` | Restore | r its own table | Login | The same | Open a step, `agreed`, the next step |
+| S10 reference to our request in `webhook_inbox` | ingress, webhook | Nothing: it ends at "no reference" | Login | Yes | **A normal webhook** |
+| the same | ingress, fetching | c one function: open for this request, provider **and time,** yes or no; it reads requests, epochs, platform stop | Login; the function: owner | Yes, named in S08 §5.2; **its policies: §20.3** | A message in R11 |
+| S10 `tenant_status_changes` | Operator | Nothing else | Login | Yes | A suspension |
+| S10 clock in `journal_head` | auditor | Nothing else | Login | Yes | One round |
+
+**For the rows of a restore the login is the owner of the tables. It has every right, and still sees nothing without a policy** (FORCE row security). So the command sets the tenant for each transaction, and the tables without a tenant need the policies of §20.3. N10-112 stores one row of *each* line, not one for all.
+
+**Compared with the reviewer's own list** (`REVIEW_S10.md` §20): the two agree on what fits, and on X-45, X-46 and X-47. X-48 was not in mine. Two points are only in mine:
+
+1. **What 0012 adds to triggers that programs fire too** (opt-outs, holds, ends, withdrawals, stops, states of actions, closures, ends of roles): `session_user` first, in a statement of its own or as a `WHEN`; only for the migration login the look at `restore_steps`. **Otherwise every opt-out would fail from 0012 on.** Until now §6.6 said it only for goals, and §6.2 for closures.
+2. The app login had only INSERT on `goal_resumes`.
+
+**The rule for every later stage:** who writes a trigger adds one line here for each login that fires it. New rights to read are named columns only and stand in the owner's list (Q-266, Q-293, Q-332). N10-112 holds the table against the database. **The same for a policy that names another table and for a function with the owner's rights: a line in §20.3, the function with a case for "yes" and one for "no".**
+
+### 20.3 Policies that read another table, and functions with the owner's rights (X-53)
+
+*Why:* a missing right gives an error, and somebody notices. **A missing policy gives no row and no error.** A function that asks such a table then says "no" for ever, and every test that expects a refusal is green. That is the worst form of this trap. By reading only, nothing was run.
+
+**1. Policies that name another table.** **The rule, in the corrected wording** (X-54, `REVIEW_S10.md` §22; the older one in its §16.4 said too much): *a policy names no **other** table, and no column of one, that a login may not read, if this login has any right on the policy's own table.* The columns of its own row need no right. A policy that reads its own table again in a sub-select does need it; there is none, and one that comes gets a line of its own here.
+
+| Policy on | Login | Names | Right | Must pass |
+|---|---|---|---|---|
+| Those of S04 and S05 | | | | **S05 §8.7, lines 4 to 7** |
+| S09 `sessions`, the second way (H-03) | identity | `sign_in_attempts`: only the row that the cookie names | Yes, and it needs the policy there that shows this row to this login | The callback of a step-up |
+
+The policies for events (S07, S08), the lookups by one value (connector, code, cookie), those of `sign_in_attempts` for the clean-up, and those of the monitor name no other table.
+
+**2. Tables without a tenant.** The usual tenant policy does not exist there. So each has a policy `FOR SELECT` that names every login that may read it, **and the owner role** (*proposal,* U): `restore_steps` (owner only), `database_epochs`, `platform_stop_events`, `journal_head`, `journal_files`, `journal_entries`. The migration login needs it for the triggers of a restore, the owner's functions for their look. **It also has one for `INSERT` that names the login that writes there:** the owner role for the first three; without it neither a stop nor a step of a restore could be stored (X-56), and for `platform_stop_events` the word for writing is still missing in S07 §4.3 (its author). The policy for reading shows all rows: they name no person's data except who acted. No program login is a member of the owner role (S09 §4.2).
+
+**3. Functions with the owner's rights.** "Tenant policy" = the usual one, for the tenant that is set; it covers the owner role.
+
+| Function | What lets it see its rows | Must say yes, or do it | Must say no, or refuse |
+|---|---|---|---|
+| The three of S05 | S05 §8.6 and §8.7, lines 1 to 3 | There (N5-90) | There (N5-76, N5-79, N5-90) |
+| S07 row in `goal_locks`, `connector_locks` | Tenant policy | A new goal, a new connector | No tenant set: refused |
+| S08 `purge_webhook_data` | Tenant policy; it sets the tenant itself | One due body: 1 | Nothing due: 0; unknown tenant: an error |
+| S08 closure of a meeting | Tenant policy; in a restore also no. 2 | "Not counted" for an open one | A counted one: refused, **because it sees the count** |
+| S09 row in `role_end_locks`, `seal_locks` | Tenant policy | A new tenant has both | No tenant set: refused |
+| S09 `waits_from` | Tenant policy | The start of the newest fact; the start of the slot | A meeting without either, or of another tenant: refused, never an empty start |
+| S09 `purge_goal`, `purge_contact_in_goal`, `purge_contacts`, `purge_user_name` | Tenant policy; they set the tenant themselves. From 0012 on also no. 2 | One approved order each, and its number | An order that is not approved; content that is not named: `order_incomplete`, **because it sees it** |
+| S09 `purge_attempts()` | Three policies of its own (S09 §4.2) | Two old attempts of two tenants: 2 | Only new ones: 0 |
+| **S10 "is fetching open?"** | `provider_fetches`: tenant policy. `database_epochs`, `platform_stop_events`: no. 2 | In R11, own request, right provider, time in the bounds: yes | After R12; another provider or tenant; time outside: no |
+| **S10 number of open meetings** | Tenant policy; `database_epochs`: no. 2 | One known, two unknown: 3 | No restore ever: 0 and no sentence; another tenant's meetings: not in it |
+
+- **Where a row must always be there, "none seen" is an error, not a "no"** (*mine*): a row in `database_epochs` and in `platform_stop_events` for the two functions of S10, because no program starts without the first and the migration of S07 writes one of the second. So a lost policy is noticed at the first call and not after weeks.
+- The helper of the trigger on `goals` (§6.6) runs with the rights of the migration login. It needs no. 2 in the same way; its "yes" is R6 and R7 in N10-104 and N10-105.
+- **A planted fault must be able to show itself** (X-55). Where the owner role itself fires the trigger (`connector_locks`, `role_end_locks`, `seal_locks`, every row of a restore), leaving out the owner's rights changes nothing: the statement passes. There the *policy* is taken away, and the rights with which a function runs are read from the catalogue.
+- S05 and S07 test their functions when they build them (N5-90, N7-118), S08 and S09 too (N8-76, N8-88, N9-97, N9-98, N9-115). N10-113 runs all of them once more, because 0012 changes some and adds the tables without a tenant.
 
 ## 21. Remaining risks
 
@@ -828,15 +1155,22 @@ One owner per file. No code before the S09 gate is signed, which itself needs th
 | Managed database lets `lock-rights` pass with a warning, and its main login can become any login of ours | First hour of the account; comparison after each step | May overturn the choice of the service (Q-328) |
 | One person holds account, restore, release and phone | B9 | Until then every "second person" is a text |
 | Whoever controls the account controls everything, also the second one, if both have the same owner | Hardware key, alarm at sign-in | Open |
+| The database was already bad when the copy was made | The note cannot show it. R3 compares rows and markers; the outside list | Open; no check of ours finds everything |
+| The place kept apart is lost, and all notes with it | `backup_old` calls; a new copy with a new note at once | Until then there is no usable backup |
 | The first real restore happens under stress | Commands instead of memory; monthly drill | Open |
 | Outside list as a new collection of personal data | Hashes and IDs only | Q-325 |
 | Migration 0012 touches triggers of S07 and the chain of S09 | Table §20.1, agreed with their authors before code | The text is agreed; nothing is tried |
 | A customer whose only supervisor has left stays stopped | Q-317, for the owner | Open until decided |
+| The migration login owns the tables: a person who has it can switch the trigger on `goals` off and on again between the two comparisons | Two comparisons; no program has this login; B9 | Not seen (§6.6). A login only for the restore would close it |
+| The last event of a restored goal names an old state | `goals.status` and `restored_goals` are read; E25 | A later stage that shows the last event would be wrong |
+| A meeting that was counted in the gap and belonged to somebody erased can never be counted | R6 shows it, a person agrees | Perhaps a number that a customer pays for |
+| **A meeting whose booking started in the gap can never be counted,** although it takes place: its start is gone, and with it the proof | R8 finds it and shows it to a person | The customer sees too low a number. The safe side |
+| A hold whose reply is gone can only become an opt-out; a hold on a domain stays | Fetching in R11 brings most replies back | One person or a whole company is not written to any more. Named to the owner |
 
 ## 22. Not checked
 
 - **Tried by the reviewer, on plain PostgreSQL 17.12** (`s10/revprobe/`): the three facts after five ways back; that the last file is unknown in all five; the mark, as one table and one trigger; the entry that lies across T; the numbers that start again; the operator steps without a superuser; N on a newer schema. For v0.2: announcing before writing, with kills and copies; two journal programs with and without a lock; the exact bytes in the announcement; what the present gateway makes of a new reason.
-- **Tried by nobody:** a power cut; the mark written on the connection that holds the lock; the new beginning after "lost for good"; ending the row of a tenant; signatures and second place; applying the whole list by ID with the migration login and its triggers; the states of §6.3; pausing goals; the journal's 15 seconds; `journal_head` under load; the list of new rights from the release file; Temporal thrown away with the drafts S07 and S08; the entrance in the same task.
+- **Tried by nobody:** a power cut; the mark written on the connection that holds the lock; the new beginning after "lost for good"; ending the row of a tenant; signatures and second place; applying the whole list by ID with the migration login and its triggers; **everything of E23 and E24: the steps, the agreement by hash, the left-over orders, "the restore is over", the triggers on `goals` and `restored_goals`, the second comparison; that the monitor settles the money of an emptied goal; open facts and the worker that finishes them; the fetching by the ingress; both kinds of closure; that a goal paused by R7 works on. The places in the code were read, by me and by the design reviewer, not run;** the states of §6.3; pausing goals; the journal's 15 seconds; `journal_head` under load; the list of new rights from the release file; Temporal thrown away with the drafts S07 and S08; the entrance in the same task.
 - The numbers N10-24, N10-35, N10-66 need a machine of their own; this shared computer has no room for them now.
 - **S05 to S09 are drafts.** Table names and columns of theirs can still change. I read S05 only where the others name it.
 - **Not reachable from here** (the network of this session does not allow the hosts): `docs.aws.amazon.com`, `www.postgresql.org`, `docs.temporal.io`. What rests on them is marked (search) or (unchecked):
@@ -864,7 +1198,7 @@ One owner per file. No code before the S09 gate is signed, which itself needs th
 | **J-09** the check during a recovery | Accepted, both parts | §5.1, N10-01 |
 | **J-10** who applies the list | Accepted: migration login, only with an open step; table. Its other work needs no restore (author of S07) | §6.2, N10-74 |
 | **J-11** a warning instead of a refusal | Accepted | §5.4, N10-59, Q-328 |
-| **J-12** today's restore command | Not here: the author of SR-153 | E15 |
+| **J-12** today's restore command | Not here: the builder | E15 |
 | **J-13** going back | Accepted: list from the release file; own number unless a test run is named; all programs look at the number | §7.1 to §7.3, §7.5, N10-31, -32 |
 | **J-14** rehearsed or proven | Accepted: mark +S, `rehearse-s10a`, `S10A_REHEARSAL.md`, other words | §10.1, §16, §17, G13 |
 | **J-15** decided without saying so | Accepted: Q-342 and Q-343 are new; Q-333, Q-336 and Q-340 go to the owner; Q-316 belongs to S07 | Decisions, §2, §5.3, §9, §12.3 |
@@ -887,3 +1221,141 @@ One owner per file. No code before the S09 gate is signed, which itself needs th
 | **P-11** the tenant row ends actions | Accepted: a wait, `closed_for_sends`, shown at the draft | §6.3, E1 |
 | **P-12** power loss | Accepted: `fsync` of file and folder, then `written` | §5.1, K10-12 |
 | `ended_at` (S07 v0.2.5) | Only for the row of a tenant, as a CHECK | §6.3, N10-82 |
+
+## Appendix C: what changed from v0.3 to v0.4
+
+| Source | Change | Where |
+|---|---|---|
+| **SR-158** (security reviewer, low) | S10 did not say it: R1 checked only the signatures of the outside list, and R3 looked at checksums after loading. Now a note for each copy, kept apart, and step R1a. Not only for dumps: a cluster copy and its write-ahead files too | §5.3, §6.1, N10-04, -87, -88 |
+| Orchestrator | The note ends with its copy; a lost note makes the copy useless; the drill with an empty machine | §5.3, §13, K10-13, N10-89 |
+| Orchestrator | Who holds the signing key: the owner's question, before real data | §3 B9, Q-323 |
+| **V-07** (`REVIEW_S10.md` §8) | The alarm compares with `settled_at`; the line for stops names every kind | §12.2, N10-90 |
+| **V-02** | Every login that S10 makes needs its own row in the event policy | §11.2, N10-91 |
+| SR-156 | Number added; versions of the other texts | §20.1 |
+
+**Nothing of this version was run.**
+
+## Appendix D: what changed from v0.4 to v0.5 (`REVIEW_S10.md` §9, and SR-160)
+
+| Source | Change | Where |
+|---|---|---|
+| **X-05** write-ahead files | A note for every stored file, also history and label files; PostgreSQL fetches only from the closed-off place | §5.3, §6.1 R1a, N10-87, -88 |
+| X-06 no. 1 | Local tests sign with a test key | §5.3, N10-87 |
+| X-06 no. 2 | R1 fixes the copy, R1a compares the note with it | §6.1, N10-87 |
+| X-06 no. 3 and 4 | A write-ahead file goes with the last copy; a note left alone is cleared and not counted | §5.3, K10-13 |
+| **SR-160** (security reviewer, medium; built in S05) | One relay until its count comes from the database; the alarm `relay_database_degraded` | §1, §11.2, §12.2, §20.1 E22, N10-69, -92, -93 |
+
+**Nothing of this version was run.**
+
+## Appendix E: what changed from v0.5 to v0.6
+
+| Source | Change | Where |
+|---|---|---|
+| **S09 v0.9** (X-10): an order for one person in one goal | In the outside list, with goal, contact, hash and part; erased again in R6; the marks come back | §5.2, §6.1 R6, §6.2, E23, N10-94 |
+| S09 v0.9: the wait for a meeting has an end | The stored start and the closure are in the list too | §5.2, §6.2, N10-94 |
+| New versions | S08 v0.7, S09 v0.9, lock list v0.9 | §5.4, §20.1 |
+
+**Nothing of this version was run.**
+
+## Appendix F: what changed from v0.6 to v0.7
+
+Sources: `REVIEW_S10.md` §14; the security reviewer's report of 2026-12-31, §5 and §8 (`s03review/REVIEW_20261231_B1p3_B2p2_B4_B5_S09_S10.md`), and their conditions for X-20 as the orchestrator passed them on.
+
+| Finding | Answer | Where |
+|---|---|---|
+| **X-20** the cause `restored` was tied to the wrong time | Shortcut only in R5 and R6 before the epoch row; an order that is left over stays valid, with every normal check | §6.2, N10-94, N10-95 |
+| Security reviewer: who opens and closes a step | The restore command; insert only; no right for a program | §6.2 |
+| Security reviewer: agreement in place of "settled"; the cause is never an approval | Row `agreed` with name and hash, which the function computes itself | §6.2, N10-95 |
+| Security reviewer: caller, orders, order of the steps | `session_user`; a trigger; R6 before R7 and R8 | §6.2, §6.1 |
+| *Found by me:* two ways back where the epoch row fits | R2 stops and builds anew (decided by the orchestrator, the security reviewer agrees) | §6.1 R2, N10-97 |
+| *Found by me:* the release of a tenant stop would have been refused for ever | It asks whether the restore is over; column `stop_no` | §6.1, §6.2, E3, N10-96 |
+| *Found while writing:* a step left open by an earlier restore; "if it is not pressed" against "always" in R10; a goal that had not ended at T | `abandoned`; always; left over and named (**changed in v0.8**) | §6.1, §6.2 |
+
+**Nothing of this version was run.**
+
+## Appendix G: what changed from v0.7 to v0.8
+
+| Source | Change | Where |
+|---|---|---|
+| Orchestrator, on my point in v0.7: a goal that had been erased must not come back | R6 ends it, then `purge_goal` | §6.1 R6, §6.2, K10-14, N10-98 |
+| *Needed for it* | A new event with a reason of its own; one exception in the policy for events (**both gone in v0.9**); one more act in `governance_log` | E24 |
+| *Found while writing:* the rows of the old order need not fit the older copy | The items are searched anew | §6.2, N10-99 |
+| *Found while writing:* a part `meeting` that was done would wait again | Closed as "not counted" | §6.2, N10-99 |
+
+**Nothing of this version was run.**
+
+## Appendix H: what changed from v0.8 to v0.9
+
+Sources: `REVIEW_S10.md` §15 and §16; the security reviewer's report, sections 9 to 11; the decisions of the orchestrator about both.
+
+| Finding | Answer | Where |
+|---|---|---|
+| **X-24,** and the design reviewer's advice | The smaller form: the event `goal.ended_by_restore` of v0.8, its reason, the second system writer and the exception in the policy for events are gone. A row in `restored_goals` instead | §6.2, E24, G3, N10-98, N10-99 |
+| ***Found by me in the code:*** R7 raised the version without an event, since v0.3 | The version stays in R6 and R7. **New for both reviewers** | §6.3, N10-100 to -102 |
+| **X-30** the same trap for meetings | One rule for everything that has a version; R8 stores only facts, the meeting worker concludes in R11 | §6.1 R8 and R11, §6.2, §6.3, E19, N10-107 |
+| **X-25** who writes `installed`; no row at all | The command of the first installation; two answers side by side | §5.1, N10-97 |
+| **X-26** closures of meetings | Shown, in the list and in its hash; also for whole goals; a count can be lost | §6.2, N10-99 |
+| **X-27** order | Search as the last act of R5; goals, person in a goal, contacts, names | §6.1, §6.2, N10-99 |
+| **X-28** open model call at T | Counts as ended; third thing that the shortcut leaves out | §6.2, E23, N10-98 |
+| **X-29** order approved, not carried out | A sentence in R11 | §6.1, N10-98 |
+| **X-31** an old command can fit | Sessions end, and the state is checked | §6.3, E25, N10-103 |
+| **X-32** the function | In `goal_writes.py`; way back and time; the version stays also when only the way back changes | §6.3, N10-102 |
+| **X-33** the screen | `restored_goals` keeps the version, and its row wins | §6.3, E24, N10-76, N10-103 h |
+| Security reviewer, 9.1 and 9.2, 10, 11 | Trigger on `goals`: `session_user` first, then the helper; two changes, each with its step, kind and row | §6.6, N10-104, N10-105 |
+| Security reviewer, 9.2 "no general UPDATE" | Cannot be true for an owner; said openly, with a second comparison before R10 | §6.6, §21, N10-106 |
+| Security reviewer, 9.5 | The exception to OD-5 stays open for the owner | §6.2, E24 |
+
+**Nothing of this version was run.**
+
+## Appendix I: what changed from v0.9 to v0.10
+
+Sources: `REVIEW_S10.md` §17 and §18, and the decisions of the orchestrator about them.
+
+| Finding | Answer | Where |
+|---|---|---|
+| **X-34** nobody wakes the meeting worker, nobody sees when it is done | The open fact, in the words of §18.4: a stored *fact* whose read has no claim. The monitor and R11 ask the same; the worker uses the stored read; what is erased does not count, suspended tenants are named | §6.1 R11, §6.3, E19, N10-107 |
+| **X-35** things that need a first event | One sentence in the rule, and a table of all that the restore makes new. Messages come in R11 by the ingress | §6.1 R8 and R11, §6.2, §6.3, E5, N10-16 |
+| **X-36** "paused" where nothing was paused | Third kind `way_back`, not shown | §6.3, §6.6, N10-76, N10-105 |
+| **X-37** the form of the trigger | A statement of its own or a `WHEN`; no goal found refuses | §6.6, N10-104 |
+| **X-38** two kinds of closure | Both, with their conditions; the list also carries `doubtful` | §5.2, §6.2, N10-108 |
+| **X-39** the hold without its reply | A way of its own: only the opt-out. No lifting | §6.2, N10-109 |
+| §18.5: the settlement of opt-outs from the gap | A condition of R11 | §6.1 R11, §6.2 |
+| *Mine:* closures by the restore; `failed`; which epoch in `recovered_touches`; the sentence for S06 | As agreed; `recovered_touches` names the restore | §6.2, §6.3, E24 |
+| ***Found while writing,* for both reviewers** | A booking that started in the gap can never be counted; fetched messages and the window of 300 seconds; the person of a closure who is unknown at T; "no" ends the restored hold too, if the event ID is the same; a hold on a domain | §6.2, §6.3, §21 |
+
+**Nothing of this version was run.**
+
+## Appendix J: what changed from v0.10 to v0.11
+
+Sources: `REVIEW_S10.md` §19 and §20; the security reviewer's ruling on fetched messages, given by message; the decisions of the orchestrator about them.
+
+| Finding | Answer | Where |
+|---|---|---|
+| **X-41** an order that waits for a meeting could never be carried out | The order names the meeting, with all that belongs to it. The sentence of R11 promises less | §6.1 R11, §6.2, N10-94; S09 §4.2 |
+| **X-42** fetching could stop all sends of a customer | First the event ID, then the bounds; the hash is not compared | §6.3, N10-110; S08 §6.2, §7.5 |
+| **X-43** who fetches | A program of its own; nobody else gets the provider's key for reading | §6.3, G5 |
+| **X-44** place for the event ID; what the monitor reads | Two columns on the hold, provider too; S08 §5.2 | §5.2, §6.2 |
+| **X-40, X-45 to X-48** triggers whose login may not read what they ask | One table, a line for each trigger and login, each with a statement that must pass | §20.2, N10-112; S08, S09 |
+| Security reviewer, six conditions | All in. *Mine:* a fetched row outside the bounds also says that it was fetched, otherwise a later webhook would stop the connectors | §6.3, N10-110 |
+| Orchestrator: a number that is too low must show it | A number for each customer, "at least" | §6.3, N10-111 |
+
+**Nothing of this version was run.**
+
+## Appendix K: what changed from v0.11 to v0.12
+
+Sources: `REVIEW_S10.md` §21 and §22, and the decision of the orchestrator to take all of it as proposed.
+
+| Finding | Answer | Where |
+|---|---|---|
+| **X-49** fetching could make a good webhook worthless | What is newer than our request is not stored; only its opt-out counts. The rest comes by webhook or with the next request. R11 ends with a last request that finds nothing new and older. **Waits for the word of the security reviewer, because it differs from their condition 3** | §6.1 R11, §6.3, N10-110 (j), (m); S08 §6.4 |
+| X-49, small points | **Proposals for the security reviewer:** lower bound T minus 300 seconds; the row keeps the provider's time, and the database checks both bounds | §6.3, N10-110 (c), (l) |
+| **X-50** the CHECK was too narrow | Without the reference only `set_aside`, with any reason | §6.3, N10-110 (k), (l) |
+| **X-51** `meetings` has no start | `waits_from` in a function with the owner's rights | §20.2, §20.3; S09 §4.2 |
+| **X-52** the number for the customer | Known by `operation_key`; closures; only the newest restore; words for 0 | §6.3, N10-111 |
+| **X-53** missing lines | One line for each kind of row of a restore, for the clock of a confirmation, for the two lock tables; policies and owner's functions in §20.3, each function with a case for both answers | §20.2, §20.3, N10-112, N10-113 |
+| **X-54** the rule for policies said too much | The corrected wording: only *other* tables, only logins with a right on the policy's own table | §20.3 |
+| **X-55, X-56,** where they touch S10 | A planted fault that can show itself; a policy for writing too | §20.3, N10-112 |
+| One list for each stage | The lines of S05 are gone here; its §8.7 has them | §20.2, §20.3 |
+| *Mine* | A fetched message without an event ID gets the hash of its bytes as ID; a second restore asks from the beginning of the oldest open row; "no row seen" is an error where one must be there | §6.3, §20.3 |
+
+**Nothing of this version was run.**

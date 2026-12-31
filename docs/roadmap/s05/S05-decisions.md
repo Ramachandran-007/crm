@@ -3,7 +3,7 @@
 - **Source:** the owner, in the working session on 2026-12-30, in the owner's words: "take your own decision and take over this entire build! dont ask me anything". On that instruction the orchestrator decided the points of section 2.
 - **What the owner did not say:** the instruction names none of the points below. **No row here is the owner's own words, and none is a ruling of the owner.** So this file is not called "ratified" and gives no D-numbers.
 - **Status:** section 1 **OPEN**. Section 2 **decided by the orchestrator under the owner's instruction of 2026-12-30, open to the owner's objection at the S04 or S05 gate**. Section 3 **OPEN**. Section 4 **PROPOSAL** until the owner's approving review. Sections 5 and 6 decided by the orchestrator on 2026-12-31 in the same way as section 2.
-- **Written by:** the orchestrator, from `docs/architecture/S05_RESEARCH_DESIGN.md` v0.4.7 (the § numbers refer to it) and the independent review of that design (its Appendix A).
+- **Written by:** the orchestrator, from `docs/architecture/S05_RESEARCH_DESIGN.md` v0.4.8 (the § numbers refer to it) and the independent review of that design (its Appendix A).
 - **Binding for:** every agent working on S05. `S01-ratified.md` to `S04-ratified.md` (D-01 to D-68) stay in force. Where a row here and a ruling of the owner say different things, the ruling counts.
 - **Growth rule:** append-only (S01-ratified §8.6). Nothing below is edited after it is committed. An objection or a ruling of the owner is appended with its date.
 
@@ -105,7 +105,7 @@ Three rules of the database go beyond the tenant:
 | `revenueos_app` | The default: three rights on each new table, without anybody asking | Each migration names what it gives. One right that it has today only by this default is now given by name: `SELECT` on `alembic_version`, the table with the version of the schema. That is no new right |
 | Everybody (`PUBLIC`) | The default: PostgreSQL lets every login run each new function of the owner role (SR-157) | Nothing. A migration names who may run a function |
 | Every program login | Nothing today | **Rule from now on:** none has UPDATE, DELETE, TRUNCATE or MAINTAIN on a whole table, nor any of them on a table to which a protecting table points. Only the app login may update `goals`. CI checks it |
-| Owner of the tables (operator commands; no running program has it) | Nothing | Three functions run with its rights: the clean-up, one before a customer's state changes, one that makes the row in `tenant_locks`. Only the clean-up may be called by a program. The two clean-up policies on `goal_requests` name this role |
+| Owner of the tables (operator commands; no running program has it) | Nothing | Three functions run with its rights: the clean-up, one before a customer's state changes, one that makes the row in `tenant_locks`. Only the clean-up may be called by a program. The two clean-up policies on `goal_requests` name this role; a third one lets it read the expired keys of all customers, because the clean-up finds nothing without it |
 
 ### 4.3 What these rights do not prevent
 
@@ -153,3 +153,26 @@ The security reviewer found that a taken-over program could hold up opt-outs, ho
 | 4 | SR-155: the clean-up deletes through a function; default rights grant nothing | S05 |
 | 5 | Only the app login may update `goals`. A pause that it holds up is bounded by the tenant stop | S05 (check), S07 |
 | 6 | SR-156: every refusal of an effect means no, also one with a reason that the code does not know | Correction of S04's code, at the start of S05 |
+
+## 7. Additions after the sketches of B4 and B5, 2026-12-31
+
+Decided by the orchestrator in the same way as section 2, **open to the owner's objection at the S05 gate.** Row 1 does not answer Q-196: that stays open for the owner. The § numbers refer to the design v0.4.11.
+
+| # | Belongs to | Addition |
+|---|---|---|
+| 1 | **Q-196, still open** | The words for regions and industries move from the source register to a vocabulary file. The owner's act must name **two** hashes, of the register and of the vocabulary. A change of either makes the review invalid (§5.2, §11.4) |
+| 2 | Q-190 | The checks on a passage also read the passage after it. A lost fact is better than a wrong one; the evaluation reports what it costs (§6.2, §11.2) |
+| 3 | Q-190 | A fact that is read again depends only on the document, the account's own name, the reading and the pinned vocabulary (§6.4). The security reviewer has the last word |
+
+## 8. Additions after the security reviewer's report on B1, B4 and B5, 2026-12-31
+
+Decided by the orchestrator in the same way as section 2, **open to the owner's objection at the S05 gate.** The columns and rights in rows 2 and 3 are part of the proposal that waits for the owner's review (Q-199). The § numbers refer to the design v0.4.12.
+
+| # | Belongs to | Addition |
+|---|---|---|
+| 1 | Q-196, still open | The hash of the vocabulary is made from the bytes that are used; worker and API compare it with the release, the worker also with the review (§5.2) |
+| 2 | Q-190 | A fact carries the hash of its vocabulary and the number up to which the goal's accounts count for it; the reading carries the account's own name. The check for other companies is repeated at every reading (§6.4). This settles row 3 of section 7 |
+| 3 | Q-190 | The time of a reading comes from the clock of the database; no program can write it (§8.1) |
+| 4 | Q-199 | No row policy names a table or column that one of its logins may not read. A test holds it for every migration from 0006 on (§8.3) |
+| 5 | Q-199 | **Changes the proposal in 4.1:** in `goal_documents` the app login gets no INSERT on `retrieved_at` and gets it on the new column `own_name`; in `evidence_items` it gets it on the new columns `vocabulary_sha256` and `names_to` |
+| 6 | Q-199 | Every trigger, policy and function that looks beyond its own row has a line in the table of §8.7, with the login that fires it, the rights it uses and a statement that must pass. This adds no right |

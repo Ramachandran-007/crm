@@ -1,9 +1,9 @@
-# S07 Decision Record (draft v0.2.6)
+# S07 Decision Record (draft v0.2.11)
 
-- **Source:** written by the design author on 2026-12-31 for the orchestrator. After the independent review (`REVIEW_S07_S08.md`) the orchestrator decided the points of section 5 (no. 12 to 19 after the second look, `REVIEW2_S07_S08.md`; no. 20 to 23 after the last reading, `s09/REVIEW3.md`; no. 24 to 27 after its §6; no. 28 to 32 after the reviewer's answer on locks), under the owner's instruction of 2026-12-30. **Everything else is undecided.**
+- **Source:** written by the design author on 2026-12-31 for the orchestrator. After the independent review (`REVIEW_S07_S08.md`) the orchestrator decided the points of section 5 (no. 12 to 19 after the second look, `REVIEW2_S07_S08.md`; no. 20 to 23 after the last reading, `s09/REVIEW3.md`; no. 24 to 27 after its §6; no. 28 to 32 after the reviewer's answer on locks; no. 33 to 41 after the joint review, `s10/REVIEW_S10.md` §8; no. 42 to 44 after its §9 to §12; no. 45 after a question of the author of S09; no. 46 and 47 after its §13; no. 48 and 49 after its §14 to §16), under the owner's instruction of 2026-12-30. **Everything else is undecided.**
 - **What the owner did not say:** the owner's instruction of 2026-12-30 ("take your own decision and take over this entire build! dont ask me anything") names no point of S07. No row here is the owner's own words, and none is a ruling.
 - **Status:** section 1 **OPEN, a person is needed**. Section 2 **PROPOSAL to the orchestrator**: a row counts only once the orchestrator has decided it, and then stays open to the owner's objection at the S07 gate. Section 4 **PROPOSAL** until the owner's approving review. Section 5 **decided by the orchestrator, open to the owner's objection at the S07 gate**. Part E **DRAFT, NOT DECIDED**, the owner's.
-- **Belongs to:** `S07_OUTBOUND_DESIGN.md` v0.2.6 (the § numbers refer to it).
+- **Belongs to:** `S07_OUTBOUND_DESIGN.md` v0.2.11 (the § numbers refer to it).
 - **Binding for:** section 5 for every agent working on S07 and S08; the rest for nobody yet. `S01-ratified.md` to `S04-ratified.md` (D-01 to D-68) stay in force. Where a row here and a ruling of the owner say different things, the ruling counts.
 - **Growth rule:** once committed, append-only (S01-ratified §8.6).
 
@@ -61,18 +61,20 @@
 | Step-up factors and freshness | S09 |
 | The global stop with two people | S09 |
 
-## 4. New rights in the database (Q-244), proposal of 2026-12-31, v0.2.6
+## 4. New rights in the database (Q-244), proposal of 2026-12-31, v0.2.12
 
-Three new roles with a login each: `revenueos_approver`, `revenueos_sender`, `revenueos_import`. `created_at` is written by the database only, and so are `held_at`, and `decided_at` and `settled_at` (by a trigger, after the locks). "Status" = UPDATE on `action_status` (`state`, `row_version`, `reason`, `state_at`), and only for the steps that the table in design §7.1 names for this role. "Events" = INSERT on `domain_events` and `outbox_events` as today. "Locks" = UPDATE on `effect_lock`, which can hold one value only, **and only in tables to which nothing points:** `tenant_locks` (S05), `goal_locks`, `connector_locks`, `platform_lock`, `destination_gates`. **No program gets a right to change `tenants`, `connectors`, `contacts` or, except the app login as today, `goals`.** The rights on advisory locks are in 4.2a; the same form is proposed for S08 (Q-266) and S09 (Q-293).
+Three new roles with a login each: `revenueos_approver`, `revenueos_sender`, `revenueos_import`. `created_at` is written by the database only, and so are `held_at`, and `decided_at` and `settled_at` (by a trigger, after the locks). "Status" = UPDATE on `action_status` (`state`, `row_version`, `reason`, `state_at`), and only for the steps that the table in design §7.1 names for this role. "Events" = INSERT on `domain_events`, and on `outbox_events` only for the 14 columns of the envelope, as the app login has it today; **a restrictive policy on both tables allows each login only its own pairs of kind of event and kind of thing, and everybody else nothing** (design §4.4; the exact text has run on the reviewer's model only). "Locks" = UPDATE on `effect_lock`, which can hold one value only, **and only in tables to which nothing points:** `tenant_locks` (S05), `goal_locks`, `connector_locks`, `platform_lock`, `destination_gates`. **No program gets a right to change `tenants`, `connectors`, `contacts` or, except the app login as today, `goals`.** The rights on advisory locks are in 4.2a; the same form is proposed for S08 (Q-266) and S09 (Q-293).
 
 ### 4.1 Rows of the own tenant only
 
 | Role | SELECT | INSERT, on named columns | UPDATE |
 |---|---|---|---|
-| `revenueos_app` | all tables of S07 of its tenant | `action_intents`, `action_status` (state `proposed` only), `action_decisions` (phase `request` only), `approval_requests`, **`protection_settlements`, `destination_gates`** | Status: only from `proposed`, to `awaiting_approval` or `blocked`. Locks, all five tables |
-| `revenueos_approver` | `goals` (state, deadline, creator, outreach), `tenants` (state), and the tables of S07 without `reconciliation_checks` | `step_up_confirmations`, `approval_decisions`, `approval_withdrawals`, `suppression_entries`, `destination_gates`, `stop_events`, `stop_releases`; events | Status, locks without `connector_locks` |
+| `revenueos_app` | all tables of S07 of its tenant | `action_intents`, **`action_refusals`** (v0.2.9), `action_status` (state `proposed` only), `action_decisions` (phase `request` only), `approval_requests`, **`protection_settlements`, `destination_gates`** | Status: only from `proposed`, to `awaiting_approval` or `blocked`. Locks, all five tables |
+| `revenueos_approver` | `goals` (state, deadline, creator, outreach), `tenants` (state), and the tables of S07 without `reconciliation_checks` | `step_up_confirmations`, `approval_decisions`, `approval_withdrawals`, `suppression_entries`, `destination_gates`, `stop_events` (**never `no`, `pressed_by` or the time;** design §4.4), `stop_releases`; events | Status, locks without `connector_locks` |
 | `revenueos_sender` | `goals` and `tenants` as above, **`outbox_events`: tenant, aggregate and `quarantined_at`**, the qualification and the facts used in the text, the tables of S07 without `step_up_confirmations` | `action_dispatches`, `dispatch_results`, `provider_receipts`, `reconciliation_checks`, `action_decisions` (phase `pre_dispatch` only), `destination_gates`; events | Status, locks, all five tables |
 | `revenueos_import` | `organizations` (S5), the three tables it writes | `contacts`, `contact_permissions`, `contact_permission_ends` | None |
+
+**Nobody gets INSERT on `goal_locks` and `connector_locks`** (X-47). Their rows are written by the functions of two triggers, after the insert of a goal or a connector, with the rights of the owner of the tables. These two functions are new entries in the list of functions (S05 §8.6), and nobody may call them.
 
 **No DELETE for anybody.** The full column list is written with the migration and compared with the catalogue by a test (S07-SEC-08). The test also plants rows and checks that each role *sees* them (design §4.3).
 
@@ -106,7 +108,7 @@ Proposal of the security reviewer (`s09/REVIEW3.md` §6). PostgreSQL gives all 1
 | `revenueos_relay` | SELECT on ID, tenant and goal of `action_intents` |
 | `revenueos_purge` | None |
 | `revenueos_qa_inspector` | SELECT, test databases only |
-| S08's roles | Not here. S08's own section must name them, **also what `revenueos_inbound` reads for the proofs of the steps:** holds and their ends, suppressions, receipts, dispatches, `action_steps`, `action_status`, and `action_intents` without `content` |
+| S08's roles | Not here. S08's own section must name them, **also what `revenueos_inbound` reads for the proofs of the steps:** holds and their ends, suppressions, receipts, dispatches, `action_steps`, `action_status`, and `action_intents` without `content`. **`revenueos_sender` gets named columns of three tables of S08 for the exception in D1.9 (X-48), only together with the owner's sentence on answers (Q-241); never a text** (S08 §5.2) |
 
 ### 4.3a Rights that come only with S10 (migration 0012)
 
@@ -115,6 +117,7 @@ Not part of migration 0008. They are listed here so that the owner sees them tog
 | Table | Read | Write |
 |---|---|---|
 | `journal_head` (no tenant): when database and outside list were last compared | **app, agent, sender, monitor** | Update: only the login of S10's journal program (auditor) |
+| `database_epochs` (no tenant): which cluster this database belongs to, and after a restore the number of its platform stop | Every program, at each connection (S10 §5.1). **The approver also for the release of a tenant stop with the reason `restored`** (design §14.1 no. 3) | Migration login only |
 | `recovered_touches`: whom we have perhaps written to in the time that a restore lost | sender, own tenant | Migration login, only while a restore has an open step. **Two exceptions without one:** it may end the row of a whole customer, once, with name and reason; it may add rows with the source `provider`, because they only refuse |
 
 ### 4.4 What these rights do not prevent
@@ -125,7 +128,8 @@ Not part of migration 0008. They are listed here so that the owner sees them tog
 - The app role can create an action with a misleading text. The person who approves sees exactly this text.
 - A login that lacks a row policy sees nothing and gets no error. Only the test finds that.
 - Who pressed "again" is what the API writes. No other row proves it.
-- Whoever takes over the API, the activity worker or the sender can hold up all effects with an advisory lock, for as long as the session lives. Time limits do not help, the login can switch them off. Nothing is sent by it, and **every stop, opt-out, hold and withdrawal is stored and counts at once.** Only the word "settled" and a suspension can be delayed, until an operator ends the session. The app login can also hold up a pause; then the stop helps. The right is for a function, not for a class of locks (Q-316).
+- Whoever takes over the API, the activity worker or the sender can hold up all effects with an advisory lock, for as long as the session lives. Time limits do not help, the login can switch them off. Nothing is sent by it, and **every stop, opt-out, hold and withdrawal is stored and counts at once.** Only the word "settled" and a suspension can be delayed, until an operator ends the session. The app login can also hold up a pause; then the stop helps. Approver and sender can delay the "settled" of a pause, not the pause. The right is for a function, not for a class of locks (Q-316).
+- Approver and sender write events of actions, so each of them can hold up the *rejecting* of an approval. Without an approval nothing is sent.
 - The hash of an address is no anonymous value.
 - The owner of the tables can switch off triggers. No running program has that login.
 
@@ -169,8 +173,26 @@ Under the owner's instruction of 2026-12-30, **open to the owner's objection at 
 | 30 | Q-259 | R3: a trigger lets every change of a customer's state wait for the running effects. Built in S05 | the same |
 | 31 | – | What the person is told: "Opt-out recorded at T. No new message to this address is started from now on. A message already being sent at T may still go out; not yet settled.", then "Settled at T2"; "held up" after some seconds, with a finding. **How fast an opt-out must work in law stays with the owner and a lawyer (Q-245)** | the same |
 | 32 | Q-259 | Every refusal of an effect means no, also one with an unknown reason. Corrected at the start of S05 | P-02, SR-156 |
+| 33 | Q-244, Q-259 | The number of a stop comes from the database and no program may name it. `pressed_by` belongs to the unique key of the cause. Rights to insert only on named columns | V-01 |
+| 34 | Q-244, Q-264 | The database checks who may write which event, by pairs of kind of event and kind of thing; everybody else nothing. New logins may insert into the outbox only the 14 columns of the envelope. *The exact text has not run yet* | V-02 |
+| 35 | Q-259 | An approval takes the goal's lock row as strongly as a send, and waiting for it is ended by a limit on the whole statement | V-03 |
+| 36 | Q-259 | Until it is settled the screen says "Paused. We are still checking what had already started." The number comes only after that | V-05 |
+| 37 | Q-259 | The table of who can delay "settled" as the reviewer measured it | V-09 |
+| 38 | Q-264 | The step to `delivered` has an event of its own | V-10 |
+| 39 | Q-259 | 30 seconds until "held up". A value, not a safety limit. **How fast an opt-out must work in law stays with the owner and a lawyer (Q-245)** | §8.6 no. 1 |
+| 40 | Q-259 | `goal_locks`, the pause in two halves, one table and only the app login for all second halves | §8.6 no. 2 to 4 |
+| 41 | Q-253, Q-258 | A hold counts by the time it was settled; the source of a suppression is tied to the login | §8.6 no. 5 |
+| 42 | Q-259 | The route for the actions of a goal passes the goal's lock row once, directly after the pause, with a limit of 1 second. Every later look reads without a lock | X-07 |
+| 43 | – | The planted fault of N7-108 stays while the strong lock on the goal is there; S08's step replaces it | X-13 |
+| 44 | Q-259 | An approval that waits longer than 5 seconds is not stored and says "not stored, please try again". "Cancelled." and "Stopped." are the first words for these two acts | – |
+| 45 | Q-244, Q-263 | If the person is suppressed or erased when an action would be made, no intent and no content is stored. What stays is the code and the contact's ID. `contact_erased` is a normal result, without a retry. An action that existed before the opt-out becomes `blocked` | Question of S09 |
+| 46 | Q-244, Q-263 | The same for a permission that was withdrawn. The other refusals keep the blocked action | §13.5 |
+| 47 | Q-259 | `action_refusals.contact_id` has no foreign key; the row names the model call and has unique keys. An effect that holds the goal waits at most 1 second for the action, the thread and the contact. The words for "none" are "We know of no message that is still on its way." | X-15, X-17 to X-19 |
+| 48 | Q-248 | A tenant stop with the reason `restored` can be released only when the restore is over: the epoch row fits, and the platform stop that this restore pressed has been released. The database does not read `restore_steps` for it. A look that fails refuses | §15, and section 8 of the security reviewer's report of 2026-12-31 |
+| 49 | Q-259 | S07 builds the limit of 1 second for the actions and for the key to the contact, S08 for the thread | X-23 |
+| 50 | Q-244 | The lock rows of goals and connectors are written with the rights of the owner of the tables; no login gets an INSERT for it | X-47 |
 
-**Not decided:** two additions of the author, read and confirmed by the reviewer in v0.2.3 (design `a47a9c44…`, this record `a64297fe…`; `s10/REVIEW_S10.md` §5): a tenant's stops can be released only while the tenant is active; the suspension writes a new stop if its own was released in between (design §8). The seam with S10 is agreed only between the authors (design §14.1). The reviewer has also read v0.2.5 (design `bd07f90a…`, this record `ae3e6bb5…`; `s10/REVIEW_S10.md` §7). What changed after that nobody has read yet (Appendix F of the design; here the version, section 4, no. 28 to 32 and this paragraph). **Proposals of the author, not decided:** 30 seconds until "held up"; `goal_locks` and the pause in two halves; one table and only the app login for all second halves; a hold counts by the time it was settled. **The rights in section 4 stay a proposal for the owner** (Q-244).
+**Not decided:** two additions of the author, read and confirmed by the reviewer in v0.2.3 (design `a47a9c44…`, this record `a64297fe…`; `s10/REVIEW_S10.md` §5): a tenant's stops can be released only while the tenant is active; the suspension writes a new stop if its own was released in between (design §8). The seam with S10 is agreed only between the authors (design §14.1). The reviewer has also read v0.2.5 (design `bd07f90a…`, this record `ae3e6bb5…`; `s10/REVIEW_S10.md` §7). It has also read v0.2.6 (design `fb1c330c…`, this record `76a26289…`; `s10/REVIEW_S10.md` §8) and said yes with conditions, which are in v0.2.7. It has read v0.2.9 (design `df120e2d…`, this record `fa5be4cd…`; §13) for the changed lines and said yes with X-15 as the condition, which is in v0.2.10. What changed after that nobody has read yet (Appendix J of the design; here the version, no. 46, no. 47 and this paragraph). **Everything that rests on the order of the locks stays open** until the reviewer's clean run of all pairs. **Additions of the author, not decided:** the one look is asked for by the screen that pressed, at most 60 seconds after the act; a later look says "at least" and never "settled", because no row is stored for a pause (design §7.6); the code `permission_withdrawn` (design §6). **The rights in section 4 stay a proposal for the owner** (Q-244).
 
 ---
 

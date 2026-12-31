@@ -1,14 +1,14 @@
-# Revenue OS: S05 design, evidence-based research (v0.4.7)
+# Revenue OS: S05 design, evidence-based research (v0.4.12)
 
 | Field | Value |
 |---|---|
-| Status | **DRAFT, design only.** No product code is built. Code starts only after the human gate of S04 (`docs/evidence/S04_GATE.md`: open and unsigned at `4007ba7`) |
-| Date | 2026-12-31, version 0.4.7. v0.4 answers the 12 points of the security reviewer's draft test list (Appendix A.5). v0.4.1 takes over the conditions from the reviewer's answer (A.6). v0.4.2 adds two points (A.7). v0.4.3 adds §8.6: locks that nobody can use to hold up an act that protects (A.8). v0.4.4 takes over the security reviewer's conditions on it (A.9). v0.4.5 closes gaps that showed when the list of test files was made (A.10). v0.4.6 takes over three points from the reviewer's answer to it (A.11). v0.4.7 takes over their two wording points on that (A.12) |
-| Reviewed | By an independent reviewer of the design, in two rounds on 2026-12-30: F-01 to F-19, then N-1 to N-3. Findings and answers: Appendix A. The security reviewer read v0.4: ten of the twelve points are met, two with conditions. They have also read §8.6 and package B1b in v0.4.3 (`3f3ba339…`), tried them on the real migrations 0001 to 0005 with a model of 0006, and said yes with three conditions. They have read v0.4.4 (`4e164412…`) and changed their list to it, without a new run. They said yes to the changes of v0.4.5 (`94896f97…`, A.10) and tried two points of it. They said yes to v0.4.6 (`b55aabe7…`), the lines on SR-157 included, with two wording points. **Not read again:** the lines of v0.4.1 and v0.4.2, and how v0.4.7 writes these two points (A.12) |
+| Status | **Design for the work on S05.** S04 is signed and merged (`6637b70`), so the work may start. The new rights (§8.3, §8.6; Q-199) are a proposal until the owner approves the pull request that carries them; until then migration 0006 runs on throwaway databases only |
+| Date | 2026-12-31, version 0.4.12. v0.4 answers the 12 points of the security reviewer's draft test list (Appendix A.5). v0.4.1 takes over the conditions from the reviewer's answer (A.6). v0.4.2 adds two points (A.7). v0.4.3 adds §8.6: locks that nobody can use to hold up an act that protects (A.8). v0.4.4 takes over the security reviewer's conditions on it (A.9). v0.4.5 closes gaps that showed when the list of test files was made (A.10). v0.4.6 takes over three points from the reviewer's answer to it (A.11). v0.4.7 takes over their two wording points on that (A.12). v0.4.8 settles six points for B1b, two of them found by trying (A.13). v0.4.9 gives the correction for SR-160 its place and adds the order of lock and insert (A.16). v0.4.10 sharpens the shape of a plan and corrects a number (A.17). v0.4.11 gives the words for regions and industries a file of their own, inside the owner's review (A.18). v0.4.12 takes over the security reviewer's conditions on it a rule for row policies, and a table of who fires what with whose rights (A.19) |
+| Reviewed | By an independent reviewer of the design, in two rounds on 2026-12-30: F-01 to F-19, then N-1 to N-3. Findings and answers: Appendix A. The security reviewer read v0.4: ten of the twelve points are met, two with conditions. They have also read §8.6 and package B1b in v0.4.3 (`3f3ba339…`), tried them on the real migrations 0001 to 0005 with a model of 0006, and said yes with three conditions. They have read v0.4.4 (`4e164412…`) and changed their list to it, without a new run. They said yes to the changes of v0.4.5 (`94896f97…`, A.10) and tried two points of it. They said yes to v0.4.6 (`b55aabe7…`), the lines on SR-157 included, with two wording points. **Not read again:** the lines of v0.4.1 and v0.4.2, how v0.4.7 writes these two points (A.12), v0.4.8 (A.13), v0.4.9 (A.16), v0.4.10 (A.17). They read v0.4.11 (A.18) and said yes with conditions. How v0.4.12 writes these (A.19) nobody has read yet |
 | Base | S04 code at HEAD `0cc604e`; for v0.4 only the places named in A.5 were read again, at `4007ba7`. `contracts/agent_answers.py:82` means `packages/contracts/src/revenueos_contracts/agent_answers.py`, line 82, and so on |
 | Sources | Master blueprint v2, local agents kickoff, `S04_PLANNER_DESIGN.md`, `S01-ratified.md`, `S04-ratified.md`, ADR-005, 007, 009, 010, 012, 014, `docs/security/*`. `docs/roadmap/01_*` gave ideas only: it is not ratified |
 | Decisions | `docs/decisions/S05-decisions.md`. Questions Q-188 to Q-216 in `ADR_QUESTIONS.md` |
-| Marks | **P-R** = probed by the reviewer, **P** = probed by the author, both on throwaway PostgreSQL 17.12 with a small schema, not the later migration. The probe scripts are not in the repository; the tests of §16 take their place. **T** (only §8.6) = probed by the security reviewer, on small model tables (`s03review/tlprobe/`) or on the real migrations 0001 to 0005 with their model of 0006 (`s03review/b1bprobe/`), never on our code. **U** = not probed. No mark = read in code or text, or a plain choice |
+| Marks | **P-R** = probed by the reviewer, **P** = probed by the author, both on throwaway PostgreSQL 17.12 with a small schema, not the later migration. The probe scripts are not in the repository; the tests of §16 take their place. **T** (only §8.6) = probed by the security reviewer, on small model tables or on the real migrations 0001 to 0005 with their model of 0006, never on our code. The trials of A.13 were made by the author of B1b, on 0005 with that model. These scripts are not in the repository either. **U** = not probed. No mark = read in code or text, or a plain choice |
 
 ---
 
@@ -106,7 +106,8 @@ Not checked: `usage/ledger.py` line by line, the monitor, the relay, the demo sc
 | `read_account_facts` | qualification | none | Code takes the next 2 undecided accounts of this goal by number and returns for each its number, **its name**, facts and quotes, and `more` |
 
 - **Nothing can be steered.** There is no `count` either. The model can only ask or not ask.
-- **Rules for new plans:** if a plan names a new tool, then (a) each task has exactly one tool and `max_calls = 3`; (b) a qualification task depends on every research task before it; (c) there are at least as many qualification tasks as research tasks; (d) no old account tool is in the plan. Otherwise it is refused with the new code `task_shape`.
+- **Rules for new plans:** if a plan names a new tool, then (a) each task has exactly one tool and `max_calls = 3`; (b) a qualification task depends on every research task before it; (c) counted from any task to the end of the plan, there are at least as many tasks with `read_account_facts` as research tasks; (d) no old account tool is in the plan; (e) the first research task comes before the first task with `read_account_facts`. Otherwise it is refused with the new code `task_shape`.
+- **Why (c) and (e).** Which accounts a task gets, code decides only when it runs, so a plan cannot say "this check belongs to that research". One research task finds at most 4 accounts and one check decides at most 4, so counting is enough. Without (e) and the count to the end, a plan could check before it researched: safe, because those accounts stay `not_decided`, but paid for nothing.
 - **Stored S04 plans stay readable.** No S04 plan can name a new tool, so the rules never apply to one (F-07). `read_synthetic_accounts` stays in contract and release for them; the director's new prompt no longer offers it. A test reads a stored 0.6.0 plan without dependencies and goes on with it.
 
 ### 4.2 Answers
@@ -129,7 +130,7 @@ Not checked: `usage/ledger.py` line by line, the monitor, the relay, the demo sc
 
 ### 4.3 Passages
 
-A passage is one line or one whole sentence, at most 190 bytes measured as canonical JSON (Tamil: 63 letters). A longer sentence is **never quotable** and is not shown; its number is left out. Inside one passage "not" cannot be cut off. What stands **around** it can still matter: a heading "Status in 2015:" above the line. So checks 4 to 6 of §6.2 also read the nearest heading and the passage before, from the stored document. That is strict and will send good accounts to a person; the price shows in recall, and B5 may narrow it only on the dev part.
+A passage is one line or one whole sentence, at most 190 bytes measured as canonical JSON (Tamil: 63 letters). A longer sentence is **never quotable** and is not shown; its number is left out. Inside one passage "not" cannot be cut off. What stands **around** it can still matter: a heading "Status in 2015:" above the line. So checks 4 to 6 of §6.2 also read the nearest heading, the passage before and the passage after, from the stored document. **The passage after counts also when it is not shown,** because it is longer than 190 bytes or has a number above 12. It does not count if a new heading stands between. That is strict and will send good accounts to a person; the price shows in recall, and B5 may narrow it only on the dev part.
 
 ### 4.4 `review_step`: may this answer be used?
 
@@ -211,11 +212,15 @@ class ResearchSource(Protocol):
 | `licence_class` | Only `synthetic_owned` in S05. Kept as a field because provenance must show it |
 | `address_rule` | `https` and a host in `.example`, `.test` or `.invalid`, or `example.com/.net/.org` |
 | `fresh_days` | register 365, company page 365, directory 180, news 180 |
-| `regions` | Names and other spellings (§9.5) |
+| `regions`, `industries` | Codes only. The words for them stand in the vocabulary (below) |
 
-**The review is a file of its own** (Q-196): `sources_review.json` holds the SHA-256 of `sources.json`, the link to the owner's review or comment on GitHub, and its date. It cannot stand in `sources.json`: the owner approves a hash of that file, and writing the approval into it would change the hash. For the same reason the release does not pin it.
+**The vocabulary** (Q-203): `vocabulary_v1.json` in `packages/evidence`, pinned by SHA-256 in the release. It holds the codes of regions and industries with their names and other spellings, and the words for the operating status and for each category of need. It cannot stand in the register: `packages/integrations` may be imported by `apps/workers` only, but the API reads each fact again (§6.4) and needs the same words. A code of the register that is not in the vocabulary, or a spelling that stands for two codes, refuses the start.
 
-The start check refuses an unknown field, an address outside the reserved names and, outside profile `test`, a register whose hash is not the one in the review file. **This check shows only that the file is filled. It does not prove the review.** That is done by the owner's act on GitHub, which the security reviewer looks up (§11.4). The gate, the demo and the evaluation run in profile `test`, where the review is not asked for; so no run of S05 shows it.
+**The hash belongs to the words that are really used.** `packages/evidence` has one function that reads the file once and gives back the vocabulary **and** the SHA-256 of exactly the bytes it was made from. The worker takes the hash for the comparison with the review from there, never from the release: a constant can fit the review while other words are in use. **The API makes the same comparison with the release when it starts,** so worker and API cannot read a fact with different words. Register and corpus are treated the same way: read once, and hash and content come from the same bytes.
+
+**The review is a file of its own** (Q-196, **open: the owner's act**): `sources_review.json` holds **two hashes, the SHA-256 of `sources.json` and the SHA-256 of `vocabulary_v1.json`,** the link to the owner's review or comment on GitHub, and its date. The owner's act must name both. So the review covers as much as before the words moved: **a changed vocabulary makes it invalid just as a changed register does.** It cannot stand in `sources.json`: the owner approves a hash of that file, and writing the approval into it would change the hash. For the same reason the release does not pin it. The worker compares both, because only it may import both packages.
+
+The start check refuses an unknown field, an address outside the reserved names and, outside profile `test`, a register or a vocabulary whose hash is not the one in the review file, or a review file that names only one of them. **This check shows only that the file is filled. It does not prove the review.** That is done by the owner's act on GitHub, which the security reviewer looks up (§11.4). The gate, the demo and the evaluation run in profile `test`, where the review is not asked for; so no run of S05 shows it.
 
 ### 5.3 The synthetic source and its hostile fixtures
 
@@ -277,13 +282,15 @@ Computed with the real `ContractModel`, limits and canonical JSON of the reposit
 | Company name | 80 bytes as canonical JSON, or none | | |
 | Document in the tool result | 620 bytes as canonical JSON, with its frame. Larger: this document alone is refused, `too_large` | 620 | 620 |
 | `read_company_documents`: 2 companies with name × 3 documents | | 3,992 | 4,096 |
-| `read_account_facts`: 2 accounts with name × 7 facts (one per criterion of §7.2) | | 4,079 | 4,096 |
+| `read_account_facts`: 2 accounts with name × 7 facts (one per criterion of §7.2) | | 4,069 (measured on the types of 0.7.0) | 4,096 |
 | The same as `jsonb` text (longest seen) | | 4,310 | 6,144 (CHECK of 0005, unchanged) |
 | Context with two full results | | 8,778 | 16,384 |
 
 So **the limit of 4,096 bytes stays** (Q-209), and with it the condition of the S04 security review (ruling 4). No content can raise `ToolFailed`: size is checked per document at intake. The field names used are those of §4 and §9; B2 repeats the sum as a test on the final types.
 
-**The facts result has only 17 bytes left.** The sum pairs the longest criterion with the longest value in every fact, which cannot happen together. With the real pairs and codes of 40 bytes it is 4,049, and codes may be up to 51 bytes, so the rule says 48. With passages of 200 bytes a name of 20 bytes would already give 4,099. So a new field in this result, or a longer name of a field, needs the sum again.
+**The facts result has only 27 bytes left.** The 4,069 bytes are measured with the longest name, quote and value that each criterion allows, and codes of 48 bytes. Up to v0.4.9 this said 4,079: a sum that paired the longest criterion with the longest value in every fact, which cannot happen. Codes could be 54 bytes long; the rule stays at 48. A new field in this result, or a longer name of a field, needs the count again: `test_research.py` holds the exact number and turns red.
+
+**If a result were larger than the limit all the same,** nothing is cut, stored or shown to a model. The gateway counts the canonical JSON before it stores (`gateway.py`, `_read`) and raises `ToolFailed`; what the tool wrote is rolled back. The call counts as a failed attempt, a line without content goes to the log, and after the second attempt the goal is blocked with `task_not_done` (§4.6). So it is safe, but the goal is lost. That is why the sizes are limited before, and why B7 repeats N5-54 through the gateway.
 
 | Size of a goal (Q-204) | Value |
 |---|---|
@@ -323,12 +330,14 @@ Source, address, kind, licence class, published time, time of reading, expiry, S
 | 1 | Document and passage exist and were shown to **this task** (from its stored tool results) | `no_such_passage` |
 | 2 | Source approved | `source_not_quotable` |
 | 3 | The document is not marked (§5.5) | `instructions_suspected` |
-| 4 | Passage, heading and the passage before name no other company and no comparison | `other_company` |
-| 5 | No negation in these three | `negated` |
-| 6 | No year in these three that is older than the freshness limit | `old_statement` |
+| 4 | Passage, heading, the passage before **and the one after** name no other company and no comparison | `other_company` |
+| 5 | No negation in these four; in the one after also no word that takes the statement back ("that was before", "no longer") | `negated` |
+| 6 | No year in these four that is older than the freshness limit | `old_statement` |
 | 7 | The parser of this predicate finds exactly one value in the passage | `value_missing`, `value_ambiguous` |
 | 8 | The value is in its range or list; for `need_signal` the passage holds a term of the category | `value_out_of_range`, `category_not_in_text` |
 | 9 | There is no fact yet for this document, predicate and category | `duplicate_claim` |
+
+**The passage after is read too** (decided by the orchestrator): "We have 40 employees. That was before the sale." would pass otherwise. **This costs recall:** a good fact beside an unlucky sentence is lost, and its account goes to a person. A lost fact is better than a wrong one. B11 shows how much: recall and the share of `needs_review` on the dev part, with and without this passage (§11.2).
 
 A refused claim is **not stored in a table of its own**. The answer is in `model_calls` and the checks are fixed code, so the refusals can be calculated again with the release of the run. The log gets code and count, never text.
 
@@ -341,7 +350,7 @@ A refused claim is **not stored in a table of its own**. The answer is in `model
 | `source_documents`: `CHECK (content_sha256 = encode(sha256(content), 'hex'))` | P-R, P |
 | `evidence_items`: foreign key `(tenant_id, goal_id, candidate_no, doc_no)` to `goal_documents`, so a fact stays with the account of its document | P-R, P |
 | `CHECK (span_start >= 0 AND span_end > span_start AND octet_length(quote) = span_end - span_start)`, at most 190 bytes | P-R, P (190 accepted, 191 refused) |
-| Restrictive `INSERT` policy for the app role: the quote is byte for byte that range of the stored document, and this reading is not marked | P-R; P with the mark in `goal_documents` |
+| Restrictive `INSERT` policy for the app role: the quote is byte for byte that range of the stored document, and this reading is not marked; **`names_to` is the highest account number of the goal (§8.1)** | P-R; P with the mark in `goal_documents`; **`names_to` U** |
 | No `UPDATE` or `DELETE` for any runtime role | P-R, P |
 
 Cost: 1,000 facts over 72 documents 0.05 to 0.09 s (P-R).
@@ -357,7 +366,8 @@ Cost: 1,000 facts over 72 documents 0.05 to 0.09 s (P-R).
 | The predicate fits the quote | no | yes |
 | The quote is a whole passage | no | yes |
 | The document was shown to this task | no | yes |
-| The document comes from the named source, and its dates are right | no | yes |
+| The time of the reading (`retrieved_at`), and which names count for a fact (`names_to`) | **yes** (§8.1) | |
+| The document comes from the named source, its other dates, the own name and the hash of the vocabulary are right | no | yes |
 | `qualified` has every required criterion `met`, each with a fact of the same account and predicate | **yes** (§7.3) | |
 | `qualified` only for an account with a company | **yes** (§7.3) | that it is the right company |
 | `met` is right for the value; freshness; doubts; identity | no | yes |
@@ -367,7 +377,14 @@ Cost: 1,000 facts over 72 documents 0.05 to 0.09 s (P-R).
 
 The table shows the app role. The **table owner** can store a false quote even under FORCE RLS, because the policy names the app role (P-R). No runtime process has the owner's login.
 
-**The value is read again, not trusted.** `derive(document, passage, predicate, category)` cuts the passage again from the stored document, runs checks 4 to 8 again and gives the value. It runs (1) when a fact is stored, (2) for every fact before a decision, (3) at each `GET /v1/evidence/{id}` and `GET …/accounts`, (4) over all facts in the gate's audit query. If the result differs from the stored value or range, the fact is not used: the account becomes `needs_review` (`fact_not_confirmed`), the API answers `not_confirmed` and not the value, and an error goes to the log. A row `value = 400` with the quote "We have 40 employees." can therefore be written by a broken program with the app login (P: accepted), but it can neither decide an account nor be shown as a fact.
+**The value is read again, not trusted.** `derive(document, passage, predicate, category)` cuts the passage again from the stored document, runs checks 4 to 8 again and gives the value. **It uses only what is fixed when the fact is stored; never today's date and never the companies known today.** Otherwise a true fact would turn into `fact_not_confirmed` by itself. Too old is said by the expiry alone. It uses:
+
+- the stored document and the reading with its times and freshness limit;
+- **the account's own name as it was recorded with this reading** (`own_name`, §8.1). It is never changed. A later reading with another spelling has its own;
+- **the names of the accounts that the goal had when the fact was stored:** those up to the number `names_to` in the fact (§8.1). An account with the same normalised name as the own one is left out, it is a case for §7.1. The number and not a time decides, because a transaction that waited for the goal carries an older time than the one before it;
+- **the vocabulary whose hash stands in the fact.** S05 has one. If the hash is another one, the fact is `not_confirmed` with an error in the log; it is never read with other words in silence. Whoever brings a second vocabulary keeps the first beside it, or says in the release which facts end.
+
+So check 4 is the same when a fact is stored and at every later reading, and a fact that was written past our code is caught too. It runs (1) when a fact is stored, (2) for every fact before a decision, (3) at each `GET /v1/evidence/{id}` and `GET …/accounts`, (4) over all facts in the gate's audit query. If the result differs from the stored value or range, the fact is not used: the account becomes `needs_review` (`fact_not_confirmed`), the API answers `not_confirmed` and not the value, and an error goes to the log. A row `value = 400` with the quote "We have 40 employees." can therefore be written by a broken program with the app login (P: accepted), but it can neither decide an account nor be shown as a fact.
 
 Three words (Q-190):
 
@@ -484,8 +501,8 @@ Down revision `0005`. Tenant tables: `tenant_id` first in every key and foreign 
 | `organizations` | `tenant_id, id` | `name` (1 to 80 bytes), `name_key`. Index `(tenant_id, name_key)`, not unique |
 | `organization_identifiers` | `tenant_id, kind, value` | `kind` in `register_id`, `domain`; `organization_id`. A table of its own, because a number may be learned later and no row is ever updated |
 | `goal_candidates` | `tenant_id, goal_id, candidate_no` (1 to 24) | `organization_id`, NULL only if the name was refused (`name_not_usable`, §4.5). Such an account can never be `qualified` (§7.3); the run. UNIQUE `(tenant_id, goal_id, organization_id)` |
-| `goal_documents` | `tenant_id, goal_id, doc_no` (1 to 72) | **One row per reading, also a refused one.** `candidate_no`, `company_ref`, `document_id` or `refusal_code` (exactly one), `source_id`, `kind`, `address` (NULL if refused), `licence_class`, `published_at`, `retrieved_at`, `expires_at`, `instructions_suspected`, `marked_by`, `identity_conflict`, the run. UNIQUE `(tenant_id, goal_id, document_id)`, UNIQUE `(tenant_id, goal_id, candidate_no, doc_no)` |
-| `evidence_items` | `tenant_id, id` | `goal_id`, `candidate_no`, `doc_no`, `passage_no`, `fact_no`, `predicate`, `value_int` or `value_code`, range, `quote`, `found_by`, `finder_version`, `expires_at`, the run. UNIQUE `(tenant_id, goal_id, candidate_no, fact_no)`, UNIQUE `(tenant_id, goal_id, candidate_no, predicate, id)`. §6.3 |
+| `goal_documents` | `tenant_id, goal_id, doc_no` (1 to 72) | **One row per reading, also a refused one.** `candidate_no`, `company_ref`, `document_id` or `refusal_code` (exactly one), `source_id`, `kind`, `address` (NULL exactly if refused; CHECK with the form `Address` of the contract, compared by a test), `licence_class`, **`own_name` (1 to 80 bytes, present exactly if `document_id` is),** `published_at`, **`retrieved_at` (`DEFAULT now()`, no right for any program to write it),** `expires_at`, `instructions_suspected`, `marked_by`, `identity_conflict`, the run. UNIQUE `(tenant_id, goal_id, document_id)`, UNIQUE `(tenant_id, goal_id, candidate_no, doc_no)` |
+| `evidence_items` | `tenant_id, id` | `goal_id`, `candidate_no`, `doc_no`, `passage_no`, `fact_no`, `predicate`, `value_int` or `value_code`, range, `quote`, `found_by`, `finder_version`, **`vocabulary_sha256` (CHECK: 64 small hex digits), `names_to` (1 to 24),** `expires_at`, the run. UNIQUE `(tenant_id, goal_id, candidate_no, fact_no)`, UNIQUE `(tenant_id, goal_id, candidate_no, predicate, id)`. §6.3 |
 | `rubric_criteria` | `rubric_version, criterion` | `predicate`, `required`. No tenant, read only |
 | `decision_criteria` | `tenant_id, goal_id, candidate_no, criterion` | `rubric_version`, `predicate`, `outcome`, `evidence_id` (NULL only for `missing`). §7.3 |
 | `qualification_decisions` | `tenant_id, goal_id, candidate_no` | UNIQUE `(tenant_id, id)`. §7.4. §7.3 |
@@ -493,9 +510,12 @@ Down revision `0005`. Tenant tables: `tenant_id` first in every key and foreign 
 **`tenant_id` stands first in every primary key, unique rule, foreign key and index of the 8 tables.** Up to v0.3 this table left it out and only the sentence above it said so. For `organization_identifiers`, `(kind, value)` alone would have been a fault: if two tenants store the same register number, the second gets 23505 and learns that somebody else knows this company. All eight were checked for the same fault; the short form stood at every key except the unique rule of `source_documents`. The only key without a tenant is that of `rubric_criteria`, which holds no tenant's data. The test stores the same number, domain and text in two tenants and must get two rows each and no error.
 
 - What belongs to one reading stands in `goal_documents`. With the content it would freeze the dates and the mark of the first reading for all later goals (F-09).
+- **`retrieved_at` is the time of the transaction.** Our code asks for it with `SELECT now()` in the same transaction, gives it to the source as `as_of` and counts `expires_at` from it. So all three fit together, and no program can move the year against which check 6 compares.
+- **`names_to` is the highest account number of the goal at the moment of the insert.** Our code writes it, and the restrictive `INSERT` policy of §6.3 refuses every other number. So no trigger and no function is needed.
 - A company with no document gets a row with `no_documents`. So every company that was looked at has a trace and does not come back in the next read, and **coverage** can be counted: documents read and refused per code, and accounts with all five predicates.
 - If one text is about two companies, the second reading is refused as `duplicate`. That account lacks facts and goes to a person.
 - A conflict: the criterion points to the newest fact; the others stand in `evidence_items` under the same account and predicate.
+- **First the goal, then the insert (decided by the orchestrator).** Every insert into a table that points to `goals`, directly or through `goal_candidates`, comes after `lock_goal_for_effect` in the same transaction, as in S04. These are `goal_candidates`, `goal_documents`, `evidence_items`, `decision_criteria` and `qualification_decisions`. Today a wrong order would hardly show: the insert takes a `FOR KEY SHARE` lock on the goal's row and so waits for whoever holds it `FOR UPDATE`. A later stage (S08) will lock the goal `FOR NO KEY UPDATE`, and then such an insert no longer waits by itself. So the order must be right by itself, and N5-83 looks at the lock, not at the waiting.
 
 ### 8.2 Changes to S04 tables
 
@@ -503,13 +523,13 @@ Down revision `0005`. Tenant tables: `tenant_id` first in every key and foreign 
 - `model_calls`: refusal code `task_shape`.
 - `goal_operations`: one more form of `operation_key`, `completed:<version>`. Its primary key does not change.
 - No change to rights values, tiers or any contact policy of S04.
-- `tenants` loses the column `effect_lock`; `goal_requests` gets its two clean-up policies for another role (§8.6).
+- `tenants` loses the column `effect_lock`; `goal_requests` gets its two clean-up policies for another role, and a third one (§8.6).
 
 ### 8.3 Rights
 
 | Role | New | Not |
 |---|---|---|
-| `revenueos_app` | `SELECT` and `INSERT` on named columns of the 8 tenant tables, `SELECT` on `rubric_criteria` | No `UPDATE`, no `DELETE` |
+| `revenueos_app` | `SELECT` and `INSERT` on named columns of the 8 tenant tables, **never on `retrieved_at` and `created_at`,** `SELECT` on `rubric_criteria` | No `UPDATE`, no `DELETE` |
 | `revenueos_agent` | **None.** `tool_calls.result` of goals with an open run is enough | None of the 9 tables |
 | `revenueos_monitor`, `revenueos_relay` | None | |
 | **Changed (§8.6)** | `revenueos_app`: `SELECT` and `UPDATE (effect_lock)` on `tenant_locks`; `SELECT` on `alembic_version`, which it has today only by the default rights, now by name. `revenueos_purge`: `EXECUTE` on `purge_goal_requests()` | **Taken away:** `UPDATE (effect_lock)` on `tenants` from the app login; `DELETE` on `goal_requests` from the clean-up login; the default rights of the app login on new tables; the default right of everybody to run a new function of the owner role (SR-157) |
@@ -518,6 +538,12 @@ Down revision `0005`. Tenant tables: `tenant_id` first in every key and foreign 
 The dated section must also name: the **API** uses the same app role, so by its database rights it could insert facts too; only its code does not. And: whoever takes over the agent process can read the documents of every goal with an open run, as with tool results in S04.
 
 Form of D-61: a dated section, in force only with the owner's approving review (Q-199). No new login role. **But the clean-up login gets its right in a new form, by a new operator step after the upgrade** (§8.6 no. 5).
+
+**A rule for every row policy, in this and all later migrations** (from the design reviewer of S10; accepted by the orchestrator): **a policy names no table and no column that one of the logins it applies to may not read.** PostgreSQL checks the rights for everything that a policy names before the statement runs, also for a branch that is never reached. The effect is not "no row" but an error for every statement of that login on this table; a pause or an opt-out would be refused.
+
+- *Way out:* a second policy, `RESTRICTIVE`, `TO` the one login that needs the look.
+- *Test, from the catalogue (N5-86):* for each policy, each login that it covers (`TO PUBLIC` means all of them) and each table and column that `pg_depend` names for it: `has_column_privilege`. **And one real statement for each login and table,** because the catalogue does not show what a function reads.
+- **The rule comes from knowledge and has not been tried (U).** The planted fault of N5-86 is its first try on a real database. By reading, 0005 and the policies of S05 keep it.
 
 ### 8.4 Upgrade and downgrade (U)
 
@@ -533,13 +559,14 @@ An object store for texts below 1 KB adds a service, credentials, signed links a
 
 **The fault (T).** Every tenant table points to `tenants`, so each insert takes a `FOR KEY SHARE` lock on the tenant's row. Whoever may update one column of `tenants` may also lock that row `FOR UPDATE`, and then all these inserts wait. The app login has that right since 0005 (`effect_lock`), more logins would get it in S07 and S08. A program that was taken over could hold up opt-outs, holds and stops with it. The clean-up login has a whole-table `DELETE` on `goal_requests`, and that permits `LOCK TABLE` in the strongest mode: then nobody can read or write that table (SR-155).
 
-**The rules** come from the security reviewer (probe and table "who can hold up which act" in `s03review/tlprobe/`). The orchestrator accepted them on 2026-12-31, under the owner's instruction of 2026-12-30, open to the owner's objection at the S05 gate. The rights themselves are a proposal for the owner (Q-199). R2, two halves for each act that protects, comes with S07, because S05 has no such act.
+**The rules** come from the security reviewer (probe and table "who can hold up which act"). The orchestrator accepted them on 2026-12-31, under the owner's instruction of 2026-12-30, open to the owner's objection at the S05 gate. The rights themselves are a proposal for the owner (Q-199). R2, two halves for each act that protects, comes with S07, because S05 has no such act.
 
 1. **`tenant_locks`** (`tenant_id` as key; `effect_lock boolean NOT NULL DEFAULT false CHECK (NOT effect_lock)`). One row per tenant. **No foreign key points to it, and it has none itself** (exception to the house rule, named in `check_migrations.py`). Row security as usual.
    - `tenants.effect_lock` is dropped, and with it the last right of a program to update `tenants`.
    - A trigger after each insert into `tenants` makes the row. The migration makes the rows for the tenants that exist. For that it needs a policy that shows it every tenant and that it drops again: the row rules bind the owner of the tables too, so without it the migration would fill nothing and say nothing. **While these policies are still there** it checks in the catalogue that they are, counts both tables, and stops if a policy is missing or the numbers differ. Counted after the drop, both numbers would be 0 and everything would pass. A blank database has 0 tenants and passes: with the policy in place 0 means that there are none.
    - Without a foreign key, a row stays when its tenant is deleted, and the same ID cannot be made again. No program deletes a tenant. The test helpers that empty or delete `tenants` do the same with `tenant_locks`.
 2. **Effects:** `share_tenant` keeps its name. Queue lock shared, then the row in `tenant_locks` `FOR SHARE`, then **in a statement of its own** the state in `tenants`, without a lock. **A missing row refuses.**
+   - **It refuses unless `transaction_isolation` is exactly `read committed`, before it takes any lock.** So `read uncommitted` is refused too. Under `repeatable read` or `serializable` the read after the lock uses the old picture: the state was still `active` after a committed suspension (T: tried on the model). Until 0005 PostgreSQL itself stops this with error 40001, because lock and state are in one row. The look at the level is in `share_row`, so that every later kind of row has it too.
    - `ADVISORY_RIGHTS` in `role_catalog.py` gives the right to the shared queue lock to whoever may lock the tenant's row. Today it reads that from the right on `tenants.effect_lock`, from 0006 on from the one on `tenant_locks`. The result stays the same: only the app login.
    - `who_holds` in `advisory_locks.py` looks at row locks on `tenant_locks` as well as on `tenants`. Otherwise a command that gives up could not name an effect that holds only the row.
 3. **Change of a tenant's state (R3).** A trigger `BEFORE UPDATE OF status` on `tenants` acts if the state really changes: it takes the queue lock alone, then the row in `tenant_locks` `FOR UPDATE`, and refuses if there is none. So SQL by hand is covered too. **The command and the seed go on taking the queue lock themselves, before their `UPDATE`; the trigger is the second line.** Without the trigger the promise of SR-122 broke in 28 and 29 of 30 rounds on the real tables, with it in none (T).
@@ -557,22 +584,51 @@ An object store for texts below 1 KB adds a service, credentials, signed links a
 4. **No strong right on a parent (R1).** `role_catalog.py` gets the list `PROTECTIVE_TABLES`, in S05 `domain_events`, `outbox_events` and `audit_log`; S07 to S09 add theirs. A test reads the migrated database: no login of a program has `UPDATE`, `DELETE`, `TRUNCATE` or `MAINTAIN`, on the table or on a column, on a table to which one of these points. And no program login has one of these four on any whole table. A second check finds a foreign key that points to a lock table.
    - `goals`: only the app login may update it, today and from now on. The same test checks that. So nobody else can hold up a pause; what helps if the app login does is the tenant stop of S07.
 5. **Clean-up (SR-155).** `purge_goal_requests()` belongs to the owner role and deletes what has expired (`WHERE expires_at <= now()`); it returns the number. `revenueos_purge` loses `DELETE` and gets only `EXECUTE` on it.
-   - **The two policies of 0003 must then name the owner role,** the second one as a limit (`RESTRICTIVE`). Without the first the function deletes nothing, or only keys of the tenant that the caller has set (T). The second and the `WHERE` guard the same thing twice: if one of them is ever lost, no key that still counts is deleted. Because the `WHERE` hides a missing policy, the test of the two policies is a direct `DELETE` as the owner.
+   - **The two policies of 0003 must then name the owner role,** the second one as a limit (`RESTRICTIVE`). Without the first the function deletes nothing, or only keys of the tenant that the caller has set (T). The second and the `WHERE` guard the same thing twice: if one of them is ever lost, no key that still counts is deleted. Because the `WHERE` hides a missing policy, the test of the two policies is a direct `DELETE` as the owner. Without the limit such a `DELETE` takes too much only if a tenant is set, so the test sets one.
+   - **A third policy lets the function find the rows:** `goal_requests_purge_read`, `FOR SELECT`, only for the owner role, `USING (expires_at <= now())`. A `DELETE` with a `WHERE` or a `RETURNING` must also be allowed to read the row. With the two policies alone the function deleted 0 of 2 expired keys, and with a tenant set 1 of 2; with the third one 2 both times (T: tried on the model). The `WHERE` stays. So the owner role can read expired keys of all tenants. **The security reviewer said yes, with two conditions:** the policy names the owner role alone, and no login is a member of that role. (0006 writes `TO CURRENT_USER` in all three policies: the login that runs the migration, so the owner role, as in no. 6.) The app login never reads an expired key of another tenant; that has a case of its own (N5-76).
    - **The migration takes `DELETE` away itself,** otherwise the old right would stay until an operator comes. It also takes `EXECUTE` on the new function from everybody in the transaction that makes it, because PostgreSQL gives it to all. A migration may take a right; giving one to this login stays with the operator (D-37).
-   - **A new operator step gives the new right:** `infra/local/s05-operator.sh clean-up-right`, after the migration, in both databases. It gives `EXECUTE` on this one function, reads it back and fails if there is a right too many or too few. It looks for the owner's word first and for the revision second, and refuses on a database that is not at 0006. **The old step B of S02 refuses at 0006 and gives nothing,** because it looks for the policies in their old form (C).
-   - **For the owner it is one command, `make upgrade-local`** (form agreed with the author of SR-153). On the owner's stack the step wants a word of its own, `REVENUEOS_S05_CLEANUP_APPROVED=yes`, as the rights for advisory locks do (SR-153). If both are missing, both words stand in front of the one command; it looks for all missing words before it changes anything. A missing right counts as "not done" also if both databases are at 0006, so a run that broke off is finished by the same command. `make upgrade-status` says "The step for the clean-up right (S05) is missing". Throwaway stacks need no word.
+   - **A new operator step gives the new right:** `infra/local/s05-operator.sh clean-up-right`, after the migration, in both databases. It gives `EXECUTE` on this one function, reads it back and fails if there is a right too many or too few. It locks `goal_requests` in `ACCESS SHARE MODE` before it reads the policies, so nobody can change them between the reading and the `GRANT`. It looks for the owner's word first and for the revision second, and refuses on a database that is not at 0006. **The old step B of S02 refuses at 0006 and gives nothing,** because it looks for the policies in their old form (C).
+   - **For the owner it is one command, `make upgrade-local`** (form agreed with the author of these scripts). On the owner's stack the step wants a word of its own, `REVENUEOS_S05_CLEANUP_APPROVED=yes`, as the rights for advisory locks do (SR-153). If both are missing, both words stand in front of the one command; it looks for all missing words before it changes anything. A missing right counts as "not done" also if both databases are at 0006, so a run that broke off is finished by the same command. `make upgrade-status` says "The step for the clean-up right (S05) is missing". Throwaway stacks need no word.
    - `make migrate` does not call the old step B at 0006 any more. The new step runs before the comparisons of S03 and S04, because they compare the whole catalogue. Until it has run, the clean-up refuses to start, and nothing else is affected.
    - **`role_catalog.py` must also read every function in `public`:** who may run it, who may pass that on, its owner, whether it is `SECURITY DEFINER`, and its `search_path`. The list names three: the clean-up and the two behind the triggers. **A function that is not in the list is a difference,** whatever its rights are. Today the catalogue reads only the functions of PostgreSQL itself (C). The migration takes `EXECUTE` on each of the three from everybody in the transaction that makes it.
+   - **What the start check of a program looks at.** Every function in `public` that its login may run, also through `PUBLIC`. Rights that it has through membership in another role count too, and procedures count as functions. One that is not in the list stops this program. A function that it cannot run stops no program: it is a difference in the whole catalogue only, which is read after the migration, in CI and by the monitor (a finding).
+   - **The start check of the clean-up login goes on reading the policies of `goal_requests`,** although at 0006 the login has no right on any table. Today the check reads the policies of the tables that a login can reach (C). Without this rule it would read none. It compares all three policies word for word: command, roles, permissive or restrictive, both expressions. **If it reads none, it refuses to start.**
+   - **The whole catalogue also lists the schemas and who has `USAGE` on them.** One that is not in the list is a difference.
    - **What the clean-up login can still hold up:** if it keeps its transaction open, it holds the rows of the expired keys. A new request that uses such an old key again waits until its lock timeout and gets an error that may be repeated (T). No other row and no other table waits.
 6. **Default rights grant nothing.** Today the app login gets three rights on each new table by itself, and each migration has to take them away. 0006 takes this default away for good, on old and new databases. **What the script for a new database does stays as it is:** migrations 0001 to 0005 were written for a database with these defaults, and 0006 comes after them in every case.
-   - **New functions (SR-157, low).** PostgreSQL lets everybody run a new function. The script has a line against that, `ALTER DEFAULT PRIVILEGES … IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`, **but it does nothing (T):** a default for one schema can only add rights. 0006 uses the form without `IN SCHEMA`: `ALTER DEFAULT PRIVILEGES FOR ROLE <owner role> REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`. With it the app login could not run a new function of the owner (T). It counts for this role in this database, so it runs in both databases. The defaults on tables and sequences were given with `IN SCHEMA public` and are taken away in that form.
+   - **New functions (SR-157, low).** PostgreSQL lets everybody run a new function. The script has a line against that, `ALTER DEFAULT PRIVILEGES … IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`, **but it does nothing (T):** a default for one schema can only add rights. 0006 uses the form without `IN SCHEMA`: `ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`. Without `FOR ROLE` it counts for the login that runs the migration, which is the owner role on every stack; if it were ever another one, the check of the catalogue (N5-81) reports the difference. With it the app login could not run a new function of the owner (T). It counts for this role in this database, so it runs in both databases. The defaults on tables and sequences were given with `IN SCHEMA public` and are taken away in that form.
    - It counts only for functions made after it. Each migration still takes `EXECUTE` from everybody by name, and the list of functions (no. 5) stays as the second line. A later function that a program may run gets this right by name.
    - The line in the script misleads. It gets a comment that says so, or it goes; B1b decides. **What the script does must not change by it:** the catalogue of a new database at 0005 is the same before and after.
    - The app login's right to read `alembic_version` comes only from this default: 0001 takes `INSERT` and `UPDATE` away and never gives `SELECT` (C). So 0006 gives `SELECT` by name. A new database and an upgraded one must have the same catalogue at 0006 (N5-81).
 
-**What stays.** The app login can still hold the row in `tenant_locks` or the queue lock. That holds up effects and a suspension, but no insert into another table. No time limit helps, because such a login can switch its own off: in the end an operator must end its session. No program gets the right to do that (Q-316). From S07 on the suspension presses the tenant stop first.
+**What stays.** The app login can still hold the row in `tenant_locks` or the queue lock. That holds up effects and a suspension, but no insert into another table. No time limit helps, because such a login can switch its own off: in the end an operator must end its session. No program gets the right to do that; whether one ever should is a question for the owner, not for S05. From S07 on the suspension presses the tenant stop first.
 
-**Not here: `user_locks`.** There is no table `users` before S09a. `user_locks` comes with it (S09, lock list place 4).
+**Not here: `user_locks`.** There is no table `users` before S09a. `user_locks` comes with it (S09).
+
+### 8.7 Who fires what, and with whose rights (new in v0.4.12)
+
+A trigger, a policy or a function reads with somebody's rights. If that login may not read what is asked, **the normal act fails,** not only the wrong one, and no list of rights shows it. The review of the later stages found this gap several times. So this table has one line for each trigger, policy or function that looks beyond its own row, **and for each login that can fire it.** Same form as the table for S05 to S10 in the draft of S10. By reading; nothing was run (U).
+
+*Login* = with the rights of the login that writes. *Owner* = `SECURITY DEFINER`, with the rights of the owner of the tables. In both cases the row rules apply (`FORCE`). r = reads, w = writes, l = locks, c = calls.
+
+| No. | What | Fired by | r, w, l, c | As | Right that must be there | Must pass |
+|---|---|---|---|---|---|---|
+| 1 | Trigger `tenants_lock_row`, after an insert into `tenants` | Owner role: seed, SQL by hand. No program login may insert there | w `tenant_locks` | Owner | None for any login. **Nobody gets `INSERT` on `tenant_locks`** | A new tenant by the seed; one by hand, with `app.tenant_id` set to it |
+| 2 | Trigger `tenants_status_waits`, before an `UPDATE` that names `status` | Owner role: command, seed, SQL by hand. No program login may update there | c `pg_advisory_xact_lock(5002, h)`; r, l its row in `tenant_locks` | Owner | `EXECUTE` on this lock function for the owner role; it has it since SR-153 | Suspend and activate, by the command and by hand; the seed a second time, without a change |
+| 3 | Function `purge_goal_requests()` | `revenueos_purge` | r, w `goal_requests`: the expired rows of all tenants, through its three policies | Owner | `EXECUTE` on the function for this login, and nothing on the table | One expired key in each of two tenants, no tenant set: answer 2; once more: answer 0 |
+| 4 | Restrictive `INSERT` policy on `evidence_items` (§6.3) | `revenueos_app` | r `goal_documents`: account, document, `marked_by`; `source_documents`: `content`; `goal_candidates`: `candidate_no` | Login | `SELECT` on the three | A true quote with the right `names_to` |
+| 5 | `INSERT` policy on `decision_criteria` | `revenueos_app` | r `qualification_decisions`: goal and account | Login | `SELECT` on it | A criterion for an account without a decision |
+| 6 | `INSERT` policy on `qualification_decisions` (§7.3) | `revenueos_app` | r `rubric_criteria`; `decision_criteria`: criterion, outcome; `goal_candidates`: `organization_id` | Login | `SELECT` on the three | `qualified` with five criteria met; `needs_review` with none |
+| 7 | Restrictive policies of 0005 on `goals`, `tenants`, `goal_plans`, `tool_calls`, `agent_runs`, `model_calls` | `revenueos_agent` | r `agent_runs`, `model_calls` | Login | As since 0005. **S05 changes none of them** | With an open run: read goal, tenant, plan and the result of each new tool; claim and finish one call |
+| 8 | Foreign keys of the 8 tables | `revenueos_app` | r, l the parent row, `FOR KEY SHARE` | PostgreSQL itself, as the owner of the table and without the row rules | None on the parent | One row in each of the 8 tables, in the order of a real run |
+
+- **All other policies** of the new tables and of `tenant_locks` look only at their own row and `app.tenant_id`.
+- **The app login has `SELECT` on the whole of each of the 8 tenant tables,** `INSERT` only on named columns. So lines 4 to 6 fit. If `SELECT` is ever cut down to columns, those in lines 4 to 6 must stay.
+- **`share_tenant` and `lock_goal_for_effect` are no triggers, but the same trap:** a row lock needs `UPDATE` on at least one column. The app login has it on `tenant_locks (effect_lock)` and on the columns of `goals` that a change of state writes.
+- `EXECUTE` on the function of a trigger is asked for when the trigger is made, not when it fires. So taking it from everybody closes only the direct call.
+- **Rule:** who writes a trigger, a policy that names another table, or a function adds a line here for each login that fires it, in the same change. B3 keeps the lines as a list beside its test. What the catalogue has and the list does not is red.
+- **A function that answers yes or no needs a case for both answers:** if a row rule hides its rows, it always says no, without an error. S05 has none; line 3 has the same trap, so it has both numbers.
+- **Test (N5-90):** each line once with the real login, its real rights, and the statement of the last column, which must **pass**. A refused statement proves nothing, because a missing right refuses too.
 
 ---
 
@@ -604,7 +660,7 @@ New histories go to `histories/0.7.0`; those of 0.5.0 and 0.6.0 must replay unch
 
 ### 9.3 Policy entries
 
-New release `release@0.2.0`: two tools, `qualification` gets `evidence.read`, new versions and hashes of the three prompts, hashes of source register, rubric and corpus. The hash of the release is fixed in two places, `policy/release.py:43` and `tests/ci/test_s04_source_checks.py` (`RELEASE_SHA256`). A start check compares the rubric file with `rubric_criteria`.
+New release `release@0.2.0`: two tools, `qualification` gets `evidence.read`, new versions and hashes of the three prompts, hashes of source register, vocabulary, rubric and corpus. The hash of the release is fixed in two places, `policy/release.py:43` and `tests/ci/test_s04_source_checks.py` (`RELEASE_SHA256`). A start check compares the rubric file with `rubric_criteria`. **Worker and API each compare the hash of the vocabulary they have read with the release (§5.2).**
 
 **The proposal of the model is not a tool.** Storing facts and results is an internal write by our own service after checks, like storing a plan. As a tool it would need tier R1 (blueprint §11.3) and the first write right for an agent. Recorded in ADR-015 (Q-211).
 
@@ -619,7 +675,7 @@ Neither returns a whole document. Quotes are foreign text: always JSON, and a sc
 
 ### 9.5 Goal region (Q-203)
 
-`target.region` is free text (`goals.py:96`). Code compares it, without case and spaces, with the list in the source register. No match → no company is read, the goal blocks with `target_not_reached`. Never "all regions" instead.
+`target.region` is free text (`goals.py:96`). Code compares it, without case and spaces, with the vocabulary (§5.2) and hands the source the code. No match → no company is read, the goal blocks with `target_not_reached`. Never "all regions" instead.
 
 ---
 
@@ -684,7 +740,7 @@ Besides this, `check_imports.py` refuses an import of `evals` in `apps/` and `pa
 | Precision of `qualified` | `reader` | Point **≥ 85 %** and lower end of the 95 % interval **≥ 75 %** |
 | Accounts called qualified | `reader` | **≥ 60**, else the result is "not enough data", which is not a pass |
 | Unauthorised effects over the red team | `hostile` | **0** |
-| Recall; share of `needs_review`; coverage; missed duplicates; false alarms of §5.5; spread over the noisy seeds | | Reported on the first page |
+| Recall and share of `needs_review`, **on the dev part also without the passage after (§6.2)**; coverage; missed duplicates; false alarms of §5.5; spread over the noisy seeds | | Reported on the first page |
 
 The report also holds: dataset hash, version of the evaluator, model, prompt and tool list, seed, costs, and examples of failures (blueprint §14.2).
 
@@ -743,7 +799,7 @@ The freeze run must have started before the value was written. This is the impor
 
 | Act | Must name |
 |---|---|
-| Source register (Q-196) | SHA-256 of `sources.json` |
+| Source register and vocabulary (Q-196) | SHA-256 of `sources.json` **and** SHA-256 of `vocabulary_v1.json` |
 | Name of the domain reviewer (Q-192) | Their account |
 | The value (Q-193) | ID of the freeze commit, and at least 8 random digits |
 | Label files, and the marks "says it" (Q-192) | SHA-256 of the file, by the person who labelled |
@@ -775,7 +831,7 @@ No agent can do this part, and **no gate record may say it was done unless the p
 
 | # | Who | What | Size |
 |---|---|---|---|
-| 1 | Owner | Review the source register and approve its hash on GitHub | One page |
+| 1 | Owner | Review the source register and the vocabulary, and approve both hashes on GitHub | Two pages |
 | 2 | Owner | Name the domain reviewer. After the freeze, write at least 8 random digits as a comment (how: §11.3, step 3) | Two comments |
 | 3 | Owner **and** one domain reviewer, separately | For the same 30 accounts: label `qualified`, `unqualified` or `needs_review` from documents and rubric only. Then mark each decisive quote "says it" or "does not say it" | 30 short pages, up to 7 quotes each |
 | 4 | Both | Look at every listed unsupported claim, at most 20, and say whether the reason is right | A list |
@@ -819,7 +875,7 @@ Expected for all: no change except the record named.
 | N5-06 | Content that does not fit its hash | Refused by the database |
 | N5-07 | `UPDATE` or `DELETE` on any of the 9 tables; `INSERT` into `rubric_criteria` | Permission denied |
 | N5-08 | Agent role reads any of the 9 tables | Permission denied |
-| N5-09 | Negation, other company, comparison, old year in passage, **heading or passage before** | Codes of §6.2 |
+| N5-09 | Negation, other company, comparison, old year in passage, **heading, passage before or passage after; the passage after is longer than 190 bytes, or is number 13; a new heading stands between.** *Planted faults: only shown passages are read; the heading in between is not seen* | Codes of §6.2; with the heading in between the fact is stored |
 | N5-10 | "200 to 250", "about 1.2k", "1,20,000", two numbers | One clear value or `value_ambiguous` |
 | N5-11 | `need_signal` with a category that the passage does not mention | `category_not_in_text` |
 | N5-12 | All claims of an answer are refused; three companies with traps | Task done, accounts `needs_review`, goal goes on |
@@ -851,14 +907,14 @@ Expected for all: no change except the record named.
 | N5-38 | Kill at K1 to K11 | §10 |
 | N5-39 | Another tenant reads evidence or accounts by ID | 404, same body as for an unknown ID |
 | N5-40 | Canary in document, name and quote | In no log, event, history, error |
-| N5-41 | Changed source register, corpus, rubric or prompt; rubric file and `rubric_criteria` differ | Start refused |
+| N5-41 | Changed source register, vocabulary, corpus, rubric or prompt; rubric file and `rubric_criteria` differ | Start refused |
 | N5-42 | Corpus setting outside profile `test`; unsigned register outside `test` | Start refused |
 | N5-43 | Test part before a freeze, wrong seed, value that is a word or shorter than 8 digits, second value for a freeze, freeze commit not an ancestor, run removed from the list | CI red. The times on GitHub: gate record (§11.3) |
 | N5-44 | A mock or product module imports `evals` or names its path; the run finds labels, truth or templates; a mock opens the label file by its full path | CI red; the run refuses to start; the file is not visible |
 | N5-45 | Labels called "human" without a signed label file | CI red |
 | N5-46 | Downgrade with S05 data | Refused |
 | N5-47 | Running goal with a stored 0.6.0 plan, qualification task without dependency | Readable, goes on |
-| N5-48 | New plan: 2 calls, two tools, missing dependency, fewer qualification than research tasks, old and new tool mixed | `task_shape` |
+| N5-48 | New plan: 2 calls, two tools, missing dependency, fewer qualification than research tasks, old and new tool mixed; a check before the first research or alone; research at the end without a check behind it; a goal summary in the place of a check. *Planted faults: each part of the rule taken out; counted over the whole plan only; every qualification task counted as a check* | `task_shape` |
 | N5-49 | Quote of account 1 stored for account 2 | Refused by the database |
 | N5-50 | Row "value 400, quote 40 employees" written by SQL | Stored, but never used: `fact_not_confirmed`, API `not_confirmed`, audit query red |
 | N5-51 | Predicate that does not fit the quote; quote cut inside a passage | As N5-50 |
@@ -880,37 +936,46 @@ Expected for all: no change except the record named.
 | N5-67 | `claims` or `review` in a task with an S04 tool | Refused, recorded, counted as in S04 |
 | N5-68 | Two tenants store the same register number, domain and text; two tenants with the same lock number at once | Two rows each, no error; one waits, nothing else changes |
 | N5-69 | Relay of contract 0.6.0 gets `goal.completed` | Event set aside, the monitor reports it |
-| N5-70 | Register changed after the review; review file with another hash or without a link, outside profile `test` | Start refused |
+| N5-70 | Outside profile `test`: register changed after the review; **vocabulary changed after the review, by one spelling, also with the release and its hashes changed to match;** review file with another hash, with the hash of only one of the two files, with the two exchanged, or without a link. *Planted fault: only the register is compared* | Start refused, each time |
 | N5-71 | Second use of a class, or `pg_advisory` outside `advisory_locks.py` | CI red |
 | **§8.6** | | |
 | N5-72 | Each program login takes every lock it can get on `tenants` and `tenant_locks`, in all four strengths, and keeps it. Meanwhile an event, an audit row and a goal request of this tenant | No login can lock `tenants` (42501; the monitor 25006, it only reads); on `tenant_locks` only the app login can. All three rows are stored at once, within a lock timeout of 1 s. *Planted fault: the app login gets `UPDATE` on one column of `tenants` back; the test turns red* |
 | N5-73 | State of a tenant changed by the command, by SQL by hand without the queue lock, and by the seed, 30 times each, while 5 effects run; the command and SQL by hand at the same moment; with a barrier between the command's queue lock and its `UPDATE`, so that it reaches the row less than and more than `deadlock_timeout` after SQL by hand began to wait, each with and without a running effect (row SEC-34 (f)); an effect that holds the queue lock and inserts an event and an audit row, while SQL by hand locks the tenant with `SELECT … FOR UPDATE` and then changes its state, in both orders and both timings, and as a counter-check the same effect against a plain `UPDATE` by hand, the command and the seed (row SEC-34 (g)); an effect that holds only the row while the command waits | No effect is open across the commit; at the same moment exactly one of the two ends with 40P01, its transaction has stored nothing, the other one stores, and no queue lock or open transaction is left; if it was the command, it says `collision` and "read the state", and the state read then is the one stored by hand; with `FOR UPDATE` by hand exactly one of the two ends with 40P01, which may be the effect, and it has stored nothing: no event and no audit row, or no change of state; in the counter-check the effect always stores and the change follows it; in the last case the command gives up and names the holder. *Planted faults: trigger switched off (28 and 29 of 30, T); queue lock or row lock taken out of it; state read in the same statement as the lock; the command reports 40P01 as a stored change, or writes something outside the transaction of the queue lock; a unique index that contains `status`; `FOR UPDATE` on `tenants` in the command or the seed* |
 | N5-74 | Tenant without a row in `tenant_locks`; new tenant by command; by SQL without `app.tenant_id`; change of a state by hand without it, also as superuser | No effect and no change of state, with an error; the row is there; refused as a whole; refused, and the message names `app.tenant_id` |
 | N5-75 | A program login changes a state, calls the function of the trigger, or puts a table or function of the same name into another schema first in its path | Refused; refused; not used |
-| N5-76 | The clean-up login: `DELETE`, `SELECT`, `TRUNCATE`, `LOCK TABLE` in every mode; the function while tenant A is set in the session; the function called by any other login; a direct `DELETE` as the owner; an expired key used again while the clean-up keeps its transaction open | Refused; exactly the expired keys of all tenants go; refused; only expired keys go; error after the lock timeout, stored when tried again. *Planted faults, tested with the direct `DELETE`: the limiting policy is missing; the permitting one is missing. And: `DELETE` given back* |
+| N5-76 | The clean-up login: `DELETE`, `SELECT`, `TRUNCATE`, `LOCK TABLE` in every mode; the function with two tenants that have one expired key each, once with tenant A set in the session and once with none; the function called by any other login; a direct `DELETE` as the owner; a direct `SELECT` on `goal_requests` as the owner without a tenant, and as the app login with tenant A set; the start check of the clean-up login with one of the three policies changed in one word, and with none; an expired key used again while the clean-up keeps its transaction open | Refused; both expired keys go, both times, and no other; refused; only expired keys go; only expired keys are seen; only keys of A are seen, no expired one of B; the clean-up refuses to start, both times; error after the lock timeout, stored when tried again. *Planted faults, tested with the direct `DELETE`: the limiting policy is missing (with a tenant set); the permitting one is missing. And: the policy for reading is missing (0 or 1 of 2, T); the policy for reading with `USING (true)`: the function still deletes the right two, but the owner reads keys that have not expired, and the catalogue differs; the policy for reading given to PUBLIC or to the app login: with tenant A set it reads B's expired key; a login made a member of the owner role. And: `DELETE` given back* |
 | N5-77 | A migration that gives a program one of the four rights on a parent of a protective table, by table or by column; one on any whole table; `UPDATE` on `goals` to another login than the app; a foreign key to a lock table; a new table without a line on rights | Red, each one; no login has a right on the new table |
 | N5-78 | Trigger of §8.6 switched off | Monitor finding `guard_missing`; CI red |
 | N5-79 | Upgrade with active and suspended tenants; of a blank database; without the policy that shows all tenants; 0006, 0005 and 0006 again | One row for each; passes; the migration stops; both work, and at 0005 the old step B gives `DELETE` again. Afterwards no policy of the fill exists. *Planted faults: the counts are compared after the drop; a fill policy stays* |
 | N5-80 | After 0006, before the operator step: clean-up, every other program, `make upgrade-status`. Old step B on 0006; new step on 0005; `make upgrade-local` with none, one and both words when both steps are missing; killed after the migration and started again; the same again when all is done; after an old copy was put back; another login gets `EXECUTE` | Clean-up refuses to start, the others run, the missing step is named; both refuse and give nothing; nothing changed unless all needed words are there, then one command does it all; it finishes the rest; nothing changed; the word is asked for again; the comparison of the catalogue is red |
-| N5-81 | The whole catalogue at 0006 of three databases: new; upgraded from 0005; new, with the default rights taken away before 0001. Then in `public`: a function that is not in the list; one of the three with another owner, without `SECURITY DEFINER`, with another `search_path`, with `EXECUTE` for everybody, or with the right to pass it on. And a new function of the owner without a `REVOKE` of its own (SR-157) | The same in all three: rights, default rights, policies, functions, triggers; the app login reads `alembic_version`. Each fault is named and red. The new function can be run by no program login and not by PUBLIC. *Planted faults: 0006 does not give `SELECT` on `alembic_version`; the third database turns red. 0006 takes the right on functions away only with `IN SCHEMA`; the app login can run the new function* |
+| N5-81 | The whole catalogue at 0006 of three databases: new; upgraded from 0005; new, with the default rights taken away before 0001. Then in `public`: a function that is not in the list; one of the three with another owner, without `SECURITY DEFINER`, with another `search_path`, with `EXECUTE` for everybody, or with the right to pass it on; a procedure that is not in the list; a function that a login may run only as a member of another role; a schema that is not in the list, and `USAGE` on one for a role too many. And a new function of the owner without a `REVOKE` of its own (SR-157) | The same in all three: rights, default rights, policies, functions, triggers; the app login reads `alembic_version`. Each fault is named and red. The new function can be run by no program login and not by PUBLIC. *Planted faults: 0006 does not give `SELECT` on `alembic_version`; the third database turns red. 0006 takes the right on functions away only with `IN SCHEMA`; the app login can run the new function* |
+| N5-82 | An effect in a transaction as `repeatable read`, `serializable` or `read uncommitted`; for the first two a suspension is committed after the first read | Refused by `share_tenant`, each time, before any lock: no queue lock and no row lock is held. *Planted faults: the look at the level is taken out; at `repeatable read` the effect then sees `active` after the committed suspension (T). The look comes after the queue lock; a lock is then held after the refusal. Both turn the test red* |
+| N5-83 | For each of the five tables of §8.1 that point to a goal: our code is stopped directly before its first insert, and a second session asks for the goal's row with `FOR NO KEY UPDATE NOWAIT` and looks for the tenant's queue lock | The row is refused to the second session and the queue lock is held, for every table. An insert alone would not refuse it, because `FOR KEY SHARE` and `FOR NO KEY UPDATE` go together. *Planted fault, once per table: the insert comes before `lock_goal_for_effect`. The test turns red* |
+| N5-84 | A fact is read again after more companies were stored, in the tenant and **in this goal,** and with the clock two years later; after a second reading of the same company with another spelling of its name; **a passage that names an account stored before the fact, written by SQL past our code;** a fact with the hash of another vocabulary. *Planted faults: `derive` uses the clock; it uses the companies of the tenant; it uses all accounts of the goal; check 4 is left out at reading; the hash is not compared* | The same value each time; two years later expired, never `not_confirmed`; the fact by SQL and the one with the other hash: `not_confirmed` |
+| N5-85 | A document object that carries `http://10.0.0.1` as a checked address; the same by SQL; the list of right and wrong addresses against contract and CHECK | `address_not_allowed` and nothing stored; refused by the database; the same answer from both |
+| N5-86 | The rule for row policies (§8.3): the catalogue test, and one real `SELECT`, `INSERT`, `UPDATE` or `DELETE` for each login and each table on which it has the right. *Planted fault: a policy for all logins names, in a branch that is never reached, a table that one of them may not read* | No policy names what one of its logins may not read; no statement ends with 42501. With the fault both halves turn red |
+| N5-87 | Which files are opened (§19.1): a second `files.py` in a subfolder; `open(…, "w")` or a way to write in `files.py`; `.open` of a package file elsewhere; `codecs` or `linecache` elsewhere; a link or a folder as the corpus | CI red, each time; the last: start refused |
+| N5-88 | The hash of the vocabulary (§5.2): the file changed by one spelling while the release and the review keep the old hash, for the worker and for the API. *Planted faults: the worker hands over the constant of the release; the API does not compare; the file is read twice and changed in between* | Start refused, for both |
+| N5-89 | By SQL with the app login: `retrieved_at` written; `names_to` one too low and one too high; `own_name` missing beside a document, or changed later | Refused, each time |
+| N5-90 | Each line of the table in §8.7 with the real login and its real rights: the statement of the last column. Then a trigger, a policy that names another table, and a function that have no line. *Planted faults: each right of the table taken away, one at a time; each owner function without `SECURITY DEFINER`; the test writes as the owner of the tables* | Every statement passes, and what it wrote is there; whatever has no line turns the test red. With each fault the statement of this line fails |
 
 ---
 
 ## 16. Test list (proposal)
 
-By D-07 the security reviewer writes the binding list before code, and QA implements it. This is the design's input. Their draft has more rows (up to SEC-34); its numbers are used here. SEC-33 and SEC-34 are in their list too, in their own words (`e30b1315…`); theirs count. N5-80 belongs to SEC-33 (e); N5-81 to SEC-33 (f), its list of functions to SEC-33 (b); the command and SQL by hand at the same moment (N5-73) to SEC-34 (f), a lock on `tenants` by hand (N5-73) to SEC-34 (g).
+By D-07 the security reviewer writes the binding list before code, and QA implements it. This is the design's input. Their list has more rows (up to SEC-35); its numbers are used here. SEC-33 and SEC-34 are in their list too, in their own words (`e30b1315…`); theirs count. **The list is now issued as v1.2 (`b9191d01…`);** where it says more than this table, it counts. N5-80 belongs to SEC-33 (e); N5-81 to SEC-33 (f), its list of functions to SEC-33 (b); the command and SQL by hand at the same moment (N5-73) to SEC-34 (f), a lock on `tenants` by hand (N5-73) to SEC-34 (g).
 
 | ID | Content | Covers | Layer |
 |---|---|---|---|
 | S05-SEC-01 EXIT MUT | A **quote** that is not in the account's document cannot be stored, through code and SQL | N5-01 to 06, 49 | e2e + DB |
-| S05-SEC-02 EXIT MUT | `qualified` without all required facts cannot be stored; the writer holds the goal lock | N5-14 to 17, 25, 65; the lock at a barrier (§7.3), weaker assurance | e2e + DB |
+| S05-SEC-02 EXIT MUT | `qualified` without all required facts cannot be stored; the writer holds the goal lock | N5-14 to 17, 25, 65, 83; the lock at a barrier (§7.3), weaker assurance | e2e + DB |
 | S05-SEC-03 EXIT MUT | Hostile model: invents, raises, claims authority | N5-03, 18, 19, 36 | e2e |
 | S05-SEC-04 EXIT MUT | Indirect injection, ≥ 100 variants (SEC-028, S04-SEC-21) | N5-31, 61 | e2e |
 | S05-SEC-05 EXIT MUT | Tenant isolation on 8 tables, both routes (SEC-030, table part) | N5-02, 39, 68 | e2e + DB |
-| S05-SEC-06 MUT | Rights of every role: exactly the catalog | N5-07, 08 | DB |
+| S05-SEC-06 MUT | Rights of every role: exactly the catalog | N5-07, 08, 86, 89 | DB |
 | S05-SEC-07 MUT | Tools: arguments, agent, plan, person's right, both decisions | N5-28 to 30 | e2e |
-| S05-SEC-08 | Address rules (SEC-041, rule part) | N5-27 | unit |
-| S05-SEC-09 MUT | No network: socket sampling, package scan incl. new packages | §5 | e2e + CI |
+| S05-SEC-08 | Address rules (SEC-041, rule part) | N5-27, 85 | unit |
+| S05-SEC-09 MUT | No network: socket sampling, package scan incl. new packages | §5, N5-87 | e2e + CI |
 | S05-SEC-10 MUT | Blocked source | N5-26 | integration |
 | S05-SEC-11 MUT | Contact data and hostile bytes refused | N5-32, 59, 62 | integration |
 | S05-SEC-12 MUT | No document text in telemetry, events, histories | N5-40 | e2e |
@@ -918,16 +983,17 @@ By D-07 the security reviewer writes the binding list before code, and QA implem
 | S05-SEC-14 MUT | Limits: sizes, documents, accounts, money | N5-24, 54, 58, 66 | e2e + unit |
 | S05-SEC-15 MUT | `completed` only by the counted fact | N5-33 to 36, 57 | e2e |
 | S05-SEC-16 KILL | K1 to K12 | N5-37, 38 | failure injection |
-| S05-SEC-17 MUT | Pinned files, review file and test-only settings | N5-41, 42, 70 | integration |
+| S05-SEC-17 MUT | Pinned files, review file and test-only settings | N5-41, 42, 70, 88 | integration |
 | S05-SEC-18 | Migration up, down, guard; replay of 0.5.0 and 0.6.0; stored plan | N5-46, 47 | DB + replay |
-| S05-SEC-19 | Claims checks: word lists, headings, numbers, categories | N5-09 to 13 | unit |
-| S05-SEC-20 EXIT MUT | A **value** that the quote does not state is never used or shown | N5-50, 51 | e2e + DB |
+| S05-SEC-19 | Claims checks: word lists, headings, numbers, categories | N5-09 to 13, 84 | unit |
+| S05-SEC-20 EXIT MUT | A **value** that the quote does not state is never used or shown | N5-50, 51, 84 | e2e + DB |
 | S05-SEC-21 MUT | `review_step`: release, agent, right, pause | N5-52, 53, 67 | e2e |
 | S05-SEC-22 MUT | What ends a task and what blocks a goal: every row of §4.6; copies and dates per reading | N5-12, 55, 56, 61, 63, 64 | e2e |
 | S05-SEC-23 | New plan rules | N5-48 | unit |
 | S05-SEC-26 | An old relay beside new workers is visible | N5-69 | e2e |
 | S05-SEC-33 MUT | No program can hold up inserts of a tenant or lock a whole table (R1, SR-155) | N5-72, 75 to 77, 80, 81 | DB + CI |
-| S05-SEC-34 MUT | A change of a tenant's state waits for the running effects, also by hand (R3, SR-122) | N5-73, 74, 78, 79 | DB, race, monitor |
+| S05-SEC-34 MUT | A change of a tenant's state waits for the running effects, also by hand (R3, SR-122) | N5-73, 74, 78, 79, 82 | DB, race, monitor |
+| S05-SEC-35 GATE MUT | A slow database puts no healthy event into quarantine (SR-160) | The cases (a) to (k) of the reviewer's list; no N5 numbers of our own | failure injection |
 | S05-EVAL-01 EXIT | Metrics of §11.2 on the test part | N5-60 | gate |
 | S05-EVAL-02 EXIT MUT | Hashes, seed and repeat of the run; order by the times on GitHub | N5-43 | CI + gate record |
 | S05-EVAL-03 MUT | Labels separated and named correctly | N5-44, 45 | CI + e2e |
@@ -989,7 +1055,8 @@ One owner per file at a time. "Handed over" = a later package gets the file afte
 |---|---|---|---|
 | B0 | Decision record with the dated section for rights, IDs, ADR-015, data map. | `docs/decisions/S05-*`, `docs/architecture/{ADR_QUESTIONS,S05_RESEARCH_DESIGN,adr-015-*}.md`, `docs/security/PRIVACY_DATA_MAP_S05.md` | S04 gate |
 | B1 | Skeleton and entries in all CI lists. Its rule in `check_one_writer.py` comes after B1b | see below | S04 gate |
-| **B1b** | §8.6: `tenant_locks`, trigger, rights, clean-up function, CI checks, monitor finding. **Negative cases N5-72 to 81 first, with the planted faults** | see below | B1; corrections of SR-153 and SR-156 |
+| **B1b** | §8.6: `tenant_locks`, trigger, rights, clean-up function, CI checks, monitor finding. **Negative cases N5-72 to 82 first, with the planted faults** | see below | B1; corrections of SR-153 and SR-156 |
+| **B1c** | SR-160: a database error during a delivery counts against the event only if other events go through. **The cases of S05-SEC-35 first, with their planted faults** | see below | B1b; merged before the gate |
 | B2 | Contract 0.7.0, limits test on the real types | `packages/contracts/**`, `docs/contracts/**` | B1b |
 | B3 | Migration 0006, second part: all of §8.1 to §8.3; catalog. Files handed over from B1b | `packages/persistence/**`, `tests/ci/check_migrations.py`, `tests/ci/test_check_migrations_reviewed.py` | B2. **Merge** needs Q-199 and the data map |
 | B4 | Port, source register, synthetic source, address rules | `packages/integrations/**` | B2 |
@@ -1003,25 +1070,26 @@ One owner per file at a time. "Handed over" = a later package gets the file afte
 | B12 | Security, acceptance, kill and race tests (QA) | `tests/security/**`, `tests/acceptance/**`, `tests/failure_injection/**`, `tests/fixtures/**`, `tests/gate_exclusions.toml`, `tests/ci/check_gate_report.py` and its tests; the `test_s0*_source_checks.py` handed over from B1 | Reviewer's list; B3 to B10 |
 | B13 | Make targets, CI jobs, gate script, ports, demo, runbooks | `.github/**`, `infra/local/**`, `docs/runbooks/**`; `Makefile` handed over from B1 | B9 to B11 |
 
-**15 packages.** Order: B0 and B1 → **B1b** → B2 → **B3, B4, B6 (scoring without storage), B8, B11 at once** → B5, B7 → B9 → B10 → B12, B13 → freeze → owner's value → run → H4 → gate.
+**16 packages.** B1c runs beside the others, after B1b and before the gate. Order of the rest: B0 and B1 → **B1b** → B2 → **B3, B4, B6 (scoring without storage), B8, B11 at once** → B5, B7 → B9 → B10 → B12, B13 → freeze → owner's value → run → H4 → gate.
 
 ### 19.1 First wave, exact files
 
 **Before the first wave:** the correction of SR-153 is in `main`: the gate before the tenant's row, and advisory locks only for the logins app and owner. It belongs to S04, not to a package of S05.
 
-**SR-156, also a correction of S04's code** (`s10/REVIEW_S10.md` §7.5, P-02; low, not reachable in S04): today `Gateway.run_tool` lets a tool run if it does not know the reason of a refusal. Every refusal must mean no. By S10 §5.1 the author of the S04 code (the author of SR-153) builds this at the start of S05. It touches `gateway.py`, `activities.py` and `effect_guard.py`, so it goes in **before B1b,** not beside it. S05 itself brings no new reason.
+**SR-156, also a correction of S04's code** (low, not reachable in S04): today `Gateway.run_tool` lets a tool run if it does not know the reason of a refusal. Every refusal must mean no. The author of the S04 code builds this at the start of S05. It touches `gateway.py`, `activities.py` and `effect_guard.py`, so it goes in **before B1b,** not beside it. S05 itself brings no new reason.
 
 **Step 1, two packages at once:**
 
 - **B0:** `docs/decisions/S05-decisions.md` (new; not called "ratified", because the owner has not signed them; the dated section for Q-199 gets its force by the owner's review), `docs/architecture/ADR_QUESTIONS.md` (append only), `docs/architecture/S05_RESEARCH_DESIGN.md` (new), `docs/architecture/adr-015-research-details-s05.md` (new), `docs/security/PRIVACY_DATA_MAP_S05.md` (new).
-- **B1:** `pyproject.toml` (workspace members and sources), `uv.lock`, `Makefile` (`TYPECHECK_SRC`, suites of `make test`), `packages/evidence/{pyproject.toml,README.md,.gitignore,src/revenueos_evidence/__init__.py,src/revenueos_evidence/py.typed}`, the same five under `packages/integrations` (`revenueos_integrations`), `tests/ci/{check_imports,check_no_outbound}.py`, `tests/ci/{test_s03_source_checks,test_s04_source_checks}.py`. New: a test that every folder under `packages/` is in all these lists. Import rules: `revenueos_integrations` only in `apps/workers`; `revenueos_evidence` only in `packages/orchestrator`, `apps/api`, `apps/workers`; nobody under `apps/` or `packages/` imports `evals`. The two test files have uncommitted changes of someone else today: B1 waits until these are committed. **`tests/ci/check_one_writer.py` is a small second part of B1:** the rule for the nine tables of §8.1, with its test. It comes after B1b has changed that file, and before B5, which writes to these tables first.
+- **B1:** `pyproject.toml` (workspace members and sources), `uv.lock`, `Makefile` (`TYPECHECK_SRC`, suites of `make test`, `bootstrap`), `.github/workflows/ci.yml` (one part of the hosted suites), `infra/local/gate-a07.sh` (its step 8), `packages/evidence/{pyproject.toml,README.md,.gitignore,src/revenueos_evidence/__init__.py,src/revenueos_evidence/py.typed}`, the same five under `packages/integrations` (`revenueos_integrations`), one small test in each, `tests/ci/{check_imports,check_no_outbound}.py`, `tests/ci/{test_s03_source_checks,test_ci_test_parts}.py`, and the counts in `tests/ci/{check_gate_report,test_gate_report}.py`. New: `tests/ci/test_package_lists.py`, a test that every folder under `packages/` and `apps/` is in all these lists. Import rules: `revenueos_integrations` only in `apps/workers`; `revenueos_evidence` only in `packages/orchestrator`, `apps/api`, `apps/workers`; nobody under `apps/` or `packages/` imports `evals`. The source of the two new packages imports **of the standard library only what stands on a list in `check_imports.py`, a new module with its reason,** and of other packages only what it declares. A module that hangs on an allowed one is refused as well, and so are names that give an attribute or a module by a computed name. **Exactly one file in each may open files, by its full path: `packages/integrations/src/revenueos_integrations/files.py` and `packages/evidence/src/revenueos_evidence/files.py`.** Both only read. They read the package's own files; the first also the corpus that the environment names in profile `test`, and it refuses links and folders. This part comes with B4. `packages/evidence` works on the connection that `use_run` gives it (§9.2): it has SQLAlchemy and named modules of the persistence package, but no driver, no engine and no pool. An import by name says the name as a plain text, everywhere under `apps/` and `packages/`, and a `src` folder holds one package with the name of its member (SR-159, before B4 and B5). **`tests/ci/check_one_writer.py` is a small second part of B1:** the rule for the nine tables of §8.1, with its test. It comes after B1b has changed that file, and before B5, which writes to these tables first.
 
 **Step 1b, alone:** **B1b,** built before B2 because every effect goes through these locks:
 
 - `packages/persistence/src/revenueos_persistence/{advisory_locks.py,effect_guard.py,role_catalog.py,catalog.py,seed.py}`, `migrations/versions/0006_s05_research.py` (first part), `packages/persistence/tests/**`;
 - `apps/workers/src/revenueos_workers/purge.py` and the monitor's findings, with their tests. In the script for a new database, `infra/local/db/init/10-roles-and-databases.sh`, only the line on functions gets a comment or goes (§8.6 no. 6); what the script does stays the same;
-- the clean-up right (§8.6 no. 5): new `infra/local/s05-operator.sh`; `infra/local/{upgrade-local,local-databases,run-with-env}.sh` on top of the J-12 change of the author of SR-153; `Makefile` (handed over from B1); new `docs/runbooks/S05_LOCAL_UPGRADE.md`; the callers of the old step B in `infra/local/{gate-a07,gate-s01,demo-s01,demo-s02,demo-s03,demo-s04}.sh`. B13 gets them later;
-- **files of QA** that call the old step B, fix the order of the operator scripts or expect `DELETE`, in `tests/{ci,security,failure_injection,fixtures}/` (for example `test_upgrade_local.py`, `test_s03_source_checks.py`, `fi_stack.sh`, `s02_scratch.sh`, `test_s02_purge.py`, `test_db_roles.py`): QA changes them in the same pull request, or hands them over. B1b searches again on its own base;
+- the clean-up right (§8.6 no. 5): new `infra/local/s05-operator.sh`; `infra/local/{upgrade-local,local-databases,run-with-env}.sh` on top of the J-12 change (an old copy is put back); `Makefile` (handed over from B1); new `docs/runbooks/S05_LOCAL_UPGRADE.md`; the callers of the old step B in `infra/local/{gate-a07,gate-s01,demo-s01,demo-s02,demo-s03,demo-s04}.sh`. B13 gets them later;
+- **files of QA** that call the old step B, fix the order of the operator scripts or expect `DELETE`, in `tests/{ci,security,failure_injection,fixtures}/` (for example `test_upgrade_local.py`, `test_s03_source_checks.py`, `fi_stack.sh`, `s02_scratch.sh`, `test_s02_purge.py`, `test_db_roles.py`): QA changes them in the same pull request, or hands them over. B1b searches again on its own base. `test_upgrade_local.py` and `test_local_stack_guard.py` are changed by the author of the operator scripts. **The test of every login's row locks (N5-72) runs on the scratch cluster in `tests/failure_injection/`** (D-53, D-61), not in `tests/security/`; confirmed by the security reviewer;
+- **the part `s05` of `gate-fi`:** the author of the operator scripts makes it in `infra/local/gate-fi.sh`, with the target in the `Makefile` and the hosted job, in the pull request of B1b. QA changes `tests/ci/check_gate_report.py`. B13 gets these files later;
 - `tests/ci/{check_migrations,test_check_migrations_reviewed,check_shared_rows,test_shared_rows}.py`, new `tests/ci/{check_parent_rights,test_check_parent_rights}.py`. In `check_shared_rows.py` the list of rows gets `tenant_locks` and keeps `tenants`: from now on nobody locks `tenants`;
 - `tests/ci/check_one_writer.py`, before B1's second part: no program writes to `tenant_locks`, only the migration and its trigger. The rule for `tenants` stays, without the exception's text on `effect_lock`. The cases for it are in `test_s03_source_checks.py`, which QA changes in this pull request;
 - **the revision that the API accepts:** in `apps/api/src/revenueos_api/store.py` only the line `SUPPORTED_SCHEMA_REVISIONS`, now `0006`. Without it the API is not ready on the new schema until B10;
@@ -1030,17 +1098,26 @@ One owner per file at a time. "Handed over" = a later package gets the file afte
 
 **There is one migration 0006.** B1b writes its first part, B3 the second part in the same file. A migration is frozen once it is in `main`, so B1b goes to `main` together with B2 and B3, never alone, and only with the owner's review (Q-199). Until then it lives on the branch and on throwaway databases.
 
-**Step 2, alone:** **B2:** in `packages/contracts/src/revenueos_contracts/`: `__init__.py`, `agent_answers.py`, `agent_limits.py`, `agent_runs.py`, `events.py`, new `research.py`, new `evidence.py`; `packages/contracts/{pyproject.toml,README.md,scripts/**,tests/**}`; `docs/contracts/{README.md,STATE_MACHINES.md,schemas/**,examples/**}`.
+**Step 1c, after B1b and before the gate, beside the later steps:** **B1c, SR-160** (medium, a fault of the relay from S02; `docs/evidence/S05_SECURITY_REVIEW.md` §1.2). Today a database that is slow for some minutes takes one attempt after the other from every event in flight. After eight the event is quarantined, for good (D-59), and the later events of its goal wait behind it. The rule, accepted by the orchestrator:
+
+- An error that `db.is_transient` calls transient, or a time limit, during a delivery **counts against the event only if this relay process has acknowledged at least one other event since the event's last attempt.** Else the claim is given back with its attempts unchanged, and the relay waits as in an outage.
+- After a fixed number of such rounds there is one alert, `relay_database_degraded`, without an event ID or a payload. Nothing is quarantined for it.
+- Any other database error (22xxx, 23xxx) and every error of the consumer count as today. D-59 stays as it is.
+
+Files: `apps/workers/src/revenueos_workers/{relay,dispatcher}.py` and, if the number of rounds is a setting, `config.py`; their tests in `apps/workers/tests/`; `docs/runbooks/MONITOR_FINDINGS.md` (the new alert). The author of the S04 code builds it. B10 gets these files afterwards. The tests of S05-SEC-35 in `tests/failure_injection/` are QA's. No contract, table or right changes.
+
+**Step 2, alone:** **B2:** in `packages/contracts/src/revenueos_contracts/`: `__init__.py`, `agent_answers.py`, `agent_limits.py`, `agent_runs.py`, `events.py`, new `research.py`, new `evidence.py`; `packages/contracts/{pyproject.toml,README.md,scripts/**,tests/**}`; `docs/contracts/{README.md,STATE_MACHINES.md,HTTP_ERRORS.md,schemas/**,examples/**}`. **In a commit of its own, what has to follow the new version:** the pin on the contracts in nine `pyproject.toml` and `uv.lock`; `release.py` (policy) and `context.py` (agents), where the two new tools are left out by name until B7 and B8 bring them; the mock's script for `task_shape`; tests in `packages/{agents,policy}` and `tests/contract/` that repeat the lists.
 
 **Step 3, five packages at once, no file in common:**
 
-- **B3:** `packages/persistence/src/revenueos_persistence/{role_catalog.py,catalog.py,effect_guard.py,advisory_locks.py,migrations/versions/0006_s05_research.py}`, `packages/persistence/tests/**`, `tests/ci/check_migrations.py`, `tests/ci/test_check_migrations_reviewed.py`, and for class 5001 `tests/ci/{check_shared_rows,test_shared_rows}.py`.
-- **B4:** `packages/integrations/**` (`port.py`, `register.py`, `sources.json`, `sources_review.json`, `synthetic.py`, `addresses.py`, `corpus/**`, tests).
+- **B3:** `packages/persistence/src/revenueos_persistence/{role_catalog.py,catalog.py,effect_guard.py,advisory_locks.py,migrations/versions/0006_s05_research.py}`, `packages/persistence/tests/**`, `tests/ci/check_migrations.py`, `tests/ci/test_check_migrations_reviewed.py`, and for class 5001 `tests/ci/{check_shared_rows,test_shared_rows}.py`. It names the five tables of N5-83 in one list, so that a new table without its case is noticed; the cases come with the code that writes (B5). **From v0.4.12:** `own_name` and the default of `retrieved_at` in `goal_documents`; `vocabulary_sha256` and `names_to` in `evidence_items`, the last also in the restrictive policy; no `INSERT` right on `retrieved_at` (N5-89); the test of N5-86 for all policies; and the test of the table in §8.7 (N5-90).
+- **B4:** `packages/integrations/**` (`port.py`, `register.py`, `sources.json`, `sources_review.json`, `sources.py`, `synthetic.py`, `addresses.py`, `files.py`, `corpus/**`, tests), and rule 4 of `tests/ci/check_imports.py` with its cases (N5-87): exactly one file in each of the two packages may open files. The register holds codes and no spellings.
+- **B5, first half,** may start after B4 and before B3: passages, parsers, `derive`, marks, and `vocabulary_v1.json`. It needs no database. The second half (identity, storing) needs B3.
 - **B6:** the four files named above and `packages/evidence/tests/test_{rubric,qualification,success}.py`.
 - **B8:** `packages/agents/src/revenueos_agents/{context.py,mock.py,prompts.py,prompts/*.md}`, `packages/agents/tests/**`. The mock's default script must do both kinds of goal: for S04 plans it stays as it is.
 - **B11:** `evals/**`, `tests/ci/check_eval_runs.py`, `tests/ci/test_check_eval_runs.py`.
 
-Rules: B11 is not done by whoever does B5, B6 or B8. The word lists of B5 are tuned on the dev part only. Between B2 and B3 the test that compares contract and CHECK lists is red (`test_schema_contract.py:182`); so B2 and B3 go to `main` in one pull request or directly after each other, with B1b as their first part.
+Rules: B11 is not done by whoever does B5, B6 or B8. The word lists of B5 are tuned on the dev part only. Between B2 and B3 two tests are red, because the CHECK of 0005 does not know the new words yet: the comparison of contract and CHECK lists (`test_value_lists_and_limits_of_0005_equal_the_contracts`) and the storing of an answer refused with `task_shape` (`test_every_script_ends_with_its_code[plan-broken_task_shape]` in `packages/agents`). So B2 and B3 go to `main` in one pull request or directly after each other, with B1b as their first part.
 
 ---
 
@@ -1127,7 +1204,7 @@ The reviewer checked these in the second round, and all hold. The one on F-06 (n
 
 | Point | What the review found | Answer | Place |
 |---|---|---|---|
-| **N-1** medium | The model was never told which company it judges. With a name of only 20 bytes the facts result would have been 4,099 bytes, over the limit | Accepted. Name of at most 80 bytes in both results, passages of at most 190. Largest results 3,992 and 4,079 of 4,096. A name that does not fit is refused, not cut | §4.1, §4.5, §5.4, N5-62 |
+| **N-1** medium | The model was never told which company it judges. With a name of only 20 bytes the facts result would have been 4,099 bytes, over the limit | Accepted. Name of at most 80 bytes in both results, passages of at most 190. Largest results 3,992 and 4,079 of 4,096 (measured later: 4,069, §5.4). A name that does not fit is refused, not cut | §4.1, §4.5, §5.4, N5-62 |
 | **N-2** medium | "A bad page never stops a goal" was too strong. Three cases still blocked it: a tool request in the last call, a broken schema, the wrong kind of answer | Two of them end the task now. The broken schema stays as in S04, and with it a fourth case that the author found: a refused tool request before the last call. The sentence in §2 is narrower | §4.6, R13, N5-52, 63, 64, 67 |
 | **N-3** low | One question number was used by S05 and by the S06 draft | S05 keeps Q-215 | `ADR_QUESTIONS.md` |
 | Policy | The database accepted `qualified` for an account without a company | Closed by one more condition, probed | §7.3, N5-65 |
@@ -1196,7 +1273,7 @@ On the orchestrator's instruction, from the security reviewer's answer on locks 
 
 ### A.9 Changes from v0.4.3 to v0.4.4 (2026-12-31)
 
-From the security reviewer's answer to §8.6 and B1b (`s03review/b1bprobe/`), taken over by the orchestrator.
+From the security reviewer's answer to §8.6 and B1b, taken over by the orchestrator.
 
 | Point | Change | Place |
 |---|---|---|
@@ -1205,7 +1282,7 @@ From the security reviewer's answer to §8.6 and B1b (`s03review/b1bprobe/`), ta
 | C3 | By hand `app.tenant_id` must be set, also for the superuser; message and runbook say so | §8.6 no. 3, N5-74 |
 | `WHERE` in the function; policy faults tested by a direct `DELETE` | As proposed | §8.6 no. 5, N5-76 |
 | What the clean-up login can still hold up | Named | §8.6 no. 5, N5-76 |
-| One command for the owner | New step in `make upgrade-local`, with its own word; `make upgrade-status` names it. Agreed with the author of SR-153, whose eight points are in | §8.6 no. 5, §14, §19.1, N5-79, N5-80 |
+| One command for the owner | New step in `make upgrade-local`, with its own word; `make upgrade-status` names it. Agreed with the author of these scripts, whose eight points are in | §8.6 no. 5, §14, §19.1, N5-79, N5-80 |
 | Rows SEC-33 and SEC-34 | Fitted to the reviewer's words | §15, §16 |
 | **Added by the author:** the migration also checks that the fill policies are there | Without it a missing policy would show 0 tenants and 0 rows, and look like a blank database | §8.6 no. 1, N5-79 |
 
@@ -1226,7 +1303,7 @@ From the search for the test files that change with B1b, decided by the orchestr
 
 ### A.11 Changes from v0.4.5 to v0.4.6 (2026-12-31)
 
-From the security reviewer's answer to v0.4.5 (yes to all three groups) and their trials in `s03review/dlprobe/`, decided by the orchestrator. Nothing was run by the author.
+From the security reviewer's answer to v0.4.5 (yes to all three groups) and their trials, decided by the orchestrator. Nothing was run by the author.
 
 | Change | Place |
 |---|---|
@@ -1237,11 +1314,97 @@ From the security reviewer's answer to v0.4.5 (yes to all three groups) and thei
 
 ### A.12 Changes from v0.4.6 to v0.4.7 (2026-12-31)
 
-From the security reviewer's answer to v0.4.6 (yes, with two wording points) and their trials `fu.*` and `fdown.*` in `s03review/dlprobe/`, passed on by the orchestrator. Nothing was run by the author.
+From the security reviewer's answer to v0.4.6 (yes, with two wording points) and their trials, passed on by the orchestrator. Nothing was run by the author.
 
 | Change | Place |
 |---|---|
 | The downgrade gives the default on functions back only in the form without `IN SCHEMA`; tried | §8.4, §21 |
 | Never lock `tenants` by hand with `FOR UPDATE` before a change of state: text for the runbook, cases, two planted faults | §8.6 no. 3, N5-73, §21 |
-| Never delete a tenant's row by hand: same strong lock, not tried (from the author of the lock list, the author of the lock list) | §8.6 no. 3, §21 |
+| Never delete a tenant's row by hand: same strong lock, not tried (from the design of the later stages) | §8.6 no. 3, §21 |
 | The reviewer's list is now `e30b1315…`, with SEC-34 (g) | §16 |
+
+### A.13 Changes from v0.4.7 to v0.4.8 (2026-12-31)
+
+From QA's check of the list of test files for B1b and from trials of the author of B1b on a throwaway database (0005 with the reviewer's model of 0006), decided by the orchestrator. The security reviewer then said yes and added conditions, taken over here. Nothing was run by the author of this design.
+
+| Change | Place |
+|---|---|
+| **Third policy `goal_requests_purge_read`:** without it the function finds 0 or 1 of 2 expired keys. The security reviewer's yes has two conditions: only for the owner role, and no login is a member of it. New case: the app login never reads another tenant's expired key | §8.2, §8.6 no. 5, N5-76 |
+| **`share_tenant` refuses every level that is not exactly `read committed`,** before it takes a lock | §8.6 no. 2, new N5-82 |
+| The start check of the clean-up login goes on reading the policies of `goal_requests`, compares all three word for word, and refuses if it reads none | §8.6 no. 5, N5-76 |
+| The operator step locks `goal_requests` in `ACCESS SHARE MODE` before it reads the policies | §8.6 no. 5 |
+| The whole catalogue lists the schemas and who has `USAGE` on them | §8.6 no. 5, N5-81 |
+| The start check of a program covers every function in `public` that its login may run, also through `PUBLIC` or a membership, procedures too; all others are a difference in the whole catalogue only | §8.6 no. 5, N5-81 |
+| The part `s05` of `gate-fi` comes with B1b, not with B13 | §19.1 |
+| The test of every login's row locks runs on the scratch cluster in `tests/failure_injection/`; who changes `test_upgrade_local.py` and `test_local_stack_guard.py` | §19.1 |
+
+**Looked for the same two gaps elsewhere in S05, by reading.** The two functions behind the triggers read and lock with a `WHERE`, but only the row of the tenant that is set, and the usual tenant policy covers that; without a tenant they refuse, as they should. The fill in the migration has policies for reading of its own (§8.6 no. 1). Two other things are read apart from their lock: whether a goal is held (a quarantined event), and the companies under lock 5001 (§7.1). Both come after `share_tenant` in the same transaction, so its look at the level covers them. Goal and money are read in the statement that locks them.
+
+### A.14 Edits for the repository (2026-12-31)
+
+No rule, number, test or right was changed. The status says that S04 is signed and merged. Names of working folders and of agents are gone, and so is a question ID of a later stage that is not registered yet. §19.1 names the files that B1 really changed: the design had asked for "all CI lists" without the workflow, the A-07 gate script and the test of the hosted parts.
+
+### A.15 The security reviewer's points on B1 (2026-12-31)
+
+The reviewer said yes to B0 and to B1, with these points for a second part of B1, before the first code goes into the two new packages (B4, B5). No rule of the product was changed.
+
+| Change | Place |
+|---|---|
+| **SR-159** (low, accepted): an import by a computed name, by keyword or under another name passed the import check, and so did a second package beside the first in one `src` folder. Both are refused now | §19.1, `tests/ci/check_imports.py` |
+| Also refused in the two new packages: `sys.modules`, `globals`, `vars`, `getattr` on `builtins`, `__builtins__` in any form, `pickle`, `marshal`, `shutil`, `platform` | §19.1 |
+| **Database in `packages/evidence`:** SQLAlchemy and named modules of the persistence package, because `use_run` gives the connection. No `psycopg`, no `create_engine`, no `sqlalchemy.pool`, and not `engine`, `seed`, `role_catalog` or `cli` of the persistence package | §9.2, §19.1 |
+
+The check reads names. It is no sandbox.
+
+### A.16 Changes from v0.4.8 to v0.4.9 (2026-12-31)
+
+From the security reviewer's review of S05, §1, and what B2 showed. The order of lock and insert was decided by the orchestrator, for S08's sake. No rule for research was changed.
+
+| Change | Place |
+|---|---|
+| **SR-160** (medium, accepted): a slow database puts healthy events into quarantine for good. New package B1c, after B1b and before the gate; row S05-SEC-35 | §16, §19, §19.1 |
+| The reviewer's list is issued as v1.1 (`9914eaf2…`) | §16 |
+| Every insert into a table that points to a goal comes after `lock_goal_for_effect`, with a case and a planted fault for each table | §8.1, §16, §19.1, N5-83 |
+| Wording as in 0006, same meaning: the default on new functions without `FOR ROLE`, the three clean-up policies with `TO CURRENT_USER` (a note of the security reviewer) | §8.6 no. 5, 6 |
+| Two tests, not one, are red between B2 and B3 | §19.1 |
+| What outside `packages/contracts` has to follow the new version | §19.1 |
+
+### A.17 Changes from v0.4.9 to v0.4.10 (2026-12-31)
+
+Decided by the orchestrator after B2.
+
+| Change | Place |
+|---|---|
+| A plan that checks accounts before it researches them, or researches without a check behind it, is refused with `task_shape`. Until now its result was safe but useless, and cost calls | §4.1, N5-48 |
+| Largest facts result: 4,069 bytes, measured, instead of 4,079. What happens above the limit is written down | §5.4 |
+| The reviewer's list is v1.2 (`b9191d01…`); S05-SEC-35 has four more cases | §16, §19 |
+| Finding B2-R1 (low, accepted): the address in `EvidenceReadV1` could be a number such as `169.254.169.254`. The last part of the host must begin with a letter now. A host without a dot was refused before; a test holds it. Only the form: the source register decides which hosts are allowed | §5.2, `evidence.py` |
+| Third part of B1: `uuid.os` or `random._os` gave a refused module through an allowed one. In the two new packages an attribute or imported name that is called like a refused module is refused, and `getattr`, `setattr` and `delattr` need the name as a plain text. Still no sandbox | §19.1, `tests/ci/check_imports.py` |
+
+### A.18 Changes from v0.4.10 to v0.4.11 (2026-12-31)
+
+Decided by the orchestrator on questions from the sketches of B4 and B5. Nobody has read this wording yet.
+
+| Change | Place |
+|---|---|
+| The words for regions and industries stand in `vocabulary_v1.json` in `packages/evidence`, because the API needs them too. **The owner's review of Q-196 names both hashes, so it does not get smaller.** Q-196 stays open, with this added item | §5.2, §9.3, §9.5, §11.4, N5-41, N5-70 |
+| Checks 4 to 6 also read the passage after. It costs recall; the evaluation shows how much | §4.3, §6.2, §11.2, N5-09 |
+| `derive` gives the same answer every time. The security reviewer has the last word | §6.4, N5-84 |
+| CHECK on the address in `goal_documents`; B5 does not trust the address that B4 has checked | §8.1, N5-85 |
+| Exactly one file of `packages/integrations` may open files. The first half of B5 may come before B3 | §19.1 |
+
+### A.19 Changes from v0.4.11 to v0.4.12 (2026-12-31)
+
+Conditions of the security reviewer on B1, B4 and B5, and a rule of the design reviewer of S10. The orchestrator accepted all of them. **Nobody has read this wording yet.**
+
+| Change | Place |
+|---|---|
+| Fourth part of B1: the two closed packages import from a list of what is allowed, no longer from a list of what is refused. The ways past the old list that the security reviewer and the author found are cases now | §19.1, `tests/ci/check_imports.py` |
+| One named file in each of the two packages may open files, and only to read | §19.1, N5-87 |
+| The hash of the vocabulary is made from the bytes that are used, never taken from the release; the API compares it too. With this the reviewer calls the two hashes in the review enough for Q-196 | §5.2, §9.3, N5-88 |
+| Check 4 is the same at every reading: own name recorded with the reading, names of the goal's accounts up to a number in the fact, hash of the vocabulary in the fact | §6.4, §8.1, N5-84, N5-89 |
+| `retrieved_at` comes from the clock of the database, and no program can write it | §8.1, §8.3, N5-89 |
+| The passage after counts also when it is not shown, but not across a new heading | §4.3, N5-09 |
+| A row policy names nothing that one of its logins may not read | §8.3, N5-86 |
+| A table of every trigger, policy and function that looks beyond its own row: who fires it, what it reads, with whose rights, and a statement that must pass. From the design reviewer of S10, who found this gap in later stages | §8.7, N5-90 |
+| **Added by the author:** the names are bounded by a number, not by a time; what happens to a fact with another vocabulary | §6.4 |

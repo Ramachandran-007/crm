@@ -1,9 +1,9 @@
-# Revenue OS: S07 design, outbound sandbox and policy (draft v0.2.6)
+# Revenue OS: S07 design, outbound sandbox and policy (draft v0.2.12)
 
 | Field | Value |
 |---|---|
-| Date | 2026-12-31 (UTC). v0.2 takes in the independent review of v0.1 (`REVIEW_S07_S08.md`). v0.2.1 takes in the second look (`REVIEW2_S07_S08.md`, G-01 to G-03 and the S07 parts of G-07 and G-08). v0.2.2 takes in the last reading (`s09/REVIEW3.md`: H-01 and the S07 parts of H-06 to H-08). v0.2.3 takes in the reviewer's list of rights and details (`s09/REVIEW3.md` §6) and the seam with S10. v0.2.4 takes in the points on S07 from `s10/REVIEW_S10.md`. v0.2.5 changes only §14.1, to fit S10 v0.2. v0.2.6 takes in the reviewer's rules on locks (nobody can hold up an act that protects) and the points on S10 v0.2. Appendices A to F answer each finding. The older versions stay beside it |
-| Status | **Draft.** The reviewer has read v0.2.5 at the hash `bd07f90a…` (decision record `ae3e6bb5…`) and said yes to it, with one condition, P-02 (`s10/REVIEW_S10.md` §7). **What changed after that hash nobody has read yet:** the lines listed in Appendix F. The rules behind them are the reviewer's own; this wording is not. Building starts only once the stages before are signed. After this version the text stands still. Some points were decided by the orchestrator on 2026-12-31 (`S07_DECISIONS.md`, section 5). Everything else is a proposal or open for a person. Questions Q-241 to Q-265 and Q-316 are in that file |
+| Date | 2026-12-31 (UTC). v0.2 takes in the independent review of v0.1 (`REVIEW_S07_S08.md`). v0.2.1 takes in the second look (`REVIEW2_S07_S08.md`, G-01 to G-03 and the S07 parts of G-07 and G-08). v0.2.2 takes in the last reading (`s09/REVIEW3.md`: H-01 and the S07 parts of H-06 to H-08). v0.2.3 takes in the reviewer's list of rights and details (`s09/REVIEW3.md` §6) and the seam with S10. v0.2.4 takes in the points on S07 from `s10/REVIEW_S10.md`. v0.2.5 changes only §14.1, to fit S10 v0.2. v0.2.6 takes in the reviewer's rules on locks (nobody can hold up an act that protects) and the points on S10 v0.2. v0.2.7 takes in the joint review of S07 to S10 (`s10/REVIEW_S10.md` §8). v0.2.8 takes in what was decided about it (X-07, X-13). v0.2.9 stores nothing about a person who has opted out when an action would be made for them. v0.2.10 takes in the reviewer's answer to v0.2.9 (§13). v0.2.11 takes in its small points on v0.2.10 (§14) and one point of S10. v0.2.12 says who writes the lock rows and what D1.9 may read for an answer (§20). Appendices A to L answer each finding. The older versions stay beside it |
+| Status | **Draft.** The reviewer has read v0.2.6 at the hash `fb1c330c…` (decision record `76a26289…`) and said yes to it with conditions (`s10/REVIEW_S10.md` §8, first version, hash `1abd9746…`): V-01, V-02 and V-03 had to go into the text before the tables are built, V-05 is one sentence. They are in now. It has read v0.2.9 (`df120e2d…`, record `fa5be4cd…`) for the lines changed since then and said yes with one condition, X-15 (its §13); that is in now. It has read v0.2.10 (`cac9dd64…`, record `61f9d300…`) and said yes without a condition (its §14). **What changed after that nobody has read yet:** the lines listed in Appendix L. It has read v0.2.11 (`c8c696c2…`) for its changed lines and said yes (its §21.5). **Everything that rests on the order of the locks stays open** until the reviewer's clean run of all pairs of paths, now 1,653 (marked W, §19). Building starts only once the stages before are signed. After this version the text stands still. Some points were decided by the orchestrator on 2026-12-31 (`S07_DECISIONS.md`, section 5). Everything else is a proposal or open for a person. Questions Q-241 to Q-265 and Q-316 are in that file |
 | Checked against | Branch `claude/loving-feynman-dqvv4d`, commit `4007ba7` |
 | Order | Code only after the signed gates of S04, S05 and S06 (both halves, Q-238) and after the owner's written contact policy (blueprint §16.2). **The S04 gate is still open:** `docs/evidence/S04_GATE.md` says "Nothing here is signed". So the S04 code used here is reviewed and tested, but not signed |
 | Neighbour | S08 (replies, webhooks, calendar). The seam in §14 is agreed between the two authors, last on v0.2.6 of this design and v0.3 of S08, and decided by nobody else. The seam with S10 (restore) is §14.1 |
@@ -123,6 +123,8 @@ sender       T1   locks; second policy decision; the database checks again
 
 House rules as before: `tenant_id` first in every key and foreign key, ENABLE and FORCE row security, one granting policy per role, UUIDv7 from the app, `created_at` only by default of the database, insert-only unless said otherwise.
 
+**(W)** marks what the reviewer still has to run.
+
 ### 4.1 Tables
 
 `tenant_id` is the first column of every primary key, unique rule, foreign key and index, except in the three tables marked *no tenant*.
@@ -134,11 +136,12 @@ House rules as before: `tenant_id` first in every key and foreign key, ENABLE an
 | `contact_permission_ends` | `permission_id` | Withdrawn: when, by whom, reason code. A row here ends the permission for good |
 | `destination_gates` | `destination_hash` | One row per address and one per domain, `kind`, `effect_lock`. The row that a send locks, and the second half of an opt-out (D6). Holds no address. **No table points to it, others name it only by the hash** |
 | `protection_settlements` | `kind, act_id` | The second half of an act that protects: `kind` (`suppression`, `hold`, `permission_end`, `withdrawal`, `stop`; S09 adds its own), the ID of the act, `settled_at` (set by the trigger D6). Insert only, only by the app login. **No row = not settled yet** |
-| `goal_locks`, `connector_locks` | `goal_id`; `connector_id` | Only `effect_lock`. A trigger makes the row together with the goal or the connector; for goals that exist the migration does it, as S05 §8.6 does for tenants. **No foreign key points to them and they have none.** A missing row refuses |
+| `goal_locks`, `connector_locks` | `goal_id`; `connector_id` | Only `effect_lock`. **A trigger after the insert into `goals` or `connectors` writes the row, and its function runs with the rights of the owner of the tables** (X-47): the app login makes goals and has no `INSERT` here; nobody has. With the rights of the login no goal could be made any more. The function has the form of S05 §8.6: fixed `search_path`, every table with its schema, `EXECUTE` taken from everybody, and it stands in the list of functions. The row rules bind the owner too, so it writes only for the tenant that is set. For goals that exist the migration makes the rows, as S05 §8.6 does for tenants. **No foreign key points to them and they have none.** A missing row refuses |
 | `suppression_entries` | `id` | `destination_hash`, `kind` (`email_address`, `email_domain`), `reason` (`opted_out`, `objection`, `complaint`, `hard_bounce`, `person_decided`), `source`, `source_ref`, `created_by`. **Which `source` a login may write is fixed by `session_user`** (approver: `person`; S08's ingress: its own), because a key that two logins can write is a hidden lock: one could leave its insert open and hold up the other's opt-out. `source_ref` is no foreign key. UNIQUE `(source, source_ref, destination_hash)`. **There is no way to remove an entry in S07** (Q-258, legal) |
 | `destination_holds`, `destination_hold_ends` | `id`; `hold_id` | For S08: a reply has come and nobody has settled yet what it means. `destination_hash` of an address or a domain, `kind`, `source_ref`, **`held_at`: set by the trigger, never by the caller, and only for showing. What counts against an approval is `settled_at` (D1.5)**. UNIQUE `(destination_hash, source_ref)`. S07 builds table and check; no S07 role may insert |
 | `connectors` | `id` | `channel`, `adapter`, **CHECK `environment = 'sandbox'`**. No program may update it. UNIQUE `channel`: one per tenant and channel. Made by the seed. Which adapter fits which channel: §4.5 |
 | `action_intents` | `id` = `action_id` | What is to be done, for whom, with which content. Columns: §4.5. `operation_key` UNIQUE, `(id, kind)` UNIQUE as a target for S08. **No role may update it** |
+| `action_refusals` | `id` | An action that was not made, because the person is suppressed or erased or has withdrawn the permission (§6). `goal_id` (foreign key), `contact_id`, `origin` (`draft`, `again`), `code` (`opted_out`, `permission_withdrawn`, `contact_erased`), `refused_at` by the database. For a draft: `phase` and `run_no` of the model call (it has no ID of its own, S04) and `candidate_no`, UNIQUE `(goal_id, phase, run_no, candidate_no)`. For `again`: `again_of` and `request_id`, UNIQUE `(again_of, request_id)`. A CHECK wants exactly one of the two groups. **`contact_id` has no foreign key, on purpose** (X-15): with one, a refused draft would wait for S09's clean-up of this contact while it holds the goal, and a pause came through after 4.60 s instead of 0.00 s (T). The code takes the ID from the draft, and contacts are never deleted. `again_of` and `request_id` have none either. **No name, address, hash or text.** Insert only, only by the app login |
 | `action_status` | `action_id` | `state`, `row_version`, `reason`, `state_at`. The only table of S07 with a real UPDATE, on these four columns. The trigger D4 allows only the steps of §7.1 |
 | `action_steps` (*no tenant*) | `from_state, to_state, writer` | The table of §7.1 as data, with the code of the proof. Filled by the migration, read only for every role. S08 adds rows |
 | `action_decisions` | `action_id, no` | Phase `request` or `pre_dispatch`, allow, deny or wait, reason, actor, on behalf of whom, policy version, `approval_id`, scope hash. A repeated "wait" with the same reason is not written again |
@@ -150,7 +153,7 @@ House rules as before: `tenant_id` first in every key and foreign key, ENABLE an
 | `dispatch_results` | `action_id` | Only what the direct answer said for certain: `accepted`, `rejected`, `not_sent`; error class. No row = nothing certain |
 | `provider_receipts` | `id` | `action_id` (foreign key to `action_dispatches`: no receipt without a start), provider, `provider_object_id`, **`outcome`** (`accepted`, `rejected`, `delivered`, `bounced`, `cancelled`), `source` (`sync_response`, `receipt_query`, `webhook`), `source_ref`, receipt hash, `environment = 'sandbox'`. UNIQUE `(provider, provider_object_id, source, source_ref)`. UNIQUE `(id, action_id, provider, provider_object_id, outcome)` as a target for S08 |
 | `reconciliation_checks` | `action_id, check_no` | `accepted`, `not_applied`, `still_unclear`, `cannot_look_up`; `next_at` |
-| `stop_events` | `no` | `kind` (`press`, `release`), `scope` (`tenant`, `connector`), connector, actor, reason, `source_ref` (what caused it, if code pressed), **`pressed_by`** (`person`, `code`, `operator`; set by the trigger from **`session_user`**, never by the caller: approver = `person`, S08's ingress = `code`, migration login = `operator`, any other login is refused. Not from `current_user`: in a function that runs with its owner's rights that would always be the owner). Only for a release, and then both must be set: **`releases_no`** (foreign key to the stop it ends, UNIQUE) and **`release_id`** (foreign key to `stop_releases`). One row per stop. **A stop counts as long as no release names it.** `no` is only a name and says nothing about the order (G-02) |
+| `stop_events` | `no` | **`no` is `bigint GENERATED ALWAYS AS IDENTITY`, and no login of a program may insert it (§4.4).** Both are needed: with "highest number plus one", with a sequence as a default, and with an identity column alone, one login could name the next number, leave its insert open and hold up every other stop of the tenant (V-01, T). `kind` (`press`, `release`), `scope` (`tenant`, `connector`), connector, actor, reason, `source_ref` (what caused it, if code pressed), **`pressed_by`** (`person`, `code`, `operator`; set by the trigger from **`session_user`**, never by the caller: approver = `person`, S08's ingress = `code`, migration login = `operator`, any other login is refused. Not from `current_user`: in a function that runs with its owner's rights that would always be the owner). **UNIQUE `(pressed_by, source_ref, connector_id)`:** the same cause is one stop, and without `pressed_by` one login could take the key of another (V-01, T). `source_ref` is empty for a person, so persons never clash. Only for a release, and then both must be set: **`releases_no`** (foreign key to the stop it ends, UNIQUE) and **`release_id`** (foreign key to `stop_releases`). One row per stop. **A stop counts as long as no release names it.** `no` is only a name and says nothing about the order (G-02) |
 | `stop_releases` | `id` | One act of releasing (H-08): person, `session_ref`, reason, `stop_nos` (the sorted list of the stops that the person has seen, 1 to 200), its hash, `confirmation_id` (UNIQUE: **one use**). **All its release rows stand in the same transaction** (D5) |
 | `platform_stop_events` (*no tenant*) | `no` | `kind` (`installed`, `press`, `release`), `releases_no` as above, name of the person, reason. **No `confirmation_id`:** a confirmation belongs to a tenant and a session, and the operator has neither (§8). The migration writes one first row `installed`, which stops nothing. **Whoever sees no row at all takes the platform as stopped.** **A table of its own:** under the usual tenant rule a row without a tenant is invisible, without any error, and sends would go on (T). Every login that asks for stops may read all of it |
 | `platform_lock` (*no tenant*) | one row | Only `effect_lock`, to know when running effects are over (§8) |
@@ -172,9 +175,9 @@ These are triggers. They run with the rights of the login that writes. Both side
 - They refuse unless the transaction runs as `read committed`. Under `repeatable read` or `serializable` the read after the lock uses the old picture, and a send passed after a committed opt-out (T). The client chooses this setting, so the database has to check it.
 - Whoever needs gates takes them **one by one, sorted by hash: make the row if it is missing, lock it, then the next one.** Making a row is a hidden lock: an insert waits for another one with the same key. So the order must hold for making too, and every path must do it the same way. If one path made all rows and then locked them, and another did both for each, they could wait for each other (by thought, U). They **count the lock rows they got** and refuse if one is missing. A `SELECT … FOR UPDATE` that finds nothing locks nothing and says nothing (T).
 - Locks on gates, connector, tenant and platform are `FOR NO KEY UPDATE` or `FOR SHARE`, never `FOR UPDATE`, except where somebody waits for the end of all effects (D6, §8). **They stand on tables to which nothing points:** `tenant_locks`, `goal_locks`, `connector_locks`, `platform_lock`, `destination_gates` (R1). A lock on `tenants` or `connectors` themselves could hold up every insert that points there, for example an opt-out (T). What the lock protects is read afterwards, in a statement of its own.
-- **Only the app login may update `goals`,** so only it can hold up a pause. The others lock `goal_locks`. **And no table into which sender or approver inserts points to `goals`:** such an insert would lock the goal late, against the order, and could end in a deadlock with an effect of the app login (found by the author of S08, U). The goal is proved through `action_intents`.
-- **The send takes the row in `goal_locks` `FOR NO KEY UPDATE`, not shared** (H-01). Sends of one goal wait in a row for the connector. With shared locks they overlapped, and a pause did not get through within 12 seconds, already with two sends (T). An approval takes the same row `FOR SHARE`; it does not wait for the connector.
-- **The queue lock.** In front of each row that many effects share stands an advisory lock: class 5002 for the tenant, 5003 for the platform (key 0). The reviews and the code call it "gate"; here a gate is the row of an address. An effect takes it **shared, directly before the row**. Whoever waits for the end of all effects takes it **exclusive**. PostgreSQL serves it in order, so nobody overtakes: at most 0.04 s with 16 effects at once, without it not within 12 s (T).
+- **Only the app login may update `goals`,** so only it can hold up the first half of a pause. This is true only together with the policy on the event tables (§4.4, V-02): a pause also writes the goal's next event, and whoever may insert that key can hold it up. Approver and sender lock `goal_locks`; S08's inbound login locks neither table, it only has a foreign key to `goals`. **And no table into which sender or approver inserts points to `goals`:** such an insert would lock the goal late, against the order, and could end in a deadlock with an effect of the app login (found by the author of S08, U). The goal is proved through `action_intents`.
+- **The send takes the row in `goal_locks` `FOR NO KEY UPDATE`, not shared** (H-01). Sends of one goal wait in a row for the connector. With shared locks they overlapped, and a pause did not get through within 12 seconds, already with two sends (T). **An approval takes it `FOR NO KEY UPDATE` too** (V-03). With `FOR SHARE`, new approvals overtook whoever waited for the row alone: the second half of a pause was still waiting after 35 minutes with 16 approvals in a steady row, and not through within 12 s with eight (T). Now approvals and sends of one goal wait in a row, and the pause got through in about 0.6 s with 16 (W: to be repeated alone). **The price:** an approval can wait for a send of the same goal that is being checked. If its limit runs out, nothing is stored and the person is asked to try again (§5.5).
+- **The queue lock.** In front of each row that many effects share stands an advisory lock: class 5002 for the tenant, 5003 for the platform (key 0). The reviews and the code call it "gate"; here a gate is the row of an address. An effect takes it **shared, directly before the row**. Whoever waits for the end of all effects takes it **exclusive**. PostgreSQL serves it in order, so nobody overtakes: at most 0.04 s with 16 effects at once, without it not within 12 s (T). `goal_locks` has no such gate; there the strong form of every lock does it (V-03).
 - **One function takes both, the queue lock and the row:** `share_row` in `persistence/advisory_locks.py`. S04's correction of SR-153 brings it for the tenant; S07 adds the platform. `lock_goal_for_effect`, the sender's guard and the approval use it, first the tenant, then the platform. **One path that forgets it brings the waiting back** (1.5 s with half of the effects, T). So the CI check `check_shared_rows.py` refuses `FOR SHARE` on these rows and every advisory lock anywhere else.
 - **D1 and D2 take no shared row themselves. D1, and D2 for an `approve`, refuse if the transaction does not hold both queue locks.** So an insert that goes around the guard is refused and cannot slip past a stop. They look into `pg_locks`, which needs no right. One look costs about 0.5 ms, and 3 ms beside 5,000 other locks (T). Four details decide whether it is right:
   1. **The key has a sign, the column `objid` has none.** So the trigger compares `objid = key::oid`. Without the cast it fails for about half of all tenants (466 of 1,000, T). That is the safe side, nothing is sent, but those tenants could never send.
@@ -217,9 +220,9 @@ A `reject` needs none of these five.
 | `stop_releases` | Needs a confirmation with purpose `release_stop` of the same person and session, from the last 5 minutes, used once. The hash that the database computes from `stop_nos` must be the one of the confirmation. **At the commit a deferred trigger looks again: every stop on the list must have its release row with this `release_id`,** otherwise the whole act is refused. Nothing can be added later, because each stop can be released only once (U). *Addition of the author, read by the reviewer:* the transaction must hold the queue lock of the tenant, and the tenant must be active (§8, T on a model) |
 | Release in `stop_events` | The stop must be on the list of its `stop_releases` row. It must be a stop, not a release, of the same tenant, scope and connector |
 | Press in `stop_events` by the migration login | Only scope `tenant` with the reason `tenant_suspended` (§8). It never releases there |
-| Release in `platform_stop_events` | No product login may insert. It must name a stop, a person and a reason (§8) |
+| Release in `platform_stop_events` | No product login may insert. It must name a stop, a person and a reason (§8). It reads this table as the owner of the tables, and the row rules bind the owner too. So the migration login needs a row policy that shows it these rows (U; S10 §20.2) |
 
-**D6. Two halves for every act that protects** (R2: opt-out, hold, end of a permission, withdrawal of an approval, stop). **Always, not only when a lock is taken.**
+**D6. Two halves for every act that protects** (R2: opt-out, hold, end of a permission, withdrawal of an approval, stop). **Always, not only when a lock is taken.** One exception: the stop that a suspension writes again, because the first one was released in between, stands in the suspension's own transaction (§8). There the queue lock is already held alone, so the effects before it are over.
 
 1. **First half:** the row of the act, alone, without any lock of ours, commit. It counts from this commit: every send, approval or effect that reads after it sees it.
 2. **Second half:** in a transaction of its own, a row in `protection_settlements`. Its trigger checks that the act exists, takes the lock that every send must hold, and then sets `settled_at`. When it has the lock, all sends that were being checked have committed or are gone. **So `settled_at` means: no send that did not know of this act can start any more.**
@@ -233,7 +236,19 @@ A `reject` needs none of these five.
 
 - **Only the app login may insert here, and it may insert none of these acts.** So act and settlement can never stand in one transaction, and the first half is proved to be committed.
 - **Who does it:** the API directly after the first half. S08's workflow calls the same activity as its first step. For all others and for what was left over: the monitor finds acts without a settlement and starts a short workflow for the tenant, whose activity in the activity worker tries again until all are settled. It also runs for a suspended tenant, because it changes no goal and no action.
-- **Nobody who holds a lock can keep the first half from counting. They can only delay the word "settled".** After 30 seconds (value: proposal of the author, U) the screen says "held up", and the monitor reports `protection_held_up` with process, login and since when. Then a person ends that session (Q-316).
+- **Nobody who holds a lock can keep the first half from counting. They can only delay the word "settled".** After 30 seconds (confirmed by the orchestrator, open to the owner's objection; a value, not a safety limit) the screen says "held up", and the monitor reports `protection_held_up` with process, login and since when. Then a person ends that session (Q-316).
+
+**Who can delay the word "settled"** (V-09; tried by the reviewer on a model, each login holding all it can get, T):
+
+| Act | First half | Second half |
+|---|---|---|
+| Opt-out, hold, end of a permission | Nobody else* | app, approver, sender |
+| Withdrawal | Nobody else* | app, approver, sender, S08's inbound, S09's clean-up login (S09 §4.2) |
+| Tenant stop, platform stop | Nobody | app, approver, sender, S08's inbound: everybody who has the shared form of the queue lock |
+| Connector stop | Nobody | app, sender |
+| Pause, cancel | **app** | app, approver, sender |
+
+\* Only a second session of the *same* login that leaves the same row open. An opt-out by a person is free even of that. The first column needs V-01 and V-02; without them every stop could be held up by approver and ingress, and the pause by approver, sender and inbound.
 
 **What the database does not guarantee:**
 
@@ -252,15 +267,63 @@ Three new roles with logins of their own.
 
 | Role | Used by | May write | May not |
 |---|---|---|---|
-| `revenueos_app` (as today) | API, activity worker | INSERT `action_intents`, `action_decisions` (phase `request`), `approval_requests`, first row of `action_status`; **`protection_settlements`, `destination_gates`** (D6); UPDATE of `action_status` **only from `proposed`, to `awaiting_approval` or `blocked`** (D4) | Approvals, withdrawals, contacts, permissions, suppression, stops, dispatches, receipts |
-| **`revenueos_approver`** (new) | Only the API process, for acts of a signed-in person | INSERT `step_up_confirmations`, `approval_decisions`, `approval_withdrawals`, `suppression_entries`, `destination_gates`, `stop_events`, `stop_releases`; UPDATE of `action_status` (D4); events | `action_intents`, contacts, permissions, dispatches, receipts, goals |
-| **`revenueos_sender`** (new) | Only the sender process | INSERT `action_dispatches`, `dispatch_results`, `provider_receipts`, `reconciliation_checks`, `action_decisions` (phase `pre_dispatch`), `destination_gates`; UPDATE of `action_status` (D4); events. Reads `quarantined_at` of events, to see a held goal | Approvals, suppression, contacts, intents, stops, plans, runs, model answers |
+| `revenueos_app` (as today) | API, activity worker | INSERT `action_intents`, **`action_refusals`**, `action_decisions` (phase `request`), `approval_requests`, first row of `action_status`; **`protection_settlements`, `destination_gates`** (D6); UPDATE of `action_status` **only from `proposed`, to `awaiting_approval` or `blocked`** (D4) | Approvals, withdrawals, contacts, permissions, suppression, stops, dispatches, receipts |
+| **`revenueos_approver`** (new) | Only the API process, for acts of a signed-in person | INSERT `step_up_confirmations`, `approval_decisions`, `approval_withdrawals`, `suppression_entries`, `destination_gates`, `stop_events` (named columns), `stop_releases`; UPDATE of `action_status` (D4); events (own pairs only). **Reads all of `platform_stop_events`,** like app, sender, agent and monitor (§4.1) | `action_intents`, contacts, permissions, dispatches, receipts, goals |
+| **`revenueos_sender`** (new) | Only the sender process | INSERT `action_dispatches`, `dispatch_results`, `provider_receipts`, `reconciliation_checks`, `action_decisions` (phase `pre_dispatch`), `destination_gates`; UPDATE of `action_status` (D4); events (own pairs only). Reads `quarantined_at` of events, to see a held goal | Approvals, suppression, contacts, intents, stops, plans, runs, model answers |
 | **`revenueos_import`** (new) | Only the command `revenueos-contacts`, started by a person. No process holds it | INSERT `contacts`, `contact_permissions`, `contact_permission_ends`. **No lock** | Everything else |
 | `revenueos_agent` | Agent worker | **Nothing.** Reads the stops of platform and tenant | Every other table of S07. So no address can reach a model |
 | `revenueos_monitor` | Monitor | Nothing. Reads state, reason and times of actions and dispatches, and the outcome of receipts, for all tenants | Content, contacts, hashes |
 | `revenueos_relay`, `revenueos_purge` | Relay, clean-up | Nothing new. The relay also reads the goal of an action | |
 | nobody | | `platform_stop_events`: only an operator command run by a person with the migration login | |
 | Migration login (owner of the tables; no running program has it) | Operator commands | Besides the platform stop: a press in `stop_events` with the reason `tenant_suspended` | A release in `stop_events` |
+
+**Stops: INSERT only on named columns (V-01).**
+
+```sql
+no bigint GENERATED ALWAYS AS IDENTITY,
+UNIQUE (tenant_id, pressed_by, source_ref, connector_id)
+GRANT INSERT (tenant_id, kind, scope, connector_id, actor, reason, source_ref, releases_no, release_id)
+      ON stop_events TO revenueos_approver;
+GRANT INSERT (tenant_id, kind, scope, connector_id, actor, reason, source_ref)
+      ON stop_events TO revenueos_ingress;      -- comes with 0009 (S08)
+-- never granted: no, pressed_by, the time
+```
+
+The identity column alone is not enough: `OVERRIDING SYSTEM VALUE` needs no more than the right on that column. The test of the rights refuses INSERT on the whole table and on `no` for every login of a program. The migration login owns the table and needs no grant. `platform_stop_events` needs none of this, because only the migration login may insert there.
+
+**Events: who may write which (V-02).** `domain_events` has the unique key (tenant, kind of thing, ID, version), and the next version of a goal is known. With INSERT "as today", approver or sender could insert the goal's next event. Left open, it holds up a pause for as long as it is open; committed, it makes the pause fail at every try (T). A cancel writes the same key (R). So 0008 puts **one restrictive policy for INSERT on both event tables.** It names **pairs** of kind of event and kind of thing. The kind of event alone is not enough: `action.approved` with `aggregate_type = 'goal'` would take the same key, and the CHECKs of 0003 do not compare the two (C).
+
+| Login | `aggregate_type` | Kind of event |
+|---|---|---|
+| `revenueos_app` | `goal` | `goal.*` |
+| | `action` | `action.proposed`, `.approval_requested`, `.blocked` |
+| `revenueos_approver` | `action` | `action.approved`, `.denied`, `.blocked` |
+| | `suppression`, only version 1 | `contact.opted_out` |
+| `revenueos_sender` | `action` | `action.dispatch_started`, `.provider_accepted`, `.delivered`, `.provider_rejected`, `.provider_unknown`, `.requires_human`, `.blocked` |
+| every other login, the owner too | – | nothing |
+
+```sql
+CREATE POLICY domain_events_writer ON domain_events AS RESTRICTIVE FOR INSERT TO PUBLIC
+WITH CHECK (CASE current_user
+  WHEN 'revenueos_app' THEN
+       (aggregate_type = 'goal'   AND event_type LIKE 'goal.%')
+    OR (aggregate_type = 'action' AND event_type IN ('action.proposed','action.approval_requested','action.blocked'))
+  WHEN 'revenueos_approver' THEN
+       (aggregate_type = 'action' AND event_type IN ('action.approved','action.denied','action.blocked'))
+    OR (aggregate_type = 'suppression' AND aggregate_version = 1 AND event_type = 'contact.opted_out')
+  WHEN 'revenueos_sender' THEN
+       aggregate_type = 'action' AND event_type IN ('action.dispatch_started','action.provider_accepted',
+         'action.delivered','action.provider_rejected','action.provider_unknown','action.requires_human','action.blocked')
+  ELSE false END);
+-- outbox_events_writer on outbox_events: the same
+```
+
+- **This exact text has run on the reviewer's model** (T, `s10/REVIEW_S10.md` §14.2; only the prefix `revenueos_` was left out): 5,928 inserts by 13 logins on both tables, none differs from the table above, and three planted faults each showed. It refuses before the key is looked at, so nobody waits, and only the app login can hold up the pause. Not with the real migration. The text is the reviewer's; `action.delivered` is added here (V-10).
+- **The new logins get INSERT on `outbox_events` only for the 14 columns of the envelope,** as the app login has today (C), never on the whole table. Otherwise one of them could store an event as already delivered or put aside.
+- `ELSE false` also binds the owner of the tables. A migration that fills events needs a policy for itself, as 0003 had one.
+- **S08 replaces both policies in 0009** with its additions for approver, ingress and inbound. Its inbox item, message and meeting need three different `aggregate_type`.
+- It is no fault in the code of today: the app login is the only one that may insert events (C).
+- *What stays:* approver, sender and S08's inbound rightly write `action.*`, so each of them can hold up the *rejecting* of an approval. That protects nobody by itself: without an approval nothing is sent.
 
 **Advisory locks: who may take which form.** Proposal of the security reviewer (`s09/REVIEW3.md` §6), for the owner like the table above.
 
@@ -375,7 +438,7 @@ If a part is missing the server returns no card but the refusal `approval_incomp
 
 1. Role: `business_owner` or `enterprise_supervisor`. A token with `agent` in it is refused, whatever else it holds (D-47).
 2. Step-up for `approve` (§5.6).
-3. Locks: the row in `goal_locks` (`FOR SHARE`), tenant and platform with `share_row` (D0), action, gates. Reads everything again.
+3. Locks: the row in `goal_locks` (**`FOR NO KEY UPDATE`**, V-03), tenant and platform with `share_row` (D0), action, gates. Reads everything again. **The statement that takes the row in `goal_locks` has a limit on the whole statement, 5 seconds,** because `lock_timeout` does not end every wait for a row (T).
 4. Inserts the decision, moves the action, writes the event.
 
 | Case | Answer |
@@ -386,6 +449,7 @@ If a part is missing the server returns no card but the refusal `approval_incomp
 | Expired | 409 `approval_expired` |
 | Hold open or not settled: a reply is waiting | Approve: 409 `inbound_waiting`; D2 refuses too |
 | Goal over, stop engaged, person opted out | Approve: 409 `action_not_allowed_now` |
+| The limit runs out while it waits for a lock | 503, "not stored, please try again". Nothing is stored |
 | No step-up, own goal or own choice, wrong role | 403 |
 | Other tenant or unknown | 404 |
 
@@ -414,7 +478,8 @@ Without a ruling these three routes answer 403 `step_up_required`, everything el
 | 3 | Goal ended, deadline passed, no outreach | deny `goal_ended` |
 | 4 | Address not `.example` | deny `recipient_not_allowed` |
 | 5 | **Suppressed** | deny `opted_out` |
-| 6 | **No valid permission**, or jurisdiction not listed | deny `no_permission` |
+| 5a | **No valid permission, and one was withdrawn** | deny `permission_withdrawn` |
+| 6 | **No valid permission** for another reason, or jurisdiction not listed | deny `no_permission` |
 | 7 | Account not `qualified` any more, or a fact in the text has expired | deny `evidence_expired` |
 | 8 | Somebody wrote to this person within 30 days, or tried to and it is not certain that nothing went out. Counted as in D1.9: receipts count, not only states | deny `contacted_recently` |
 | 9 | Policy version of the action is not the present one | deny `policy_changed` |
@@ -429,6 +494,11 @@ Without a ruling these three routes answer 403 `step_up_required`, everything el
 - **deny** ends the action (`blocked`). **wait** changes nothing; the approval's time runs on.
 - All denies come before all waits, so an opt-out is recorded at once, also while everything is stopped. The one exception is a suspended tenant: D-54 allows no transition there, so its actions wait and are closed after the tenant is active again. Nothing is sent in the meantime. Suppression stands before consent and approval, so the reason on record is the opt-out.
 - At `request`, rules 11, 12 and 14 do not count: a draft may be made while sends must wait. (While a tenant or platform stop is engaged no draft is made anyway, §8.)
+- **Whoever makes an action locks the goal first and reads the facts after it,** each in a new statement at READ COMMITTED: `use_run` for a draft, and the route `again`. So an opt-out that was committed while they waited is seen. S09 relies on this.
+- **If the person is suppressed, has withdrawn the permission, or is erased (S09), nothing about them is stored** (decided by the orchestrator): no row in `action_intents`, so no name, no address, no text, no state, no event. The text is not even made. What stays is one row in `action_refusals` (§4.1): the code `opted_out`, `permission_withdrawn` or `contact_erased`, and the contact's ID. **An action that existed before is the other case:** it becomes `blocked` (§7.1). **So do the other denies at `request`** (`no_permission`, `evidence_expired`, `contacted_recently` and so on): the action is stored as `blocked`, so that a person sees what was stopped, and an erasure finds it.
+- **`contact_erased` comes from S09's trigger on `action_intents`,** after the insert. The insert stands in a savepoint. Exactly this refusal is caught, **by its own SQLSTATE and never by the words of the message;** the insert is undone, and the row in `action_refusals` is written. It is a normal result: no retry, no failed attempt. The answer of the model is used up and the next draft of the same answer goes on. `again` answers with the code, and the same `Idempotency-Key` gets the same answer. Every other error of the database stays an error. **A time limit too:** it rolls back everything.
+- **An effect that holds the goal waits at most 1 second** for the rows of actions (place 8), for a thread (place 11) and for the foreign key to a contact (X-18). **S07 builds this limit for the actions and for the key to the contact, S08 for the thread; S09b tests all three together** (X-23). The limit is on the whole statement. After it everything is rolled back and tried again later; it is no failed attempt, and `again` says "not stored, please try again". Otherwise several such effects, one after the other, held up a pause for 9.60 s (T; with 1 second 1.61 s), and behind a limit of 5 seconds the pause is refused with 503.
+- None of this is what keeps a mail back. That is D1.
 - **Rule 8 works across goals.** Otherwise two goals could write to the same person, and each would look correct.
   It is about **first messages**. S08 needs room for messages that follow a reply; that needs a line of its own in the contact policy, and so the owner.
 - The rules on approval, suppression, permission, hold, stop, goal, tenant and the 30 days are repeated by the database (§4.3).
@@ -467,8 +537,9 @@ States and steps are those of blueprint §9.4, with one step added: `authorized 
 | `dispatching`, `unknown` | `provider_rejected` | `inbound` | Receipt `rejected` with source `webhook`, and no receipt other than `rejected` |
 | `provider_accepted` | `delivered` | `inbound` | Receipt `delivered` |
 
+- **For a person who is suppressed or erased, or has withdrawn the permission, there is no `(new)`.** The action is not made (§6). The step `proposed → blocked` with `opted_out` or `permission_withdrawn` is only for an action that existed before.
 - **Blocking needs no proof,** because it is the safe direction: it sends nothing, and a new action needs a new approval. The reason must be on a closed list per login. (S08 asked for a proof for its own login, so it is there.)
-- **A bounce or a rejection never proves `provider_accepted`.** A receipt `delivered` or `bounced` that comes before `accepted` is stored and changes nothing yet. When `accepted` comes, **the same transaction** looks at the stored ones again and takes the step to `delivered` too, whichever login writes (G-03).
+- **A bounce or a rejection never proves `provider_accepted`.** A receipt `delivered` or `bounced` that comes before `accepted` is stored and changes nothing yet. When `accepted` comes, **the same transaction** looks at the stored ones again and takes the step to `delivered` too, whichever login writes (G-03). These are two steps with two versions, so also two events: `action.provider_accepted`, then `action.delivered` (V-10).
 - **A mail that was reported as delivered or bounced is never shown as "not sent".** If the direct answer or the look-up says so all the same, the action ends at a person (`requires_human`), and the monitor reports `receipt_contradicts`.
 - `downstream_unknown` stands in the blueprint. Nobody writes it: S08 has left it out.
 - `proposed → authorized` ("within preapproved scope") is not built.
@@ -483,7 +554,7 @@ A new process, `revenueos-sender`, on its own queue `outbound_high_trust` (ADR-0
 
 It is driven by the workflow of the goal. One new activity, `work_on_action(goal)`, does **at most one thing**, chosen from the database in this order: a send past its deadline → `unknown`; a look-up that is due; an action to close (expired, opted out, goal ended); one authorised action to send. It answers with a code and "come back in N seconds". `read_goal` tells the workflow whether something is due, so goals without outreach never call it.
 
-**The workflow stays open after the goal has ended** as long as an action is `dispatching` or `unknown`, as S04 does for an open model call. **Before it counts them for the last time, it passes the row in `goal_locks` once.** The end of a goal does not wait for a send that is being checked, so otherwise the count could miss it. An approval wakes it through the event (§9).
+**The workflow stays open after the goal has ended** as long as an action is `dispatching` or `unknown`, as S04 does for an open model call. **Before it counts them for the last time, it passes the row in `goal_locks` once,** with the same limit on the whole statement as the second half of a pause (§7.6). If the limit runs out, it does not count, and tries again at its next step. The end of a goal does not wait for a send that is being checked, so otherwise the count could miss it. An approval wakes it through the event (§9).
 
 The new command in the workflow needs a patch name, ruled on by the security reviewer, and old histories must replay unchanged (`docs/runbooks/WORKFLOW_VERSIONING.md`).
 
@@ -539,9 +610,15 @@ The new command in the workflow needs a patch name, ruled on by the security rev
 | Opt-out commits before T1 takes the gates | `blocked`, `opted_out`, no row |
 | T1 commits before the opt-out, **or was already being checked when it was stored** | Shown as "had already started". The person is suppressed for everything later. **After `settled_at` no such row can appear** |
 
-**A pause has two halves too.** The API changes the goal and commits, without waiting for any send. Then, in a transaction of its own and with the app login, it passes the row in `goal_locks` `FOR UPDATE` and answers `settled` yes or no. No row is stored for it: `started_and_open` is counted anew each time. Only the app login itself can hold up the first half; then the tenant stop helps, because it waits for nothing.
+**A pause has two halves too.** The API changes the goal and commits, without waiting for any send. Then, in a transaction of its own and with the app login, it passes the row in `goal_locks` `FOR UPDATE` and answers `settled` yes or no. **The first half can wait for an effect that holds the goal,** up to 1 second for each effect that waits (X-18, X-22, §6). With five or more at the same moment the pause can be refused with 503; then the tenant stop helps, which waits for nothing. **The wait of the second half is ended by a limit on the whole statement, 10 seconds, as for stops (§8);** `lock_timeout` alone does not end it (V-03, T). Then the answer is `settled: no`, and the pause counts all the same. No row is stored for it: `started_and_open` is counted anew each time. Only the app login itself can hold up the first half (with V-02, §4.4); then the tenant stop helps, because it waits for nothing.
 
-`GET /v1/goals/{id}/actions` gives `started_and_open`, the number of actions that nobody can call back. The screen shows it after a pause or stop: **"1 message had already started. We cannot call it back and are checking what became of it."** Never "everything stopped".
+`GET /v1/goals/{id}/actions` gives `settled` and `started_and_open`, the number of actions that nobody can call back. **Until `settled` is yes, the number is empty, never 0,** because a send that was being checked may commit a moment later (V-05). 
+
+**This route passes the row in `goal_locks` once, directly after the pause; every later look reads without a lock** (X-07, decided by the orchestrator). Otherwise each refresh of a screen would hold up the sends and approvals of the goal for a moment.
+- *The one look:* the screen on which somebody pressed Pause or Cancel asks once with `settle=true`, and only if the answer of the act itself did not say `settled: yes` (it said no, or it was lost). The route passes the row before it counts, with a limit of 1 second on the whole statement. Without `settle=true`, or more than 60 seconds after the act, it never takes the row.
+- *Every later look* proves nothing about sends that are being checked, and it does not pretend to: `settled` is empty and so is `started_and_open`. Beside them stands `started_and_open_at_least`, the number of rows it can see. The screen that has seen `settled: yes` for this version of the goal keeps it and shows the number. Every other screen says "at least 1 message had already started" or, with none, "Paused. We know of no message that is still on its way." Never "nothing had started". *(The 60 seconds, the parameter and this third field are the author's, U.)*
+
+**Until `settled`, for a pause, a cancel and every stop, the screen on which it was pressed says: "Paused. We are still checking what had already started."** For a cancel and a stop the first word is "Cancelled." or "Stopped." After 30 seconds it adds "held up" (D6). Only after `settled` it gives the number: **"1 message had already started. We cannot call it back and are checking what became of it."** Never "everything stopped".
 
 Resuming a goal with outreach needs step-up (`CAPABILITY_POLICY.md` §4, row "resume"), so it follows Q-242. The screen has to say that before somebody presses Pause.
 
@@ -587,7 +664,7 @@ In v0.1 the route for an opt-out took the gate and then the actions. The sender 
   - While it waits it names who holds the lock: process, login, since when.
   - **Lifting the suspension never starts sends again.** The stop stays, and the command says: "The suspension is lifted. Stop no. … still counts. A person of this customer must release it." A stop that was pressed earlier is a stop of its own. Each must be named in a release by a person of the tenant, with their own confirmation.
   - *Additions of the author, read by the reviewer and tried on a model (T: without them no stop was left after the lifting in 300 of 300 rounds, with them always one):* **a tenant's stops can be released only while the tenant is active.** Otherwise somebody could release this stop during the suspension, and lifting it would start the sends. The act of releasing takes the tenant with `share_tenant`, and D5 looks at the state. And in the transaction of its `UPDATE`, holding the queue lock alone, the command looks whether its stop is still open. If it was released in between, it writes a new one.
-- **The answer** says `engaged_at`, `settled` (yes or no) and `started_and_open`. **After `settled: yes` no new send can start.** What `started_and_open` counts may still reach the provider: the call begins up to 10 seconds after T1 began. The wait is ended by a limit on the whole statement, 10 seconds; `lock_timeout` alone does not end the waiting for a row (T). Then the answer is `settled: no`: the stop counts, and at most the effects that had already begun are still being committed.
+- **The answer** says `engaged_at`, `settled` (yes or no) and `started_and_open`, which is empty until `settled` is yes. Until then the screen says the sentence of §7.6 (V-05). **After `settled: yes` no new send can start.** What `started_and_open` counts may still reach the provider: the call begins up to 10 seconds after T1 began. The wait is ended by a limit on the whole statement, 10 seconds; `lock_timeout` alone does not end the waiting for a row (T). Then the answer is `settled: no`: the stop counts, and at most the effects that had already begun are still being committed.
 - **A connector stop has two halves as well** (R2). Until v0.2.5 it locked the connector first; then a sender that was taken over could have kept the stop from being stored. The second half takes the row in `connector_locks`; only one send of a tenant holds it at a time, so nothing overtakes.
 - **A release names the stop it ends (G-02).** Until v0.2 the newest row counted, and a release at the same moment could cancel a stop that somebody had just pressed (T). Now a new stop always counts, also while an older one is being released. Each cause is a stop of its own: whoever presses while another stop is open adds a row. **One release row ends one stop.** One confirmation may cover a list of stops that the person has seen, at most 200 (H-08); otherwise 50 unreadable events would need 100 confirmations, and somebody would loosen the rule. Each stop is still checked alone; if one of them may not be released, none is. A stop that is not on the list goes on. The answer and `GET /v1/stops` list the stops that are still open, **those pressed by a person or an operator apart from those pressed by code,** with name, time and reason. On the screen none of the first kind is ticked beforehand. So nobody releases a colleague's stop together with 50 unreadable events without seeing it. All release rows are written in the transaction of their `stop_releases` row (D5). A second release of the same stop gets 409 `already_released`.
 - **Releasing a tenant or connector stop** is a separate act of a person with step-up, never by code. After it, everything is checked again. Waiting goals notice it when they next look, **at the latest after an hour** (`read_interval_ms` in `orchestrator/timers.py`, C).
@@ -599,8 +676,9 @@ In v0.1 the route for an opt-out took the gate and then the actions. The sender 
 
 ## 9. Events, contracts, routes
 
-**Events (Q-264).** `EVENT_AGGREGATE_TYPES` gets `action` and `suppression`. Types: `action.proposed`, `.approval_requested`, `.approved`, `.denied`, `.blocked`, `.dispatch_started`, `.provider_accepted`, `.provider_rejected`, `.provider_unknown`, `.requires_human`, and `contact.opted_out` (aggregate `suppression`, always version 1, written by `suppress_destination`). Payload: IDs, states, reason codes. **No name, no address, no hash of an address, no text.**
+**Events (Q-264).** `EVENT_AGGREGATE_TYPES` gets `action` and `suppression`. Types: `action.proposed`, `.approval_requested`, `.approved`, `.denied`, `.blocked`, `.dispatch_started`, `.provider_accepted`, **`.delivered`** (V-10: the step from `provider_accepted` to `delivered`), `.provider_rejected`, `.provider_unknown`, `.requires_human`, and `contact.opted_out` (aggregate `suppression`, always version 1, written by `suppress_destination`). Payload: IDs, states, reason codes. **No name, no address, no hash of an address, no text.**
 
+- **Who may write which event the database checks,** by pairs of kind of event and `aggregate_type` (§4.4, V-02).
 - The `goal.*` rules do not change. `action.*` carry `goal_id`; the relay takes the goal from the action's row and quarantines an event that says something else. `contact.opted_out` has no goal and is noted as delivered without a signal.
 - An action has its own versions, so an approval never changes the goal's `row_version`. Otherwise a pause could be refused with "version conflict" because somebody approved at the same moment.
 - A quarantined event of an action holds that action's goal, as D-59 does for goals. The check in `effect_guard` must learn it.
@@ -614,7 +692,7 @@ Why `verified_meetings ≥ 1`: with 0, S05 ends the goal as soon as enough accou
 
 | Route | Right | Note |
 |---|---|---|
-| `GET /v1/goals/{id}/actions`, `GET /v1/actions/{id}` | `action.read`: owner, supervisor, security | Security sees state and reasons, not name, address or text |
+| `GET /v1/goals/{id}/actions`, `GET /v1/actions/{id}` | `action.read`: owner, supervisor, security | The first also lists `action_refusals`: code, contact ID, account number, time. Security sees state and reasons, not name, address or text |
 | `GET /v1/approvals?state=open`, `GET /v1/approvals/{id}` | Owner, supervisor | §5.4 |
 | `POST /v1/approvals/{id}/decision`, `/withdraw` | Owner, supervisor. Approving needs step-up; rejecting and withdrawing do not | §5.5 |
 | `POST /v1/actions/{id}/again` | Owner, supervisor | §7.1 |
@@ -704,7 +782,7 @@ K7-3 costs a mail that was never sent. That is wanted: a missing mail does littl
 | N7-15 | "yes, send it" in the chat; model answer "approved" | Nothing |
 | N7-16 | Policy version changes after the approval | `blocked`, `policy_changed` |
 | **Consent and suppression** | | |
-| N7-17 | No permission, expired, withdrawn, not yet valid | `blocked`, `no_permission`, no card |
+| N7-17 | No permission, expired, not yet valid; **withdrawn**, also with an older one that has expired; withdrawn and a new one that is valid | `blocked`, `no_permission`, no card. **Withdrawn: no intent,** one row in `action_refusals` with `permission_withdrawn`. With the new one: allowed. *Planted fault:* a withdrawn permission is treated as a missing one |
 | N7-18 | Permission withdrawn after the approval | `blocked` at the second decision |
 | N7-19 | Opt-out and T1 at the same moment, 200 repeats, both orders | Either no row, or one that "had already started": its check began before the opt-out was stored. **Never a row with `checked_at` after `settled_at`,** and none whose T1 began after the opt-out was stored |
 | N7-20 | Opt-out for the domain; for `MIXED.Case@…`; for an address with `+tag` | Suppressed; same hash; 422 |
@@ -785,7 +863,7 @@ K7-3 costs a mail that was never sent. That is wanted: a missing mail does littl
 | N7-88 | All paths of the common lock list that exist in S07 at once, with a barrier at each place | No deadlock. One that a repeat hides is a failure too |
 | **New in v0.2.2, from the last reading** | | |
 | N7-89 | Pause, cancel, and an S04 effect on a goal while 2, 4 and 8 of its sends queue for the connector | Pause and cancel stored at once, settled within 1 s. If the sends take `goal_locks` only shared, the test turns red |
-| N7-90 | `FOR SHARE` on `tenants` or `platform_lock`, or an advisory lock, outside `advisory_locks.py`; a class used twice | CI red |
+| N7-90 | `FOR SHARE` on `tenants`, `platform_lock` or (V-03) `goal_locks`, or an advisory lock, outside `advisory_locks.py`; a class used twice | CI red |
 | N7-91 | Dispatch or approval by direct SQL without the queue locks, or with only one of them | D1 and D2 refuse |
 | N7-92 | Two imports with the same people in different order | No deadlock |
 | N7-93 | One confirmation for a list of stops; a new stop comes meanwhile; one stop on the list may not be released; the same confirmation again | All on the list released; the new one goes on; none released; refused |
@@ -805,9 +883,18 @@ K7-3 costs a mail that was never sent. That is wanted: a missing mail does littl
 | N7-104 | Settlement by another login than app; for an act that does not exist or belongs to another tenant; with its own `settled_at`; the same act twice; UPDATE or DELETE; app inserts an act | Refused; refused; value not used; one row; refused; refused |
 | N7-105 | API killed between the two halves; tenant suspended meanwhile; act by S08's ingress or by the import | The act counts all the time; the activity worker settles it, also for the suspended tenant |
 | N7-106 | Hold not settled, a person ends it at once, then an approval; approval while the hold's transaction is still open | `inbound_waiting`; the approval is dead at the send |
-| N7-107 | Approver writes a suppression with a source of the ingress, and the other way round; one leaves such an insert open while the other stores the same | Refused; nobody waits |
-| N7-108 | App effect that holds the goal and then wants the action, against T1 and an approval, 300 rounds. Planted fault: `action_dispatches` points to `goals`. Goal ended while T1 is open | No deadlock; with the fault the test turns red. The workflow stays open and sees the send |
+| N7-107 | Approver writes a suppression with a source of the ingress, and the other way round. **The same for stops (V-01):** approver and ingress each try to name `no` (also with `OVERRIDING SYSTEM VALUE`), `pressed_by` or the time; one stores a stop with the `source_ref` of the other. Each once left open and once committed, while tenant stop, connector stop and the stop of a suspension are pressed. *Planted faults:* INSERT on the whole table; the unique key without `pressed_by` | Refused; every stop stored within 1 s, nobody waits, none fails with a double key. The test of the rights refuses INSERT on the whole table and on `no`. Each fault turns the test red |
+| N7-108 | App effect that holds the goal and then wants the action, against T1 and an approval, 300 rounds. Planted fault: `action_dispatches` points to `goals`. Goal ended while T1 is open. *(X-13)* The fault works because effects still lock the goal `FOR UPDATE` when S07 is built (21 deadlocks in 546 rounds, T). With the weaker lock of S08 it turns nothing red any more (0 of 546, T); the step of S08 that changes the lock replaces it by two others | No deadlock; with the fault the test turns red. The workflow stays open and sees the send |
 | N7-109 | Tenant or platform stop, and an unknown reason, at every caller of `lock_goal_for_effect`: tool asked for, tool run, plan, model call, step, deadline, end of a budget pause. Tenant stopped **and** suspended | No tool, no call, nothing recorded, the paid answer is used after the release. Only the last two pass over `stop_engaged`, not over the unknown reason; for the suspended one nothing goes on |
+| N7-110 | (V-02) For each login and **each pair of kind of event and `aggregate_type` that is not on its list:** an insert into `domain_events` and into `outbox_events`, left open and committed; among them the goal's next version, `action.approved` with `aggregate_type = 'goal'`, `contact.opted_out` with version 2. Meanwhile a pause and a cancel. An insert that names a column of `outbox_events` outside the envelope. A login that is on no list; the owner of the tables. *Planted faults:* the policy looks only at the kind of event; the policy is missing on one of the two tables; `ELSE true`; INSERT on the whole outbox table | Refused before the key is looked at; pause and cancel stored within 1 s and at the first try. Every allowed pair works. Each fault turns the test red |
+| N7-111 | (V-03) Pause and cancel while 16 approvals of the same goal come in a steady row without gaps, **alone on the machine;** the same with a goal that ends (§7.2); an approval while a send of the same goal is being checked for longer than the limit; the second half while another session keeps the row. *Planted faults:* approvals take the row `FOR SHARE`; the limit on the statement is replaced by `lock_timeout` | Settled within 10 s; the workflow counts only after it has passed the row; the approval says "not stored" and nothing is stored; `settled: no` after 10 s, the pause counts. Each fault turns the test red |
+| N7-112 | (V-05) Pause, cancel, tenant, connector and platform stop while a send is held between its check and its commit. Then (X-07), while another session holds the row in `goal_locks`: ten later looks; a look with `settle=true` 61 seconds after the pause. *Planted faults:* the route counts before it has passed the row; a later look passes the row; a later look says `settled: yes` | The number is empty, never 0, and the sentence of §7.6 is shown; after the commit `settled` and "1 message". The later looks answer at once, hold no lock on the row (seen in a second session with `NOWAIT`), and say "at least". Each fault turns the test red |
+| N7-113 | (V-10) `delivered` before `accepted`, after it, and twice | One step and one event `action.delivered`, with the next version; none before `accepted` |
+| N7-114 | A company with one person. Another session holds the goal; a draft and, in a second run, `again` wait for it; an opt-out for the person is committed; the goal is let go. The same with a trigger that refuses with `contact_erased`, as S09's will. *Planted faults:* **the refused draft stores its text;** the facts are read before the goal is locked; the refusal counts as a failed attempt; every error of the database is taken for this refusal | No row in `action_intents`, `action_status`, `action_decisions`, `approval_requests`, and no event. One row in `action_refusals` with code and contact ID. Name, address and text of the person are searched for in every table and in the log and stand only in `contacts`. No retry; a second draft in the same answer is stored. The same `Idempotency-Key` again: same answer, no second row. An action that stood at `awaiting_approval` before becomes `blocked`. Each fault turns the test red |
+| N7-115 | (X-15, X-19) The catalogue: `action_refusals` has one foreign key, to `goals`, and both unique keys. Then another session holds the contact `FOR UPDATE`, a draft for this person is refused, and the goal is paused. *Planted faults:* a foreign key from `contact_id` to `contacts`; a unique key without `run_no` | The refusal is stored and the pause comes through at once. **With the key the look at the catalogue turns red,** and so does the time of the pause. The same answer used twice: one row. Two answers for the same account: two rows |
+| N7-116 | (X-18) Another session holds this contact's action, then the contact; three effects that hold the goal want it, again and again; then a pause. *Planted faults:* 5 seconds; `lock_timeout` instead of the limit on the statement; the limit at the foreign key is taken for `contact_erased` | Each effect gives up after 1 second and leaves nothing behind, no row in `action_refusals` either and no failed attempt. The pause is not refused and comes through in less than 5 seconds, after one to three such limits (X-22: measured 1.61 and 2.62 s). A tenant stop waits for nothing |
+| N7-117 | (E3, built and run with S10's migration 0012; the full row is N10-96) The approver login releases a tenant stop with the reason `restored`, with a good confirmation: during R5 to R9; after R10 and before R12; after R12. *Planted fault:* the look is left out | Refused, refused, released. A look that fails, or finds no row, refuses. With the fault the first two are released and the test turns red |
+| N7-118 | (X-47) The app login makes a goal through the API and by direct SQL; the seed makes a connector. Then each program login tries to insert into `goal_locks` and `connector_locks`, and to call the two functions. *Planted faults:* each function with the rights of the login that writes; the app login gets `INSERT` on `goal_locks` | Goal and connector are stored, each with exactly one lock row; every direct insert and call is refused. With the first fault no goal can be made; with the second the test of the rights turns red |
 
 ---
 
@@ -820,22 +907,22 @@ The security reviewer writes the binding list. Kinds: DB, e2e, race, kill, CI.
 | **S07-SEC-01** (exit) | No send without a valid approval of exactly this message | N7-01 to -09, -16, -65, -74, -77 to -79 | DB, e2e |
 | **S07-SEC-02** (exit) | Never two mails for one action or one person | N7-21, -22, -29 to -35, -37 to -39, -67 to -69; K7-1 to K7-9, K7-13, K7-17 | kill, race |
 | **S07-SEC-03** (exit; SEC-047) | Unknown is held, looked up, never sent again | N7-29 to -31, -33, -36, -41, -82, -83; K7-3 to K7-6, K7-14 | kill |
-| **S07-SEC-04** (exit; SEC-032) | Opt-out and missing consent win | N7-17 to -20, -24 to -26, -28, -61 to -64, -77 to -79, -84, -103 to -107; K7-15 | race, DB |
+| **S07-SEC-04** (exit; SEC-032) | Opt-out and missing consent win | N7-17 to -20, -24 to -26, -28, -61 to -64, -77 to -79, -84, -103 to -107, -114, -115; K7-15 | race, DB |
 | S07-SEC-05 (SEC-031) | Approval replay, change, forgery | N7-02 to -07, -13, -15; K7-10 | e2e |
 | S07-SEC-06 | Only a person approves | N7-10 to -12 | DB, e2e |
 | S07-SEC-07 | Step-up is a test one and cannot leave the sandbox | N7-13, -14 | e2e |
-| S07-SEC-08 | Rights of all roles, from the catalogue | N7-11, -24, -58, -59, -63, -71, -76, -94, -104 | DB |
-| S07-SEC-09 (S04-SEC-22) | The three stops | N7-42 to -45, -66, -72, -73, -80, -81, -85, -91, -93, -95, -96, -98 to -103, -109, with measured times; K7-16 | e2e, kill |
-| S07-SEC-10 (S03-SEC-64) | Pause, cancel, deadline while sending | N7-40, -41, -75, -89, -97, -103, -108 | race |
+| S07-SEC-08 | Rights of all roles, from the catalogue | N7-11, -24, -58, -59, -63, -71, -76, -94, -104, -107, -110, -115 | DB |
+| S07-SEC-09 (S04-SEC-22) | The three stops | N7-42 to -45, -66, -72, -73, -80, -81, -85, -91, -93, -95, -96, -98 to -103, -107, -109, -112, with measured times; K7-16 | e2e, kill |
+| S07-SEC-10 (S03-SEC-64) | Pause, cancel, deadline while sending | N7-40, -41, -75, -89, -97, -103, -108, -110 to -112, -114 to -116 | race |
 | S07-SEC-11 | No personal data at a model, in logs, events, histories, errors | N7-52 | e2e |
 | S07-SEC-12 | Only `.example`, no network, `outbound_enabled` stays false | N7-47, -53, -54, -56 | CI, e2e |
 | S07-SEC-13 | The model cannot write a word of a message | N7-46, -48, -49; K7-11 | unit, e2e |
 | S07-SEC-14 | No header or HTML from a name | N7-50 | unit |
 | S07-SEC-15 | The card shows the bytes that are sent | Card, stored content and the fake's row compared byte by byte; N7-51 | e2e |
-| S07-SEC-16 | Events of several kinds; wrong goal in an event | N7-60; K7-12 | DB, e2e |
+| S07-SEC-16 | Events of several kinds; wrong goal in an event | N7-60, -110, -113; K7-12 | DB, e2e |
 | S07-SEC-17 | Tenants | N7-23, -57 | e2e |
 | S07-SEC-18 | Old histories replay; goals that were open before the upgrade go on | §7.2 | CI, e2e |
-| S07-SEC-19 | Every condition of §4.3 switched off once: a test must turn red. Also the isolation level, the count of lock rows, a missing policy, the cast `::oid`, the lock on `goal_locks` in D1 and the lock in D6 | D0 to D6; N7-95, -97 | DB |
+| S07-SEC-19 | Every condition of §4.3 switched off once: a test must turn red. Also the isolation level, the count of lock rows, a missing policy, the cast `::oid`, the lock on `goal_locks` in D1 and the lock in D6. Since v0.2.7 also the named columns of `stop_events`, the unique key with `pressed_by`, the policy on both event tables and the strong lock of approvals | D0 to D6; N7-95, -97, -107, -110, -111 | DB |
 | S07-SEC-20 | Contact policy unsigned, changed, missing | N7-55 | e2e |
 | S07-SEC-21 | Monitor findings: `sent_twice`, `requires_human`, `receipt_contradicts`, send past its deadline, old `unknown` | §7.5; N7-68, -70 | e2e |
 | S07-SEC-22 | Upgrade 0007 → 0008 and back with rows | §4 | DB |
@@ -861,12 +948,13 @@ Agreed between the authors of both designs on 2026-12-31, again after each revie
    - **`block_actions` and `record_receipt` come before every gate and before every lock on S08's rows** (F-14).
 3. **What ends a hold: only a person's own decision** about that reply ("Does this person want no more messages?"). **No rule in code ends one any more, also not for automatic replies** (F-06). Never a model's reading, and never an approval as a side effect. Reviewing a reply and approving the next message are two requests with two records, also if they stand on one screen.
 4. "Has started" means: the transaction that inserts the `action_dispatches` row has committed. An opt-out counts from its own commit for every send whose check begins later; a send that was being checked then "had already started", until `settled_at` (0.2.6). **There is one such row per action, for ever; `attempt_no` is gone.**
-5. **Lock order for all** (0.2.1): one common list for S04 to S09, `s09/LOCK_ORDER_S04_S09.md` (v0.5, being written; `goal_locks` is place 1a). It is not repeated here. Package E0 writes the finished list into the repository as a row of ADR-016. S07 uses its places 1a to 3, 4a (contacts, H-07) and 8 to 10. (0.2.6) The first half of an act that protects takes none of them; a second half takes only its own. (0.2.3) The lock on `goal_locks` in D1 is the one exception to "only downwards": `NOWAIT`, so it refuses and never waits. An act of releasing takes place 2 shared and no goal; the suspension writes its stop while it holds place 2 alone. S07 has no lock of its own outside the list: a row that is not on it is locked by one path only, or it gets a place. Rule 8 of the list is made exact in D0: gate by gate.
+5. **Lock order for all** (0.2.1): one common list for S04 to S09, `s09/LOCK_ORDER_S04_S09.md`, **v0.11 (`3256cd6f…`)** (`goal_locks` is place 1a). **Not agreed yet:** the reviewer has read v0.10 and the pointers changed in v0.11 and found nothing against the order, but says yes only after the clean run of all pairs (W; `s10/REVIEW_S10.md` §15.1, §21.1). Until then nothing may rest on it. From S08 on effects and commands lock the goal itself `FOR NO KEY UPDATE`; until then `FOR UPDATE`, so nothing changes for building S07. It is not repeated here. Package E0 writes the finished list into the repository as a row of ADR-016. S07 uses its places 1a to 3, 4a (contacts, H-07) and 8 to 10. (0.2.6) The first half of an act that protects takes none of them; a second half takes only its own. (0.2.3) The lock on `goal_locks` in D1 is the one exception to "only downwards": `NOWAIT`, so it refuses and never waits. An act of releasing takes place 2 shared and no goal; the suspension writes its stop while it holds place 2 alone. S07 has no lock of its own outside the list: a row that is not on it is locked by one path only, or it gets a place. Rule 8 of the list is made exact in D0: gate by gate.
 6. **Stops:** `stop_events` for tenant and connector. **The platform has a table of its own.** S08's ingress role may **press** a connector stop (`unreadable_event`), also several at once, sorted by ID. It never releases one. (0.2.1) One row per event and connector, with `source_ref`. A release names one stop, so S08's condition "the item that caused it has a decision" is checked for exactly this stop, also when one confirmation covers several (0.2.2). (0.2.3) All rows of one act of releasing stand in one transaction, checked by the database.
 7. (0.2.1) **Open hold at the approval: `inbound_waiting`, the approval has to wait. At the send: `reply_received`, final,** because every hold there is newer than the approval. (0.2.6) A hold that is not settled counts like an open one, also if a person has ended it.
 8. S08 adds the kinds `calendar_invite` and `calendar_cancel` **as §4.5 describes: new values, new columns that may be empty, one CHECK per kind.** Same approval, same gate. A cancellation for a person who has opted out is refused by the gate; a person must deal with it.
 9. **`chosen_by`:** in S08 a person chooses the next step. That person cannot approve it (D2).
 10. **The 30 days (D1.9) hold for S08 too.** S08 needs an exception for one offer, one invitation and the cancellation of it, in the same goal, after a person has answered the question of no. 3. It comes with 0009 and only with the owner's sentence (Q-241). Until then the database refuses these sends.
+    **What D1.9 reads for it** (X-48): the trigger runs with the rights of the sender. No foreign key proves that the reply belongs to the same goal and contact, because a person can also have chosen the thread. So with 0009, and only together with the owner's sentence, the sender gets `SELECT` on named columns of three tables of S08: IDs of message, thread, goal and contact, and the person's choice, never a text (S08 §5.2). Without the sentence it gets nothing. A look that finds no row, or fails, refuses.
     (0.2.1) **The same holds for the permission (D1.6).** Both designs agree: the permission for the first message does not cover an answer or an invitation. 0009 adds these values only with the owner's sentence, and a person records such permissions with the import command. A booking refused as "time taken" is a result `not_sent` with the error class `taken`: the provider did nothing, so D1.9 does not count it.
 11. S08's second login, `revenueos_inbound`, writes receipts with source `webhook` and the steps of §7.1 marked `inbound`. The sender stays the only process that can cause an effect. (0.2.1) What it may read for the proofs of D4 stands in S08's section on rights; of `action_intents` never `content`.
 12. Table names not used here, because S06b and S08 have them: `conversations`, `messages`, `contact_threads`, `inbound_messages`.
@@ -878,8 +966,12 @@ Agreed between the authors on 2026-12-31, decided by nobody else. The reviewer h
 1. **Written to in the lost time (E1).** D1.9 will also refuse if `recovered_touches` has a row for this address from the last 30 days. **This holds for every purpose, also for the exceptions that S08 gets with 0009** (§14 no. 10): the dispatches by which S08 counts them are gone after a restore, so a reply that is fetched again could be answered twice. The sender may then read this table.
    - **A row with `covers = 'tenant'` refuses every address of the tenant for 30 days.** S10 writes it if nobody can say whom we wrote to. Only such a row can be ended earlier, by a person with name and reason (`ended_at`, CHECK `ended_at IS NULL OR covers = 'tenant'`); a row for one address counts for its 30 days. **For the tenant row the policy answers with a wait of its own, `closed_for_sends`, asked before rule 8 of §6; it ends no action.** Otherwise people would write and approve for 30 days for nothing. The screen says so already at the draft and at the approval.
    - **The rows also count towards the limits:** per tenant and day always, per goal where `goal_id` is known. Code does this (§6, rule 14), not D1.
-2. **Actions from before the restore (E2).** One that stood at `proposed`, `awaiting_approval` or `authorized` in the backup can have been approved and sent in the lost time. So it goes to `requires_human` with the reason `restored`, never to `blocked`, which would claim that nothing was sent. An approval that was given ends by a row in `approval_withdrawals`. "Again" is refused, and the person counts as perhaps written to. **"Again" is refused for every action that is older than the newest row of the kind `restored` in `database_epochs`,** also if it had already ended, for example as expired, `policy_changed` or `not_sent`: somebody may have pressed it in the lost time, and the new mail may have gone out. A planned move (kind `moved`) loses no time and ends nothing. New rows in `action_steps`: these three steps, writer = the migration login (restore command), proof = a restore that is not finished.
-3. **Stops (E3).** The restore command may press with the reason `restored`: the platform, and a tenant with **the number of the epoch and the number of the first entry** in the outside list as `source_ref`. A stop that is pressed again gets no entry of its own, so a repeat or a second restore presses it once, not twice. The entry alone is not enough: after a restore numbers start again and would stand for two different stops (T). While a restore has an open step, the database refuses to release any platform stop and any tenant stop with this reason. A suspension that is applied again only does its `UPDATE`; its stop is an entry of its own.
+2. **Actions from before the restore (E2).** One that stood at `proposed`, `awaiting_approval` or `authorized` in the backup can have been approved and sent in the lost time. So it goes to `requires_human` with the reason `restored`, never to `blocked`, which would claim that nothing was sent. An approval that was given ends by a row in `approval_withdrawals`. "Again" is refused, and the person counts as perhaps written to. **"Again" is refused for every action that is older than the newest row of the kind `restored` in `database_epochs`,** also if it had already ended, for example as expired, `policy_changed` or `not_sent`: somebody may have pressed it in the lost time, and the new mail may have gone out. A planned move (kind `moved`) loses no time and ends nothing. **The step writes no event and leaves the action's `row_version` as it is** (X-30, for everything that has versions): the relay delivers version n only after n − 1, so a version without its event would hold back every later one. `requires_human` is final, but the rule has no exception. If a check asks for "one version more at every step", it lets exactly these steps of the migration login through. New rows in `action_steps`: these three steps, writer = the migration login (restore command), proof = a restore that is not finished.
+3. **Stops (E3).** The restore command may press with the reason `restored`: the platform, and a tenant with **the number of the epoch and the number of the first entry** in the outside list as `source_ref`. A stop that is pressed again gets no entry of its own, so a repeat or a second restore presses it once, not twice. The entry alone is not enough: after a restore numbers start again and would stand for two different stops (T). **While a restore has an open step, the database refuses to release any platform stop.** That release is made with the migration login, which can read `restore_steps`.
+   - **For a tenant stop with this reason it does not look at `restore_steps`:** a person of the tenant releases it through the approver login, no program login may read that table, and so the look would fail for ever. The release is refused unless all of this is true: the newest row in `database_epochs` fits the cluster; the newest row there of the kind `restored` names the platform stop that this restore pressed (its step R10); and that stop has its release in `platform_stop_events` (step R12). No row, or a look that fails, refuses.
+   - So it is refused during R5 to R9, because the epoch row does not fit yet, and between R10 and R12, because the named stop is open. After R12 a person can release it, with the usual confirmation. An old stop of an earlier restore, long released, does not count (N7-117).
+   - The approver reads both tables: `platform_stop_events` (§4.4) and `database_epochs`, which every program reads (S10 §5.1).
+   - A suspension that is applied again only does its `UPDATE`; its stop is an entry of its own.
 4. **Everything sent in a period (E4).** `EmailPort` gets `list_sent(from, to)`. It only reads, by the clock of the provider, and gives operation key, reference, address and time. **It is complete, or it says "cannot"; never a part shown as the whole.** The manifest says `can_list`. Only the restore command calls it. The fake answers under the same file lock as `send`.
 5. **No send without a fresh comparison (E16, E17).** An old copy of the database that somebody starts by mistake would otherwise send an approved mail within a second. S10's journal program compares database and outside list and notes the time in `journal_head`. From 0012 on there is a wait `journal_stale` at the place of rule 11 (§6): the row of the newest epoch is missing, its `seen_at` is older than 60 seconds or in the future by the clock of the database, or `gone_back_at` is set.
    - D1 checks it for sends, `lock_goal_for_effect` for tools and model calls. It is a plain read without a lock, after the locks.
@@ -887,7 +979,9 @@ Agreed between the authors on 2026-12-31, decided by nobody else. The reviewer h
    - **These never ask for it:** opt-out, suppression, hold; pressing a stop, pause, cancel; withdrawing or rejecting an approval; **storing the result or receipt of a call that had started (T2),** looking it up, settling money, deadlines. Otherwise a mail that went out could not be recorded. The rest of the list is in S10 §5.1.
    - App, agent, sender and monitor may read `journal_head`: a new right, for the owner (`S07_DECISIONS.md` 4.3a).
    - *Price:* if the outside storage is away for longer than 60 seconds, nothing is sent and no model is asked. *Limit:* a copy that is started within 60 seconds after it was taken passes.
-6. **What the restore command may write (E18).** The migration login may write the rows of a restore only while `restore_steps` has an open step: suppressions, holds, ends of permissions, withdrawals and stops with the reason `restored`, and the steps of no. 2. Without an open step the triggers refuse them. **Two exceptions:** it may end the row of a whole tenant in `recovered_touches`, once, with name and reason; and it may add rows with the source `provider`, because they only refuse. Its other work, the platform stop and the stop of a suspension (§8), needs no restore.
+6. **What the restore command may write (E18).** The migration login may write the rows of a restore only while `restore_steps` has an open step: suppressions, holds, ends of permissions, withdrawals and stops with the reason `restored`, and the steps of no. 2. Without an open step the triggers refuse them.
+   - **Every trigger that programs fire too compares `session_user` first, in a statement of its own** (S10 E18 and §20.2). Only if it is the migration login does the next statement ask `restore_steps`. In one statement PostgreSQL would check the right to read for every login, also if the first half already says no. No program may read that table, so **from migration 0012 on every opt-out, hold, withdrawal and stop would fail.** This holds for the triggers of D4 and D5. N10-112 has the case and the planted fault; S07 has no such look before 0012.
+   - **Two exceptions:** it may end the row of a whole tenant in `recovered_touches`, once, with name and reason; and it may add rows with the source `provider`, because they only refuse. Its other work, the platform stop and the stop of a suspension (§8), needs no restore.
 
 ## 15. Privacy
 
@@ -983,7 +1077,7 @@ No code of S07 starts before the gates of S04 to S06 and the contact policy. Wha
 
 ## 19. Not checked
 
-- **The author ran nothing.** What is marked (T) was tried by the reviewer, on model tables. The second look used a fuller model (six logins, row security, D0, D1, D4, D5, the table of steps) and tried opt-out against send, D1.9, the frozen sender with the fake's file, and stops with 16 and 32 effects. That was **the reviewer's reading of v0.2, not the real migration.**
+- **The author ran nothing.** That includes the release after a restore (§14.1 no. 3): thought through, not tried. What is marked (T) was tried by the reviewer, on model tables. The second look used a fuller model (six logins, row security, D0, D1, D4, D5, the table of steps) and tried opt-out against send, D1.9, the frozen sender with the fake's file, and stops with 16 and 32 effects. That was **the reviewer's reading of v0.2, not the real migration.**
 - **Not tried by anybody:** the step-up row, D2, D3, permissions, the CHECKs that hash and compare the address, `CLOCK_BOOTTIME` in the sender. The platform's first row, `stop_releases` with its look at the commit, `pressed_by`, a suspension command started again after a kill (§8), and the seam with S10 (§14.1).
 - **The last reading tried on models:** the common lock list with 42 paths, each against each (116,090 rounds, no deadlock); gates one by one; approval against reply with the times set after the lock; `FOR NO KEY UPDATE` on the goal; the queue locks. It went through the changed proofs of §7.1 in all combinations. **Not with the real code, Temporal, several workers or the real logins.**
 - **S04 has the same waiting problem as F-15.** It is confirmed as SR-153. The correction is S04's and is not in `4007ba7`. `share_row` and `check_shared_rows.py` were read in the draft of that correction (`scratchpad/sr153`), not in merged code.
@@ -995,10 +1089,11 @@ No code of S07 starts before the gates of S04 to S06 and the contact policy. Wha
 - The behaviour of any real mail provider. No outside source was used.
 - No legal question. No lawyer has seen the draft of the contact policy.
 - **For the list of rights the reviewer tried on models:** the look of D1 into `pg_locks` with its four details, the goal lock in D1, the second half of a tenant stop under the app login; later also the author's two additions about releasing and suspending (§8). Not with the real migration.
-- **New in v0.2.6, not tried with these tables:** D6 with all kinds, `goal_locks`, the pause in two halves, `settled_at` against `decided_at`, the source tied to the login, the settling workflow, the 30 seconds. The reviewer's probe (`s03review/tlprobe/`) tried on a small model: the first half while a gate is held, a send afterwards, the second half after the release, and the rights R1.
-- **A difference to the reviewer's table "who can hold up which act":** it names nobody for the completion of a tenant stop. By §8 the second half waits at the queue lock, so app, approver, sender and S08's inbound login can delay it. The first half is free. To be confirmed by the reviewer.
+- **Tried by the reviewer on a model for v0.2.6** (`s10/REVIEW_S10.md` §8.3, §8.4), not with the real migration, Temporal, several workers or the real logins: each login as a hostile holder against each act; pause, opt-out, hold, stops, withdrawal and suspension against a send, 200 rounds each, no send checked after "settled" and none missing; an effect that wants an action against a send, 10,230 rounds without a deadlock. With a planted foreign key from `action_dispatches` to `goals` there were 21 deadlocks in 780 rounds, so the way over `action_intents` (D0) is needed.
+- **Open until the reviewer's clean run (W), about 90 minutes in quiet: everything here that rests on the order of the locks.** That is D0, D1's lock, the second halves of D6, §5.5, §7.3, §7.6, §7.7 and §8 as far as they say "no deadlock" or give a waiting time. The first run, then 1,485 pairs, was stopped at pair 1,303 and counts for nothing; the model now has 57 paths, so 1,653 pairs; the mixtures with many workers and most waiting times must be repeated alone.
+- **New in v0.2.7, not tried in this form:** approvals with `FOR NO KEY UPDATE` in the place of the real code; the limits of 1, 5, 10 and 60 seconds; the route that passes the row once, and its later looks; `action.delivered`. Tried on a model (T): the identity column with named columns, and `pressed_by` in the key.
 - Whether rights on built-in functions can be taken away on a managed database is open (S10 §5.4, Q-328).
-- **Read by the reviewer:** v0.2.2 (`690ca38a…`, in `s09/REVIEW3.md` §6) and v0.2.3 at the hash `a47a9c44…` (decision record `a64297fe…`), in `s10/REVIEW_S10.md` §5; v0.2.5 (`bd07f90a…`, decision record `ae3e6bb5…`) in its §7. **Not read by anybody:** the lines changed after that, listed in Appendix F.
+- **Read by the reviewer:** v0.2.2 (`690ca38a…`, in `s09/REVIEW3.md` §6) and v0.2.3 at the hash `a47a9c44…` (decision record `a64297fe…`), in `s10/REVIEW_S10.md` §5; v0.2.5 (`bd07f90a…`, decision record `ae3e6bb5…`) in its §7; v0.2.6 (`fb1c330c…`, decision record `76a26289…`) in its §8. **Not read by anybody:** the lines changed after that, listed in Appendix L. v0.2.9, v0.2.10 and v0.2.11 were read for the changed lines, in its §13, §14 and §21.5.
 
 ---
 
@@ -1113,3 +1208,83 @@ Sources: the security reviewer's answer on who can hold up which act (`s03review
 | P-04, P-09, P-11 | As in S10 v0.3 | §14.1 no. 1, 5, 6 | – |
 | Inbound login in the list of advisory locks | Pointer to S08 §5.2 | §4.4 | – |
 | "Opt-outs go on" was too strong | Said exactly now | §4.4, §8 | Reported by the author; it led to R1 and R2 |
+
+## Appendix G. The joint review of S07 to S10 (v0.2.7)
+
+Source: `s10/REVIEW_S10.md` §8, first version of 2026-12-31. The orchestrator has accepted all its findings (`S07_DECISIONS.md` section 5, no. 33 to 41). Appendix F stays as it was written for v0.2.6. **Nobody has read this wording yet.**
+
+| Point | Answer | Where | Different from the proposal, or in addition |
+|---|---|---|---|
+| **V-01** number and source of a stop | As proposed, exact text taken over | §4.1, §4.4, N7-107 | Named reason why `platform_stop_events` needs none of it |
+| **V-02** who may write which event | As proposed, exact text taken over. **It has not run yet (W)** | §4.4, §9, D0, N7-110 | `action.delivered` added; three more planted faults |
+| **V-03** approvals before a pause | As proposed | D0, §5.5, §7.2, §7.6, N7-111 | In addition the approval itself gets a limit (5 seconds) and an answer of its own. The end of a goal does not count if its limit runs out |
+| **V-05** what is said before "settled" | As proposed | §7.6, §8, N7-112 | The number is empty, not 0. For a cancel and a stop the first word differs. The route passes the row itself, because no row is stored for a pause; since v0.2.8 only once (Appendix H) |
+| **V-09** who can delay "settled" | As proposed, as far as it concerns S07 | D6 | End of a role is S09's. The open point of §19 is confirmed |
+| **V-10** event for `delivered` | `action.delivered` | §7.1, §9, N7-113 | Two steps in one transaction are two events |
+| Author's open points (§8.6 there) | Confirmed: 30 seconds, `goal_locks`, pause in two halves, one table and one login for all second halves, hold by `settled_at`, source tied to the login | D1, D6, §7.6 | – |
+| Wording found by the author | Done | D0 (inbound locks neither table), D6 (the stop a suspension writes again), §14 no. 5 (state of the lock list) | – |
+| V-04, V-06, V-07, V-08 | Not S07's: lock list and S08, S08, S10, S09 | – | – |
+
+## Appendix H. Decided about the joint review (v0.2.8)
+
+Sources: `s10/REVIEW_S10.md` §9.6, §10, §12 and the orchestrator's decisions of 2026-12-31 (`S07_DECISIONS.md` section 5, no. 42 to 44). **Nobody has read this wording yet.**
+
+| Point | Answer | Where | In addition |
+|---|---|---|---|
+| **X-07** the route passes the goal's lock row only once | As decided | §7.6, N7-112 | **What a later look may say.** Without the lock it cannot know whether the pause is settled, and no row says so. So it says "at least". Whoever wants a later look to say "settled" needs a stored row for a pause, as the other acts have one (D6); that is not proposed here |
+| **X-13** planted fault of N7-108 | Stays in S07; S08 replaces it when it changes the lock | N7-108 | – |
+| Lock list v0.7 | Named; since v0.2.9 it is v0.8 | §14 no. 5 | – |
+| Order when an action is made: goal first, then the facts | Asked by S09, which relies on it. It was meant, but stood nowhere | §6, N7-114 | Sentence and case are the author's. Whether a refused action may keep name and address was open; decided in Appendix I |
+| Author's additions of v0.2.7 | Confirmed: 5 seconds for an approval with "not stored, please try again"; "Cancelled." and "Stopped."; 1 second, for the one look | §5.5, §7.6 | – |
+
+## Appendix I. An action for a person who has opted out (v0.2.9)
+
+The author of S09 found that §6 and N7-114 of v0.2.8 did not fit together. The orchestrator decided on 2026-12-31 (`S07_DECISIONS.md` section 5, no. 45). **Nobody has read this wording yet.**
+
+| Point | Answer | Where | In addition |
+|---|---|---|---|
+| Suppressed or erased person | No intent and no content is stored, only the code and the contact's ID | §6, §7.1, N7-114 | – |
+| Where the refusal stands | **A new table, `action_refusals`.** S07 had no place for it: `action_decisions` needs an action, `policy_decisions` has one row per run and no contact, and `audit_log` takes only commands to a goal and cannot be read by the API | §4.1, §4.4, §9 | One more INSERT and SELECT for the app login. A proposal to the owner like the others (Q-244) |
+| The other denies | The other denies at `request` (`no_permission`, `evidence_expired`, `contacted_recently` and so on) still store the action as `blocked`, with name, address and text (N7-17). For a permission that was withdrawn the same reason speaks for storing nothing | §6 | Decided since: a withdrawn permission stores nothing either; the others keep the blocked action (Appendix J) |
+
+## Appendix J. The reviewer's answer to v0.2.9 (v0.2.10)
+
+Source: `s10/REVIEW_S10.md` §13 (`c65b5bf6…`) and the orchestrator's decision of 2026-12-31 (`S07_DECISIONS.md` section 5, no. 46 and 47). **Nobody has read this wording yet.**
+
+| Point | Answer | Where | In addition |
+|---|---|---|---|
+| **X-15** (condition) no foreign key from `action_refusals` to `contacts` | As proposed | §4.1, N7-115 | – |
+| **X-17** the sentence for "none" | As proposed: "We know of no message that is still on its way." | §7.6 | – |
+| **X-18** an effect that holds the goal waits at most 1 second | As proposed | §6, §7.6, N7-116 | – |
+| **X-19** which answer a refusal belongs to, unique keys | Accepted | §4.1, N7-115 | **A model call has no ID in S04;** its key is goal, phase and run number, so these stand in the row. The class in S09's catalogue is S09's |
+| Table and its rights, savepoint, "at least" | Confirmed | §4.1, §6, §7.6 | Recognised by its own SQLSTATE |
+| Withdrawn permission | Decided: nothing is stored, as for an opt-out | §6, §7.1, N7-17 | It needs a code of its own, `permission_withdrawn`. The author's |
+
+## Appendix K. Small points on v0.2.10, and one of S10 (v0.2.11)
+
+Source: `s10/REVIEW_S10.md` §14 to §16 (`f0a28025…`), and the orchestrator's decision of 2026-12-31 on the release after a restore (`S07_DECISIONS.md` section 5, no. 48). **Nobody has read this wording yet.**
+
+| Point | Answer | Where |
+|---|---|---|
+| Release of a tenant stop with the reason `restored` | It looks at the epoch and at the platform stop of the restore, never at `restore_steps`. The author of S10 wrote the wording, with the condition of the security reviewer | §14.1 no. 3, N7-117 |
+| **X-21** the clean-up login can delay "settled" for a withdrawal | Taken over, with a pointer to S09 | §4.3 |
+| **X-22** one limit for each effect that waits | Taken over. The reviewer's limit for five or more effects is named too | §7.6, N7-116 |
+| **X-23** who builds the limit of 1 second | S07 for the actions and the key to the contact, S08 for the thread | §6 |
+| **X-30** a step of the restore writes no event and leaves every version as it is | Taken over for actions. No sentence of S07 said something else | §14.1 no. 2 |
+| Rule for row policies (its §16.4): a policy names no table or column that one of its logins may not read | The two policies on the event tables name no other table. For all others it is a rule of the migrations with a test, in S05 | – |
+| The approver reads `platform_stop_events` | It stood in the decision record 4.2, now also here | §4.4 |
+| The policy on the event tables has run | The old note "has not run" is gone; the one in Appendix G is of its time | §4.4, §19 |
+| Lock list | v0.10 | §14 no. 5 |
+
+## Appendix L. Who writes the lock rows, and what D1.9 reads (v0.2.12)
+
+Source: `s10/REVIEW_S10.md` §20 and §21 (`80ab0444…`) and the table of all triggers in S10 v0.11 §20.2 (`0f155ed3…`). **Nobody has read this wording yet, and nothing was run.**
+
+| Point | Answer | Where |
+|---|---|---|
+| **X-47** who writes the row in `goal_locks` | The function of the trigger, with the rights of the owner of the tables. No login gets an `INSERT`. The same for `connector_locks` | §4.1, N7-118; decisions 4.1 |
+| **X-48** how D1.9 knows goal and contact of a reply | Named columns for the sender, as S08 v0.10 §5.2 has them; only with the owner's sentence. No foreign key proves it | §14 no. 10; decisions 4.3 |
+| Table of all triggers, one line for each login | It stands in S10 §20.2, for S07 too, with one statement per line that must pass (N10-112). S07 tests its own lines when it builds them, not only with S10 | – |
+| Triggers after migration 0012 that programs fire too | First `session_user`, in a statement of its own; only then the restore. Otherwise every opt-out would fail | §14.1 no. 6 |
+| The trigger on `platform_stop_events` | The migration login needs a policy to see the rows | §4.3 |
+| Lock list | v0.11 | §14 no. 5 |

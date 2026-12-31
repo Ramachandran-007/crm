@@ -5,8 +5,8 @@
 | Document | `docs/security/PRIVACY_DATA_MAP_S05.md` |
 | Status | **DRAFT, NOT LEGALLY REVIEWED, NOT SIGNED** (as the documents it adds to). Written before migration 0006, so names of columns are those of the design; it is checked against the migration before that is merged |
 | Adds to | `docs/security/PRIVACY_DATA_MAP.md` (frozen) and `docs/security/PRIVACY_DATA_MAP_S04.md`. Both stay as they are |
-| Adds these rows | Nine tables, new content in three tables of S04, two API routes, the files of the evaluation |
-| Source | `docs/architecture/S05_RESEARCH_DESIGN.md` §5, §6, §8, §9.4, §11 to §13; `docs/decisions/S05-decisions.md` section 4 |
+| Adds these rows | Nine tables, a lock table (`tenant_locks`), new content in three tables of S04, another way to clean up a fourth, two API routes, the files of the evaluation |
+| Source | `docs/architecture/S05_RESEARCH_DESIGN.md` §5, §6, §8 (with §8.6), §9.4, §11 to §13; `docs/decisions/S05-decisions.md` section 4 |
 | Asked for by | SR-138 (`docs/evidence/S04_SECURITY_REVIEW.md`) and the open point "S05" of the S04 map |
 
 Classes, legal notes and open questions are those of the main document. **Every retention period is a proposal, `OWNER DECISION REQUIRED`.** S05 uses invented companies only (D-13). The fields are treated as if they were real.
@@ -19,9 +19,9 @@ Classes, legal notes and open questions are those of the main document. **Every 
 
 | Reader | What it is | Limits |
 |---|---|---|
-| App | The API and the activity worker, database role `revenueos_app` | One tenant per transaction. Reads and inserts, never changes or deletes |
+| App | The API and the activity worker, database role `revenueos_app` | One tenant per transaction. Reads and inserts, never changes or deletes. In `tenant_locks` it reads and locks the row of its tenant (section 2.5) |
 | Agent | The agent worker, role `revenueos_agent` | **No right on the nine tables.** It sees names and passages as tool results, while a call of that goal is open. It chooses the tenant itself: whoever takes over this process can read them for every goal with an open call |
-| Monitor, relay, purge | Roles `revenueos_monitor`, `revenueos_relay`, `revenueos_purge` | Nothing |
+| Monitor, relay, purge | Roles `revenueos_monitor`, `revenueos_relay`, `revenueos_purge` | Nothing in the nine tables and in `tenant_locks` |
 | People | Owner, supervisor and security of the tenant, through the API | Facts, quotes and results of their own tenant. No whole document |
 | Inspector | Test role `revenueos_qa_inspector` | Test database only, read only |
 | Operator | Superuser of the database, over the socket of its container | Everything. Only for the operator steps |
@@ -78,6 +78,17 @@ The first holds a text once per tenant. The second holds one row for each time a
 
 A result is about a company, never about a person. It is made by code, without a person. The human part of the evaluation (section 6) does not change a stored result.
 
+### 2.5 `tenant_locks`: a row to lock, without content
+
+Not one of the nine tables. It holds nothing about a company or a person. An effect locks the row of its tenant here, so that nobody has to lock `tenants` (design §8.6). In PostgreSQL only.
+
+| Field | Class | Purpose | Retention proposal | Who can read |
+|---|---|---|---|---|
+| `tenant_locks.tenant_id` | Internal-Tenant | Whose effects wait for a change of the tenant's state | As the tenant. No program deletes a tenant, and no foreign key takes this row along: whoever deletes a tenant one day deletes this row too | App, its own tenant |
+| `tenant_locks.effect_lock` | Internal | Can hold one value only (`false`). It stands here so that the app role may lock the row | As above | App, its own tenant |
+
+**It takes the place of `tenants.effect_lock`,** the same field in a table of S04. That column goes with migration 0006.
+
 ## 3. New content in tables of S04
 
 | Field | What changes | Class |
@@ -85,6 +96,7 @@ A result is about a company, never about a person. It is made by code, without a
 | `tool_calls.result` | Now holds **names of companies, passages, facts and quotes**, at most 4,096 bytes. **A second copy** of what stands in section 2 | Confidential-Tenant with invented data, as in the S04 map. **Personal as soon as a source is real** |
 | `model_calls.answer` | Two new forms: numbers of documents, passages and facts, with codes. Still no field for free text | Confidential-Tenant, unchanged |
 | `policy_decisions` | Two more tool names, and refusals of an answer. No content | Integrity-Critical, unchanged |
+| `goal_requests` | Content unchanged. **Who deletes expired keys changes:** the clean-up program has no right on the table any more, it may only run one function of the table owner. The table owner can therefore read expired keys of every tenant; no program has that login | As in the main map, unchanged |
 | `domain_events`, `outbox_events` | `goal.completed` with counts only. No name, no quote, no ID of an account | Internal-Tenant, unchanged |
 
 The S04 map says that S05 turns `tool_calls.result` into Personal at "the first tool that reads real companies or contacts". The two tools of S05 read invented companies, so that moment has not come. It comes with the first real source (section 7).
@@ -119,7 +131,7 @@ Another tenant gets 404, the same as for an unknown ID. Quotes and names are tex
 
 ## 7. Deletion, and what a real source would change
 
-- **S05 deletes nothing from these tables.** No role of a running program has the right.
+- **S05 deletes nothing from the nine tables and from `tenant_locks`.** No role of a running program has the right.
 - **"With goal"** means what it means in the S04 map: no program deletes a goal today, and no period is decided.
 - **Order, forced by the foreign keys,** when a goal is deleted one day: `qualification_decisions`, `decision_criteria`, `evidence_items`, `goal_documents`, `goal_candidates`, then the tables of S04 in their order, then the goal.
 - **Documents and companies can belong to several goals of one tenant.** They go only when no `goal_documents` or `goal_candidates` row points to them. `organization_identifiers` goes before `organizations`.

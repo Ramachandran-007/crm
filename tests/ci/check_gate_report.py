@@ -141,6 +141,7 @@ EXCLUDED_ID_RE = re.compile(r"^EXCLUDED (tests/\S+)$")
 #    Then from 3639 to 3744 (SR-153): new module ``test_shared_rows.py`` 79; ``test_s03_source_checks.py`` 585 -> 600 and ``test_upgrade_local.py``
 #    25 -> 36 (the operator step for the rights to advisory locks). Counted by collection (3747 - 3 exclusions).
 #    Then from 3744 to 3746 (J-12): ``test_upgrade_local.py`` 36 -> 38 (an old copy is put back). Counted by collection (3749 - 3 exclusions).
+#    Then from 3746 to 3751: new module ``test_token_renewal.py`` 5 (the tokens of a long run are renewed). Counted by collection (3754 - 3 exclusions).
 # 3. Compensating testcases: S01_COMPENSATING_CASES pins, per test reference, the exact number of PASSED
 #    testcases the Q-98 (SRQ-1) compensating control (S01-SEC-79) must have in the run (SR-36). The
 #    references parsed from every exclusion's ``compensating_control`` must EQUAL the map's keys (an
@@ -219,8 +220,9 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/security/unit/test_s04_policy.py",
     "tests/security/unit/test_scratch_identity.py",
     "tests/security/unit/test_token_clock.py",
+    "tests/security/unit/test_token_renewal.py",
 )
-S01_MIN_PASSED = 3746
+S01_MIN_PASSED = 3751
 _EP = "tests/acceptance/test_error_precedence.py"
 S01_COMPENSATING_CASES: dict[str, int] = {
     "tests/security/test_input_limits.py::test_limit_counts_bytes_read": 1,

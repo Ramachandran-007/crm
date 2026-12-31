@@ -90,6 +90,7 @@ from revenueos_testlib import (  # noqa: E402
     require_env,
     retired_dsn_envs_set,
 )
+from revenueos_tokens import renew_tokens  # noqa: E402
 
 
 def _superuser_guard() -> None:
@@ -487,6 +488,12 @@ def _requires_env(request: pytest.FixtureRequest) -> None:
     require_env(*names)
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    """Before the fixtures of each test, never during a test."""
+    renew_tokens()
+
+
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -497,12 +504,12 @@ def env() -> Env:
 
 @pytest.fixture(scope="session")
 def api_a(env: Env) -> Api:
-    return Api(env.api_url, env.token_a)
+    return Api(env.api_url, lambda: env.token_a)
 
 
 @pytest.fixture(scope="session")
 def api_b(env: Env) -> Api:
-    return Api(env.api_url, env.token_b)
+    return Api(env.api_url, lambda: env.token_b)
 
 
 @pytest.fixture(scope="session")

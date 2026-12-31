@@ -115,7 +115,8 @@ def _log(summary: str, listed: list[str] | None = None, count: int | None = None
 # the module test_demo_s04.py adds 29: 3477 in 66 modules; who may run a step on the local stack adds 11: 3488;
 # the module test_local_stack_guard.py adds 108 and the make-worker tests 2: 3598 in 67 modules;
 # the module test_upgrade_local.py adds 25: 3623 in 68 modules; the parts of the database suites, 0005 and two source
-# checks add 13: 3636 in 68 modules; the module test_scratch_identity.py adds 3: 3639 in 69 modules; SR-153 adds 105 with the module test_shared_rows.py: 3744 in 70 modules; J-12 adds 2: now 3746. The SEC-79
+# checks add 13: 3636 in 68 modules; the module test_scratch_identity.py adds 3: 3639 in 69 modules; SR-153 adds 105 with the module test_shared_rows.py: 3744 in 70 modules; J-12 adds 2: 3746;
+# the module test_token_renewal.py adds 5: now 3751 in 71 modules. The SEC-79
 # compensating testcases carry their real node ids (14 = all 10 of test_input_limits.py + the 4 named
 # test_error_precedence.py cases); every other testcase gets a synthetic name in its real module.
 REAL_SHAPE: dict[str, int] = {
@@ -189,6 +190,7 @@ REAL_SHAPE: dict[str, int] = {
     "tests/security/unit/test_s04_policy.py": 151,
     "tests/security/unit/test_scratch_identity.py": 3,
     "tests/security/unit/test_token_clock.py": 16,
+    "tests/security/unit/test_token_renewal.py": 5,
 }
 _EP, _IL = "tests/acceptance/test_error_precedence.py", "tests/security/test_input_limits.py"
 # The testcases the compensating_control field names (as the reviewed run's JUnit has them).
@@ -314,7 +316,7 @@ def _without(cases, drop: set[str], pad_module: str | None = None):
 
 def test_real_shape_is_the_reviewed_run_and_the_floor_is_defined_once() -> None:
     assert sum(REAL_SHAPE.values()) == cgr.S01_MIN_PASSED  # C1 / SR-35: the floor IS the reviewed count
-    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 70
+    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 71
     assert len(SEC79_ALL) == len(set(SEC79_ALL)) == 14 and len(SEC79_MODULE_REST) + 1 == REAL_SHAPE[_IL]
     refs = cgr.parse_node_refs(EXCL.entries[0].compensating_control)
     assert refs == [f"{_IL}::test_limit_counts_bytes_read", f"{_EP}::test_row1b_413_streaming",

@@ -17,6 +17,7 @@ import os
 import re
 import secrets
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -229,9 +230,6 @@ def report_blocked(reason: str):
 class Env:
     api_url: str | None = None
     database_url: str | None = None
-    token_a: str | None = None
-    token_b: str | None = None
-    token_a_no_create: str | None = None  # optional: principal lacking goal.create
     faulty_api_url: str | None = None  # optional: API started with REVENUEOS_FAULT_INJECT
     fault_point: str = "after_goal_insert"
     restart_cmd: str | None = None  # optional: restarts API + PostgreSQL
@@ -240,6 +238,20 @@ class Env:
     missing: tuple[str, ...] = field(default_factory=tuple)
     app_database_url: str | None = None  # REVENUEOS_APP_DATABASE_URL: app role, DB-level security rows only
     missing_db: tuple[str, ...] = field(default_factory=tuple)
+
+    # Read at each use, because a long run renews them between two tests (``revenueos_tokens``).
+    @property
+    def token_a(self) -> str | None:
+        return (os.environ.get("REVENUEOS_TOKEN_TENANT_A") or "").strip() or None
+
+    @property
+    def token_b(self) -> str | None:
+        return (os.environ.get("REVENUEOS_TOKEN_TENANT_B") or "").strip() or None
+
+    @property
+    def token_a_no_create(self) -> str | None:
+        """Optional: a principal lacking goal.create."""
+        return (os.environ.get("REVENUEOS_TOKEN_TENANT_A_NO_CREATE") or "").strip() or None
 
     @classmethod
     def load(cls) -> "Env":
@@ -251,9 +263,6 @@ class Env:
             database_url=get(INSPECTOR_DSN_ENV),
             app_database_url=get(APP_DSN_ENV),
             missing_db=missing_db,
-            token_a=get("REVENUEOS_TOKEN_TENANT_A"),
-            token_b=get("REVENUEOS_TOKEN_TENANT_B"),
-            token_a_no_create=get("REVENUEOS_TOKEN_TENANT_A_NO_CREATE"),
             faulty_api_url=get("REVENUEOS_FAULTY_API_URL"),
             fault_point=get("REVENUEOS_FAULT_INJECT_POINT") or "after_goal_insert",
             restart_cmd=get("REVENUEOS_RESTART_CMD"),
@@ -327,12 +336,17 @@ def is_uuid(value: Any) -> bool:
 # HTTP
 # ---------------------------------------------------------------------------
 class Api:
-    """Thin black-box HTTP client. One instance per principal (or none)."""
+    """Thin black-box HTTP client. One instance per principal (or none). A client that lives for the whole run gets a function that
+    returns the token of now."""
 
-    def __init__(self, base_url: str, token: str | None, timeout: float = 15.0):
+    def __init__(self, base_url: str, token: str | Callable[[], str | None] | None, timeout: float = 15.0):
         self.base_url = base_url.rstrip("/")
-        self.token = token
+        self._token = token
         self.timeout = timeout
+
+    @property
+    def token(self) -> str | None:
+        return self._token() if callable(self._token) else self._token
 
     def _headers(self, extra: dict[str, str] | None, key: str | None) -> dict[str, str]:
         h = {"Accept": "application/json"}

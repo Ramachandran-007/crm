@@ -13,7 +13,8 @@
 #   tenant ids from --seed-env (revenueos-seed output);
 #   REVENUEOS_TOKEN_TENANT_A/_B/_A_NO_CREATE, REVENUEOS_SYNTHETIC_SIGNING_KEY_FILE and the token identity /
 #     skew / lifetime, freshly minted by `revenueos-dev-token env` (local/test only; tokens live <= 15 min,
-#     so they are minted here, right before CMD);
+#     so they are minted here, right before CMD; a pytest run that takes longer renews them between two
+#     tests by the same command: tests/revenueos_tokens.py);
 #   REVENUEOS_API_URL, REVENUEOS_FAULTY_API_URL (optional), REVENUEOS_API_LOG_FILE, REVENUEOS_API_PID,
 #   REVENUEOS_DB_POOL_SIZE=1, REVENUEOS_API_RUN_CMD, REVENUEOS_API_BOOT_PASSTHROUGH=REVENUEOS_MIGRATION_DB_ROLE,
 #   REVENUEOS_FAULT_MODULE, REVENUEOS_SEED_CMD (unless --no-seed-cmd), REVENUEOS_REQUIRE_IMPLEMENTATION=1.

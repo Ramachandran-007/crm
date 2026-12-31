@@ -86,3 +86,95 @@ The first row confirms SR-153. A `lock_timeout` does not end such a wait: in my 
 - The findings of `REVIEW_S09.md` from no. 5 on I read only in the author's answers, except the last supervisor.
 - Moving a booking slot (H-07): the design does not say the order, so my try proves nothing.
 - Times are from a shared machine with other work on it. Before each starvation trial, each pair and nearly each mixture my programs waited until the load was about 5.5 or less; it rose above 6 at times while one was running. The short role and approval races had no such check (load 4.6 to 5.4).
+
+---
+
+## 6. Changed lines of S07 v0.2.2, S08 v0.2.2, S09 v0.3 and the lock list v0.2 (2026-12-31, later the same day)
+
+Nothing above this line has changed. The seven hashes that I was given fit the files I read. Probe files: `s09/revprobe4/`.
+
+### 6.1 Verdict: may building start, once the stages before are signed?
+
+| Design | Answer | Before its migration is merged |
+|---|---|---|
+| **S07 v0.2.2** | **Yes** | The grants for advisory locks (6.4); the details of the look into `pg_locks` and the goal's lock (6.3) |
+| **S08 v0.2.2** | **Yes** | Nothing of its own. Offers and bookings wait for the owner's sentence (Q-241) |
+| **S09 v0.3** | **Yes**, after its own conditions: standards read (package FS), security test list written, rights reviewed by the owner | The grants (6.4) |
+| **Lock list v0.2** | **Holds** | Rule 14 and the table of classes follow 6.4 |
+
+### 6.2 Are H-01 to H-09 closed?
+
+**Yes, all nine.** H-01, H-03, H-06 and H-07 were tried in SQL, the others read.
+
+- **H-03** (T): the sign-in login finds and ends the session of a used step-up attempt. With an attempt of a sign-in, one older than a minute, or none, it sees no row.
+- **H-04:** the author's way is better than mine. `POST /session/finish` comes from our own page, so both cookies should come along, also when the sign-in began from a link in a mail. No new session exists before the old one ends. (R; what browsers do is still unchecked.) One detail: step 5 must set `finished_at` in one `UPDATE … WHERE finished_at IS NULL … RETURNING`, like step 1. N9-36 should send `finish` twice *at the same time*.
+- **H-05:** the four messages are right.
+
+### 6.3 The additions
+
+**The look into `pg_locks` works** (T). A direct insert goes in with both gates held. It was refused with none, with one, with the gate of another tenant, with gates held by another connection, and with gates taken in a savepoint that was rolled back. Stop against direct insert, 300 rounds: no row appeared after "settled". One look takes about 0.5 ms, and 3 ms with 5,000 other locks. Four details must be in the text, because each is easy to get wrong:
+
+1. The key is signed, but `objid` in `pg_locks` is not. **Without the cast `key::oid` the comparison fails for about half of all tenants** (466 of 1,000 IDs). It fails on the safe side: nothing would be sent for them. Test one tenant with a negative key.
+2. Compare also `locktype`, the own process, the database, `granted` and `objsubid = 2`.
+3. The trigger needs `lock_key` in SQL. `('x' || encode(substr(sha256(uuid_send(id)), 1, 4), 'hex'))::bit(32)::int` gave the same as the Python function for 1,000 IDs. One test must compare the two.
+4. A lock of the session form would count as held in later transactions too. The grants in 6.4 rule that form out.
+
+**The order for contacts is right** (T). Import against import, and import against two clean-ups, 200 rounds each: no deadlock. Unsorted: 157 and 161 deadlocks.
+
+**The order for slots is right** (T). Two meetings change places while somebody books, 300 rounds: no deadlock, both times right. The control, which first gave up the old slots, had 294 deadlocks. **The text says that one of the two can end without a slot. In 17 of 300 rounds both did.** This does no harm, because the calendar decides. §8.3 should say it, and N8-61 should count times, not slots.
+
+**One confirmation for up to 200 stops is right** (R): one use, the hash computed by the database, one release row per stop, a new stop goes on. Two small additions:
+- The release rows must be written in the same transaction as their `stop_releases` row, and the database should check that. Otherwise a stop on the list that was left out could be released much later without a new confirmation.
+- A stop that a person pressed should not disappear among a hundred stops from the provider. Show it separately, or let a list hold only stops that code pressed.
+
+**The changed paths once more in the lock list** (T): the send with `FOR NO KEY UPDATE`, gate and row user by user, import, clean-up of contacts, moved slots, erasing a name and the second half of a role end, each against every path and against each other: 255 pairs, 73,816 rounds, **0 deadlocks**. Mixtures of 12 paths at once: 400 rounds, 4,800 transactions, 0 deadlocks, 0 timeouts, longest 0.23 s.
+
+### 6.4 The gap that S07 names: gates held, goal not locked
+
+**The app role cannot do it:** it has no right to insert a dispatch (R; the same in my model). Only the sender role can, and only through code that goes around the guard.
+
+**The gap is real** (T). In 106 of 300 rounds such a dispatch was stored after a pause had been committed. As it stands it would be acceptable: a taken-over sender can hand text to the adapter without the database anyway, as S07 says. But it can be closed with one line, and then a mistake in the guard cannot do it either:
+
+> D1, after the look at the gates, before it reads the goal: `SELECT … FROM goals … FOR NO KEY UPDATE NOWAIT`.
+
+(T) With it: 300 rounds, no row after the pause. If the guard already holds the goal, the line costs nothing, also while others wait for the goal. `NOWAIT` is needed because the trigger comes late in the lock order; so it refuses and cannot deadlock. The goal is not one of the shared rows with a gate, so the rule "triggers take none of these rows" stays whole. **I recommend it.**
+
+### 6.5 Advisory locks per role
+
+**"Only app and owner" does not work from S07 on.** Approver and sender need the shared form, because D1 and D2 ask for the gates in their own transaction. If the right were missing, nothing would be sent or approved: safe, but useless.
+
+| Role | As the drafts read today | With the changes below |
+|---|---|---|
+| owner | Exclusive 5002 (suspension), 5003 (second half of a platform stop) | The same. **Exclusive form** only |
+| `revenueos_app` | Shared 5002, 5003, 5004 (`lock_goal_for_effect`); exclusive 5001 (S05, `run_tool`) | The same, and exclusive 5002 and 5004 for the second halves. **Both forms** |
+| `revenueos_approver` | Shared 5002, 5003, 5004 (approval); exclusive 5002 (tenant stop), 5004 and 5010 (end of a role) | **Shared form** only |
+| `revenueos_sender` | Shared 5002, 5003, 5004 | **Shared form** only |
+| `revenueos_auditor` | Exclusive 5009 (sealer) | None |
+| `revenueos_purge` | Exclusive 5004 (erasing a name) | None |
+| `revenueos_inbound` | Shared 5004, if it uses the share lock on `users` that S09 §4.2 gives it. I found no path that does | None; strike that right too |
+| agent, relay, monitor, ingress, import, identity | None. Looking into `pg_locks` needs no grant | None |
+
+**Can the second half of a tenant stop run under the app role? Yes** (T, 300 rounds: row by the approver, second half by app, nothing after "settled"). The author is right that today's text needs the exclusive form for the approver. The API process has both logins, and app already has the right on `tenants.effect_lock`. It must be a transaction of its own after the approver's commit, which the design demands anyway. The second half of a role end can move in the same way (R).
+
+**The other changes:**
+1. **5010** cannot move to app, because it must be held in the transaction of the approver's insert. Make it a row: a small table of its own, one row per tenant, one lock column that can hold one value; the trigger locks it `FOR NO KEY UPDATE` itself. (T) Two last supervisors, 200 rounds: one left every time. Never use the `tenants` row for it: effects hold that one shared.
+2. **5009** can be a row lock too (R).
+3. **Erasing a name** goes without a gate, only after the person has been ended, with a statement timeout and a repeat (R).
+
+**Grants:** `pg_advisory_xact_lock_shared(int, int)` to app, approver, sender; `pg_advisory_xact_lock(int, int)` to app and owner. The other 14 functions, above all the session forms, to no program role. (T) With these grants each role could do exactly that and no more.
+
+I sent this list to the security reviewer. The answer is yes, with **five conditions** (a review answer, no approval):
+
+1. **Owner:** only the exclusive form, unless a path of the owner that needs the shared one is named. I know of none.
+2. **Time limits do not bind a taken-over login.** It can switch its own limits off and hold a gate without end (tried by the security reviewer, `s03review/advprobe/probe2.out`; my first message to them said the opposite, wrongly). What limits the harm must be written down: (a) every stop is committed first and counts at once; (b) the waiting command names who holds the gate (process, role, since when), and the operator ends that session; (c) from S07 on the suspension command presses the tenant stop first. *My remark on (c):* that stop stays after the suspension is lifted, until a person releases it, and the command must say so.
+3. **5010 as a row lock:** in a table of its own, one row per tenant, one lock column that can hold one value. Never on `tenants`, because effects hold that row shared.
+4. **Inbound:** strike the shared form and the share lock on `users` in S09 §4.2 together. The rule: a login gets the shared form exactly when the catalogue lets it lock the gated row shared; both come from the same entry, and the catalogue test compares them.
+5. **Second halves on the app login: yes.** But a grant is per function, not per class: whoever holds it can take any key, 5001 too. Only the CI check keeps honest code to its own class. Accepted as the same kind of harm.
+
+The row for 5009 and erasing a name without a gate are accepted too.
+
+S07 (§4.4, D0) and rule 14 of the lock list still say "every login can take an advisory lock"; both change with this. All of it belongs in the owner's rights question of each stage (Q-244, Q-266, Q-293).
+
+### 6.6 Not checked
+
+The real code, the real migrations and logins, Temporal, browsers, the OIDC and OAuth standards. The lock runs used one database login; only the grants, the look into `pg_locks`, the stop and the session policy were tried with separate logins. The row for 5009, the second half of a role end on the app login, and the rule for one transaction per release list were not tried.

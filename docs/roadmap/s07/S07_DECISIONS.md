@@ -1,15 +1,15 @@
-# S07 Decision Record (draft v0.2.2)
+# S07 Decision Record (draft v0.2.3)
 
-- **Source:** written by the design author on 2026-12-31 for the orchestrator. After the independent review (`REVIEW_S07_S08.md`) the orchestrator decided the points of section 5 (no. 12 to 19 after the second look, `REVIEW2_S07_S08.md`; no. 20 to 23 after the last reading, `s09/REVIEW3.md`), under the owner's instruction of 2026-12-30. **Everything else is undecided.**
+- **Source:** written by the design author on 2026-12-31 for the orchestrator. After the independent review (`REVIEW_S07_S08.md`) the orchestrator decided the points of section 5 (no. 12 to 19 after the second look, `REVIEW2_S07_S08.md`; no. 20 to 23 after the last reading, `s09/REVIEW3.md`; no. 24 to 27 after its §6), under the owner's instruction of 2026-12-30. **Everything else is undecided.**
 - **What the owner did not say:** the owner's instruction of 2026-12-30 ("take your own decision and take over this entire build! dont ask me anything") names no point of S07. No row here is the owner's own words, and none is a ruling.
 - **Status:** section 1 **OPEN, a person is needed**. Section 2 **PROPOSAL to the orchestrator**: a row counts only once the orchestrator has decided it, and then stays open to the owner's objection at the S07 gate. Section 4 **PROPOSAL** until the owner's approving review. Section 5 **decided by the orchestrator, open to the owner's objection at the S07 gate**. Part E **DRAFT, NOT DECIDED**, the owner's.
-- **Belongs to:** `S07_OUTBOUND_DESIGN.md` v0.2.2 (the § numbers refer to it).
+- **Belongs to:** `S07_OUTBOUND_DESIGN.md` v0.2.3 (the § numbers refer to it).
 - **Binding for:** section 5 for every agent working on S07 and S08; the rest for nobody yet. `S01-ratified.md` to `S04-ratified.md` (D-01 to D-68) stay in force. Where a row here and a ruling of the owner say different things, the ruling counts.
 - **Growth rule:** once committed, append-only (S01-ratified §8.6).
 
 **How the owner's instruction is read here: narrowly,** as in `S05-decisions.md`. It lets the orchestrator decide how S07 is built. It replaces no gate, no signature, no review and no legal advice, and it allows nothing that `AGENTS.md` does not: no real messages, no real campaign, no private customer data, no paid provider, no merge to `main`.
 
-**On the numbers:** Q-241 to Q-265 are **proposed, not registered**. The register ends at Q-187 (`4007ba7`). `tests/ci/check_question_ids.py` allows no gap, so S05 (to Q-216) and S06 (Q-217 to Q-240) must be registered first.
+**On the numbers:** Q-241 to Q-265 are **proposed, not registered**. The register ends at Q-187 (`4007ba7`). `tests/ci/check_question_ids.py` allows no gap, so S05 (to Q-216) and S06 (Q-217 to Q-240) must be registered first. **Q-316** stands here too, because the question concerns the queue locks of S07 and the range of S07 is full. It can be registered only after the numbers before it.
 
 ## 1. Open: a person is needed
 
@@ -19,10 +19,11 @@
 | **Q-242** | Approving needs a fresh, strong sign-in. That comes with S09. How can anybody approve in S07? **Owner, security** | A **test step-up**, named so everywhere, only for the sandbox and only in `local` and `test` (§5.6). The same for resuming a goal with outreach and for releasing a stop | Everything except these three acts, which answer 403 | **The S07 gate.** `CAPABILITY_POLICY.md` §6 and ADR-011 item 5 (accepted, D-66) say no today, and §6 also asks for MFA. **Needed: a dated addition of the owner to both texts.** A sentence in this record is not enough, and the instruction of 2026-12-30 does not replace it |
 | **Q-243** | Who may approve a message? May the person who started the goal do it? (OPEN-08, D-17) **Owner** | Owner or supervisor, **but neither the person who started the goal nor the one who chose this action** (S08, "again"). Test persons make that cheap now | All code; the rule is one condition | The gate. Until decided, the strict form counts |
 | **Q-244** | New rights and three new logins in the database (section 4) **Owner** | As in section 4 | Migration 0008 on a branch and on throwaway databases | The merge of migration 0008 and any upgrade of a database that is kept |
+| **Q-316** | Shall a watchdog by itself end a database session that holds up all effects for too long? **Owner** | No recommendation. It would help against a hijacked program, but it needs the broad right `pg_signal_backend`, with which a program can end the sessions of others. Until decided, the waiting command names the session and a person ends it | All of S07 | **Real sends** |
 | **Q-245** | On what legal ground may a business contact be written to, what counts as consent or objection, what must a first message say, and what do the DPDP Act and the TRAI rules ask for (IN-2, IN-3, IN-4, EU-2, EU-4, RR-09)? **A lawyer. Not answered by us** | No recommendation. The database accepts only the basis `synthetic_test` | All of S07, with invented people | **Every real person.** Also before S11 (H5) |
 | **Q-246** | How long do contacts, messages, permissions, approvals and opt-outs stay? What happens to an opt-out when the person asks for deletion? **A lawyer and the owner. Not answered by us** | No recommendation. Until then invented data only, nothing is deleted | All of S07 | Every real person; the deletion part of S09 |
 | **Q-247** | Is ADR-009 (sandbox only) accepted? It is still "Proposed", and it says itself that S07 needs the policy and ADR-005 first. Includes Q-124 and Q-125. **`CAPABILITY_POLICY.md` §5 says that tier R2 is "disabled entirely until H5", and only inside an approved campaign.** S07 sends test mails of tier R2 long before H5 **Owner** | Yes, with "mocks in the repository only". **The acceptance must say in words that the sandbox is the exception to §5,** and that approving each message takes the place of the campaign approval | This design | The start of S07 code |
-| **Q-248** | Who may press and who may release a stop? The policy leaves "tenant stop, release by the owner" open and gives the global stop to an admin plane that does not exist **Owner, security** | Press (tenant, e-mail): owner, supervisor, security. Release: supervisor or security, with the test step-up of Q-242. Global, for now decided in the strictest simple form (section 5, no. 17): press and release only by a person with the operator command on the computer itself, never through the API, written down; if anything is unclear it stays engaged. Two people for the release from S09 on. **This is less than `CAPABILITY_POLICY.md` §6 asks for (two people) and differs from its §4 (security or platform team press the global stop).** So it needs the owner's sentence too | The stops and pressing them | Releasing a tenant or e-mail stop. Until decided such a stop can only be pressed, and a test database is made anew |
+| **Q-248** | Who may press and who may release a stop? The policy leaves "tenant stop, release by the owner" open and gives the global stop to an admin plane that does not exist **Owner, security** | Press (tenant, e-mail): owner, supervisor, security. Release: supervisor or security, with the test step-up of Q-242. Global, for now decided in the strictest simple form (section 5, no. 17): press and release only by a person with the operator command on the computer itself, never through the API, written down; if anything is unclear it stays engaged. Two people for the release from S09 on. **This is less than `CAPABILITY_POLICY.md` §6 asks for (two people) and differs from its §4 (security or platform team press the global stop).** So it needs the owner's sentence too | The stops and pressing them | Releasing a tenant or e-mail stop. Until decided such a stop can only be pressed, and a test database is made anew. **If nobody in the customer's team can release, the stop stays** (design §8); the way out is S09's, and its wider form is Q-317 |
 | **Q-258** | How far does an opt-out reach (address, company, all channels), and may it ever be removed? **LEGAL, together with Q-267 of S08: one answer for both. A lawyer. Not answered by us** | No recommendation on the law. Until then the strictest form: the address for the whole customer and all channels, or a whole domain; **it cannot be removed.** S08 accepts wrong hits (Q-280), so some contacts are lost for good | All of S07 and S08 | Every real person |
 | **Q-249** | Who looks after a send that stays unclear for 24 hours, and how fast? **Owner names a person or role** | The supervisor of the customer, within one working day | Everything. The monitor lists it for 30 days; the person writes what they found into the runbook | The gate row "unknown is quarantined" needs a named person or role |
 
@@ -60,9 +61,9 @@
 | Step-up factors and freshness | S09 |
 | The global stop with two people | S09 |
 
-## 4. New rights in the database (Q-244), proposal of 2026-12-31, v0.2.2
+## 4. New rights in the database (Q-244), proposal of 2026-12-31, v0.2.3
 
-Three new roles with a login each: `revenueos_approver`, `revenueos_sender`, `revenueos_import`. `created_at` is written by the database only, and so are `held_at` and `decided_at` (by a trigger, after the locks). "Status" = UPDATE on `action_status` (`state`, `row_version`, `reason`, `state_at`), and only for the steps that the table in design §7.1 names for this role. "Events" = INSERT on `domain_events` and `outbox_events` as today. "Locks" = UPDATE on `effect_lock`, which can hold one value only.
+Three new roles with a login each: `revenueos_approver`, `revenueos_sender`, `revenueos_import`. `created_at` is written by the database only, and so are `held_at` and `decided_at` (by a trigger, after the locks). "Status" = UPDATE on `action_status` (`state`, `row_version`, `reason`, `state_at`), and only for the steps that the table in design §7.1 names for this role. "Events" = INSERT on `domain_events` and `outbox_events` as today. "Locks" = UPDATE on `effect_lock`, which can hold one value only. The rights on advisory locks are in 4.2a; the same form is proposed for S08 (Q-266) and S09 (Q-293).
 
 ### 4.1 Rows of the own tenant only
 
@@ -79,9 +80,22 @@ Three new roles with a login each: `revenueos_approver`, `revenueos_sender`, `re
 
 | Table | Read | Write |
 |---|---|---|
-| `platform_stop_events` | app, approver, sender, agent, monitor: all rows | Nobody. Press and release: operator command with the migration login, on the computer itself. The first row: the migration |
+| `platform_stop_events` | app, approver, sender, agent, monitor: all rows | Nobody. Press and release: operator command with the migration login, on the computer itself. The first row: the migration. **With the same login the suspension command presses a tenant stop in `stop_events`,** only with the reason `tenant_suspended`; it releases none there |
 | `platform_lock` | app, approver, sender: read and lock | Nobody |
 | `action_steps` | app, approver, sender: all rows | Nobody. Filled by a migration |
+
+### 4.2a Advisory locks
+
+Proposal of the security reviewer (`s09/REVIEW3.md` §6). PostgreSQL gives all 16 functions to everybody; the operator step `lock-rights` (SR-153) takes them away.
+
+| Login | `pg_advisory_xact_lock_shared(int, int)` | `pg_advisory_xact_lock(int, int)` |
+|---|---|---|
+| `revenueos_app` | Yes | Yes |
+| `revenueos_approver`, `revenueos_sender` | Yes | No |
+| Migration login (owner of the tables) | No | Yes |
+| `revenueos_import`, `revenueos_agent`, `revenueos_monitor`, `revenueos_relay`, `revenueos_purge`, and every other login | No | No |
+
+**The other 14 functions: nobody.** A login has the shared form exactly when it may lock a row behind a queue lock shared; one entry in the catalogue, compared by a test (N7-94).
 
 ### 4.3 Other roles
 
@@ -102,7 +116,7 @@ Three new roles with a login each: `revenueos_approver`, `revenueos_sender`, `re
 - The app role can create an action with a misleading text. The person who approves sees exactly this text.
 - A login that lacks a row policy sees nothing and gets no error. Only the test finds that.
 - Who pressed "again" is what the API writes. No other row proves it.
-- Every login can take an advisory lock and so hold up all effects. Nothing is sent by it.
+- Whoever takes over the API, the activity worker or the sender can hold up all effects with an advisory lock, for as long as the session lives. Time limits do not help, the login can switch them off. Nothing is sent by it, and every stop counts at once. The right is for a function, not for a class of locks (Q-316).
 - The hash of an address is no anonymous value.
 - The owner of the tables can switch off triggers. No running program has that login.
 
@@ -137,6 +151,12 @@ Under the owner's instruction of 2026-12-30, **open to the owner's objection at 
 | 21 | Q-259 | One shared advisory lock directly in front of every row that effects share, taken in one function, with a CI check. Stops commit first; their second half takes it exclusive | H-06 |
 | 22 | Q-263 | The import works in a fixed order: contacts, gates, permissions | H-07 |
 | 23 | Q-242, Q-248 | One confirmation may cover a list of stops that the person has seen; still one release row per stop. **Whether a test step-up is allowed at all stays open** (no. 9) | H-08 |
+| 24 | Q-259 | The database itself takes the goal before a send (D1), without waiting. If it cannot, the sender stores nothing and tries again later; no finding | `s09/REVIEW3.md` §6 |
+| 25 | Q-242, Q-248 | All release rows stand in one transaction with their list, checked by the database. Stops pressed by a person are shown apart | the same |
+| 26 | Q-259 | A suspension presses the tenant stop first. The stop stays when the suspension is lifted; lifting never starts sends. Each stop is released by name, by a person of the tenant | the same |
+| 27 | Q-248 | If nobody in the tenant can release, the stop stays. No way around the confirmation. S09 may enter a supervisor only if there is no active one; "replace" is only a proposal (Q-317) | the same |
+
+**Not decided:** two additions of the author, not reviewed: a tenant's stops can be released only while the tenant is active; the suspension writes a new stop if its own was released in between (design §8). The seam with S10 is agreed only between the authors (design §14.1). **The rights in section 4 stay a proposal for the owner** (Q-244).
 
 ---
 

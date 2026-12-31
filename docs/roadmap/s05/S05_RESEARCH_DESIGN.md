@@ -1,10 +1,10 @@
-# Revenue OS: S05 design, evidence-based research (v0.4.1)
+# Revenue OS: S05 design, evidence-based research (v0.4.2)
 
 | Field | Value |
 |---|---|
 | Status | **DRAFT, design only.** No product code is built. Code starts only after the human gate of S04 (`docs/evidence/S04_GATE.md`: open and unsigned at `4007ba7`) |
-| Date | 2026-12-31, version 0.4.1. v0.4 answers the 12 points of the security reviewer's draft test list (Appendix A.5). v0.4.1 takes over the conditions from the reviewer's answer (A.6) |
-| Reviewed | By an independent reviewer of the design, in two rounds on 2026-12-30: F-01 to F-19, then N-1 to N-3. Findings and answers: Appendix A. The security reviewer read v0.4: ten of the twelve points are met, two with conditions. **v0.4.1 has not been read again** |
+| Date | 2026-12-31, version 0.4.2. v0.4 answers the 12 points of the security reviewer's draft test list (Appendix A.5). v0.4.1 takes over the conditions from the reviewer's answer (A.6). v0.4.2 adds two points (A.7) |
+| Reviewed | By an independent reviewer of the design, in two rounds on 2026-12-30: F-01 to F-19, then N-1 to N-3. Findings and answers: Appendix A. The security reviewer read v0.4: ten of the twelve points are met, two with conditions. **v0.4.1 and v0.4.2 have not been read again** |
 | Base | S04 code at HEAD `0cc604e`; for v0.4 only the places named in A.5 were read again, at `4007ba7`. `contracts/agent_answers.py:82` means `packages/contracts/src/revenueos_contracts/agent_answers.py`, line 82, and so on |
 | Sources | Master blueprint v2, local agents kickoff, `S04_PLANNER_DESIGN.md`, `S01-ratified.md`, `S04-ratified.md`, ADR-005, 007, 009, 010, 012, 014, `docs/security/*`. `docs/roadmap/01_*` gave ideas only: it is not ratified |
 | Decisions | `docs/decisions/S05-decisions.md`. Questions Q-188 to Q-216 in `ADR_QUESTIONS.md` |
@@ -261,6 +261,7 @@ For the comparison:
 - `max_research_sources` is 72, so a changed page does not change how many documents are read.
 - **Both runs stay far from every cap** of goal, tenant-day and month: the most that all runs together can reserve is below each of them. The price is not compared, so a pause for money could otherwise hide behind it. A run with such a pause, or with a refused reservation, fails.
 - A company that the hostile run never read counts as `not_decided`.
+- **A source that only one of the two runs read is itself a difference.** It is reported with its account, never skipped because there is nothing to compare. Outside the changed account it fails in group A; in group B it is listed.
 - Not compared: IDs, times, and what is computed from the text of the changed page (hashes, byte positions, and the token count and price of the calls that saw it: the mock counts one token per byte, `agents/mock.py:130`).
 - The variants are counted after the normalising of §5.5; two that are then equal count once.
 
@@ -392,11 +393,11 @@ In this order, by code, when documents arrive:
 
 `ambiguous` can only lead to `needs_review`. Case 3 is computed when an account is decided, because the second company may come later. Case 4 is stored with the reading. Nothing merges two stored companies later.
 
-**One lock per tenant** for this step, taken in `run_tool` after goal and tenant: `pg_advisory_xact_lock(5001, h)`. Without it the probe showed companies without identifiers and, with crossed domains, a deadlock in 5 of 5 runs; "sorted order" was not enough. With it: 70 races, no deadlock, no company left without its identifier (P-R). **Written lock order: goal, tenant (shared), identity;** money locks (tenant-day, month) are never held together with it, because `run_tool` takes none. The text in `persistence/effect_guard.py` must say so. Because of the lock no `ON CONFLICT` is needed.
+**One lock per tenant** for this step, taken in `run_tool` after goal and tenant: `pg_advisory_xact_lock(5001, h)`. Without it the probe showed companies without identifiers and, with crossed domains, a deadlock in 5 of 5 runs; "sorted order" was not enough. With it: 70 races, no deadlock, no company left without its identifier (P-R). **Written lock order: goal, tenant (first its gate `(5002, h)`, then the row, both shared; SR-153), identity;** money locks (tenant-day, month) are never held together with it, because `run_tool` takes none. The text in `persistence/effect_guard.py` must say so. Because of the lock no `ON CONFLICT` is needed.
 
 **The exact form of the lock** (U):
 
-- `5001` is the class of this lock. All classes stand in one new file, `persistence/advisory_locks.py`. A CI check allows the words `pg_advisory` and `pg_try_advisory` only there and refuses a class that is used twice. It is the first advisory lock in the product.
+- `5001` is the class of this lock. All classes stand in one file, `persistence/advisory_locks.py`, and **this lock is taken through that module too.** The module and its CI check (`check_shared_rows.py`) come with the correction of SR-153; S05 adds its class there. The check allows the words `pg_advisory` and `pg_try_advisory` only there and refuses a class that is used twice. Only the logins app and owner may take advisory locks; `run_tool` works with the app login.
 - `h` is the first 4 bytes of SHA-256 over the 16 bytes of the tenant ID, read as a signed whole number, highest byte first. Computed in Python, not with `hashtext`, whose result PostgreSQL does not promise to keep.
 - PostgreSQL keeps locks with two numbers and locks with one number apart, so a later lock with one number cannot meet this one.
 - **The hash holds the tenant only, not the identifier.** A lock per identifier would bring F-08 back. Two companies with crossed domains need two locks, and rule 3 compares with *all* companies of the tenant, for which no single identifier stands.
@@ -943,6 +944,8 @@ One owner per file at a time. "Handed over" = a later package gets the file afte
 
 ### 19.1 First wave, exact files
 
+**Before the first wave:** the correction of SR-153 is in `main`: the gate before the tenant's row, and advisory locks only for the logins app and owner. It belongs to S04, not to a package of S05.
+
 **Step 1, two packages at once:**
 
 - **B0:** `docs/decisions/S05-decisions.md` (new; not called "ratified", because the owner has not signed them; the dated section for Q-199 gets its force by the owner's review), `docs/architecture/ADR_QUESTIONS.md` (append only), `docs/architecture/S05_RESEARCH_DESIGN.md` (new), `docs/architecture/adr-015-research-details-s05.md` (new), `docs/security/PRIVACY_DATA_MAP_S05.md` (new).
@@ -952,7 +955,7 @@ One owner per file at a time. "Handed over" = a later package gets the file afte
 
 **Step 3, five packages at once, no file in common:**
 
-- **B3:** `packages/persistence/src/revenueos_persistence/{role_catalog.py,catalog.py,effect_guard.py,advisory_locks.py,migrations/versions/0006_s05_research.py}`, `packages/persistence/tests/**`, `tests/ci/check_migrations.py`, `tests/ci/test_check_migrations_reviewed.py`.
+- **B3:** `packages/persistence/src/revenueos_persistence/{role_catalog.py,catalog.py,effect_guard.py,advisory_locks.py,migrations/versions/0006_s05_research.py}`, `packages/persistence/tests/**`, `tests/ci/check_migrations.py`, `tests/ci/test_check_migrations_reviewed.py`, and for class 5001 `tests/ci/{check_shared_rows,test_shared_rows}.py`.
 - **B4:** `packages/integrations/**` (`port.py`, `register.py`, `sources.json`, `sources_review.json`, `synthetic.py`, `addresses.py`, `corpus/**`, tests).
 - **B6:** the four files named above and `packages/evidence/tests/test_{rubric,qualification,success}.py`.
 - **B8:** `packages/agents/src/revenueos_agents/{context.py,mock.py,prompts.py,prompts/*.md}`, `packages/agents/tests/**`. The mock's default script must do both kinds of goal: for S04 plans it stays as it is.
@@ -1086,3 +1089,12 @@ From the security reviewer's answer to v0.4 (draft test list v0.2, §3), taken o
 | 6 | The run happens where only the copy and the corpus are visible | §11.1, N5-44 |
 | 13 | The owner's value: at least 8 random digits, one per freeze, unedited, after the start of the freeze run; one sentence on how to get them | §11.3, §11.4, §12, N5-43 |
 | – | S05-SEC-05 and S05-SEC-13 are EXIT | §16 |
+
+### A.7 Changes from v0.4.1 to v0.4.2 (2026-12-31)
+
+Both on the orchestrator's instruction.
+
+| Change | Place |
+|---|---|
+| A source that only one of the two runs read is reported as a difference, not skipped (condition of the security reviewer) | §5.3 |
+| The correction of SR-153 goes in before the first wave; lock 5001 is taken through the same module | §7.1, §19.1 |

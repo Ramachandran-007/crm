@@ -1,9 +1,9 @@
-# Revenue OS: S09 design, enterprise identity and isolation (draft v0.3)
+# Revenue OS: S09 design, enterprise identity and isolation (draft v0.4)
 
-- **Date:** 2026-12-31. **Changed after the review** `REVIEW_S09.md`; appendix A answers each finding. **v0.3 takes in the last reading** `REVIEW3.md`; appendix C. The older versions are kept beside this file. **The changed lines of v0.3 have not been reviewed.**
+- **Date:** 2026-12-31. **Changed after the review** `REVIEW_S09.md`; appendix A answers each finding. v0.3 takes in the last reading `REVIEW3.md`; appendix C. **v0.4 takes in the look at v0.3** (`REVIEW3.md` §6), the operator command for a supervisor, and the seams with S10; appendix D. The older versions are kept beside this file. **The changed lines of v0.4 have not been reviewed.**
 - **Status:** design only. No code, no stack, nothing in the main tree, nothing run.
-- **Belongs to it:** `S09_DECISIONS.md` (Q-291 to Q-315, all **proposed**, none registered).
-- **Marks:** (C) read in the code at `4007ba7`; (C3) read in the sign-in work of S06a, `061df13`, not merged; (B) blueprint; (R) roadmap branch, not ratified; (S5) to (S8) drafts of those stages, S07 and S08 in their v0.2.2; (T) tried by the reviewer on small tables; (U) my assumption, not tried; **(unchecked)** a statement about a standard that nobody here could open (appendix B).
+- **Belongs to it:** `S09_DECISIONS.md` (Q-291 to Q-315 and Q-317, all **proposed**, none registered).
+- **Marks:** (C) read in the code at `4007ba7`; (C3) read in the sign-in work of S06a, `061df13`, not merged; (B) blueprint; (R) roadmap branch, not ratified; (S5) to (S8) drafts of those stages, S07 and S08 in their v0.2.3; (T) tried by the reviewer on small tables; (U) my assumption, not tried; **(unchecked)** a statement about a standard that nobody here could open (appendix B).
 - S05 to S08 are drafts and are under review. Every number and name taken from them can change.
 - Nothing here is legal advice.
 
@@ -89,14 +89,17 @@ House rules as before. Planned after S08 (0009 / 0.11.0); who merges later rebas
 |---|---|---|
 | `identity_connections` (a) | `id` | `issuer`, `client_id`, the three addresses (authorise, token, keys) as text, `id_token_alg` (**one** of `RS256`, `ES256`), `sends_iss`, `step_up_acr` (list), `org_code_hash`, `state` (`active`, `closed`), `environment` **CHECK `= 'test'`**. UNIQUE `(issuer, client_id)`: one connection, one tenant. Never a secret. **No role of a program may write it;** only the operator command |
 | `users` (a) | `id` = the `sub` of the Principal | `connection_id`, `subject`, `display_name`, `email`, `effect_lock`, `erased_at`. UNIQUE `(connection_id, subject)` where `subject` is set. Without a role a person can do nothing: that is "waiting", and no column is needed for it |
-| `user_roles` (a) | `id` | `user_id`, `role` **CHECK in the three tenant roles; `platform_sre` and `agent` are impossible**, `given_by`, `given_at`, `no_other_account` (the supervisor's confirmation, §5.2), `confirmation_id` |
+| `user_roles` (a) | `id` | `user_id`, `role` **CHECK in the three tenant roles; `platform_sre` and `agent` are impossible**, `given_by` (empty only for a supervisor entered by the operator, §5.6), `given_at`, `no_other_account` (the supervisor's confirmation, §5.2), `confirmation_id` |
 | `user_role_ends`, `user_ends` (a) | `role_id`; `user_id` | By whom, when, `confirmation_id`. A row here ends the role, or the person with all roles. Nothing is changed or deleted, so "who had which right when" can always be answered |
+| `role_end_locks` (a) | `tenant_id` | One row per tenant, made together with the tenant. One more column, `row_lock`, that can hold only one value. It holds no data; it is there to be locked (I2) |
+| `operator_role_entries` (a) | `role_id` | Insert only, only the migration login: tenant, name typed at the computer, reason (10 to 200 signs), database time (§5.6). The catalogue of §9.2 has name and reason as `person` and `content`; so this is no record table and does not stand in the chain |
 | `sign_in_attempts` (a) | `id` | Hash of `state`, `nonce`, hash of the sign-in cookie, connection, `purpose` (`sign_in`, `step_up`), return path from a closed list, `created_at`, `used_at`. **For a step-up also `session_id`, `act`, `object_id`, `object_hash`; CHECK: all four are set exactly if `purpose = 'step_up'`**. For a sign-in the callback adds `user_id`, `auth_time`, `verified_at`, and the last step `finished_at` (§5.2) |
 | `sessions` (a) | `id` | `session_hash` UNIQUE (SHA-256 of the cookie), `user_id`, `auth_time` (may be missing), `last_act_at`, `expires_at`, `ended_at`, `end_reason` |
 | `step_up_confirmations` (S7; changed by a) | `id` | S07's table with `purpose`, `subject_id`, `scope_hash`, person, `created_at`. `session_ref` becomes `session_id` with a foreign key. New: `attempt_id` UNIQUE, `acr`, `auth_time`, `assurance = 'oidc_step_up'`; more purposes (§6.1). `created_at` is set by a trigger, whatever the program sends. There is no "valid until" that a program could write: the age is counted from `created_at` |
 | `goal_resumes` (a) | `goal_id, row_version` | Who resumed, as which role, `confirmation_id` (§6.1). A step out of `paused` by "resume" needs this row |
 | `governance_log` (a) | `id` | Insert only. `act` (closed list), actor, `object_type`, `object_id`, `outcome`, `reason_code`, `confirmation_id` (**not** unique: "given" and "used" may both name it), `request_id`, database time. **No free text, no name, no address** |
-| `record_chain` (b) | `tenant_id, no` | Insert only. `source` (table), `source_id`, `form` (number of the column list, §9.3), `row_sha256`, `chain_sha256`. UNIQUE `(source, source_id)` |
+| `seal_locks` (b) | `tenant_id` | As `role_end_locks`, for the sealer (§9.3). A table of its own, because another login locks it |
+| `record_chain` (b) | `tenant_id, no` | Insert only. `kind` **CHECK `= 'row'`** (S10 adds one more, §9.3), `source` (table), `source_id`, `form` (number of the column list, §9.3), `row_sha256`, `chain_sha256`. UNIQUE `(source, source_id)` |
 | `audit_exports`, `export_files`, `export_downloads` (b) | `id`; `export_id`; `export_id, no` (1 to 3) | Period, purpose code, state, counts, last chain number and hash, SHA-256 of the file; bytes in a table of their own (≤ 20 MB, U), `expires_at`; one row per download. `confirmation_id` for the order and for each download |
 | `retention_rules` (b) | `no` | Insert only: `data_class`, `keep_days` **CHECK > 0**, `decision_ref`, **`basis` CHECK `= 'test'`**, `effective_from` (set by a trigger, §9.2), `confirmation_id` |
 | `privacy_requests`, `privacy_decisions` (b) | `id`; `request_id` | `kind` (`access`, `erasure`, `objection`, `correction`), `about` (`contact`, `user`, `other`) and its ID, `state`, `refusal_code`, `due_at` (NULL allowed: no period is known), who took it. The decision: person, hash of the list, `confirmation_id` |
@@ -109,7 +112,7 @@ Changes to old tables: `tenants.data_kind` **CHECK `= 'synthetic'`**; the conten
 **What the database itself refuses,** by triggers and foreign keys in the pattern of S07's D0 to D5 (U). All of them demand `read committed`, as D0:
 
 - **I1.** An act of §6.1 without its own confirmation: right purpose, object, hash and person, session of this person that has not ended, not older than 5 minutes on database time. **Used once** by a UNIQUE key in the table of the act, not by the trigger: with a trigger alone two transactions at once both got through (T, P2). The person must have a role that allows the act **now**.
-- **I2.** A role that somebody gives themselves; the end of the last supervisor. The program first takes **one lock per tenant for all such ends,** `(5010, h)`, in `advisory_locks.py`. The trigger on `user_role_ends` and `user_ends` takes no advisory lock, because only that module may; **it refuses if this connection does not hold it** (a look into `pg_locks`, as S07's D1 and D2; U). So an end by direct SQL without the lock is refused. Then, in statements of its own, it checks that the person who acts is still a supervisor and that one is left. Counting without a lock left a tenant with none (T, P4). No effect ever takes this lock, so an end does not wait for effects (§7).
+- **I2.** A role that somebody gives themselves; the end of the last supervisor. **The trigger on `user_role_ends` and `user_ends` itself locks the tenant's row in `role_end_locks`, `FOR NO KEY UPDATE`;** no row there: refused. Then, in statements of its own, it checks that the person who acts is still a supervisor and that one **active supervisor** is left. That word has one definition, in one function: a role `supervisor` without an end, a user without an end, and a connection that is `active`. So direct SQL is under the same lock, and nobody can forget it. (T: two last supervisors, 200 rounds, one left every time. Counting without a lock left a tenant with none, P4.) **Never the row in `tenants`:** effects hold that one shared, and an end would wait for them (§7). An end that comes back from the outside list after a restore (S10) and would take the last supervisor is refused too; it goes to a person (Q-317).
 - **I3.** An erasure order with cause `retention` if no rule **in force** exists, the goal has not ended or the time is not over; with cause `request` without a decision of a person of the security role.
 - **I4.** Any UPDATE or DELETE on a record table, for every role that a program uses (no grant, as today).
 
@@ -118,17 +121,30 @@ Changes to old tables: `tenants.data_kind` **CHECK `= 'synthetic'`**; the conten
 | Role | Used by | New rights | Not |
 |---|---|---|---|
 | **`revenueos_identity`** (new) | Only the sign-in part of `revenueos-web` | `identity_connections`: the row named by the organisation code or its ID. `sessions`: the row named by the cookie's hash; **or, only for reading `tenant_id`, `user_id`, `expires_at`, `ended_at` and for setting the end, the row whose ID stands in the attempt that was just used up** (H-03). INSERT sessions, attempts, `step_up_confirmations`, users (never a role); "used", "verified" and "finished" of an attempt, the row named by the sign-in cookie's hash; "end" and "last act" of a session; DELETE of attempts older than a day; its own rows in `governance_log`. Reads users, roles, ends and the state of the tenant, after the tenant is known | Give a role. Read goals, contacts, approvals. Write `identity_connections` |
-| **`revenueos_auditor`** (new, part b) | Only the command that seals and exports | SELECT on the record tables of §9.3; INSERT on `record_chain`, `export_files`; state of `audit_exports` | Change a record. Read any content table |
-| `revenueos_approver` (S7) | API, acts of a signed-in person | INSERT on roles, ends of roles and people, `retention_rules`, requests, decisions, orders with cause `request`, items, `audit_exports`, `export_downloads`; SELECT on `export_files` for a download and INSERT for the result of an `access` request; SELECT on `users`, lock through `effect_lock`. **For I1, SELECT on named columns only** (§6.1) | **Loses INSERT on `step_up_confirmations`.** Create or end a session; read `session_hash` |
-| `revenueos_app`, `revenueos_sender` (S7), `revenueos_inbound` (S8) | As today | SELECT `(tenant_id, id)` on `users`, the roles and ends, share lock through `effect_lock`. `revenueos_app` also: INSERT on `goal_resumes`, with the reads for I1 (§6.1); INSERT of orders with cause `retention`, which I3 checks | Create a session or confirmation; read `session_hash`. Sender and inbound: no session at all |
-| `revenueos_purge` | Clean-up command | UPDATE of the content columns to NULL and DELETE of expired bodies, files, sessions, **only rows named in an approved order** (restrictive policy). By an operator step (D-37) | Make or approve an order |
+| **`revenueos_auditor`** (new, part b) | Only the command that seals and exports | SELECT on the record tables of §9.3; INSERT on `record_chain`, `export_files`; state of `audit_exports`; row lock on `seal_locks`. *S10 will ask for more columns for its list outside the database; that is a review of its own there* | Change a record. Read any content table. **Any advisory lock** |
+| `revenueos_approver` (S7) | API, acts of a signed-in person | INSERT on roles, ends of roles and people, `retention_rules`, requests, decisions, orders with cause `request`, items, `audit_exports`, `export_downloads`; SELECT on `export_files` for a download and INSERT for the result of an `access` request; SELECT on `users`, lock through `effect_lock`; row lock on `role_end_locks`. **For I1, SELECT on named columns only** (§6.1) | **Loses INSERT on `step_up_confirmations`.** Create or end a session; read `session_hash` |
+| `revenueos_app`, `revenueos_sender` (S7) | As today | SELECT `(tenant_id, id)` on `users`, the roles and ends, share lock through `effect_lock`. `revenueos_app` also: INSERT on `goal_resumes`, with the reads for I1 (§6.1); INSERT of orders with cause `retention`, which I3 checks; **the second half of the end of a role** (§7) | Create a session or confirmation; read `session_hash`. Sender: no session at all |
+| `revenueos_inbound`, `revenueos_ingress` (S8) | As today | **Nothing.** No right on `users`, roles or ends, and no advisory lock: no path of S08 needs them | Users, sessions, names |
+| `revenueos_purge` | Clean-up command | UPDATE of the content columns to NULL and DELETE of expired bodies, files, sessions, **only rows named in an approved order** (restrictive policy). By an operator step (D-37) | Make or approve an order. **Any advisory lock** |
 | `revenueos_agent`, `revenueos_monitor`, `revenueos_relay` | As today | Monitor: ages of requests, of unsealed records, of missing rules, all tenants, IDs and times only | Users, sessions, names |
+
+**Who may take an advisory lock** (a proposal; part of Q-293). Two functions, and nobody gets one of the other 14, above all not the session forms:
+
+| Login | `pg_advisory_xact_lock_shared(int, int)` | `pg_advisory_xact_lock(int, int)` | For |
+|---|---|---|---|
+| Owner of the database | – | Yes | Suspension; second half of a platform stop |
+| `revenueos_app` | Yes | Yes | Effects; identity step of S05; second halves of a tenant stop and of the end of a role |
+| `revenueos_approver` | Yes | – | Approval; release of a stop |
+| `revenueos_sender` | Yes | – | Send |
+| All others: identity, auditor, purge, inbound, ingress, import, agent, relay, monitor | – | – | Looking into `pg_locks` needs no right |
+
+A login has the shared form **exactly when** the catalogue gives it UPDATE on `effect_lock` of `tenants`, `platform_lock` or `users`. Both come from one entry, and the catalogue test compares them. S09 changes nothing in this table: approver and sender get their form with S07. Reasons and limits: lock list, rule 14.
 
 **Looking up a row before the tenant is known** (organisation code, session cookie) uses the pattern that S08 proposes for its connector: the role sets one transaction-local value, and a restrictive policy shows only the row with exactly this value. Both values are random and long, so a program cannot list rows. No function with owner rights: a trigger runs with the rights of the login that writes, so that login needs the reads (T, P1).
 
 **The second way to name a session** (H-03). At the callback of a step-up there is no session cookie, so the first way finds nothing (T: 0 rows). The policy therefore also shows the session for which this is true: an attempt exists that the sign-in cookie of this request names, its purpose is `step_up`, it was used up less than a minute ago, and it carries this `session_id`. The program does not hand over a session ID; the database takes it from the attempt. No wider right on `sessions`.
 
-**Honest limits.** (1) Whoever takes over `revenueos-web` holds the logins app, approver and identity. They can make a session for any user and a step-up without the provider. The new role protects against the *other* programs, not against this one. (2) Whoever takes over the auditor can write a wrong chain, but not a wrong record. (3) The superuser can do everything, also recompute the chain (§9.3). This stays open as A-13 and RR-11 and is due before real data.
+**Honest limits.** (1) Whoever takes over `revenueos-web` holds the logins app, approver and identity. They can make a session for any user and a step-up without the provider. The new role protects against the *other* programs, not against this one. (2) Whoever takes over the auditor can write a wrong chain, but not a wrong record. (3) The superuser can do everything, also recompute the chain (§9.3). This stays open as A-13 and RR-11 and is due before real data. (4) Whoever takes over the login app can hold any gate without end, because time limits do not bind a login that was taken over, and a grant counts for every class. Lock list, rule 14, says what limits the harm.
 
 ### 4.3 Upgrade
 
@@ -159,7 +175,7 @@ The organisation code is random (16 characters), stands in the link that a custo
 2. The code is exchanged at the fixed token address (§5.3), with the PKCE secret and the client secret.
 3. **ID token:** see below.
 4. **One transaction, for `purpose = 'sign_in'` only:** find the user by `(connection, subject)` or make one without a role; refuse a person with a row in `user_ends`; write user and `verified_at` into the attempt. **No session yet.** A step-up goes another way (§6.2): it makes no session at all.
-5. **`POST /session/finish`, one transaction** (H-04): the attempt named by the sign-in cookie, verified less than 60 s ago, not finished; check `user_ends` again; **if an old session cookie came along, end that session,** whoever it belongs to; new session; `finished_at`; `governance_log`. Commit, then the new session cookie, and the sign-in cookie is deleted.
+5. **`POST /session/finish`, one transaction** (H-04). **First of all one conditional statement,** like step 1: `UPDATE` of the attempt named by the sign-in cookie, sets `finished_at`, only `WHERE finished_at IS NULL` and `verified_at` is less than 60 s ago, `RETURNING` the person. No row back: end, no session. So of two calls at the same time only one goes on. Then check `user_ends` again; if the person has ended, only `finished_at` is committed. **If an old session cookie came along, end that session,** whoever it belongs to; new session; `governance_log`. Commit, then the new session cookie, and the sign-in cookie is deleted.
 
 **Why not end the old session in the callback:** the server cannot know it there. The old cookie does not come with the callback, for the reason of §6.2. **What stays:** until step 5 the old session is still good, at most about a minute after the callback. If step 5 never comes, nobody is signed in anew, and the old session goes on as if the sign-in had not happened. If the browser has lost the old cookie, nobody can name that session: it ends by its time or by "End all sessions".
 
@@ -176,9 +192,9 @@ The organisation code is random (16 characters), stands in the link that a custo
 | `auth_time` at a sign-in | May be hours old: that is what single sign-on means. It is stored; it may be missing |
 | `auth_time` at a step-up | Must be there, and `≥ created_at of the attempt − S` |
 
-**Secrets of the flow.** One secret of the server, in a file with mode 0600, made by the operator command; never in database, log, `.env` or command line. From it and a cookie, by HMAC with a label each: the PKCE secret (from the cookie of the attempt), `session_ref` and the CSRF token (from the session cookie). So the cookie alone is not the PKCE secret. A new file ends all sessions; that is acceptable.
+**Secrets of the flow.** One secret of the server, in a file with mode 0600, made by the operator command; never in database, log, `.env` or command line. From it and a cookie, by HMAC with a label each: the PKCE secret (from the cookie of the attempt), `session_ref` and the CSRF token (from the session cookie). So the cookie alone is not the PKCE secret. A new file ends all sessions; that is acceptable. **Both are one operator command,** `s09-operator.sh new-session-secret`: it refuses while `revenueos-web` is connected, ends every session of every tenant and uses up every open attempt in the database (one commit), and only then puts the new file in place of the old one. Killed in between: everybody is signed out, the old file is still there; run it again. S10 uses it after each restore.
 
-E-mail and name are only for display. **An e-mail address never finds or joins an account.** Somebody new has no role: they see "Your supervisor has been asked", and a supervisor gives a role with step-up (Q-299, Q-306). One human with two accounts cannot be noticed by the program (Q-300). So the supervisor confirms with each role "this person has no other account here" (stored), and every new role is shown to all other supervisors and owners of the tenant and stands in the export. At most 100 people may wait per tenant. The first supervisor of a tenant is entered by an operator command.
+E-mail and name are only for display. **An e-mail address never finds or joins an account.** Somebody new has no role: they see "Your supervisor has been asked", and a supervisor gives a role with step-up (Q-299, Q-306). One human with two accounts cannot be noticed by the program (Q-300). So the supervisor confirms with each role "this person has no other account here" (stored), and every new role is shown to all other supervisors and owners of the tenant and stands in the export. At most 100 people may wait per tenant. The first supervisor of a tenant is entered by an operator command (§5.6).
 
 A failure gives one page, "Signing in did not work", with a request ID. The reason stands only in the log, with codes, never with a claim, code or token.
 
@@ -222,6 +238,33 @@ The rules for public addresses cannot be used in S09, because no real provider e
 | Token of the provider stolen | Worthless here: we accept none, and a code needs our cookie and secret |
 | Session cookie stolen | Until the session ends or the person uses "End all sessions". Acts with step-up are not possible with it |
 
+### 5.6 The operator command that enters a supervisor (Q-317)
+
+Decided by the orchestrator, open to the owner's objection; not the owner's words: **the command may enter a supervisor when the tenant has no active supervisor at all, and never otherwise.** That is so in a new tenant, after the connection to the provider was closed, and after a restore that lost a role (S10).
+
+`s09-operator.sh enter-supervisor TENANT USER --by NAME --reason TEXT`, with the migration login, on the computer itself, in one transaction:
+
+1. Locks the tenant's row in `role_end_locks`: the same one under which supervisors are counted (I2). The command that closes a connection takes it too.
+2. In a statement of its own: the tenant is `active`; the user belongs to it, has signed in at least once, has no row in `user_ends`, and their connection is `active`; **the tenant has no active supervisor** (the definition in I2). Otherwise it refuses, names the reason and changes nothing.
+3. Writes the role with `given_by` empty, the row in `operator_role_entries`, and a row in `governance_log` with IDs and the hash of the reason. One commit.
+4. Reads the rows back and only then says "entered". If the answer to the commit is lost: "unclear, please look".
+
+- **The database refuses it too.** A trigger on `user_roles` accepts an empty `given_by` only with the role `supervisor` and only from the migration login. It takes the row lock itself and then looks whether an active supervisor exists. The restrictive policy that keeps the approver login from this exception stays (§6.1).
+- **It releases nothing and confirms nothing.** The new person signs in, has a second factor of their own at the provider, and confirms each act as usual, also the release of a stop.
+- **Everybody in the tenant sees it:** a line on every page for 30 days, and for good on the page "People": who was entered, when, by whom at the computer, and the reason. The name is what somebody typed; the program cannot check it.
+
+> **A tenant whose only supervisor has left the firm without handing over stays stopped.** No command of ours changes that.
+
+For I2 forbids ending the last supervisor, so the row of the person who left still counts, and the command refuses. A second form that *replaces* supervisors would close this gap, but it can take a customer's rights away from its own people. **It is only a proposal under Q-317, not decided and not built.** I recommend it before the first real customer, and only with all five conditions:
+
+1. Asking and doing are two steps. The request must name **every** active supervisor; otherwise somebody is left who can act.
+2. A second named person confirms it with a sign-in and step-up of their own. Until operators have such a sign-in, the form cannot be used at all.
+3. Seven days of waiting from then on, in database time.
+4. Every named supervisor is told: on every page when they sign in, and by the operator on another way than our program. Everybody else in the tenant sees the request too.
+5. Whoever is not gone stops it: by an objection without step-up, or just by signing in. An account of somebody who has left and still works must first be closed at the provider.
+
+After the waiting time everything is checked once more and done in one transaction under the same row lock: the named roles end, the new one is entered. The negative cases get numbers if the owner agrees.
+
 ## 6. Step-up (Q-294)
 
 ### 6.1 Acts, logins, tables
@@ -243,9 +286,9 @@ Each act has a table of its own. In it: `confirmation_id` NOT NULL where the act
 - `step_up_confirmations`: `tenant_id, id, session_id, user_id, purpose, subject_id, scope_hash, assurance, acr, auth_time, created_at`;
 - `sessions`: `tenant_id, id, user_id, expires_at, ended_at`. **Never `session_hash`.**
 
-**Where it may be missing:** in `approval_decisions` for a rejection; in `stop_events` for pressing; in `goal_resumes` if the goal has no outreach and the person has no supervisor role (as `resume_refusal` today, C); in `user_roles` for the first supervisor, entered by the operator command. A restrictive policy keeps the approver login from using that last exception.
+**Where it may be missing:** in `approval_decisions` for a rejection; in `stop_events` for pressing; in `goal_resumes` if the goal has no outreach and the person has no supervisor role (as `resume_refusal` today, C); in `user_roles` for a supervisor entered by the operator command (§5.6). A restrictive policy keeps the approver login from using that last exception.
 
-**One confirmation for a list of stops** (H-08). A provider that changes its format can cause a hundred stops; with a trip to the provider for each one somebody would soon loosen the rule. So the person confirms once, over the list on the screen. There is still one release row per stop, a stop can be released only once, and **one that is not on the list goes on.** S07 builds it: the table `stop_releases` has the list (1 to 200) and uses the confirmation once; each release row in `stop_events` points to it. The server makes the list from the open stops that the person was shown. In the attempt `object_id` is then the ID chosen for this row in `stop_releases`, `object_hash` the hash of the list.
+**One confirmation for a list of stops** (H-08). A provider that changes its format can cause a hundred stops; with a trip to the provider for each one somebody would soon loosen the rule. So the person confirms once, over the list on the screen. There is still one release row per stop, a stop can be released only once, and **one that is not on the list goes on.** S07 builds it: the table `stop_releases` has the list (1 to 200) and uses the confirmation once; each release row in `stop_events` points to it and is written in the same transaction, which the database checks (S07). While the tenant is suspended nothing can be released (S07, lock list place 2). The server makes the list from the open stops that the person was shown. In the attempt `object_id` is then the ID chosen for this row in `stop_releases`, `object_hash` the hash of the list.
 
 The release of a **platform** stop is not here: it is an operator command, and its table has no tenant while a confirmation has one, so S07 asks for a name and a reason there, no confirmation (S07 §8). S09 does not change that.
 
@@ -271,8 +314,8 @@ All other cells with `A*` have no route and stay closed. Rejecting, withdrawing,
 Closes "a person's rights are fixed when they create a goal". A tool call, a new model run, a send and a booking need rights that are in both: `goals.requested_roles` **and** the present roles of the maker. So a right that is taken away works at once, and one that is given later does not widen an old goal.
 
 - `lock_goal_for_effect` (C) also takes the maker's `users` row with a share lock, **and directly before it the user gate, shared** (class 5004, in the form that S04 builds for tenants; H-06). `share_row` of S04 takes both, one call for each user; S09 adds the kind of row (lock list, rule 5). **The roles and ends are read in a statement of their own, after all locks,** as `_AFTER_LOCKS_SQL` does today for goal and tenant. This sentence decides whether the rule holds: with lock and read in one statement PostgreSQL returned a role whose end was already committed (T, P3b). A test merges the two on purpose and must turn red.
-- **At a send three people count:** the maker of the goal, the person who chose the step (`chosen_by`, S7, S8) and the one who approved. All three are locked one after the other, sorted by ID. S07's trigger D1 gets this as condition 10, and it refuses if the user gates of these three are not held, as it already does for tenant and platform.
-- **Ending a role has two halves,** like a stop in S07 (§8 there). *First* the row in `user_role_ends` is committed under the lock of I2, without waiting for any effect. From then on every effect that begins sees it. *Then* a second transaction takes the **user gate alone** (`hold_gate`) and after it the row in `users` `FOR NO KEY UPDATE`, only to know that the earlier transactions are over. Without the gate it could wait without end while the person goes on in another role (T); with it at most 0.04 s with 16 effects at once (T).
+- **At a send three people count:** the maker of the goal, the person who chose the step (`chosen_by`, S7, S8) and the one who approved. All three are locked one after the other, sorted by ID. S07's trigger D1 gets this as condition 10, and it refuses if the user gates of these three are not held, as it already does for tenant and platform. How it looks into `pg_locks` stands once, in S07 (T: with a careless comparison it fails for about half of all IDs).
+- **Ending a role has two halves,** like a stop in S07 (§8 there). *First* the login approver commits the row in `user_role_ends`, under the row lock of I2, without waiting for any effect. From then on every effect that begins sees it. *Then* **the login app** takes, in a transaction of its own, the **user gate alone** (`hold_gate`) and after it the row in `users` `FOR NO KEY UPDATE`, only to know that the earlier transactions are over. It must be app, because the approver has no right to the exclusive form (§4.2). The API has both logins. (T for the second half of a stop, 300 rounds; for a role not tried.) Without the gate it could wait without end while the person goes on in another role (T); with it at most 0.04 s with 16 effects at once (T).
 - **What the screen may say** (H-05). The lock shows only that no *transaction* of this person is open. A call to the mail provider or to a model starts after the commit and can last longer. So the answer has two parts, as at a stop in S07: `settled` (gate and lock reached), and `started_and_open`: the sends without a result for which this person is maker, chooser or approver, and the running model calls of their goals.
 
 | State | Words |
@@ -286,7 +329,7 @@ Closes "a person's rights are fixed when they create a goal". A tool call, a new
 - *Why not one lock before the end,* as v0.1 had it and the first review proposes: the end must count at once and survive a killed command. The gate makes the waiting fair; it does not make it unnecessary to commit first.
 - **The end of a role touches no goal** (decided by the orchestrator). Goals are blocked by the next effect that finds no right.
 - **Who blocks what:** a send that finds no right blocks only its **action**, reason `requester_not_permitted`. The sender has no right to change goals. The goal becomes `blocked`, with the same reason, by the next path that locks it exclusively from the start (`lock_goal_for_effect`). If nothing but sends is left, the workflow of the goal does it, in a transaction of its own, when it learns that the action is blocked (U).
-- **One lock list for S04 to S09** stands in `LOCK_ORDER_S04_S09.md`, with the lock of S05 in it. Gate and row of `users` are at place 4: after goal, tenant and platform. **Contacts have place 4a:** the clean-up empties them sorted by hash, in transactions without a goal; "one goal at a time" does not help there, because a contact belongs to the tenant (T: 7 deadlocks without an order).
+- **One lock list for S04 to S09** stands in `LOCK_ORDER_S04_S09.md` (v0.3), with the lock of S05 in it. Gate and row of `users` are at place 4: after goal, tenant and platform. **Contacts have place 4a:** the clean-up empties them sorted by hash, in transactions without a goal; "one goal at a time" does not help there, because a contact belongs to the tenant (T: 7 deadlocks without an order).
 - A model call that is already running is settled as after a stop. Nobody can take the goal over in S09; a colleague cancels it and makes a new one.
 - Goal and session of a person whose role ended stay readable for the others.
 
@@ -338,14 +381,18 @@ After an erasure a screen says "Deleted on 3 March", never an empty field. `NULL
 - **Setting a rule is an act with step-up** (§6.1), at least 1 day. **A rule that is shorter than the one in force, and the first rule of a class, takes effect only after 7 days** (proposal; the trigger sets `effective_from`). Until then every screen of the security role and the monitor show it. A longer rule counts at once. **A newer row of the same class cancels one that still waits;** so entering the old rule again stops the shorter one for good. In force is the newest row that has taken effect and was not cancelled before. The clean-up checks the rule once more before each goal.
 - **There is no default in the code, the seed or the documents (Q-295).** A rule can only have the basis `test`; a legal basis needs a new migration, as does `data_kind = 'real'`. The 7 days for the repeat keys of requests (D-01, D-23) stay. **A rule for audit records is refused** (D-23).
 - **By request:** §9.5.
+- **The name of a user is erased without a gate,** because the clean-up role may take none. So it is only allowed for a person with a row in `user_ends`; I3 checks it. Then hardly any effect still locks this row. If some do, the `UPDATE` ends at its `statement_timeout` (5 s; `lock_timeout` does not end such a wait), nothing is changed, and the next run tries again. After 24 hours: `needs_person`.
+- **After a restore (S10)** an order can stand only in the list outside the database. S10 adds the cause `restored` for it, which only the migration login may write, with number and hash from that list; I3 then asks for these instead of a decision. In S09 this cause does not exist. The new tables of S10 need a class here like every other table, or the build stops.
 
 ### 9.3 The chain (Q-312)
 
-`revenueos-audit seal` (role auditor, every 5 minutes) takes every row of the record tables that is not in the chain yet, in a fixed order, and appends: row hash = SHA-256 of the canonical JSON of a **fixed list of columns.** The list has a number (`form`), one per table and contract version, and stands in the contract with the form of times, numbers, NULL and the order of keys. So a column that comes later changes no old hash; chain hash = SHA-256 of the previous one, the number and the row hash. One tenant at a time, under a lock of its own (`(5009, h)`). Record tables: `audit_log`, `governance_log`, `domain_events`, and from S07 decisions, withdrawals, dispatches, receipts, suppressions, stops.
+`revenueos-audit seal` (role auditor, every 5 minutes) takes every row of the record tables that is not in the chain yet, in a fixed order, and appends: row hash = SHA-256 of the canonical JSON of a **fixed list of columns.** The list has a number (`form`), one per table and contract version, and stands in the contract with the form of times, numbers, NULL and the order of keys. So a column that comes later changes no old hash; chain hash = SHA-256 of the previous one, the number and the row hash. One tenant at a time: the sealer first locks the tenant's row in `seal_locks`, `FOR NO KEY UPDATE`; the auditor role takes no advisory lock (row not tried). Record tables: `audit_log`, `governance_log`, `domain_events`, and from S07 decisions, withdrawals, dispatches, receipts, suppressions, stops.
 
 *Not chosen:* a chain written together with each record. Every command and every refusal of a tenant would then wait for the one before it.
 
 **What it proves and what not.** A changed, removed or inserted record is found **from the moment it was sealed**. Up to 5 minutes before that it is not protected. And whoever controls the whole database can recompute the whole chain. Against that there is only a copy of the last hash somewhere else: `seal` also appends it to a file outside the database, and every export carries it. **In S09 this file lies on the same computer. It is a mechanism, not a protection.** Storage that nobody can overwrite comes with S10.
+
+**After a restore (S10)** the chain goes on behind the last number of the copy *outside*, not behind the last one in the database, with one entry "restored, numbers … to … are lost". So no number stands for two records, and an old export stays right. For this the chain has the column `kind`. S09 knows only `row`, and `verify` refuses every other kind; S10 adds the second one to the CHECK, to the form and to `verify`.
 
 ### 9.4 The conflict: deleting against unchangeable records (Q-297, a lawyer)
 
@@ -406,7 +453,7 @@ The one hard rule that keeps the conflict small: **no record table may hold a `c
 | K2 | Between callback and `finish`; `finish` after its commit, before the answer | No session, the old one goes on; a session whose cookie nobody has, ends after 30 minutes. Sign in again both times |
 | K3 | After the step-up, before the act | The act has not happened. The step-up runs out |
 | K4 | Act and use of the step-up (one transaction) | Both or none |
-| K5 | Between the two halves of the end of a role | The role is gone. Only the answer what is still running is missing; the second half is asked for again |
+| K5 | Between the two halves of the end of a role | The role is gone. Only the answer what is still running is missing; the second half is asked for again, under the login app |
 | K6 | Clean-up between two goals of an order | Goes on at the next item; result as without a kill |
 | K7 | Clean-up after the database, before the adapter | Asks the adapter again; `deleted` twice is fine |
 | K8 | Sealer in the middle | No part of the batch. Next run takes the same rows |
@@ -454,14 +501,14 @@ It is smaller than the penetration test of H6, which needs a running staging env
 | N9-15 | Role given later to the maker of an old goal | Old goal gets nothing more |
 | N9-16 | Goal from before S09 whose maker is unknown, also made with a synthetic token | Blocked, never let through |
 | N9-17 | Synthetic token: tenant role that the person does not have, or no more; unknown person; fewer roles than in the table; `platform_sre`, `agent` | 401; 401; works with the fewer ones; 403 as today |
-| N9-18 | Role ended by direct SQL without the lock 5010; then in the right way, while 16 and 32 effects of this person run | Refused; then the end is stored at once. No effect that begins later goes through; settled within 1 s after the last earlier transaction, also while the person goes on in another role. **Without the gate this test must turn red** |
+| N9-18 | Role ended while 16 and 32 effects of this person run, by the program and by direct SQL | The end is stored at once. No effect that begins later goes through; settled within 1 s after the last earlier transaction, also while the person goes on in another role. **Without the gate this test must turn red** |
 | N9-19 | Three supervisors: A ends B while B ends A | One goes through; the other is refused, because the one who acts is no supervisor any more |
 | N9-20 | Each act of §6.1 without step-up; with one for another object, person, session, act; 301 s old, also with an invented `created_at`; **used twice, one after the other and at once with a barrier;** by API and by direct SQL | Refused by API and database (another living session of the same person: by the API) |
 | N9-21 | Object changed after the step-up | Refused |
 | N9-22 | Step-up as another person; without `acr`; `auth_time` from before | Refused; first case also ends the session |
 | N9-23 | `test_step_up` after migration 0010 | Refused by the database |
 | N9-24 | Supervisor gives themselves a role; ends the last supervisor; gives `platform_sre` | Refused |
-| N9-25 | Two supervisors, the only ones, end each other at once, 200 rounds; both ends in one INSERT | One is left, every time |
+| N9-25 | Two supervisors, the only ones, end each other at once, 200 rounds, by the program and by direct SQL; both ends in one INSERT | One is left, every time |
 | N9-26 | Step-up callback: in another browser; after the session has ended; same subject at another connection; attempt of a sign-in used as step-up and the other way round | No confirmation. No session made or ended |
 | N9-27 | Two callbacks with one `state` at once | One goes on; the code is sent once |
 | N9-28 | `iss` missing although the connection sends it; answer as form post | Refused |
@@ -472,7 +519,7 @@ It is smaller than the penetration test of H6, which needs a running staging env
 | N9-33 | Each program role writes or changes `identity_connections` | Refused: no right |
 | N9-34 | Step-up callback: reads its session through the attempt; the same with an attempt of a sign-in, an old one, or another session ID set by the program | Found; no row each time |
 | N9-35 | Sign-in while an old session exists, started from our page and from a link on another site; a copy of the old cookie afterwards | Old session ended both times; 401 |
-| N9-36 | `finish` without the sign-in cookie, from another site or browser, after 61 s, twice; person ended between callback and `finish` | No session |
+| N9-36 | `finish` without the sign-in cookie, from another site or browser, after 61 s; person ended between callback and `finish`; **twice, one after the other and at the same time, 200 rounds with a barrier** | No session; no session; **exactly one session, every time** |
 | N9-37 | Role ended while a call to the mail provider or a model is running, transaction long committed | "N had already started", never "nothing is running", until each has a result |
 | N9-38 | Two imports with the same people in different order; import and clean-up; two clean-ups; 200 rounds | No deadlock |
 | N9-39 | One confirmation for 100 stops; a stop that came after the list; the list changed; the same list twice | 100 releases; goes on; refused; refused |
@@ -499,6 +546,17 @@ It is smaller than the penetration test of H6, which needs a running staging env
 | N9-74 | 1,000 starts with the code of tenant A | Tenant B signs in as usual; old attempts are gone after a day |
 | N9-75 | A role is given | Other supervisors and owners see it; without the confirmation "no other account" it is refused |
 | N9-80 | `revenueos-web` with profile `staging`, or fake provider outside `local` and `test` | Does not start |
+| N9-81 | `enter-supervisor` while an active supervisor exists; an empty `given_by` by direct SQL, as the migration login and as the approver login | Refused each time, by command and by database; nothing stored |
+| N9-82 | Two such commands at once for two people, 200 rounds with a barrier; one while the connection of the last supervisor is being closed | One enters, the other is refused. Never two |
+| N9-83 | A supervisor whose **role** was ended is entered again when nobody else is there; one whose **user** was ended; an ended supervisor signs in after a new one was entered | Entered, as a new row; refused with `user_ended`; no right comes back |
+| N9-84 | Suspended tenant; user of another tenant; user who never signed in; user of a closed connection; no reason, no name | Refused, with the reason; nothing stored |
+| N9-85 | After the command: a stop is still pressed; the new supervisor releases it without step-up; with it | Still pressed; refused; released |
+| N9-86 | The line for everybody is missing on one page; the command killed before and after its commit | Test red; nothing stored, or everything |
+| N9-87 | `new-session-secret` while `revenueos-web` runs; killed between database and file; then an old cookie, an open sign-in, an open step-up | Refused; run again, same result; 401, no session, no confirmation |
+| N9-88 | Name erased: of a person who has not ended; of an ended one while 16 effects of colleagues lock this row one after the other | Refused by the database; erased, or nothing changed and tried again; never half |
+| N9-89 | Every login × the 16 functions that take an advisory lock; a right on `effect_lock` of a gated row without the shared form, and the other way round; the session form for `revenueos_app` | Exactly the table in §4.2; build red; refused |
+| N9-90 | Two sealers of one tenant at once, 200 rounds; sealer and export at once | One chain without gap or double number |
+| N9-91 | `role_end_locks` without a row for the tenant; its column set to another value; an end while 16 effects hold the row of the tenant shared | End refused; refused by CHECK; the end does not wait |
 
 ## 14. Test list (proposal)
 
@@ -508,24 +566,24 @@ The binding list is written by the security reviewer before code. Marks as in S0
 |---|---|---|---|
 | S09-SEC-01 | EXIT MUT | Sign-in against the hostile provider (N9-01 to -11, -26 to -29, -32, -34 to -36, -74) | e2e, race |
 | S09-SEC-02 | MUT | Nothing of a token alone gives a right, on both ways in (N9-04, -07, -08, -17) | e2e |
-| S09-SEC-03 | EXIT MUT | Taking away works with the next request (N9-12); SEC-034, first half | race |
+| S09-SEC-03 | EXIT MUT | Taking away works with the next request (N9-12, -87); SEC-034, first half | race |
 | S09-SEC-04 | EXIT MUT KILL | Rights at the effect (N9-13 to -16, -18, -37), measured under load; **one planted fault merges lock and read into one statement and must turn red under a barrier**; SEC-034, second half | race, failure |
-| S09-SEC-05 | EXIT MUT | Step-up bound and used once, in API and database, for each act of §6.1 (N9-20 to -23, -26, -39) | race, integration |
-| S09-SEC-06 | EXIT MUT | Roles; never without a supervisor (N9-19, -24, -25, -75); tenant part of SEC-042 | race, integration |
+| S09-SEC-05 | EXIT MUT | Step-up bound and used once, in API and database, for each act of §6.1 (N9-20 to -23, -26, -39, -85) | race, integration |
+| S09-SEC-06 | EXIT MUT | Roles; never without a supervisor (N9-19, -24, -25, -75, -81 to -84, -91); tenant part of SEC-042 | race, integration |
 | S09-SEC-07 | EXIT MUT | Egress rules, and nobody but the operator sets an address (N9-30, -33); SEC-041 as far as a client exists | unit, integration |
 | S09-SEC-08 | GATE | One outgoing place, no provider, no key in the tree (N9-31, -80) | CI |
 | S09-SEC-09 | EXIT MUT | **Tables × roles × operations (N9-40)** | integration |
 | S09-SEC-10 | EXIT MUT | **Routes, lists, jobs, files, pools (N9-40, -42)** | e2e |
-| S09-SEC-11 | GATE MUT | Nothing can be forgotten (N9-41); rights equal the catalogue, also the columns that I1 reads (§6.1) | CI, integration |
+| S09-SEC-11 | GATE MUT | Nothing can be forgotten (N9-41); rights equal the catalogue, also the columns that I1 reads (§6.1) and the advisory locks (N9-89) | CI, integration |
 | S09-SEC-12 | EXIT MUT | Injection: SQL, log, header, page and hidden orders at **all** text inputs of S01 to S09, 100 and more variants (with N9-72, -73) | e2e |
 | S09-SEC-13 | MUT | No period, no deletion; a shorter one only with step-up and after the wait (N9-50, -58) | integration |
-| S09-SEC-14 | MUT KILL | Clean-up only by order (N9-38, -51 to -53, K6, K7) | failure |
+| S09-SEC-14 | MUT KILL | Clean-up only by order (N9-38, -51 to -53, -88, K6, K7) | failure |
 | S09-SEC-15 | MUT | A person's request from start to end with a marked name (N9-54 to -57) | e2e |
-| S09-SEC-16 | MUT KILL | Chain (N9-60 to -63, K8) | integration |
+| S09-SEC-16 | MUT KILL | Chain (N9-60 to -63, -90, K8) | integration |
 | S09-SEC-17 | MUT KILL | Export (N9-70, -71, K9) | e2e |
-| S09-SEC-18 | – | Screens: sign-in, waiting, step-up and back to the same card, "Deleted on", keyboard, axe | e2e |
+| S09-SEC-18 | – | Screens: sign-in, waiting, step-up and back to the same card, "Deleted on", the line about an entered supervisor (N9-86), keyboard, axe | e2e |
 | S09-SEC-19 | GATE | Suites and gates of S01 to S08 still pass **with unchanged expected values;** only fixtures got rows (§5.4); all paths of the lock list at once without a deadlock; old histories replay | CI, race |
-| S09-SEC-20 | KILL | K1 to K5, K10, K11 | failure |
+| S09-SEC-20 | KILL | K1 to K5, K10, K11, and the two operator commands (N9-86, -87) | failure |
 | **S09-SEC-21** | **EXIT** | **Report of the outside tester on S09a and S09b (§12). BLOCKED until a person has done it; no run of ours can turn it green** | human |
 
 SEC-042 for break-glass and the admin plane, SEC-046 for signed links: deferred, with their reason, not passed.
@@ -540,6 +598,7 @@ SEC-042 for break-glass and the admin plane, SEC-046 for signed links: deferred,
 | Sessions, step-ups | Personal (behaviour) | `sessions`, `step_up_confirmations` | Rule `session` |
 | Records with the ID of a user | Personal, probably also after erasure (Q-297) | Record tables | None. Never deleted for now (D-23) |
 | Request of a person | Restricted | `privacy_requests` | Open. Holds no text and no name |
+| Name and reason typed by the operator who entered a supervisor | Personal | `operator_role_entries` | Open |
 | Export | Restricted | `export_files` | 24 hours for the bytes (technical value) |
 | Identity provider as processor | – | None in S09 | A new row and a contract with the first real one |
 
@@ -552,7 +611,7 @@ One owner per file. No code before the S08 gate is signed. **S09a:** F0 to F6, t
 | ID | Content | Owned paths | Needs |
 |---|---|---|---|
 | **FS** | **Reading the standards of appendix B,** by a person or agent who can open them. Each question gets an answer with document and section | `docs/security/S09_STANDARDS_CHECK.md` | **Before any code** |
-| F0 | Rulings, IDs, ADRs "identity and session", "records and erasing", dated addition to adr-006, data map, capability rows; **letter and package for the outside tester (§12), first of all** | `docs/decisions/S09-*`, `docs/architecture/{ADR_QUESTIONS.md,S09_*.md,adr-0NN-*}`, `docs/security/{PRIVACY_DATA_MAP_S09,CAPABILITY_POLICY,INDEPENDENT_TEST_BRIEF}.md` | Q-291 to Q-315 |
+| F0 | Rulings, IDs, ADRs "identity and session", "records and erasing", dated addition to adr-006, data map, capability rows; **letter and package for the outside tester (§12), first of all** | `docs/decisions/S09-*`, `docs/architecture/{ADR_QUESTIONS.md,S09_*.md,adr-0NN-*}`, `docs/security/{PRIVACY_DATA_MAP_S09,CAPABILITY_POLICY,INDEPENDENT_TEST_BRIEF}.md` | Q-291 to Q-315, Q-317 |
 | F1 | Contract 0.12.0: acts, step-up, orders, chain form, export file, erasure catalogue; schemas, vectors; CI checks for rule 10, payload fields and workflow types | `packages/contracts/src/revenueos_contracts/{identity,governance,erasure,exports}.py` and tests, rows in `events.py`, `columns.py`; `docs/contracts/**` | F0 |
 | F2 | Migration 0010, for S09b 0011, triggers I1 to I3, roles, catalogue, seed | `packages/persistence/**`, `infra/local/s09-operator.sh`, `tests/ci/check_{migrations,one_writer}.py` | F1; **merge only with the owner's review (Q-293)** |
 | F3 | Egress | `packages/egress/**`, `tests/ci/check_{no_outbound,imports}.py` | F1 |
@@ -584,7 +643,8 @@ Order for S09a: FS, F0 → F1 → F2, F3, F5 → F4, F6 → F9 to F12 (part a) �
 | Q-28: audit export only in the admin plane | In the workspace, for supervisor and security, with step-up | No admin plane (Q-313, owner) |
 | B §10.1: "ETag/expected-version" | Row version, as today | – |
 | S00 map: periods as proposals | No default anywhere | Task |
-| **S07 v0.2.2 and S08 v0.2.2** are not changed by this design. S09 needs from them: `step_up_confirmations` and `confirmation_id` as S07 has them; the writer changes from the approver to the identity login, the approver keeps SELECT for D2; a condition 10 in D1; the reason `requester_not_permitted` on the sender's list; the first permission of a person does not cover answers (S07 D1.6), so nothing in S09 may widen it; content columns that may become NULL although `content_sha256` has a CHECK; `delete_for` in both fakes; an import that refuses an erased hash | The author of S07 has no objection to what touches the step-up, D1 and the lock list. The rest is 0010's and 0011's work | – |
+| **S07 v0.2.3 and S08 v0.2.3** are not changed by this design. S09 needs from them: `step_up_confirmations` and `confirmation_id` as S07 has them; the writer changes from the approver to the identity login, the approver keeps SELECT for D2; a condition 10 in D1; the reason `requester_not_permitted` on the sender's list; the first permission of a person does not cover answers (S07 D1.6), so nothing in S09 may widen it; content columns that may become NULL although `content_sha256` has a CHECK; `delete_for` in both fakes; an import that refuses an erased hash | The author of S07 has no objection to what touches the step-up, D1, the lock list and the rights to advisory locks. The rest is 0010's and 0011's work | – |
+| S10 v0.1 §20.1, E6 to E11 | Taken in: more columns for the auditor (§4.2), chain after a restore (§9.3), one command for sessions and secret (§5.2), an end of the last supervisor goes to a person (I2), orders from the outside list and classes for new tables (§9.2) | S09 only leaves room for them. S10 builds them with a review of its own; neither draft is ratified |
 
 ## 18. Risks
 
@@ -598,6 +658,9 @@ Order for S09a: FS, F0 → F1 → F2, F3, F5 → F4, F6 → F9 to F12 (part a) �
 | An old session is still good until the last step of a new sign-in | At most about a minute (§5.2) | If the browser has lost the old cookie: until its time is over, or "End all sessions" |
 | Old suites need rows for their invented people; somebody makes them green by loosening the rule | Only fixtures may change; separate look by the reviewer | – |
 | The fake is kinder than a real provider | Hostile modes | Missing `acr` or `auth_time` at a real one makes step-up impossible; to be asked before choosing one |
+| **Whoever holds the operator command decides who can release a stop,** approve and give roles in a tenant without a supervisor. They could enter a second account of their own | Only when nobody else is there; reason and name stored; everybody in the tenant sees it; a release still needs that person's own sign-in and second factor | The typed name is not checked, and whoever controls the computer can close a connection first and so make the condition true. Q-317; A-13 |
+| **A tenant whose only supervisor has left the firm without handing over stays stopped** | Two supervisors from the start (a recommendation, not checked) | No command changes it (§5.6, Q-317) |
+| A taken-over app login holds a gate without end | Lock list, rule 14 | An operator must end that session |
 | Taken-over `revenueos-web` can do everything a person can | Honest limit (1) in §4.2 | An own process for sign-in and approval must be weighed before H6 |
 | Chain is taken for protection against the operator | §9.3 | S10 |
 | More rules make goals stop when people leave | Clear reason, monitor | Work for the customer |
@@ -605,8 +668,8 @@ Order for S09a: FS, F0 → F1 → F2, F3, F5 → F4, F6 → F9 to F12 (part a) �
 
 ## 19. Not checked
 
-- **I ran nothing.** The reviewer tried triggers and locks on small tables (P1 to P5). **Tried by the reviewer in the last reading** (`REVIEW3.md`, models): the lock list as a whole, the end of a role in two halves with the user gate, the last supervisor. **Tried by nobody:** `POST /session/finish`, the second way to name a session, the look into `pg_locks`, the order of contacts, one confirmation for many stops, the unique keys per act, `goal_resumes`, the wait for a shorter rule, a browser, a flow. Above all (U): policies that show one named row; triggers I1 to I3; the share lock on `users` under load; NULL with CHECK on filled tables; cookie behaviour between `localhost` and `127.0.0.1` in Safari and Chrome; the connection to a checked address with certificate check from the standard library.
-- S05 to S08 were read as drafts, S08 is my own; S07 v0.2.2 only by its differences from v0.1 and at the seam. S06b only for its table names. The code of C3 is not merged.
+- **I ran nothing.** The reviewer tried triggers and locks on small tables (P1 to P5). **Tried by the reviewer in the last reading** (`REVIEW3.md`, models): the lock list as a whole, the end of a role in two halves with the user gate, the last supervisor. **Tried in the look at v0.3** (§6 there): the second way to name a session, the look into `pg_locks`, the order of contacts, the lock for the last supervisor as a row, the rights to advisory locks, the second half of a *stop* under the login app. **Tried by nobody:** `POST /session/finish`, the row for the sealer, the second half of a *role end* under the login app, erasing a name without a gate against effects, the two operator commands, one confirmation for many stops, the unique keys per act, `goal_resumes`, the wait for a shorter rule, a browser, a flow. Above all (U): policies that show one named row; triggers I1 to I3; the share lock on `users` under load; NULL with CHECK on filled tables; cookie behaviour between `localhost` and `127.0.0.1` in Safari and Chrome; the connection to a checked address with certificate check from the standard library.
+- S05 to S08 were read as drafts, S08 is my own; S07 only by its differences from v0.1 and at the seam. S06b only for its table names. The code of C3 is not merged.
 - **No standard and no document of a provider was opened,** neither by me nor by the reviewer, whose network refused the sites. What is said about OIDC, OAuth, PKCE, signatures and cookies is general knowledge: appendix B.
 - All numbers (5 minutes, 60 s, 10 minutes, 1 hour, 7 days of waiting, 92 days, 24 hours, 20 MB, 100 waiting people) are proposals.
 - The erasure catalogue was not written column by column. Examples come from the data maps S00, S04, S05 and the S07 and S08 designs.
@@ -684,3 +747,20 @@ Order for S09a: FS, F0 → F1 → F2, F3, F5 → F4, F6 → F9 to F12 (part a) �
 | Subset rule (finding 8) | Confirmed by the orchestrator: only the three tenant roles; `platform_sre` and `agent` keep their 403 | §5.4 |
 
 **H-04, where I differ.** The reviewer wants `GET /session/start` to remember the old session. That fails for every sign-in that starts from a link on another site, for example in a mail, and a customer gets the organisation code as a link. So the old session is ended at the next request that carries both cookies, and the new session is made only there. One way for all cases, and no new session exists before the old one has ended.
+
+## Appendix D: answers to the look at v0.3 (`REVIEW3.md` §6), and what else is new in v0.4
+
+| Point | Answer | Where |
+|---|---|---|
+| §6.2 `finished_at` | Accepted: one conditional `UPDATE`, the first statement of the transaction | §5.2 step 5, N9-36 |
+| §6.3 details of the look into `pg_locks`; release rows in one transaction | S07's; S09 points there | §6.1, §7 |
+| §6.5, condition 1: owner only the exclusive form | Accepted. I know no path that needs the other one | §4.2 |
+| Condition 2: time limits do not bind a taken-over login | Accepted and written down as a limit | §4.2 (4), §18, lock list rule 14 |
+| Condition 3: 5010 as a row in a table of its own | Accepted. The trigger takes it itself, so I2 no longer looks into `pg_locks` | §4.1, I2, N9-18, -25, -91 |
+| Condition 4: inbound loses the shared form and the right on `users` together | Accepted, **and a little more:** also SELECT on `users`, roles and ends. I found no path of S08 that reads them | §4.2, N9-89 |
+| Condition 5: second halves under the login app | Accepted | §4.2, §7, K5 |
+| 5009 as a row; erasing a name without a gate | Accepted. The database asks for a row in `user_ends` first | §9.2, §9.3, N9-88, -90 |
+| Order of the coordinator: operator command for a supervisor | Taken in. "Replace" stands only as a proposal | §5.6, N9-81 to -86, Q-317 |
+| Seams of S10, E6 to E11 | Taken in, as room for S10 | §17 |
+
+**The rights in §4.2 are a proposal for the owner (Q-293).** The answer of the security reviewer is a review answer, no approval.

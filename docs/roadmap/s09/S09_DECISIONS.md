@@ -1,6 +1,6 @@
-# Revenue OS: S09 decisions (draft v0.3)
+# Revenue OS: S09 decisions (draft v0.4)
 
-Belongs to `S09_IDENTITY_DESIGN.md` v0.3 (§ numbers refer to it). Date 2026-12-31. IDs Q-291 to Q-315, without gaps. All are **proposed** and not registered in `ADR_QUESTIONS.md`. Changed after `REVIEW_S09.md` and `REVIEW3.md`; the older versions are kept beside this file. The IDs mean the same as before.
+Belongs to `S09_IDENTITY_DESIGN.md` v0.4 (§ numbers refer to it). Date 2026-12-31. IDs Q-291 to Q-315, without gaps, and Q-317 (Q-316 is not used here; Q-318 to Q-341 belong to S10). All are **proposed** and not registered in `ADR_QUESTIONS.md`. Changed after `REVIEW_S09.md` and `REVIEW3.md`, v0.4 after its §6; the older versions are kept beside this file. The IDs mean the same as before.
 
 ## How to read this
 
@@ -17,14 +17,15 @@ Belongs to `S09_IDENTITY_DESIGN.md` v0.3 (§ numbers refer to it). Date 2026-12-
 |---|---|---|---|
 | **Q-291 [OPEN, LEGAL]** | The blueprint asks for a "DPA/privacy design" *before* S09. There is no DPA. May the mechanism be built first? | Yes, with invented data only. The contract text and its answers are missing openly in the gate record, and before real data | Nothing is unlocked by S09. The lawyer's work can start now and does not wait for code |
 | **Q-292 [OPEN]** | **Who is the independent tester?** The exit needs a person from outside (§12) | A named human with experience, not involved in building or reviewing, with a written order from you, own tests and an own report. **[ORC]** The test covers S09a and S09b, on a fixed commit after both | **Without this person S09 cannot be passed, however good our own tests are.** It probably costs money and takes time to find; you decide about both |
-| **Q-293 [OPEN]** | New database rights (§4.2): two new logins (sign-in, auditor), more for the clean-up role and three others. The logins app and approver may read named columns of confirmations and sessions, never the hash of a cookie; without that the database could not check a step-up (§6.1) | As listed. In force only with your approving review of the pull request with the dated section (form of D-61) | A break-in in another program cannot make a sign-in or change the records. A break-in in the web program still can do what people can |
+| **Q-293 [OPEN]** | New database rights (§4.2): two new logins (sign-in, auditor), more for the clean-up role and three others. The logins app and approver may read named columns of confirmations and sessions, never the hash of a cookie; without that the database could not check a step-up (§6.1). **Also: who may take an advisory lock.** Both forms only the login app, the exclusive one the owner of the database, the shared one approver and sender; no other program. The security reviewer agrees with five conditions, all taken in; that is no approval | As listed. In force only with your approving review of the pull request with the dated section (form of D-61) | A break-in in another program cannot make a sign-in or change the records. A break-in in the web program still can do what people can, and can hold up a stop or a suspension until an operator ends its session. The stop itself counts at once |
 | **Q-294 [OPEN]** | Step-up: which second factors are good enough, and how fresh must they be? (`CAPABILITY_POLICY.md` §9) | 5 minutes, one use, one act. Factors: only such as cannot be passed on by a phishing page (passkey, security key); no SMS | You confirm twice when you approve. The fake shows only that our side checks it |
 | **Q-295 [LEGAL]** | How long is each class of data kept: goal texts, contacts, companies, replies, raw webhooks, users, sessions? | No recommendation for real data. In S09 only test values, each entered on purpose with step-up. **[ORC]** A shorter period takes effect only after a wait; the 7 days are my proposal, also for the first period of a class | No period means: nothing is deleted, it is reported, and no real data may come in |
 | **Q-296 [LEGAL]** | Who takes and decides the request of a person, how is that person's identity checked, and how much time is there? Who answers if the customer is responsible, not we? | The security role of the customer decides in the program, one named person per customer. Deadline field empty until a lawyer fills it | You need a named person, also for holidays |
 | **Q-297 [LEGAL]** | **Deleting against unchangeable records.** After an erasure, records still hold the random ID of the person who acted, and hashes. Is that enough? (§9.4) | Until answered: erase names and texts, keep records whole, say openly what stays | If the lawyer says no, part of the records must be deletable, and then they prove less. Both together is not possible |
 | **Q-298 [LEGAL]** | Somebody asks to be deleted. May the hash of their address stay on the stop list? Same question as Q-246 (S07) and part of Q-268 (S08) | Until answered it stays, otherwise they could be written to again | Please get one answer for all three |
-| **Q-299 [OPEN]** | Who may give roles and order exports? The policy leaves the business owner open ("OD") for both | Supervisor gives roles, with step-up, never to themselves. Export: supervisor and security. **Setting how long data is kept: security role, with step-up.** Business owner: none of the three. Every new role is shown to the other supervisors and owners. The first supervisor is entered by an operator command | In a small firm at least two people are needed: one makes goals, another approves |
+| **Q-299 [OPEN]** | Who may give roles and order exports? The policy leaves the business owner open ("OD") for both | Supervisor gives roles, with step-up, never to themselves. Export: supervisor and security. **Setting how long data is kept: security role, with step-up.** Business owner: none of the three. Every new role is shown to the other supervisors and owners. The first supervisor is entered by an operator command (Q-317) | In a small firm at least two people are needed: one makes goals, another approves |
 | **Q-300 [OPEN]** | D-17 compares approvers "by human identity". One human can have two accounts at a provider. How do we notice? | We cannot notice it. The supervisor confirms when giving a role that this person has no other account here; the confirmation is stored and the role is shown to the others | A rule for people, not a protection by the program |
+| **Q-317 [OPEN]** | (1) Must a second person agree before the operator command enters a supervisor into a tenant that has none? (2) May a second form *replace* supervisors who have all left the firm? | (1) **Yes before real data:** a second named person, not the one at the computer, by their own sign-in. Until then one person with a written reason is enough, because only invented data exists. (2) Yes, before the first real customer, only with second person, 7 days of waiting, notice to all who are named, and a stop by any of them (§5.6). **Not built until you decide** | You need a second person anyway (Q-323, S10). **Without the replacement a customer whose only supervisor has left without handing over stays stopped** |
 | **Q-301 [OPEN]** | OPEN-03: hosting region. The blueprint sets the decision "at S09" | Not needed for S09, because nothing is hosted. Decide with the first customer, before S10 plans a region | It decides which laws and which contracts apply |
 
 **What can be built without them, and where work stops**
@@ -36,6 +37,7 @@ Belongs to `S09_IDENTITY_DESIGN.md` v0.3 (§ numbers refer to it). Date 2026-12-
 | Q-293 | All code on a branch and throwaway databases | The merge of migration 0010 and everything on top; any upgrade of a database that is kept |
 | Q-294 | Everything, with the marked test factor of the fake | The choice of a real provider |
 | Q-299, Q-300 | Everything, in the recommended state | More rights for the business owner |
+| Q-317 | The command as it is, with invented data | (1) Real data. (2) Any code of the replacement |
 | Q-301 | All of S09 | S10 |
 
 ## B. Proposals
@@ -61,7 +63,7 @@ Belongs to `S09_IDENTITY_DESIGN.md` v0.3 (§ numbers refer to it). Date 2026-12-
 
 ## C. What touches S07 and S08
 
-Neither is changed by this design. S07 v0.2.2 already has the table for confirmations and the field in approvals; S09 uses them. **The author of S07 has compared the lock list and has no objection** to the new condition of a send and to the change of the login that writes confirmations. S07 v0.2.2 and S08 v0.2.2 follow the list. The reviewer has run it as a whole on models: no deadlock (`REVIEW3.md`). The rest is work of the S09 migrations: content that may become empty although its hash stays, deleting in both fakes, an import that refuses an erased address.
+Neither is changed by this design. S07 v0.2.3 already has the table for confirmations and the field in approvals; S09 uses them. **The author of S07 has compared the lock list and has no objection** to the new condition of a send and to the change of the login that writes confirmations. S07 v0.2.3 and S08 v0.2.3 follow the list v0.3. The reviewer has run it on models, and the changed paths once more: no deadlock (`REVIEW3.md`). From S10 v0.1 the seams E6 to E11 are taken in as room only (design §17). The rest is work of the S09 migrations: content that may become empty although its hash stays, deleting in both fakes, an import that refuses an erased address.
 
 ## D. Registered questions and rulings that S09 touches
 
@@ -84,7 +86,7 @@ Neither is changed by this design. S07 v0.2.2 already has the table for confirma
 
 1. **Now, because it takes longest:** the outside tester (Q-292), somebody with access to the standards (appendix B of the design) and the lawyer (Q-291, Q-295 to Q-298; together with Q-245, Q-246, Q-267 to Q-269 of S07 and S08, so that they are asked only once).
 2. **Before the merge of migration 0010:** the review for Q-293.
-3. **Before the S09 gate:** Q-294, Q-299, Q-300, and one sentence each for Q-302 and Q-315.
+3. **Before the S09 gate:** Q-294, Q-299, Q-300, Q-317, and one sentence each for Q-302 and Q-315.
 4. **Before S10:** Q-301.
 
 ## F. Decisions of the orchestrator [ORC], open to the owner's objection
@@ -96,6 +98,7 @@ Neither is changed by this design. S07 v0.2.2 already has the table for confirma
 | 7 | One single lock list for S04 to S09, in one place, agreed with the author of S07, with the lock of S05 in it | `LOCK_ORDER_S04_S09.md` |
 | 8 | Roles always also from `user_roles`; a token whose roles are not a subset is refused. **Confirmed on 2026-12-31:** this counts for the three tenant roles only. `platform_sre` and `agent` stay outside the table and keep their 403 (§5.4) | Q-314 |
 | H-06 | One shared/exclusive gate before tenant, platform and user rows. Stops and ends of roles commit first and then wait; a suspension takes the gate and then writes | `LOCK_ORDER_S04_S09.md`, rule 5 |
+| – | The operator command may enter a supervisor when the tenant has no active one, and never otherwise. The form that replaces supervisors is **not** decided; it is the owner's question | §5.6, Q-317 |
 | 9 | The outside test covers S09a and S09b; the exit is claimed only after both | Q-292, Q-315 |
 | – | The standards that nobody could open stay marked as unchecked and must be read before any code | Q-304, Q-305 |
 

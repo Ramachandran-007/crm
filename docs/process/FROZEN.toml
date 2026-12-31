@@ -38,6 +38,22 @@ ruling = "S01-ratified §8.6: evidence logs"
 path = "docs/evidence/s03_gate_hosted_5e86174"
 ruling = "S01-ratified §8.6: evidence logs"
 
+[[closed_directory]]  # no file may be added, changed or removed
+path = "docs/evidence/s04_gate_83a5f74"
+ruling = "S01-ratified §8.6: evidence logs"
+
+[[closed_directory]]  # no file may be added, changed or removed
+path = "docs/evidence/s04_gate_hosted_4d4a557"
+ruling = "S01-ratified §8.6: evidence logs"
+
+[[closed_directory]]  # no file may be added, changed or removed
+path = "docs/evidence/s04_gate_hosted_97fd4ef"
+ruling = "S01-ratified §8.6: evidence logs"
+
+[[closed_directory]]  # no file may be added, changed or removed
+path = "docs/evidence/s04_gate_hosted_83a5f74"
+ruling = "S01-ratified §8.6: evidence logs"
+
 # ---- Signed gates ----
 
 [[record]]
@@ -131,9 +147,9 @@ ruling = "S01-ratified §8.6: review sections already issued; header of the file
 [[record]]
 path = "docs/evidence/S04_SECURITY_REVIEW.md"
 mode = "append_only"
-commit = "66ece1c"
-bytes = 357447
-sha256 = "2a741110c116bb1ebde96f688fc4a859d50ca4ef1f31b2f271cade992feca4f5"
+commit = "d157e35"
+bytes = 373306
+sha256 = "b353c7a623d6d2969537ee334711a94d625e5c5ad188aaebbfe57fb95ddaf412"
 ruling = "S01-ratified §8.6: review sections already issued; header of the file"
 
 # ---- Test plan ----
@@ -948,4 +964,957 @@ path = "docs/evidence/s03_gate_hosted_5e86174/static.log"
 mode = "frozen"
 commit = "4dd17a0"
 sha256 = "407f86e6a28be2a2efe6ca8b7a4259d2c1cff5576fff36d4c90f0c9e3af9cff1"
+ruling = "S01-ratified §8.6: evidence log"
+
+# ---- Evidence logs: docs/evidence/s04_gate_83a5f74 ----
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/COMMIT"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "8ee9293e58e7e6f9da721fbe06e8dd5f75451e98818eb05e1edb612c7d68b13d"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/ORIGINALS.sha256"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "a0484d7e7c2a6a5b7e1157b555ddc3d1b1f9e759e41971ad4b84e913946fc637"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/ROWS.md"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "e91ce5f7e0f5d82c5063524acbccf5c19b3fbff3459a49eb063d0e2eea2ec744"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/SHA256SUMS"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "6a9057d573f8d88b75ad96d034ff669b50979c6bdd18058a1c8b278d13827f8c"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/check-rows-97fd4ef-RED.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "6c768e5f618423e9c014552791361ef0593dcc38b216ed4f18355cad07196310"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/check-rows.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "beba588d1fbd346696b35e3e1d820f90cdec55499fcc55f19b48afa35b56f980"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/check_frozen_records.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "b5a710b4feed6778ddc5c2b10cce7447fad34634e8e53bec9b3acba45708381b"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/check_history_files.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "3f77dc982ea8c9a1753fe06d42377bffd08992eddd3b98176c840b8f141f4810"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/check_question_ids.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "cedb914f176e6c31bf8b914b0021420ef8485a50fd1138f97ca83e739b673c2a"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/check_rows.py"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "2a333982e407a03c7f950a6b9835eb82cf8f487ddaa0a7acec91990a43a170dc"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/copy-83a5f74.sha256"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "29092c731ef6d5e84521a51e87c06f6a9243db00e910ef6e878fb574ebd576d1"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/copy-early.sha256"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "333e4683be722ae169633b8deb76531dbd9011d0fc1f75e19a4cf3f97f9cf4dc"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/copy-final.sha256"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "d097d69db09cf7f1a032befaed92e4277647a93aa27bd7799edda3a40b056fd9"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/demo-s02.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "b94246da3503864e48b88368e0e072cd473fa4f6d5c434091601a34974575318"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/demo-s03.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "899f9acfdc68c8e18eedd0bdb46aa57f8d9116910fdc434334c427e66907d4ad"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/demo-s04.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "2ab7cc6813d9c2903ea4d4862e5dba20713563e808b6af360704df4b1dbf541a"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/demo.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "42d5ab230ace871bc6aaeebfdc9513cd50c5ce6135a0f1d9ff1375dfab687898"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/gate-a07.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "18cc754487c9d9e9658d077b64faffb9d5ccf509e157475999e75626d3cffbcd"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/gate-exclusions-report.txt"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "8e255e52d6fcbb19cd15c9b18d3427420595068a8decde44086866f4e6ecbb76"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/gate-fi-base.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "cdb32c267597f7c662fa3e1722114c3694a09e06501900f777dc5e7b5f7f8924"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/gate-fi-s03-stopped.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "bff41ccebda8ea95e1a630e929c7467ee705892b96e66348aa90d8c32acbee5a"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/gate-fi-s03.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "4bea19c890c49ea4d7d36fe4c7c4ab3a2515af75913aa7c262bf9f9a78fc0801"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/gate-fi-s04-copy-RED.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "bbd381da74cd895706ae425f4f47ff7602c60080686051d30e734bb3ae966ca5"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/gate-fi-s04-earlier.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "314fb0fe55688e0820f67bd458d30bc489c6fc5db0554ae70c66cd38c9edf92b"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/gate-s01.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "b00d1ea62d9663cac076ec67db402daec34017568d98df61c1927365f55cd89d"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/lint.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "bfb7a57d71cbcecf7f82ee917d30d0736f66c854ce7ad6313ba2338dca67fb88"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/money-orchestrator.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "6e26bf76f120184d1ed583791e70a590413e8f8c12c5fdd541ee29d3c8456552"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/money-persistence-api-usage.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "8844f602d988663fd8ffc8954dca6ac55a96acdba1e495e3817e4c0f44e7f109"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/pins.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "ef3b6d671e6bbd7fdee572918e06ef02425608d1169d26ac10e968ce196e1ec2"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-goal-RED.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "91f562c1ea227103f63a45c1f69615ccd2fbb41dd09781cb97ce01df57392f2b"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-last-1.txt"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "b5889db21d29cf949f1acb016e037a55519bd22ef7b51628e7c94210b0805a62"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-last-2.txt"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "2440a653f34580804c3ea8ddf51757a3f63e284346a10da1a6603a9cad20f9a9"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-last-3.txt"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "ad19c90ce0aa38b5015f1773bb25d30db6ebf7151aa628cada6f2d296e8d0fd4"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-last-4.txt"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "0db646cdbce9e41d819ca5c264902c96c4372d0ec2faf7afe4e49e417adb1991"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-last-5.txt"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "b550b004343756f029826a6345e554d0ca7c1f15b8f77f5e8ffe099d91cf47d9"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-last-6.txt"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "b37c9491595c42885e167b22ec33cc99173fee15cf4faa4e3b938c351938a279"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-repeats-and-faults.txt"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "a5c1427f01f6a587702c6b46ca4eb839da117f4d7b187ef16ca1d09cacd71331"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-w4b-case.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "944e5a8d0d0d713b892bf1aa71b03b0b14153c2681f8a29039263667ad3bae0a"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-w4b-fault-no-wait-RED.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "623dc611057ccbb85f483f3dbdd81fe2fc83c780a84ccccefbcc99e38a8bbb64"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-w4b-fault-one-goal-lost-RED.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "c780a19f1fe5666710d554151a2754802a34e6cb81074a36474192012aa0eb07"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-w4b-new.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "afa9f635d30f2d315137b908bb70ff9a0882b861f731e54a9b1e49b543ef2c9a"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-w4b-old-RED-1.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "2172123cfcf96e780afac415ac7cb7521aacb38ed8df94f899d7c765e964d396"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-w4b-old-RED-2.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "4e9e4bab81658238397437220daf0d68c73a3f5e1da3d6a8ecdc68f49203fe73"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-w4b-runs.txt"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "3d4af8ea0fb6ca363eabca95e27144e98ab184dc298cc890137810624ad3f583"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-w4b-s04-hold-8s-RED.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "cec8aef7acd7218715797ce7120591c70722f4303b9529e4b17b909b41bfec41"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-w4b-s04-new.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "2737e7e95efe7d229cb16e92d5d1f978f8abfb41d7405cd1007be4f403baa155"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-w4b-s04-old-RED.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "8b9760b9c77b399ac51ad62dd9899c29801d882e5f60cae592ecf541d72fe313"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-w4b-slow-s03.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "2bac787728c6a87c7b6b9e5f636c58c2a38d3802bf5ebffa940a16b14060fd15"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-w4b-slow-s04.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "2701d88a840901b68e026b5bc8f56b92f397f1d4bfa3d1502d0a86c1cdfeca68"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/qa-w4b-ten.txt"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "2c0019999251d6a326b6d5c39785445c60359036f0780901f47f0f3cd18c29f7"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/runs-83a5f74-commit.txt"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "5206258d89bd612b80693fe4b8252aa016343a16b3ae7a39194cd3a3bffcf113"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/runs-83a5f74.txt"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "dfe283bef4045f0de3e3f1b6e17bbcabcde0c13f223e826479625a3f8da73399"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/runs-97fd4ef.txt"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "b36e44e11f5695e4aef8932870130596c1422fd30acf7522cc332e728b65a391"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/runs-early.txt"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "3528ec714071048526ea10dc99af75d64cd29f5e46c3a341da22b94003ed4ae2"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/runs.txt"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "a29aab8b3f82678da9e7b096d5547c0bfc8e9359a3d197f315c425f38c00fd2e"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/scan-deps.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "10dccdbeb477fc8947764bf26f5ee2112d4ed268064707309393c6387f249a0b"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/scan-one-writer.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "5d96b64295a14c56629c6fbb7c842ac53d3b44adf2ca2fb0c489ae8d82af73f4"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/scan-pins.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "809836f98e598f4ac6dfbbd3f0b03ec014b7b63fc2e0ee9535c4d2578b882391"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/scan-secrets-97fd4ef.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "ab91cd2e429befff0e2bdc464c088997397c65aa70572e876e5601524533e1b9"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/scan-secrets-commit.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "e736cde27ab9e7b84abb03958f1a5508d44df71c3afd9f120721ab66c465cf9d"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/scan-secrets-main-RED.txt"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "45c0e9aafe560decd937423cf79bdf11c3f200359110a2fbd45abec452c0ceb6"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/scan-secrets-review-RED.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "c0165e392a20f4bb22847bf375dcc789a38984cc5940e10c8a9dab670a08e26f"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/scan-secrets.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "76ac14ef1256f8dc7764748c59b8d88abaa70255b1e84d262101fe3d022c86dc"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/scan-source.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "1b79f9ed3b7ef45efd2486bc86f3634b018b3e80dc6e32ce5e448866f4473007"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/test-agents.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "2f5eeb24c037fea6aa79fa2432743d9af2b5c4ebc7bb25622b4e8d64a7e14276"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/test-api.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "52f9eb0aa08d68232317b17a22e2501430ec4fcf9e19b8aad79a3568f68ae4f1"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/test-contracts.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "0dff83a2573c7108b3693721a857b677de9fd1be0c052e174e53fc80cd8fb3a0"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/test-orchestrator.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "20a41a41d06240cb89b0c1c720774fbdf927803e49d9c6277c69b853ecc27279"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/test-persistence-api-qa.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "60d420bf918d72ad5414522d4e3fcd3006aa6492afc91fd857cf67c6aab6207a"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/test-policy.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "f76982e3e537dcd39a139f9d5f8111810aa0121b01a05cd1165fb37f3accd855"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/test-rotation.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "ac1ebac83175baf8b6990ceeef620bd2acec2b3859cd63105c42a394046aeee3"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/test-usage.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "429c3e9e22c968fc4bad4e86fa74d2f3a908399f75c2c2cdeeb65a0e82da5233"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/test-workers.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "31766bf000d69b50c75f118435cfb1f8f04c8b9b0ec0a34a8e12d053f4a48074"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/tests-ci-4d4a557.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "2be43dbd88024d47903a21e4fe6e2e130f4945e0dc302840d2803312117fa8e9"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/tests-ci-83a5f74-copy.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "80f00a4be7990a0b107c78effc8b53e02c92384c6430da40a2f96b832f457277"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/tests-ci-97fd4ef.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "ed5adef161aeab3a73da0dce335929a6ad60d1d1489e82f43e2dcb45a01df914"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/tests-ci-copy.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "eead0ad811fd0407e63c29bd3d6a9aaad97b48b8a3580831ed62169577e89cf0"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/tests-ci.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "75826439b89a509a3248073e0dd98568a1a825155f6236f9a50b80a091d9df6b"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/trial-fi-s03-RED.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "bbd4f719c8c1f441acb52915c7ec355bcd046e26296e3a095470f156d7a4c58c"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/typecheck.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "6a6b24a7a57f4efa5d4a8e2eb1930ac6e63ace4d58301347ed2473c71b03ce01"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_83a5f74/w8-twice-proof.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "20755a64cd66bd4fc2be348866eeeb06702f0ec2531c9b3ab17312f60c316094"
+ruling = "S01-ratified §8.6: evidence log"
+
+# ---- Evidence logs: docs/evidence/s04_gate_hosted_4d4a557 ----
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/COMMIT"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "49ff415d82f9b6edd70e908cae1eac7f5fc0113cb447e6b9e5a83c34fe06201a"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/SHA256SUMS"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "80560d2ad9c2f0c4404089c2b3ecc7d09ff75aa90363060d110c2a679e8574e2"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/all-suites.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "c3b33cf2543a00566e53162fe4d4b628f8cddcad3df64f7b0b5bfa58ae60cdcf"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/artifacts.json"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "e21d5d4df4ef85b01cd99aac75cf389e72ae8c30675ce88da9d1b8d844cd5da2"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/dependency-audit.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "fb64329a7eb6d1a9480afa92bb652c15e714592ef2b803fa1a3d620a4cf1da0a"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/gate-a07.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "114be21d780e341cb2981e6067bc7a8169a097a4c850a57eff71c8596766a44a"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/gate-fi-s03.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "e4c2c811d720864cf3d1f85e3d0deaf3fdca3c311dcfd473b98c00683f164959"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/gate-fi-s04.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "a028b0a7e1c59246aa1ac6d57d6fbfe466d597943ce5384caf005b41d735976a"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/gate-g1-g3.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "7906ae499dda0ad9eaa068ccf06d2e424b00f8ec47047c242a3753da7e2e2043"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/gate-g4-failure-injection.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "f98679caecf688214888af5459b79483bf0cfb9cd2c88befa1a767b1a12c32bb"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/jobs.json"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "46bccfe343aa3a6612b692254475ba0033dbe67954b541ad8e76da727ddc920e"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/run.json"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "1b23653fad129653199ea45205b81ec1a26fb9fba142b188fd9f805c8fe9fda7"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/secret-scan.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "841bd6f7a372b4d454ff84b8ae94899a3a1c785ccaf2e327ce75a9a60821a7bb"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/static.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "3ffbacd142b2a41f51a01550a3ca74f5e20a778e747bf7573617efc8f44270b0"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/suites-agents.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "fd8014aee6d8c16da35c8b90258265694131a69ab409f82ad69e0ac91c658e67"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/suites-database.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "a546904f3b37d6231039044dcbc1f1a845977d43dbb6e12b8a7595c9e7904b1a"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/suites-orchestrator.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "4e1a3263bf68ca6307224844bd4880824d08f5d867ce08872d7c4e123606d6bf"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_4d4a557/suites-workers.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "82627b0c0d37826c3f2d0915fc9158ef4911d76c5e250d26118e450dc19ade6e"
+ruling = "S01-ratified §8.6: evidence log"
+
+# ---- Evidence logs: docs/evidence/s04_gate_hosted_97fd4ef ----
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/COMMIT"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "128ac504d504a646e863024b247be4da5a50b53df6f78b2c3be838e4a17c8ba0"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/SHA256SUMS"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "4e99e0d437dab4d52e3ff08e97f4c53df86e3e1f4101c170344e726560bdb1c6"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/all-suites.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "b1407c8e3aa0fd34ba3be5f100b6b6acb72cf08b5935eb18220558b32df853d1"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/artifacts.json"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "39ff3a221cdea3d1b10b08f3b978e671cdfb319f87154f56564aa41ed9664064"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/dependency-audit.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "473882b0778e6ca25dca841779026c04b4aec46d3f699846e375ac4ca3cdbbfa"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/gate-a07.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "a91b758cf48fa1230d7ef4ee5c39f8e3160099a5c6c4d1102bceb95826314518"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/gate-fi-s03.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "fcf655c8be2c87331cdf4c9dbdaa0424aea75937593d2df4536c8da1e4041e7b"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/gate-fi-s04.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "d5301487ccfa2259a9a5392d93cd73d1ab5f9e9d30092405cef1ceaea6a3cd78"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/gate-g1-g3.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "5cb6e4adc7ef7158e0c49017d9a55130df8de2b67d6de0aabd7687ae902f4f5d"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/gate-g4-failure-injection.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "36642d291c33ab2482bbaa31253f123e70552cde0085e2568f3ed3e573a13d82"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/jobs.json"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "ab656e244e69cb6c464812f681858f1c13203d5ad6bfeaa8354511bd7a13f277"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/run.json"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "9c275f8b3cda61928e55d8766382e197f92e5b03b0e57d3809893e6fa539b678"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/secret-scan.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "1e4136c8718693f0ffbe8ec5824c0c18117a75464d7236f6af790142f4334d15"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/static.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "00dcc9650a39160506f64e4c3ec5018275265d71e028490135c6012a6296d56b"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/suites-agents.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "948983edb4d13b1263bd89574d2518cd3e7249a0015fc727bd0b0f9c794d96fe"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/suites-database.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "ed999fa0208f3bb8a4fd0f5cad85c4a56c23d77e53fc1f04b902fcb13b313af6"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/suites-orchestrator.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "59bd3f6a687d7742e03cd0f134a9cf5f1b068f1c82f1fc7183b1e75ed104aa0a"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_97fd4ef/suites-workers.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "338d4b3ac47fc2a7e140c974d9a04bd0fdb58cef106c69a40d474d9f2c74feb9"
+ruling = "S01-ratified §8.6: evidence log"
+
+# ---- Evidence logs: docs/evidence/s04_gate_hosted_83a5f74 ----
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/COMMIT"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "8ee9293e58e7e6f9da721fbe06e8dd5f75451e98818eb05e1edb612c7d68b13d"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/SHA256SUMS"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "44318b98b3da96ae2e3e1f85a821d73aac3c7ad6b5e8d2e147788dc9e23faaa3"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/all-suites.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "687ead6291c3974edbb4720a114499936c3c752391ac10eb904f66d27cb05091"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/artifacts.json"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "e13a3a58c7b210143bafeaf4b5d4a2215f1be02b231b8fd59b6965d2d8de24bf"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/dependency-audit.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "9fddd76b23bfb59e9c0f4eb4a15ccd5e01f21a76c940ed3cb96aeaf77c752079"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/gate-a07.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "71ecf8f7b41606e68bf2708705e69e19b244498962cdd8cdd8af6c6098154949"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/gate-fi-s03.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "36d6589f93a32c82559d5f56900d9fbf887f2e9467e035bc238b9146ca5434ee"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/gate-fi-s04.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "a24779dfb36c1b5f556e0242c1090656e74130c83eb46b2622e7ca936265b274"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/gate-g1-g3.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "ad2f94b29b177015639e114a55cf31112bc7c73b4f4ea69eb074b668c807f7f0"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/gate-g4-failure-injection.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "af055d937e1d7cd4c8580dd7485e2d5170a5d07b3abc80b82b5ce74aa7fed46f"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/jobs.json"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "fe8f9824c714f622870259bac6432a9a669a3efacbf5a85e1af38e8f990ffb2a"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/run.json"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "099c4b15d3c243a66af38eced62ced0e815370889fd5d983c0eaf20f0e813b4a"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/secret-scan.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "5077661f48db11712114f8746ee2984dfe7fdac51d6f614da09dd695c09bc1f4"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/static.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "0388436fd944245c2953a949ce50ec707ffa628649e497fd62b4df187e352e23"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/suites-agents.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "ccf59df0d080029ecf5922341cdfec85fa9ba41166adaa9365609220c0041f5b"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/suites-database.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "0039d777f2c4fa97615b7dbc6ba9fa6cee0d84c0627cb8959f65c475aaee63c5"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/suites-orchestrator.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "76d06d37099ba271f2eb235fb58dc6dc1d45b70b7f3bbe6ad7b7bba5bab415ac"
+ruling = "S01-ratified §8.6: evidence log"
+
+[[record]]
+path = "docs/evidence/s04_gate_hosted_83a5f74/suites-workers.log"
+mode = "frozen"
+commit = "d157e35"
+sha256 = "ec9c540fc778970c942cd1e918bc58e0b3a02d295b6c99692d769da0930e6b77"
 ruling = "S01-ratified §8.6: evidence log"

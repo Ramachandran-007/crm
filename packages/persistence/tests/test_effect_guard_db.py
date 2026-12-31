@@ -16,9 +16,10 @@ from typing import Any
 import pytest
 from conftest import INSERT_GOAL, INSERT_LEDGER, INSERT_OUTBOX, event_row, goal_row, seed_tenant
 from revenueos_contracts import RunOutcome
-from sqlalchemy import Engine, exc, text
+from sqlalchemy import Connection, Engine, event, exc, text
 
 from revenueos_persistence import tenant_transaction
+from revenueos_persistence.advisory_locks import TENANT, hold_tenant_gate, lock_key, share_tenant
 from revenueos_persistence.effect_guard import LockedGoal, NotAllowed, lock_goal_for_effect
 
 pytestmark = pytest.mark.usefixtures("migrated")
@@ -209,3 +210,103 @@ def test_the_locks_are_all_that_the_app_role_can_do_to_a_tenant(owner_engine: En
     with pytest.raises(exc.ProgrammingError, match="permission denied"), tenant_transaction(app_engine, tenant) as c:
         assert isinstance(lock_goal_for_effect(c, tenant, goal), LockedGoal)
         c.execute(text(SUSPEND))
+
+
+# ---- SR-153: the gate in front of the tenant row -------------------------------------------------------------------------
+
+
+def suspend(owner: Engine, tenant: uuid.UUID) -> None:
+    """A suspension as the command does it."""
+    with tenant_transaction(owner, tenant) as c:
+        hold_tenant_gate(c, tenant)
+        c.execute(text(SUSPEND))
+
+
+def gate(c: Connection, tenant: uuid.UUID) -> list[tuple[str, bool]]:
+    """Who has the gate of ``tenant`` or waits for it: (mode, granted), as PostgreSQL shows it."""
+    sql = """SELECT mode, granted FROM pg_locks WHERE locktype = 'advisory' AND objsubid = 2 AND classid = CAST(:c AS oid)
+                AND objid = CAST(:k AS oid) AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+              ORDER BY granted DESC, mode"""
+    return [(m, g) for m, g in c.execute(text(sql), {"c": TENANT.lock_class, "k": lock_key(tenant) % 2**32})]
+
+
+def test_the_order_of_the_statements(owner_engine: Engine, app_engine: Engine) -> None:
+    """Goal, gate, tenant row, and then what is read under all of them. The gate after the row could deadlock."""
+    tenant = seed_tenant(owner_engine)
+    goal = add_goal(app_engine, tenant)
+    seen: list[str] = []
+
+    def note(_conn: Any, _cursor: Any, sql: str, *_rest: Any) -> None:
+        seen.append(" ".join(sql.split()))
+
+    with tenant_transaction(app_engine, tenant) as c:
+        event.listen(app_engine, "before_cursor_execute", note)
+        try:
+            assert isinstance(lock_goal_for_effect(c, tenant, goal), LockedGoal)
+        finally:
+            event.remove(app_engine, "before_cursor_execute", note)
+        assert gate(c, tenant) == [("ShareLock", True)]
+    marks = ("FROM goals", "pg_advisory_xact_lock_shared(", "FROM tenants", "clock_timestamp()")
+    assert [[m in sql for m in marks] for sql in seen] == [[n == m for m in range(4)] for n in range(4)], seen
+    assert seen[0].endswith("FOR UPDATE") and seen[2].endswith("FOR SHARE")
+
+
+def test_an_effect_does_not_pass_a_suspension_that_waits(owner_engine: Engine, app_engine: Engine) -> None:
+    """The cause of SR-153: with the row lock alone the second effect is let in, and a chain of them keeps the suspension out."""
+    tenant = seed_tenant(owner_engine)
+    one, two = add_goal(app_engine, tenant), add_goal(app_engine, tenant)
+    with tenant_transaction(app_engine, tenant) as c:
+        assert isinstance(lock_goal_for_effect(c, tenant, one), LockedGoal)
+        suspension = Later(lambda: suspend(owner_engine, tenant))
+        assert suspension.waits()
+        effect = Later(lambda: ask(app_engine, tenant, two))
+        assert effect.waits()
+        assert gate(c, tenant) == [("ShareLock", True), ("ExclusiveLock", False), ("ShareLock", False)]
+        # The effect that is in may ask again, as run_tool does: it does not wait for the suspension, which waits for it.
+        c.execute(text("SET LOCAL lock_timeout = '1s'"))
+        assert isinstance(lock_goal_for_effect(c, tenant, one), LockedGoal)
+        with c.begin_nested():
+            assert isinstance(lock_goal_for_effect(c, tenant, one), LockedGoal)
+    assert suspension.result() is None
+    got = effect.result()
+    assert isinstance(got, NotAllowed) and got.reason == "tenant_not_active"
+
+
+def test_another_tenant_does_not_wait_at_the_gate(owner_engine: Engine, app_engine: Engine) -> None:
+    tenant, other = seed_tenant(owner_engine), seed_tenant(owner_engine)
+    goal = add_goal(app_engine, other)
+    with tenant_transaction(owner_engine, tenant) as c:
+        hold_tenant_gate(c, tenant)
+        assert isinstance(Later(lambda: ask(app_engine, other, goal)).result(), LockedGoal)
+
+
+def test_a_gate_that_is_never_free_stops_the_effect(owner_engine: Engine, app_engine: Engine) -> None:
+    tenant = seed_tenant(owner_engine)
+    goal = add_goal(app_engine, tenant)
+    with tenant_transaction(owner_engine, tenant) as c:
+        hold_tenant_gate(c, tenant)
+        with pytest.raises(exc.OperationalError, match="lock timeout"), tenant_transaction(app_engine, tenant) as mine:
+            mine.execute(text("SET LOCAL lock_timeout = '200ms'"))
+            lock_goal_for_effect(mine, tenant, goal)
+    assert isinstance(ask(app_engine, tenant, goal), LockedGoal)  # the gate ends with the transaction
+
+
+def test_both_sides_of_the_gate_meet(owner_engine: Engine, app_engine: Engine) -> None:
+    tenant = seed_tenant(owner_engine)
+    with tenant_transaction(app_engine, tenant) as c:
+        assert share_tenant(c, tenant) == "active"
+        assert Later(lambda: _share(app_engine, tenant)).result() == "active"  # two effects are in at the same time
+        with pytest.raises(exc.OperationalError, match="lock timeout"), tenant_transaction(owner_engine, tenant) as other:
+            other.execute(text("SET LOCAL lock_timeout = '200ms'"))
+            hold_tenant_gate(other, tenant)
+
+
+def _share(app: Engine, tenant: uuid.UUID) -> str:
+    with tenant_transaction(app, tenant) as c:
+        return share_tenant(c, tenant)
+
+
+def test_a_tenant_that_the_transaction_cannot_see_is_an_error(owner_engine: Engine, app_engine: Engine) -> None:
+    tenant, other = seed_tenant(owner_engine), seed_tenant(owner_engine)
+    with pytest.raises(LookupError), tenant_transaction(app_engine, tenant) as c:
+        share_tenant(c, other)

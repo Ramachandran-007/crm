@@ -1160,3 +1160,49 @@ All eight were accepted as recommended on 2026-12-27: S04-P1 is D-61, … S04-P8
 12. A lost agent process now delays the next call of its goal by up to 150 s. Accepted as the price of SR-134.
 13. **SR-139, fixed (ae2273a), closes with a green hosted S03 gate:** the S03 gate failed on `main` in W9 (recovery after a frozen Temporal took longer than 120 s). The cause was the start of a worker in `apps/workers`, not the workflow, the activities or the relay, so §2, §9 and §15 stay as they are.
 14. A process that takes over the agent role can hold back single goals (§14). The monitor shows it; an operator has to stop the process.
+
+## 24. Dated additions
+
+### 24.1 2026-12-31: a suspension waits for the running effects only (SR-153)
+
+This replaces "a suspension waits for the running effect (at most 5 s)" in §9.3 and adds one step to §5.3. The text above stays as it was.
+
+**What was wrong.** The sentence holds for one effect. PostgreSQL gives a new `FOR SHARE` lock although an `UPDATE` of the same row is waiting. So while effects of one tenant overlap, a suspension can wait without end. The security reviewer measured it: from 8 effects at once, more than 30 s in most runs. `lock_timeout` did not end the wait, because each single wait is short (`S04_SECURITY_REVIEW.md` §50). What holds, before and now: no effect follows a committed suspension.
+
+**The change.** A gate per tenant in front of the row: the advisory lock `(5002, h)`. The gate and the row are taken by one function, `share_tenant` in `persistence/advisory_locks.py`; `hold_tenant_gate` is the other side. `h` is the first 4 bytes of SHA-256 over the 16 bytes of the tenant ID, signed, highest byte first. PostgreSQL gives such a lock in the order of asking.
+
+| Who | Order |
+|---|---|
+| Effect (`lock_goal_for_effect`) | goal `FOR UPDATE`, **gate shared**, tenant `FOR SHARE`, then the statement after the locks |
+| Change of the status (`revenueos-seed set-tenant-status`, and `revenueos-seed tenants`, which sets the seeded status again) | **gate alone**, then the write |
+
+- **Lock order everywhere: goal, tenant (gate, then row, both shared), tenant-day, month.** The gate comes before the row on both sides, otherwise they can deadlock.
+- **How long a suspension waits:** until the effects that are in the gate have ended. Their transactions end after 5 s at the latest (`transaction_timeout`).
+- **Effects that ask while a suspension waits** wait behind it and hold their goal meanwhile. Each has its own limit of 5 s; one that runs out has changed nothing and is tried again by Temporal. A pause of such a goal waits as well, or gets a 503 after 5 s.
+- **The command has a limit of its own:** `lock_timeout` 10 s for each lock. If it runs out: exit 2, `seed_refused:busy`, nothing is stored. It then names the session in the way: pid, role, and since when. PostgreSQL does not show the owner role when a transaction of another role began, so the time is a bound: a transaction that was there when the command asked, and is still there. It never shows the text of a statement. It prints a query for an administrator. It ends no session itself, and no role of ours gets `pg_signal_backend`. After Ctrl-C, SIGTERM or a lost connection while it waits, nothing is stored either, and it says so with `stopped` or `database`. After SIGKILL there is no message, and nothing is stored. PostgreSQL does not notice a lost client while it waits for a lock, so the request of a killed command stays in the queue for up to 10 s, and new effects of that tenant wait behind it. Only if the end falls into the commit itself does the command not know: exit 3, `seed_unclear`, look at the status.
+- **One path without the gate brings the long waits back** (measured on model tables in the design reviewer's check of the lock order of S04 to S09: with half of 8 effects past the gate, 1.5 s). So `tests/ci/check_shared_rows.py`, part of `make scan-source`, refuses any other place in `apps/`, `packages/` or `infra/local/` that locks `tenants` or takes an advisory lock.
+- **Later stages use the same form:** `SharedRow` in the same module is made for the platform's row (S07) and the users' (S09). Only the tenant is built.
+- **Not changed:** `effect_lock` and the row lock. They are what keeps an effect from following a suspension. The gate only puts both sides in order.
+
+**Negative cases:** a suspension behind overlapping effects commits; an effect that asks after a waiting suspension does not pass it and then answers `tenant_not_active`; a second request in the same transaction does not wait for the suspension in between (`run_tool` takes the locks twice); another tenant does not wait; a lock that is never free ends the command and changes nothing.
+
+**Who may take an advisory lock: only the app and the owner role.** By default PostgreSQL lets every role take every advisory lock. The security reviewer showed that a busy session can hold one without end: `statement_timeout`, `idle_session_timeout` and `transaction_timeout` do not end it, and a session can switch its own limits off. So a relay, purge, monitor or agent process that was taken over could stop the effects and the suspension of a tenant. The gate relies on these rights:
+
+| Role | May execute |
+|---|---|
+| `revenueos_app` | `pg_advisory_xact_lock_shared(integer, integer)`, and `pg_advisory_xact_lock(integer, integer)`, which S05 needs for its identity lock |
+| the owner of the database | `pg_advisory_xact_lock(integer, integer)` |
+| every other role, and `PUBLIC` | none of the 16 functions that take an advisory lock. Releasing one's own stays open to all |
+
+- **These rights are a proposal** until the owner has approved the pull request that carries this section. Until then the step runs on throwaway databases only.
+- **The step:** `s04-operator.sh lock-rights`, as the superuser over the socket of the container, in both databases. It reads the rights back in the same run and fails if one is too many or too few: without a superuser PostgreSQL only warns and ends without an error. On a throwaway stack `before-migration` does it too. On the owner's own database it refuses without the word `REVENUEOS_SR153_RIGHTS_APPROVED=yes`, which no program sets, as with the agent role.
+- **The shared form goes only to a role that may lock the row behind the gate shared.** The catalog takes that from the same grant (`tenants.effect_lock`), so the two cannot differ. A later role with such a grant gets the form with it.
+- **The check:** `role_catalog.py` holds the rights and all 21 functions of PostgreSQL 17 with "advisory" in their name. A right too many or too few is a difference, and so is a function that is not in the list, as a new version of PostgreSQL could bring it. `after-migration` compares all of it. It has to run again after a restore and after an upgrade of PostgreSQL.
+- **New code on a database without the step:** the relay, the activity worker, the agent worker, the monitor and the purge command compare before they do anything. They refuse to start (exit 3) and name the step. `make worker` starts nothing and `make migrate` changes nothing. No effect fails half way. Old code on a database with the step works: it takes no advisory lock.
+- **Negative cases:** each of the five other roles gets `permission denied` for all 16 functions; the app role for the session forms and for the forms with one number; a right given back to `PUBLIC`, or to one role, is named by `after-migration` and stops the programs.
+
+**What the gate does not do:**
+
+1. SQL that changes a tenant without the gate can still wait without end. An operator uses the command.
+2. While programs with and without this change run side by side, the old ones pass the gate. All of them have to be restarted.
+3. The app role itself can still hold a gate too long, but only with an open transaction. Its programs set limits for that; a taken-over program could leave them out. It could already do the same with the row lock.

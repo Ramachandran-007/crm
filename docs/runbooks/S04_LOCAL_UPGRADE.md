@@ -82,6 +82,20 @@ make worker
 
 You are done. For every other day, see `infra/local/README.md`, "Every day: Temporal and the workers".
 
+## The step for the advisory locks
+
+**Only for after the owner's approval of the pull request of SR-153.** It is a small step after S04. An advisory lock is a sign "please wait" in the database. A suspension uses it, so that it waits only for the tasks that are already running. From this step on, only two logins may put up such a sign: the one of the API and the workers, and the one that owns the database. Without it, any other program that somebody took over could block a company for good. Your rows do not change.
+
+Do step 1 of this page first: stop everything, and get the approved code. Then:
+
+```bash
+REVENUEOS_SR153_RIGHTS_APPROVED=yes make upgrade-local
+```
+
+**You should see** `ok` under each line, and `upgrade-local: DONE.` as the last line. Then `make worker` as in step 4. The word counts for this one command only, like the two in step 3. If you do steps 1 to 3 for the first time with this code, put all three words in front of the one command.
+
+**If you forget it, nothing breaks half way.** `make upgrade-status` says `The step for the advisory locks (SR-153) is missing.` `make worker` and `make migrate` say `STOPPED` and change nothing. Your data stays as it is.
+
 ## If it stops
 
 Read the last lines. If one of them is in the table, do what it says. Then repeat the **same** step. It goes on where it stopped.
@@ -97,6 +111,7 @@ Read the last lines. If one of them is in the table, do what it says. Then repea
 | `has a public example password for a new role` | `make rotate-local-passwords`, then repeat |
 | `this revision is newer than this copy of the code` | `git pull`, then `make bootstrap`, then repeat |
 | `upgrade-local: FAILED` | The lines above it say where your two databases are now. Do step 3 once more. If it fails again at the same place, **stop and ask for help.** Send the last twenty lines along. Do not delete anything. Your data is still there |
+| `the rights to advisory locks in this database are not the reviewed ones` | "The step for the advisory locks" above |
 | `make worker: STOPPED, nothing was started: the database login revenueos_agent does not work yet` | Step 3 is missing |
 | `startup_refused:config:` and a name such as `ANTHROPIC_API_KEY` | Your terminal has a setting of an AI provider. See `infra/local/README.md`, "S04: a terminal with the key of an AI provider" |
 | `make worker: FAILED` | One of the five programs has ended. Its last line above says why. Send it along if you ask for help |
@@ -115,6 +130,7 @@ If your database is ever deleted and made again, do steps 1 to 4 again.
 |---|---|---|
 | 1 | Stop the workers and the relay | An S03 relay does not know the new events of S04 and would quarantine them for good |
 | 2 | `before-migration` of `s02-`, `s03-` and `s04-operator.sh` | A migration gives rights to roles. It refuses if one is missing |
+| 2b | `s04-operator.sh lock-rights` | Sets the rights to advisory locks in both databases (SR-153). Without them no worker starts |
 | 3 | `make migrate` | |
 | 4 | `after-migration` of the same three | Compares the rights with the reviewed list before a program uses them |
 | 5 | Start the API and the relay | They must understand the new events and states before a worker writes the first one |
@@ -124,15 +140,16 @@ If your database is ever deleted and made again, do steps 1 to 4 again.
 
 ### The same with single commands
 
-Use this if the command must not be used. The two lines with a word are only for the owner, with the same rule as in step 3. Leave out the line for `s03-operator.sh before-migration` if `make upgrade-status` says `S03` for one of the databases.
+Use this if the command must not be used. The lines with a word are only for the owner, with the same rule as in step 3. Leave out the line for `s03-operator.sh before-migration` if `make upgrade-status` says `S03` for one of the databases.
 
 ```bash
 make rotate-local-passwords
 REVENUEOS_S03_MONITOR_APPROVED=yes infra/local/run-with-env.sh --stack local --dsns s03-operator infra/local/s03-operator.sh before-migration
 REVENUEOS_S04_AGENT_APPROVED=yes infra/local/run-with-env.sh --stack local --dsns s04-operator infra/local/s04-operator.sh before-migration
+REVENUEOS_SR153_RIGHTS_APPROVED=yes infra/local/run-with-env.sh --stack local --dsns s04-operator infra/local/s04-operator.sh lock-rights
 ```
 
-Each operator line ends with `before-migration done`. Then the normal database:
+Each operator line ends with `before-migration done` or `lock-rights done`. Then the normal database:
 
 ```bash
 make migrate

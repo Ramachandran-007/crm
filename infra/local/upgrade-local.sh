@@ -13,15 +13,16 @@
 #   1 look for every reason to stop, before the first change: a program of ours that is still connected (an old relay
 #     would quarantine the new events for good), a stack that another copy of this repository started, a public example password, a missing word of the owner
 #   2 add the passwords that infra/local/.env does not have yet, random ones. An existing value is never changed
-#   3 before-migration of the S03 and of the S04 operator step, each only if its role is missing
+#   3 before-migration of the S03 and of the S04 operator step, each only if its role is missing; then lock-rights of the S04
+#     step, for both databases, if one of them does not have the reviewed rights to advisory locks (SR-153)
 #   4 for each database that is not at S04: a copy to infra/local/.state/ (git-ignored, mode 600), then `make migrate`
 #     (that does the S02 operator steps too)
 #   5 for each database: after-migration of S03 and S04, which only compares
 #
-# The owner's approval. Step 3 creates roles that may exist here only after the owner has approved the pull request of
-# that stage. The operator steps look for the owner's word themselves and refuse without it. This script does not set it,
-# does not look for it and does not say what it is. In 1 it asks each step that is needed, without giving it a password:
-# then the step can only refuse, and it says which of the two is missing.
+# The owner's approval. Step 3 creates roles and changes rights, and both may be done here only after the owner has approved
+# the pull request of that stage, or of SR-153. The operator steps look for the owner's word themselves and refuse without
+# it. This script does not set it, does not look for it and does not say what it is. In 1 it asks each step that is needed,
+# without giving it what it needs to go on: then the step can only refuse, and it says whether the word is missing.
 #
 # LOCAL stack only, never in CI. Passwords are never shown, and the log (mode 600) has none either.
 # Exit: 0 done (status: nothing to do); 1 a step failed; 2 stopped, nothing was changed; 3 (status) an upgrade is needed.
@@ -60,20 +61,29 @@ stage_of() {
 }
 name_of() { if [[ "$1" == dev ]]; then echo "your database"; else echo "your test database"; fi; }
 declare -A at=([dev]="?" [test]="?")
-missing="?" running="?"
+missing="?" running="?" rights="?"   # rights: - as reviewed, or missing
+# Has database $1 the reviewed rights to advisory locks? 0 yes; 1 no; 2 no answer.
+ask_rights() {
+  infra/local/run-with-env.sh --stack local --db "$1" --dsns app .venv/bin/python -I -c 'import sys
+from revenueos_persistence.role_catalog import main
+sys.exit(main(["lock-rights"]))'
+}
 look() {
-  local db line revision others
-  running=-
+  local db line revision others rc
+  running=- rights=-
   for db in dev test; do
     line="$(ask "$db" 2>/dev/null)" || return 1
     read -r revision missing others <<<"$line"
     at[$db]="$revision"
     [[ "$others" == - ]] || running="$others"
+    rc=0; ask_rights "$db" >/dev/null 2>&1 || rc=$?
+    case $rc in 0) ;; 1) rights=missing ;; *) return 1 ;; esac
   done
 }
 say_where() {
   echo "  Your database:       $(stage_of "${at[dev]}") (revision ${at[dev]})"
   echo "  Your test database:  $(stage_of "${at[test]}") (revision ${at[test]})"
+  [[ "$rights" == - ]] || echo "  The step for the advisory locks (SR-153) is missing."
 }
 
 no_answer() { echo "$ME: STOPPED, nothing was changed: the database did not answer. Start it with: make up" >&2; exit 2; }
@@ -102,10 +112,11 @@ step() {
   { "$@" 2>&1 | without_passwords >>"$LOG"; } || failed "$what"
   echo "  ok"
 }
-# The operator step of $1, without a password: it can only refuse, before it connects to anything.
+# Step $2 of the operator script of $1, without a password and without the names of the databases: it can only refuse, before it
+# connects to anything.
 ask_operator() {
-  env -u REVENUEOS_MONITOR_PASSWORD -u REVENUEOS_AGENT_PASSWORD REVENUEOS_ENV=local COMPOSE_PROJECT_NAME=revenueos-local \
-    "infra/local/$1-operator.sh" before-migration 2>&1 || true
+  env -u REVENUEOS_MONITOR_PASSWORD -u REVENUEOS_AGENT_PASSWORD -u REVENUEOS_DB -u REVENUEOS_TEST_DB \
+    REVENUEOS_ENV=local COMPOSE_PROJECT_NAME=revenueos-local "infra/local/$1-operator.sh" "$2" 2>&1 || true
 }
 role_of() { if [[ "$1" == s03 ]]; then echo revenueos_monitor; else echo revenueos_agent; fi; }
 operator() { infra/local/run-with-env.sh --stack local --db "$1" --dsns "$2-operator" "infra/local/$2-operator.sh" "$3"; }
@@ -147,10 +158,14 @@ say_where
 [[ "$(stage_of "${at[dev]}") $(stage_of "${at[test]}")" != *unknown* ]] \
   || { echo "$ME: STOPPED, nothing was changed: this revision is newer than this copy of the code. Get the newest code first" >&2; exit 2; }
 done_already=no
-[[ "${at[dev]} ${at[test]} $missing" != "$HEAD $HEAD -" ]] || done_already=yes
+[[ "${at[dev]} ${at[test]} $missing $rights" != "$HEAD $HEAD - -" ]] || done_already=yes
 if [[ "$1" == status ]]; then
   if [[ $done_already == yes ]]; then echo "Nothing to do: both are at S04."; exit 0; fi
-  echo "An upgrade to S04 is needed. Nothing was changed. How to do it: $PAGE"
+  if [[ "${at[dev]} ${at[test]} $missing" == "$HEAD $HEAD -" ]]; then
+    echo "Only the step for the advisory locks is needed. Nothing was changed. How to do it: $PAGE"
+  else
+    echo "An upgrade to S04 is needed. Nothing was changed. How to do it: $PAGE"
+  fi
   exit 3
 fi
 
@@ -164,13 +179,21 @@ if [[ $done_already == no ]]; then
   unsaid=""
   for stage in s03 s04; do
     [[ ",$missing," == *",$stage,"* ]] || continue
-    said="$(ask_operator "$stage")"
+    said="$(ask_operator "$stage" before-migration)"
     case "$said" in
       *"not said yet that the ${stage^^} pull request is approved"*) unsaid+="${unsaid:+ and }${stage^^}" ;;
       *"_PASSWORD is not set"*) ;;
       *) stop_here "infra/local/$stage-operator.sh gave an answer that this script does not know" ;;
     esac
   done
+  if [[ "$rights" != - ]]; then
+    said="$(ask_operator s04 lock-rights)"
+    case "$said" in
+      *"not said yet that the pull request of SR-153 is approved"*) unsaid+="${unsaid:+ and }SR-153" ;;
+      *"must be set to safe names"*) ;;
+      *) stop_here "infra/local/s04-operator.sh gave an answer that this script does not know" ;;
+    esac
+  fi
   [[ -z "$unsaid" ]] || stop_here "the owner has not said yet that the pull request of $unsaid is approved. See $PAGE, step 3"
 fi
 
@@ -183,6 +206,9 @@ if [[ $done_already == no ]]; then
     [[ ",$missing," == *",$stage,"* ]] || continue
     step "create the database role $(role_of "$stage") of ${stage^^}, for both databases" operator dev "$stage" before-migration
   done
+  if [[ "$rights" != - ]]; then
+    step "both databases: only the roles revenueos_app and revenueos_owner may take advisory locks (SR-153)" operator dev s04 lock-rights
+  fi
   for db in dev test; do
     [[ "${at[$db]}" != "$HEAD" ]] || continue
     step "$(name_of $db): save a copy in $COPIES" copy_of "$db"
@@ -194,7 +220,7 @@ for db in dev test; do
     step "$(name_of $db): compare all roles and rights with the reviewed list of ${stage^^}; changes nothing" operator "$db" "$stage" after-migration
   done
 done
-look && [[ "${at[dev]} ${at[test]} $missing" == "$HEAD $HEAD -" ]] || failed "the last look"
+look && [[ "${at[dev]} ${at[test]} $missing $rights" == "$HEAD $HEAD - -" ]] || failed "the last look"
 if [[ $done_already == yes ]]; then
   echo "$ME: DONE. Both databases were at S04 already. Nothing was changed."
 else

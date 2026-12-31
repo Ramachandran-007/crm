@@ -19,8 +19,11 @@ pytestmark = [pytest.mark.ci_check, pytest.mark.security]
 
 LOCAL = Path(__file__).resolve().parents[2] / "infra" / "local"
 S03, S04 = "REVENUEOS_S03_MONITOR_APPROVED", "REVENUEOS_S04_AGENT_APPROVED"
+RIGHTS = "REVENUEOS_SR153_RIGHTS_APPROVED"
 BOTH = {S03: "yes", S04: "yes"}
 ALL_ROLES = "monitor\nagent"
+# The step for the advisory locks: missing in both databases unless a file says that it is there.
+LOCK_RIGHTS = "s04-operator.sh lock-rights"
 
 RUN_WITH_ENV = r"""#!/usr/bin/env bash
 set -euo pipefail
@@ -33,6 +36,7 @@ fi
 [[ "$1 $2 $3" == "--stack local --db" ]] || { echo "stand-in: not the local stack: $*" >&2; exit 97; }
 db="$4"; shift 4
 case "$*" in
+  "--dsns app "*'main(["lock-rights"])'*) [[ ! -e state/rights-no-answer ]] || exit 2; [[ ! -e "state/no-rights-$db" ]] || exit 1 ;;
   "--dsns app "*)
     missing=""
     grep -q monitor state/roles || missing=s03
@@ -40,6 +44,7 @@ case "$*" in
     echo "$(cat "state/$db") ${missing:--} $(cat state/running)" ;;
   "--dsns s03-operator infra/local/s03-operator.sh before-migration") echo monitor >>state/roles ;;
   "--dsns s04-operator infra/local/s04-operator.sh before-migration") echo agent >>state/roles ;;
+  "--dsns s04-operator infra/local/s04-operator.sh lock-rights") rm -f state/no-rights-* ;;
   "--dsns s0"[34]"-operator infra/local/s0"[34]"-operator.sh after-migration") ;;
   "bash -c "*) echo "copy of $db at $(cat "state/$db")" ;;
   *) echo "stand-in: unknown call: $*" >&2; exit 98 ;;
@@ -68,6 +73,10 @@ class Place:
             (self.state / name).write_text(text + "\n")
         self.forget_calls()
 
+    def without_rights(self, *databases: str) -> None:
+        for db in databases:
+            (self.state / f"no-rights-{db}").touch()
+
     def forget_calls(self) -> None:
         (self.state / "calls").write_text("")
 
@@ -83,7 +92,7 @@ class Place:
 
     def changes(self) -> list[str]:
         calls = (self.state / "calls").read_text().splitlines()
-        return [c for c in calls if "before-migration" in c or c.startswith(("make", "docker")) or " bash -c" in c]
+        return [c for c in calls if "before-migration" in c or "lock-rights" in c.split("infra/local/")[-1] or c.startswith(("make", "docker")) or " bash -c" in c]
 
 
 @pytest.fixture
@@ -237,3 +246,63 @@ def test_after_a_failure_it_says_what_is_where_and_the_same_command_goes_on(plac
     changes = place.changes()
     assert [c for c in changes if c.startswith("make")] == ["make --no-print-directory migrate STACK=local DB=test"]
     assert not [c for c in changes if "before-migration" in c] and place.env_file.read_text() == env_file
+
+
+# ---- SR-153: the rights to advisory locks ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("databases", [("dev",), ("test",), ("dev", "test")], ids="+".join)
+def test_a_finished_stack_without_the_rights_gets_only_that_step(place: Place, databases: tuple[str, ...]) -> None:
+    """The one command that the owner runs after the merge of SR-153."""
+    place.set("0005", "0005", ALL_ROLES)
+    place.without_rights(*databases)
+    done = place.run("run", **{RIGHTS: "yes"})
+    assert (done.returncode, done.stderr) == (0, ""), done.stderr
+    assert [c.split("infra/local/")[1] for c in place.changes()] == [LOCK_RIGHTS]
+    assert not (place.root / "infra/local/.state").exists()  # no copy: no row changes
+    place.forget_calls()
+    again = place.run("run")
+    assert again.returncode == 0 and "Nothing was changed." in again.stdout and place.changes() == []
+
+
+@pytest.mark.parametrize("env", [{}, BOTH, {RIGHTS: "YES"}], ids=["no word", "the words of S03 and S04", "YES"])
+def test_the_step_for_the_locks_needs_its_own_word(place: Place, env: dict[str, str]) -> None:
+    place.set("0005", "0005", ALL_ROLES)
+    place.without_rights("dev", "test")
+    unchanged(place, "STOPPED, nothing was changed", "of SR-153 is approved", **env)
+    assert "APPROVED" not in place.run("run", **env).stderr
+
+
+def test_the_names_of_the_databases_in_the_terminal_do_not_start_the_step_early(place: Place) -> None:
+    """The question whether the owner has said the word must never do the step itself."""
+    place.set("0005", "0005", ALL_ROLES, running="revenueos_app")
+    place.without_rights("dev")
+    names = {"REVENUEOS_DB": "revenueos", "REVENUEOS_TEST_DB": "revenueos_test"}
+    unchanged(place, "still running", **{RIGHTS: "yes"}, **names)
+    place.set("0005", "0005", ALL_ROLES)
+    assert place.run("run", **{RIGHTS: "yes"}, **names).returncode == 0
+    assert not [c for c in place.changes() if c.startswith("docker")]
+
+
+@pytest.mark.parametrize("env", [BOTH, {S03: "yes", RIGHTS: "yes"}], ids=["not for the locks", "not for the agent"])
+def test_from_s02_all_three_words_are_needed(place: Place, env: dict[str, str]) -> None:
+    place.without_rights("dev", "test")
+    unchanged(place, "STOPPED, nothing was changed", "of S04 is approved" if RIGHTS in env else "of SR-153 is approved", **env)
+
+
+def test_from_s02_the_rights_come_after_the_roles_and_before_the_migration(place: Place) -> None:
+    place.without_rights("dev", "test")
+    done = place.run("run", **BOTH, **{RIGHTS: "yes"})
+    assert (done.returncode, done.stderr) == (0, ""), done.stderr
+    steps = [c.split("infra/local/")[1] for c in place.changes() if "-operator.sh" in c]
+    assert steps == ["s03-operator.sh before-migration", "s04-operator.sh before-migration", LOCK_RIGHTS]
+    assert [i for i, c in enumerate(place.changes()) if c.startswith("make")][0] > 2
+
+
+def test_status_names_the_missing_step_and_no_answer_stops(place: Place) -> None:
+    place.set("0005", "0005", ALL_ROLES)
+    place.without_rights("test")
+    unchanged(place, "advisory locks (SR-153) is missing", "Only the step for the advisory locks is needed", mode="status", code=3)
+    (place.state / "rights-no-answer").touch()
+    unchanged(place, "did not answer", mode="status")
+    unchanged(place, "did not answer", **{RIGHTS: "yes"})

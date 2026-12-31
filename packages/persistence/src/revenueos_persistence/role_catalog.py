@@ -11,7 +11,10 @@ sections 14 and 16. Change that section, get it reviewed, then change this file.
 Everything not listed here is a difference, in both directions: ``catalog_differences``
 returns one line per extra or missing grant, policy, attribute, receipt constraint or window index.
 Nobody but their owner may execute the functions in ``LARGE_OBJECT_WRITERS`` (SR-126); operator
-step ``s03-operator.sh before-migration`` takes that right from PUBLIC in each database.
+step ``s03-operator.sh before-migration`` takes that right from PUBLIC in each database. The same holds for the
+functions that take an advisory lock, but for ``ADVISORY_RIGHTS`` (SR-153, S04 design section 24.1); operator step
+``s04-operator.sh lock-rights`` sets that. PostgreSQL keeps these rights in each database, so ``after-migration`` has to
+run again after every restore and every upgrade of PostgreSQL.
 
 * ``catalog_differences(conn, purge_granted=...)``: the whole catalog, all five roles.
 * ``role_differences(conn, role, ...)``: one role, for that process's own startup check. It
@@ -22,6 +25,8 @@ step ``s03-operator.sh before-migration`` takes that right from PUBLIC in each d
   ``main(["compare"])`` reads that JSON from stdin: 0 equal, 1 different or unreadable.
   ``infra/local/s03-operator.sh`` and ``s04-operator.sh`` run the statement in the container, so the
   check needs no connection string.
+* ``main(["lock-rights"])`` looks only at the rights to advisory locks, over the app role's connection
+  string: 0 as reviewed, 1 not (it says what to run), 2 the database did not answer.
 
 Grants are read from the ACLs (``relacl`` and ``attacl``), never with
 ``has_table_privilege``, which does not see column grants.
@@ -30,13 +35,21 @@ Grants are read from the ACLs (``relacl`` and ``attacl``), never with
 from __future__ import annotations
 
 import json
+import os
 import sys
 from collections.abc import Sequence
 from typing import Any, NamedTuple
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, create_engine, text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.pool import NullPool
+
+from .dsn import to_sqlalchemy_url
 
 __all__ = [
+    "ADVISORY_LOCKS",
+    "ADVISORY_RIGHTS",
+    "ADVISORY_UNLOCKS",
     "AGENT_COLUMNS",
     "AGENT_ROLE",
     "APP_ROLE",
@@ -46,6 +59,7 @@ __all__ = [
     "MONITOR_ROLE",
     "MONTH_POLICY",
     "GRANTS",
+    "LOCK_RIGHTS_MISSING",
     "PURGE_GRANT",
     "PURGE_ROLE",
     "RECEIPT_CONSTRAINTS",
@@ -62,6 +76,7 @@ __all__ = [
     "RoleAttributes",
     "attribute_differences",
     "catalog_differences",
+    "lock_rights_differences",
     "policies",
     "role_differences",
     "tenant_policy_expr",
@@ -142,7 +157,9 @@ _APP_TABLE_GRANTS = {
 
 # S04: what the app role may write column by column. Every time in the new tables comes from the default
 # only: the limits of the agent role are calculated from those of runs and calls, and the others are
-# evidence (SR-145). A counter row starts at 0. ``effect_lock`` can hold one value: the right only permits FOR SHARE on the tenant (SR-122).
+# evidence (SR-145). A counter row starts at 0.
+# ``effect_lock`` can hold one value. Its right exists so that the app role can lock the tenant row ``FOR SHARE`` (SR-122). It
+# also permits every other row lock, ``FOR UPDATE`` too (SR-154, to be closed by S05's migration).
 _RUN_KEY = ("tenant_id", "goal_id", "phase", "run_no")
 _CLAIM = (*_RUN_KEY, "claimed_by")
 _APP_COLUMN_GRANTS: dict[tuple[str, str], tuple[str, ...]] = {
@@ -383,7 +400,36 @@ _GRANTS_SQL = text(
 )
 # They create a large object: data outside every table, so outside our grants and row security.
 LARGE_OBJECT_WRITERS = ("lo_create", "lo_creat", "lo_from_bytea")
+# ---- advisory locks (SR-153) -------------------------------------------------------------------
+# Every function of PostgreSQL 17 with "advisory" in its name. One that is not listed here is a difference, so a new version
+# with another way to take such a lock is noticed before anybody can use it.
+ADVISORY_LOCKS: frozenset[str] = frozenset({
+    "pg_advisory_lock(bigint)", "pg_advisory_lock(integer,integer)",
+    "pg_advisory_lock_shared(bigint)", "pg_advisory_lock_shared(integer,integer)",
+    "pg_advisory_xact_lock(bigint)", "pg_advisory_xact_lock(integer,integer)",
+    "pg_advisory_xact_lock_shared(bigint)", "pg_advisory_xact_lock_shared(integer,integer)",
+    "pg_try_advisory_lock(bigint)", "pg_try_advisory_lock(integer,integer)",
+    "pg_try_advisory_lock_shared(bigint)", "pg_try_advisory_lock_shared(integer,integer)",
+    "pg_try_advisory_xact_lock(bigint)", "pg_try_advisory_xact_lock(integer,integer)",
+    "pg_try_advisory_xact_lock_shared(bigint)", "pg_try_advisory_xact_lock_shared(integer,integer)",
+})  # fmt: skip
+# They end only locks of the same session, so everybody keeps them.
+ADVISORY_UNLOCKS: frozenset[str] = frozenset({
+    "pg_advisory_unlock(bigint)", "pg_advisory_unlock(integer,integer)", "pg_advisory_unlock_all()",
+    "pg_advisory_unlock_shared(bigint)", "pg_advisory_unlock_shared(integer,integer)",
+})  # fmt: skip
+DATABASE_OWNER = "the owner of the database"
+# Who may take one: only with the two numbers, and only until the end of the transaction. The shared form follows from the grants
+# above: a role that may lock the tenant row shared (that is what ``effect_lock`` is for) may enter the gate in front of it,
+# and no other role. The exclusive form is for the suspension (owner) and for the identity lock of S05 (app). Everybody else
+# could hold a tenant's gate without end, and no timeout stops that.
+ADVISORY_RIGHTS: frozenset[tuple[str, str]] = frozenset(
+    {(g.role, "pg_advisory_xact_lock_shared(integer,integer)") for g in GRANTS if g[1:] == ("tenants", "effect_lock", "UPDATE")}
+    | {(role, "pg_advisory_xact_lock(integer,integer)") for role in (APP_ROLE, DATABASE_OWNER)}
+)
+
 # ``proacl`` is NULL until the first GRANT or REVOKE, and then PUBLIC may execute: acldefault says so.
+# Rows without a grantee: the advisory functions that this PostgreSQL has.
 _FUNCTIONS_SQL = text(
     f"""
     SELECT coalesce(g.rolname::text, 'PUBLIC'), p.proname::text
@@ -391,6 +437,17 @@ _FUNCTIONS_SQL = text(
            LEFT JOIN pg_roles g ON g.oid = x.grantee
      WHERE p.pronamespace = 'pg_catalog'::regnamespace AND x.grantee <> p.proowner
        AND p.proname IN ({", ".join(f"'{name}'" for name in LARGE_OBJECT_WRITERS)})
+    UNION ALL
+    SELECT CASE WHEN x.grantee = d.datdba THEN '{DATABASE_OWNER}' ELSE coalesce(g.rolname::text, 'PUBLIC') END,
+           p.oid::regprocedure::text || CASE WHEN x.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END
+      FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x
+           JOIN pg_database d ON d.datname = current_database()
+           LEFT JOIN pg_roles g ON g.oid = x.grantee
+     WHERE p.pronamespace = 'pg_catalog'::regnamespace AND x.grantee <> p.proowner
+       AND p.proname LIKE '%advisory%' AND p.proname NOT LIKE '%unlock%'
+    UNION ALL
+    SELECT '', p.oid::regprocedure::text
+      FROM pg_proc p WHERE p.pronamespace = 'pg_catalog'::regnamespace AND p.proname LIKE '%advisory%'
     """  # noqa: S608 - constants of this file
 )
 _POLICIES_SQL = text(
@@ -441,6 +498,7 @@ class _Live(NamedTuple):
     policies: frozenset[Policy]
     constraints: dict[str, tuple[str, bool]]
     functions: frozenset[tuple[str, str]]  # grantee, function
+    advisory: frozenset[tuple[str]]  # the functions of advisory locks that exist
     roles: dict[str, Sequence[Any] | None]  # the row of _ATTRIBUTES_SQL, None if the role is missing
 
 
@@ -455,7 +513,8 @@ def _live(
         frozenset(Grant(*row) for row in grants if row[0] not in _IGNORED_GRANTEES),
         frozenset(Policy(*row) for row in policy_rows),
         {name: (definition, valid) for name, definition, valid in constraints},
-        frozenset((grantee, name) for grantee, name in functions),
+        frozenset((grantee, name) for grantee, name in functions if grantee),
+        frozenset((name,) for grantee, name in functions if not grantee),
         roles,
     )
 
@@ -514,11 +573,23 @@ def attribute_differences(conn: Connection, role: str) -> list[str]:
     return _attribute_differences(role, _role_row(conn, role))
 
 
+def _advisory_function_differences(live: _Live) -> list[str]:
+    return _diff("function of PostgreSQL", frozenset((name,) for name in ADVISORY_LOCKS | ADVISORY_UNLOCKS), live.advisory)
+
+
+def lock_rights_differences(conn: Connection) -> list[str]:
+    """Only the rights to advisory locks. Empty means that operator step ``s04-operator.sh lock-rights`` has run here."""
+    live = _live([], [], [], conn.execute(_FUNCTIONS_SQL).all(), {})
+    rights = frozenset(f for f in live.functions if f[1] not in LARGE_OBJECT_WRITERS)
+    return _diff("EXECUTE grant", ADVISORY_RIGHTS, rights) + _advisory_function_differences(live)
+
+
 def _catalog_differences(live: _Live, purge_granted: bool) -> list[str]:
     out = _diff("grant", _wanted_grants(purge_granted), live.grants)
     out += _diff("policy", policies(), live.policies)
     out += _constraint_differences(live, RECEIPT_CONSTRAINTS) + _window_index_differences(live)
-    out += _diff("EXECUTE grant", frozenset(), live.functions)
+    out += _diff("EXECUTE grant", ADVISORY_RIGHTS, live.functions)
+    out += _advisory_function_differences(live)
     for role in ROLE_ATTRIBUTES:
         out += _attribute_differences(role, live.roles[role])
     return out
@@ -535,7 +606,7 @@ def catalog_differences(conn: Connection, *, purge_granted: bool) -> list[str]:
 
 def role_differences(conn: Connection, role: str, *, purge_granted: bool = True) -> list[str]:
     """Startup check for the process that connects as ``role``: its grants (and any grant to
-    PUBLIC, large objects included), its attributes, every policy on the tables it can reach, for the relay the two
+    PUBLIC, large objects and advisory locks included), its attributes, every policy on the tables it can reach, for the relay the two
     receipt constraints, and for the app role the indexes of the two spend tables. Empty means equal; a process must refuse to start otherwise."""
     if role not in ROLE_ATTRIBUTES:
         return [f"unknown role: {role}"]
@@ -543,7 +614,12 @@ def role_differences(conn: Connection, role: str, *, purge_granted: bool = True)
     grantees = {role, "PUBLIC"}
     want = frozenset(g for g in _wanted_grants(purge_granted) if g.role == role)
     out = _diff("grant", want, frozenset(g for g in live.grants if g.role in grantees))
-    out += _diff("EXECUTE grant", frozenset(), frozenset(f for f in live.functions if f[0] in grantees))
+    out += _diff(
+        "EXECUTE grant",
+        frozenset(r for r in ADVISORY_RIGHTS if r[0] == role),
+        frozenset(f for f in live.functions if f[0] in grantees),
+    )
+    out += _advisory_function_differences(live)
     tables = {g.table for g in GRANTS if g.role == role}
     out += _diff(
         "policy",
@@ -584,13 +660,37 @@ def _from_snapshot(document: str) -> _Live:
     return _live(data["grants"], data["policies"], data["constraints"], data["functions"], roles)
 
 
+LOCK_RIGHTS_MISSING = (
+    "the rights to advisory locks in this database are not the reviewed ones (SR-153). The operator step "
+    "'s04-operator.sh lock-rights' has not run here, or a right was changed since. "
+    "What to do: docs/runbooks/S04_LOCAL_UPGRADE.md, \"The step for the advisory locks\""
+)
+
+
+def _say_lock_rights() -> int:
+    try:
+        engine = create_engine(
+            to_sqlalchemy_url(os.environ["REVENUEOS_APP_DATABASE_URL"]), poolclass=NullPool, connect_args={"connect_timeout": 10}
+        )
+        with engine.connect() as conn:
+            found = lock_rights_differences(conn)
+    except (KeyError, ValueError, SQLAlchemyError) as error:  # its text could hold the connection string
+        print(f"the database did not answer ({type(error).__name__})", file=sys.stderr)
+        return 2
+    if found:
+        print(f"{LOCK_RIGHTS_MISSING} ({len(found)} differences)", file=sys.stderr)
+    return 1 if found else 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if args == ["lock-rights"]:
+        return _say_lock_rights()
     if args == ["sql"]:
         print(snapshot_sql())
         return 0
     if args != ["compare"]:
-        print("usage: role_catalog sql | compare", file=sys.stderr)
+        print("usage: role_catalog sql | compare | lock-rights", file=sys.stderr)
         return 1
     try:
         found = _catalog_differences(_from_snapshot(sys.stdin.read()), purge_granted=True)

@@ -141,9 +141,18 @@ define stage_roles_there
 	  exit 2
 	fi
 endef
+# Only the app and the owner role may take advisory locks (SR-153). The database may be older than this code: then stop with one
+# clear line, not half way. The gate stack gets these rights with the S04 operator step. Arguments: database (dev|test), who asks.
+define lock_rights_there
+	$(RUN) --db $(1) --dsns app $(VENV)/python -I -c 'import sys
+	from revenueos_persistence.role_catalog import main
+	sys.exit(main(["lock-rights"]))' \
+	  || { echo "$(2): STOPPED, nothing was changed or started; the line above says why" >&2; exit 2; }
+endef
 # All that a migration needs before it runs, and what follows it. Argument: database (dev|test).
 define before_migration
 	$(if $(filter gate,$(STACK)),,$(call stage_roles_there,$(1)))
+	$(if $(filter gate,$(STACK)),,$(call lock_rights_there,$(1),make))
 	$(call operator,s02-step-a,s02-operator,before-migration,$(1))
 	$(if $(filter gate,$(STACK)),$(call operator,s03-before,s03-operator,before-migration,$(1)))
 	$(if $(filter gate,$(STACK)),$(call operator,s04-before,s04-operator,before-migration,$(1)))
@@ -283,6 +292,7 @@ worker: ## Run relay, the three Temporal workers and monitor (DB=dev|test) until
 	$(RUN) --db $(DB) --dsns agent env PGCONNECT_TIMEOUT=10 $(VENV)/python -I -c \
 	  'import os, psycopg; psycopg.connect(os.environ["REVENUEOS_AGENT_DATABASE_URL"]).close()' 2>/dev/null \
 	  || { echo "make worker: STOPPED, nothing was started: the database login revenueos_agent does not work yet (the role, or REVENUEOS_AGENT_PASSWORD in infra/local/.env, is missing); what to do: docs/runbooks/S04_LOCAL_UPGRADE.md" >&2; exit 2; }
+	$(call lock_rights_there,$(DB),make worker)
 	pids=()
 	stopping=0
 	# Started in the background, they do not see Ctrl-C; they are told here. If make itself is killed, the kernel tells them.
@@ -526,7 +536,7 @@ typecheck: ## mypy --strict over shipped source (packages/*, apps/*)
 	$(VENV)/mypy --version
 	$(VENV)/mypy $(TYPECHECK_SRC)
 
-scan-source: ## Source rules: imports, no model SDK, spend caps, recorded histories, published and fixed ports (REQUIRE_BASE=1: fail without origin/main)
+scan-source: ## Source rules: imports, no model SDK, spend caps, recorded histories, published and fixed ports, shared rows (REQUIRE_BASE=1: fail without origin/main)
 	$(need_venv)
 	$(need_docker)
 	$(VENV)/python -I tests/ci/check_imports.py
@@ -535,6 +545,7 @@ scan-source: ## Source rules: imports, no model SDK, spend caps, recorded histor
 	$(VENV)/python -I tests/ci/check_history_files.py $(if $(filter 1,$(REQUIRE_BASE)),--require-base,)
 	$(VENV)/python -I tests/ci/check_compose_ports.py
 	$(VENV)/python -I tests/ci/check_ports.py
+	$(VENV)/python -I tests/ci/check_shared_rows.py
 
 scan-one-writer: ## S03-SEC-19: only goal_writes.py changes goals and writes events (BEFORE_T3=1: only for commits before S03-T3)
 	$(need_venv)

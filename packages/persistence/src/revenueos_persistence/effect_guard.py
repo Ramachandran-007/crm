@@ -3,12 +3,13 @@
 ``lock_goal_for_effect`` runs inside the transaction that records the effect, before anything else in it:
 
 2. lock the goal row, ``FOR UPDATE``;
-3. lock the tenant row, ``FOR SHARE`` (§9.3, SR-122): a suspension that was committed first stops the effect, and one that
-   comes later waits until the effect is committed. Two effects of one tenant do not wait for each other;
+3. hold the tenant: its gate and then its row, both shared (``advisory_locks``; §9.3 and §24.1, SR-122, SR-153). A suspension
+   that was committed first stops the effect. One that comes later waits until the effects that are running have ended, and an
+   effect that asks after it waits behind it. Two effects of one tenant do not wait for each other;
 4. refuse a goal that has a quarantined event (§9.4, D-59).
 
-**Lock order everywhere: goal, tenant (shared), tenant-day, month.** No transaction may hold one of the later locks when it
-calls this, and none may call it for two goals.
+**Lock order everywhere: goal, tenant (shared), tenant-day, month.** "Tenant" is the gate and then the row. No transaction may
+hold one of the later locks when it calls this, and none may call it for two goals. The same goal twice is fine.
 
 Not decided here: the goal's status, its version and its deadline (step 5). They depend on the effect, so the caller checks
 them on the row it gets back. ``settle_run`` does not call this at all: money is recorded for a suspended tenant too.
@@ -26,6 +27,8 @@ from datetime import datetime
 from typing import Final, Literal
 
 from sqlalchemy import Connection, text
+
+from .advisory_locks import share_tenant
 
 __all__ = ["LockedGoal", "NotAllowed", "NotAllowedReason", "lock_goal_for_effect"]
 
@@ -71,9 +74,7 @@ _LOCK_GOAL_SQL: Final = text(
        FOR UPDATE
     """
 )
-# Permitted by the right to update tenants.effect_lock, which can hold one value only (migration 0005).
-_LOCK_TENANT_SQL: Final = text("SELECT status FROM tenants WHERE id = :tenant_id FOR SHARE")
-# A statement of its own, after both locks, so that it sees what was committed while this one waited.
+# A statement of its own, after all locks, so that it sees what was committed while this one waited.
 _AFTER_LOCKS_SQL: Final = text(
     """
     SELECT t.now AS db_now, CAST(ceil(extract(epoch FROM CAST(:deadline AS timestamptz) - t.now)) AS bigint) AS seconds_left,
@@ -86,12 +87,12 @@ _AFTER_LOCKS_SQL: Final = text(
 
 
 def lock_goal_for_effect(conn: Connection, tenant_id: uuid.UUID, goal_id: uuid.UUID) -> LockedGoal | NotAllowed:
-    """Take both locks and do checks 2 to 4. The locks stay until the caller's transaction ends, also after a refusal."""
+    """Take the locks and do checks 2 to 4. The locks stay until the caller's transaction ends, also after a refusal."""
     ids = {"tenant_id": tenant_id, "goal_id": goal_id}
     row = conn.execute(_LOCK_GOAL_SQL, ids).one_or_none()
     if row is None:
         return NotAllowed("goal_not_found", None)
-    tenant_status = conn.execute(_LOCK_TENANT_SQL, {"tenant_id": tenant_id}).scalar_one()
+    tenant_status = share_tenant(conn, tenant_id)
     after = conn.execute(_AFTER_LOCKS_SQL, ids | {"deadline": row.deadline}).one()
     goal = LockedGoal(
         tenant_id=tenant_id,

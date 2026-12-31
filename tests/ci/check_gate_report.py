@@ -138,6 +138,8 @@ EXCLUDED_ID_RE = re.compile(r"^EXCLUDED (tests/\S+)$")
 #    584 -> 585 and ``test_s04_source_checks.py`` 164 -> 165 (no library for tracing). Counted by collection (3639 - 3 exclusions).
 #    Then from 3636 to 3639: new module ``test_scratch_identity.py`` 3 (two threads that open checked connections). Counted by collection
 #    (3642 - 3 exclusions).
+#    Then from 3639 to 3744 (SR-153): new module ``test_shared_rows.py`` 79; ``test_s03_source_checks.py`` 585 -> 600 and ``test_upgrade_local.py``
+#    25 -> 36 (the operator step for the rights to advisory locks). Counted by collection (3747 - 3 exclusions).
 # 3. Compensating testcases: S01_COMPENSATING_CASES pins, per test reference, the exact number of PASSED
 #    testcases the Q-98 (SRQ-1) compensating control (S01-SEC-79) must have in the run (SR-36). The
 #    references parsed from every exclusion's ``compensating_control`` must EQUAL the map's keys (an
@@ -171,6 +173,7 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/ci/test_s03_replay.py",
     "tests/ci/test_s03_source_checks.py",
     "tests/ci/test_s04_source_checks.py",
+    "tests/ci/test_shared_rows.py",
     "tests/ci/test_upgrade_local.py",
     "tests/contract/test_contracts_s01.py",
     "tests/contract/test_contracts_s02.py",
@@ -216,7 +219,7 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/security/unit/test_scratch_identity.py",
     "tests/security/unit/test_token_clock.py",
 )
-S01_MIN_PASSED = 3639
+S01_MIN_PASSED = 3744
 _EP = "tests/acceptance/test_error_precedence.py"
 S01_COMPENSATING_CASES: dict[str, int] = {
     "tests/security/test_input_limits.py::test_limit_counts_bytes_read": 1,
@@ -258,6 +261,7 @@ S01_COMPENSATING_CASES: dict[str, int] = {
 # Then test_s04_goal.py 24 -> 28 (a call that takes longer than the heartbeat limit, and three with the log records at every level),
 # test_s04_call.py 21 -> 22 (the same for one call) and test_s04_plan_cost.py 35 -> 36 (a plan that is looked at again), so s04 is 301; together 599 (collected).
 # Then test_s03_kill.py 35 -> 36 (the server loses everything while an event of one goal still waits), so s03 is 102; together 600 (collected).
+# SR-153: the new module test_s04_suspension.py with 17 (a customer is suspended while its effects never stop), so s04 is 318; together 617 (collected).
 #
 # Not detected: one testcase replaced by another in the same module. That stays with the review (as SR-40).
 # The gate runs in three parts, each on a throwaway stack of its own and as a hosted job of its own: ``base``, ``s03``
@@ -293,9 +297,10 @@ FI_PARTS: dict[str, dict[str, int]] = {
         "tests/failure_injection/test_s04_plan_cost.py": 36,
         "tests/failure_injection/test_s04_processes.py": 15,
         "tests/failure_injection/test_s04_schema.py": 74,
+        "tests/failure_injection/test_s04_suspension.py": 17,
     },
 }
-FI_MIN_PASSED: dict[str, int] = {"base": 197, "s03": 102, "s04": 301}  # together 600
+FI_MIN_PASSED: dict[str, int] = {"base": 197, "s03": 102, "s04": 318}  # together 617
 
 # A test node named in an exclusion's ``compensating_control`` (SR-30): ``tests/<path>.py::name`` (a class
 # path ``::Class::name`` and a ``[param]`` suffix are allowed), a bare module ``tests/<path>.py`` (all of

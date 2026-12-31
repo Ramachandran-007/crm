@@ -4568,3 +4568,88 @@ Everything below was read with read-only `gh api` (REST) and `git` on 2026-12-31
 **Result:** the signature, the merge and the record agree with GitHub. The commit can go as it is.
 
 Next finding ID: SR-159. SR-157 and SR-158 are given already; §54 and §55 come with their patches.
+
+## 53. SR-153: review of the correction (2026-12-31)
+
+*Text that comes with the pull request of the SR-153 correction, not in the first commit after the S04 merge; appended after §52. Nothing above this section changes. It does not change the verdict of §49.*
+
+Reviewed: the patch `sr153-all.patch` (sha256 9b5509707003f0d9dd2adf73e48ec0467b3d3427d6be597a11017d8cc48a314e, base 4007ba7, 25 files). My own copy is 4007ba7 with the patch applied; it is identical to the author's tree.
+
+### 53.1 What I ran, and what I only read
+
+- **Ran: the collection** on my copy and on 4007ba7, in development mode.
+  - Outside `tests/failure_injection` and `tests/throwaway`: 3630 before, 3735 after, so **+105**. The new pin 3744 is 3639 + 105. The record counts 3642 and 3747 collected; my two numbers are 12 lower both before and after, so the gap comes from the mode, not from the patch. I confirm the difference, not the absolute number.
+  - Failure injection: **617** collected, 600 before. `test_s04_suspension.py` has 17, and the `s04` part adds up to **318**. Both pins hold.
+- **Ran: twelve planted faults against `tests/ci/check_shared_rows.py`**, each on my copy and then put back.
+  - Red as it must be: a call of an advisory function in `role_catalog.py`, in the API, and in an operator script; `tenants … FOR SHARE` in `role_catalog.py`; lower-case `for no key update of t`; `LOCK tenants`; a table filled in later; `goals g, tenants FOR UPDATE`; a lock clause split over two lines; a function name made from two strings.
+  - Passed, rightly: a bare signature string in `role_catalog.py`, and `FOR UPDATE OF g` with `tenants` joined.
+- **Ran: the SQL of `s04-operator.sh lock-rights`**, cut out of the script unchanged, on a blank PostgreSQL 17.12 of my own with the product's role names.
+  - 21 functions with "advisory" in the name.
+  - The step ran twice with exit 0.
+  - The owner could take only `pg_advisory_xact_lock(integer,integer)`. The app could take that and the shared form, and nothing else. The agent role could take none.
+  - With a right too many planted for the agent role, the step failed, named it, and left PUBLIC closed (0 of 16).
+  - Run as the owner role instead of the superuser, it ended with an error.
+  - After one `pg_dump`/`pg_restore` into a new database of the same cluster, 0 of 16 were open to PUBLIC. That answers in part my open question whether a restore keeps the revoke. `pg_upgrade` was not tried, so the check after a restore or upgrade stays necessary.
+- **Read, not run:** the database tests of the persistence suite, the 17 failure-injection cases and the drill. The authors' runs of them were not finished when I wrote this.
+
+### 53.2 Judgement
+
+**Right.** It does what §50 asked:
+- The gate comes before the row on both sides.
+- The class is 5002, not 5001.
+- Only `advisory_locks.py` locks the tenant row or takes an advisory lock, and the CI check enforces that.
+- The 16 functions are closed to PUBLIC in both databases. The shared form goes only to the role that has the `effect_lock` right, taken from the same entry. The exclusive form goes to the app and the owner of the database. There is no session form and no bigint form for anyone.
+- The command waits at most 10 s for each lock and names who is in the way. It ends no session, and no role gets `pg_signal_backend`.
+- New code refuses to start on a database without the step.
+
+Each of the six items of S05-SEC-32 and each of my four changes of §50 has its case:
+- (a) 16 and 32 effects, with three hold times, within 1 s;
+- (b) no effect after the commit;
+- (c) class number and the deadlock control;
+- (d) all 16 functions for seven roles, with planted rights;
+- (e) the command's limit, held at the gate and at the row;
+- (f) SIGKILL at the gate and before the commit.
+
+**`role_catalog.py` as the second exception: accepted.** The exception covers only a string that is one signature and nothing else, and my faults show that a call in the same file stays red. One limit remains: the names could be put into SQL at run time there. That stays with the review, as the check says.
+
+### 53.3 To change before the commit
+
+1. **S04 design §24.1** says "measured by the security reviewer: with half of 8 effects past the gate, 1.5 s". I did not measure that. It is the lock-order review on model tables. Please name that review instead.
+2. **`role_catalog.py`, the comment on the app's grants** (line 160 after the patch) is false: "the right only permits FOR SHARE on the tenant". Wording: "``effect_lock`` can hold one value. Its right exists so that the app role can lock the tenant row ``FOR SHARE`` (SR-122). It also permits every other row lock, ``FOR UPDATE`` too (SR-154, closed by S05's migration)."
+
+### 53.4 Note, low
+
+The holder list of the command, `who_holds`, also names a session that holds only the key lock that any insert under the tenant brings. Such a session does not hold up the change. An operator could therefore end the wrong session. The printed query should use `pg_blocking_pids` of the waiting command. This does not block; it is for S05.
+
+### 53.5 Result
+
+SR-153 closes with this patch once (1) and (2) are changed and the authors' remaining runs are green on exactly that version. §50 must land first, because §24.1 refers to it.
+
+### 53.6 The final version (2026-12-31)
+
+Final patch: `sr153-final.patch`, sha256 90ae4e66d5b551ac90ae5ecf28bd66d24455af9ef544426bd1ab67891dae4744, base 4007ba7, 25 files.
+
+- **Ran: the difference to `9b550970…`.**
+  - Only two files changed: the comment on `effect_lock` in `role_catalog.py` and the sentence in design §24.1. Every other line of the diffs is the same; only the hunk line numbers after them and the two blob IDs move.
+  - The code of `role_catalog.py` is the same: its syntax tree without line numbers is equal.
+  - The patch, applied to a fresh export of 4007ba7, gives exactly the author's tree `ad24/final/sr153h` (no file differs).
+  - The two sentences say what (1) and (2) of §53.3 asked. "To be closed by S05's migration" is truer today than my wording.
+- **Read, not run: the authors' runs so far.**
+  - Failure injection, part s03, on `9b550970…`: 102 of 102 passed, nothing skipped or excluded, all 5 modules at their pinned counts. Because the code is the same, this counts for the final version.
+  - Planted faults: 30 of 30 red.
+    - Number 37 ("new functions are not noticed") first looked green, with 64 tests selected. The runner's `-k` filter had left out the test that finds it, `test_a_new_function_of_postgresql_is_a_difference`.
+    - With "new_function" in the filter, 65 were selected and number 37 was red through exactly that test.
+    - So the explanation is right as far as the logs show. I did not see the runner as it was before; I read the counts, the current filter, and the order of the files' times.
+- **Read, not run: QA's ten repeats** of `tests/failure_injection/test_s04_suspension.py`.
+  - 10 of 10 passed, 17 tests each (`qa_s04/pten.out`, logs `qa_s04/evidence/sr153/ten_1.log` to `ten_10.log`).
+  - QA's clone (`qa_s04/sr153c`) is the final version. I compared it with my copy: all 25 files of the patch are equal byte for byte, and so is the rest of the tree, apart from the git-ignored `.tools` and `infra/local/.env`.
+  - Across the 300 changes of state in the logs, the slowest took 0.397 s from suspended to active again.
+- **Read, not run: QA's failure injection, part s04,** in the same clone: 318 passed (`qa_s04/evidence/sr153/part_s04.log`, sha256 4aa7ff697a777406ac170b76b559d64e43ce21113d715607b35de2d4ce542eb5). Its JUnit report gives 318 tests, 0 failures, 0 errors and 0 skipped. That is the pin of §53.1. I did not find the result check's own line in these two files.
+  - It is in QA's `part_s04.check.txt` (sha256 cdf1df978d4098167c973fed14c7e737a13f0733b3cbdbb0864fbf283a37a112), written afterwards: `check_gate_report.py fi --part s04` gives OK, 318 passed, 0 failed, 0 errors, 0 skipped, 0 excluded, floor 318 of 318, 11 modules each at its pinned count, exit code 0. The checker is the one of this version (sha256 34c0c3e3…, equal in my copy).
+- **Read, not run: failure injection, the base part,** in the same clone: 197 passed in 13 min 38 s (`part_base.log`, sha256 12b79bcfd715fe6cd92687e3502ed2df5e6d85d5bd58aba549bdcfb39cde270b). Its JUnit report gives 197 tests, 0 failures, 0 errors and 0 skipped. The result check (`part_base.check.txt`, sha256 7372392b5dca50e76db20287e814463e59921e3e5608d8cb4cc0e6ba4a71298a): OK, 197 passed, floor 197 of 197, 9 modules each at its pinned count, exit code 0.
+- **Read, not run: the whole S01 gate** in the same clone (`gate_s01.log`, sha256 8a5763462d452d7af86b3b8d9de096f2632c3391f03198c83125f9c2fada060c): 3744 passed, 3 excluded, 1 warning, in 13 min 13 s; the log names commit `4007ba7` and revision 0005. The result check: OK, 3744 passed, exactly the 3 excluded IDs of `tests/gate_exclusions.toml` (S01-SEC-80, D-67), 0 failed, 0 errors, 0 skipped, the compensating control passed, floor 3744 of 3744, 70 required modules each passed; `RESULT: PASS`. Its JUnit report gives 3747 tests, 0 failures, 0 errors and 3 skipped, which are the 3 excluded ones. The warning is pytest's note on `record_property` in `test_forced_429.py`, not a test result.
+  - For this run one line of `infra/local/run-with-env.sh` named its own compose project, `revenueos-gateqa153` instead of `revenueos-gate` (`gate_s01.run.txt`; the log shows the network of that name), so that it did not meet another gate stack. That line chooses only the name of the stack. The clone now equals my copy again, apart from `.tools`, `infra/local/.env` and a `build` folder of the package step. How the line was changed and set back I cannot see in the files; it rests on QA's note.
+
+**Result:** every run that §53.1 named is green on exactly this version: part s03 102, part s04 318, part base 197, the S01 gate 3744, QA's ten repeats, and the 30 planted faults. The correction is accepted. SR-153 is closed when this version is on `main` with its hosted jobs green, by the owner's approval of its pull request.
+
+Next finding ID: SR-159. SR-157 is given in §54 and SR-158 in §55.

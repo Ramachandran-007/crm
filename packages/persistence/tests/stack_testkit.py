@@ -139,10 +139,10 @@ class Stack:
     def s04(self, step: str, **overrides: str | None) -> subprocess.CompletedProcess[str]:
         return self.operator(step, S04_OPERATOR, **overrides)
 
-    def as_operator(self, sql: str) -> str:
+    def as_operator(self, sql: str, database: str = "revenueos_test") -> str:
         """SQL as the bootstrap superuser inside the container, over the Unix socket, in one transaction."""
-        psql = 'exec psql -X -q -A -t -v ON_ERROR_STOP=1 -1 -U "$POSTGRES_USER" -d revenueos_test -c "$1"'
-        r = self.compose("exec", "-T", "postgres", "bash", "-c", psql, "_", sql)
+        psql = 'exec psql -X -q -A -t -v ON_ERROR_STOP=1 -1 -U "$POSTGRES_USER" -d "$2" -c "$1"'
+        r = self.compose("exec", "-T", "postgres", "bash", "-c", psql, "_", sql, database)
         assert r.returncode == 0, r.stderr
         return r.stdout
 

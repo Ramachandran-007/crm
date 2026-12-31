@@ -1,6 +1,6 @@
-# Revenue OS: S09 decisions (draft v0.13)
+# Revenue OS: S09 decisions (draft v0.18)
 
-Belongs to `S09_IDENTITY_DESIGN.md` v0.13 (§ numbers refer to it). Date 2026-12-31. IDs Q-291 to Q-315, without gaps, and Q-317 (Q-316 belongs to S07; Q-318 on to S10). All are **proposed** and not registered in `ADR_QUESTIONS.md`. Changed after `REVIEW_S09.md` and `REVIEW3.md`, v0.4 after its §6, **v0.5 after SR-154 and SR-155 of the security reviewer (row Q-293); v0.6 the joint review `s10/REVIEW_S10.md` §8 and v0.7 its §9 and §11 (row Q-293); v0.8 its §12 (rows Q-293, Q-295, Q-296, part F); v0.9 its §13 (row Q-293); v0.10 its §14 and the security reviewer's conditions (row Q-293); v0.11 changes no row; v0.12 `s10/REVIEW_S10.md` §19 and §20 (row Q-293); v0.13 its §21 (row Q-293: one right less);** the older versions are kept beside this file. The IDs mean the same as before.
+Belongs to `S09_IDENTITY_DESIGN.md` v0.18 (§ numbers refer to it). Date 2026-12-31. IDs Q-291 to Q-315, without gaps, and Q-317 (Q-316 belongs to S07; Q-318 on to S10). All are **proposed** and not registered in `ADR_QUESTIONS.md`. Changed after `REVIEW_S09.md` and `REVIEW3.md`, v0.4 after its §6, **v0.5 after SR-154 and SR-155 of the security reviewer (row Q-293); v0.6 the joint review `s10/REVIEW_S10.md` §8 and v0.7 its §9 and §11 (row Q-293); v0.8 its §12 (rows Q-293, Q-295, Q-296, part F); v0.9 its §13 (row Q-293); v0.10 its §14 and the security reviewer's conditions (row Q-293); v0.11 changes no row; v0.12 `s10/REVIEW_S10.md` §19 and §20 (row Q-293); v0.13 its §21 (row Q-293: one right less); v0.14 (its §23) changes no row; v0.15 and v0.16 one line each in part F; v0.17 and v0.18 change no row;** the older versions are kept beside this file. The IDs mean the same as before.
 
 ## How to read this
 
@@ -102,6 +102,8 @@ Neither is changed by this design. S07 v0.2.4 already has the table for confirma
 | X-10 | A request of one person has a function of its own, for one goal and one contact, with the mark on the thread. It does not wait for the end of the goal; "settled" has a named end, and then a person is called | §4.2, §9.5 |
 | – | An erasure waits for an open meeting only for a limited time. A person may end the wait by "not counted", never by "counted". We do not cancel the meeting; the person does it in the calendar | §9.5, Q-295 |
 | 9 | The outside test covers S09a and S09b; the exit is claimed only after both | Q-292, Q-315 |
+| S10 §11.5 | The one call to a real identity provider sits in a small program of its own, because `revenueos-web` contains the API and that loads `packages/evidence`. Not built in S09; a condition for the first real identity provider | §5.3 |
+| F10-4 | After a restore the sign-in of a last supervisor who had been ended is held until a person decides. An operator can end the hold at any time. Whether the operator may enter another supervisor then is not decided | §4.1, §5.2, Q-317 |
 | – | The standards that nobody could open stay marked as unchecked and must be read before any code | Q-304, Q-305 |
 
 ## Blueprint against kickoff

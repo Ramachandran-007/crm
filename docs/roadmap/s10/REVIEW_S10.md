@@ -679,7 +679,7 @@ The note kept apart, R1a, "no switch", the lost note and the longer life of the 
 
 The coordinator decided this after section 9:
 
-- **X-01 is taken: the goal `FOR NO KEY UPDATE`, no lane, no trigger, no new right.** The change in S04's code is a step of S08 with its own proof on the real code. `the builder` confirms by reading whether an insert relied on waiting for an effect. If that finds something, the lane is the fallback; it stays in an appendix.
+- **X-01 is taken: the goal `FOR NO KEY UPDATE`, no lane, no trigger, no new right.** The change in S04's code is a step of S08 with its own proof on the real code. the builder confirms by reading whether an insert relied on waiting for an effect. If that finds something, the lane is the fallback; it stays in an appendix.
 - **X-02 falls away with the lane,** except two sentences that hold anyway: a reply can reach a person later, and an item that stays `received` too long is a finding with holder and login.
 - **X-07:** the route passes 1a only once, directly after the pause. Later looks read without a lock.
 
@@ -699,7 +699,7 @@ All 54 paths in 101 forms ran alone without an error, in the decided form, with 
 
 ## 11. The conditions for the weaker goal lock (2026-12-31)
 
-`the builder` found no place in S04's code that relies on an insert waiting for an effect. That agrees with my reading in 9.2, and the main run keeps the decided form. I compared their three conditions with S05 to S09.
+The builder found no place in S04's code that relies on an insert waiting for an effect. That agrees with my reading in 9.2, and the main run keeps the decided form. I compared their three conditions with S05 to S09.
 
 **1. "No unique key of `goals` contains a column that the app changes." Right.**
 
@@ -1514,3 +1514,403 @@ Read: S10 (`308cac70b9e93a01`, record `0a691a0e0d624044`), S08 (`7ccf98384e10547
 ### 23.4 Not checked
 
 Any try on a database. Whether a real provider gives its own time for each entry, and how fast a new message stands in its list (X-59), nobody can say before there is a provider.
+
+## 24. S10 v0.13, S08 v0.12, S09 v0.14, lock list v0.13: the changed lines (2026-12-31)
+
+Read: S10 (`425cb7312c9c50d6`, record `048b5d4d5a684187`), S08 (`b02b5c47695beec6`, record `acb90419b9969538`), S09 (`65c6f9892a3ef77b`, record `3e261731b6d094b4`), lock list (`3223311d2ea6715c`), each against the version of section 23. For §11.5 also the code at `9a1291b` (`agent_worker.py`, `release.py`, `check_imports.py`) and the text of S05 v0.4.12. **By reading only** for all of this.
+
+### 24.1 Result
+
+- **S08 v0.12, S09 v0.14, lock list v0.13: yes,** without a condition.
+- **S10 v0.13: yes with two conditions, X-63 and X-64.** Each is one sentence or one word. X-57 to X-60 are taken in, and better than I had proposed in two places (the count of changed rows; `way_in_open` with the time of the database).
+- **§11.5 (no route out):** the form is sound, and it says honestly what it does not hold. The judgement on it belongs to the security reviewer. My part is only: does it fit the designs? It does, with X-65.
+
+### 24.2 Findings
+
+**X-63 (medium, S10 §6.3 and R1). "Had not reached R12" must be asked for the moment T2, not for today.** The text takes the oldest T from the record outside if an earlier restore "did not reach R12". The normal case is another one: the first restore went on after T2 and **ended well,** and weeks later somebody goes back to T2, a moment in the middle of it. The rows in the database are right then, because they are as old as the copy. The record outside is not: it says "ended", so R1 finds nothing. For a copy from between R2 and R4 the database has no row either. Then T2 counts, and the messages between T1 and T2 are lost without a word, as in X-58.
+- *Proposal:* "An earlier restore counts if it had begun before T and had not reached R12 **at T**. The record outside has a time for each step, and these times are compared." The same for "the last one that did reach R12": before T.
+- *N10-117:* (c) once with a first restore that ended *after* T2; (e) says "had ended before T2".
+
+**X-64 (medium, S10 §20.3 no. 2). The auditor login is missing at `platform_stop_events`.** The outside list takes in "stop pressed: tenant, connector, **platform**" (§5.2), and the journal program reads with the auditor login. The table lets owner, app, approver, sender, agent and monitor read, not the auditor. By the rule above the table, reading without a policy gives no error: a pressed platform stop would never get an entry. *The harm is small,* because R10 always presses a stop of its own. *But the kind of mistake is not small:* for the other sources of the list the same silence would lose opt-outs. So one planted fault more: for **each table that the list is made from,** the policy for the auditor taken away; then the row planted there is missing in the file, and the test is red.
+
+**X-65 (low, S05 B7 and S10 §11.5). One way in which the agent worker would load `evidence`.** `release.py` in `apps/workers` is one start check for the activity worker **and** the agent worker (C). S05 adds the comparison of the vocabulary's hash, and takes the hash from a function in `packages/evidence` (S05 §5.2, §9.3). If this is put into the common check, the agent worker loads `evidence` from S05 on. The import check stays green; N10-115 comes only in S10. *Proposal:* a sentence for S05 B7: this comparison stands in the start of the activity worker only.
+
+**X-66 (low, S08 §5.1, §7.4). Two sentences about `thread_free_at`.**
+- *A meeting that has come back does not take the thread again.* Then the key does not stop a second booking beside it. So the app must ask for it: "no meeting of this thread is `requested`, `booked` or `needs_person`", under the lock of the goal. Today this stands nowhere.
+- *A meeting that a person has closed as doubtful* stays `needs_person`, so its thread is never free again. That is right ("after `unknown` never"), because it may stand in the customer's calendar. But the person should read it on the screen before closing.
+
+**X-67 (low, S10 §11.5). The collector is a way out too.** The activity worker may reach it, and with staging it sends to somebody outside. N10-61 refuses an outside target only for S10a. One sentence under "What this does not hold": what the collector passes on is limited by its list of allowed fields, and by nothing else.
+
+### 24.3 The six points of the author
+
+| Point | Judgement |
+|---|---|
+| 1. X-61: key over `thread_free_at` | **Right, and better than mine.** I had proposed "all states that are not over"; a cancelled meeting that comes back would then have been refused at every try. The lock list is right too: whoever makes or changes a meeting holds the thread first. The column stands only in the condition of the key, so changing it does not make the row lock stronger (from knowledge of PostgreSQL, not tried). X-66 for two sentences |
+| 2. X-58 | **Right:** two places, the older one counts; `replies_unknown` before anything is fetched; the row alone does not close R11 in this case. **"Restores before the last one that ended do not count" is right too,** because that one had asked back to its own oldest T. X-63 for the moment at which it is asked |
+| 3. X-57, the table | One entry is missing: X-64. None is too wide. `DELETE` is not named; one sentence "nobody" would close it. "0 changed rows is an error" and "whoever writes an epoch writes the first row of `journal_head`" are both right |
+| 4. X-62 | **Right.** The read fact that was asked last knows most. Without a read one the later start is the safe side: the order waits longer, never too short |
+| 5. `fetched`, request and event ID | **Right, and right not to look for the request:** a look that fails would lose an opt-out, and a wrong ID only makes the origin unclear. The full stop cannot be in an event ID, and the hash fits the form. It needs the word in S07 §4.1 (E5 says so) |
+| 6. §11.5 | See 24.1, X-65, X-67. I compared the statement on the agent worker with the code: it has its own program, its own queue, and imports only contracts, orchestrator, persistence and its neighbours in `apps/workers`; the release check adds policy and agents. **True today.** `packages/channels` I read as an open question (Q-344), not as decided |
+
+### 24.4 Not checked
+
+Any try on a database or a network. How the networks of containers and of a cloud behave (§11.5): the author marks it as unchecked, and I did not look it up either.
+
+## 25. S10 v0.14, S08 v0.13, S09 v0.15, lock list v0.14, S05 v0.4.13, S07 v0.2.13: the changed lines (2026-12-31)
+
+Read: S10 (`4bb852e8c450b8e2`, record `fe4bb90adfbadf78`), S08 (`0a004d44a0541a17`, record `5df546d24dcb7bfa`), S09 (`65a74315348df981`, record `9f7ace31689570ae`), lock list (`0fbb5e2ed5c21174`), S05 (`858f46482083f9fb`, record `d5a6a0043498b1ed`), S07 (`ee9d8af337013740`, record `91ab78c38b55720d`), each against the version I read before. **By reading only.**
+
+### 25.1 Result
+
+- **S08 v0.13, S09 v0.15, lock list v0.14, S05 v0.4.13, S07 v0.2.13: yes,** without a condition.
+- **S10 v0.14: yes with two conditions, X-68 and X-69.** Both are about the new part "when a row of a closed customer ends". X-63 to X-67 are taken in as meant.
+- The line "where an opt-out may be missing, time heals nothing" is right, and the table by cause says the same as D1.9 in S07 v0.2.13.
+
+### 25.2 Findings
+
+**X-68 (medium, S10 §6.3). What comes later than R12 has no way in.** After R12 only the owner's decision can end `replies_unknown` and `list_lost`. But what if the missing thing turns up afterwards? The provider gives its complete list on day 5, or somebody finds the files. Then:
+- *Messages:* the program that fetches exists "only for R11", and a request can be recorded only while R11 is open.
+- *Entries of a found file:* the restore command may write an opt-out only while a step is open (E18). Fetching the replies does not help here, because an opt-out pressed on our own screen stands only in that file.
+- So the opt-outs would lie in front of us and could not be stored, and the owner would have to name "a range that nobody could look at", although now somebody can.
+- *Proposal, no new right for a program:* (1) The fetching program may also run after R12, **without a request:** then each message is `set_aside` as the CHECK already demands, its opt-out and its hold count, and a person looks. (2) One more exception in E18: opt-outs, suppressions, holds and ends of permissions from a **signed** file of the list may be stored later too, "because they only refuse". The text gives this same reason for the rows in `recovered_touches`. (3) The row then ends by the owner's decision as now, but the reason may be "looked at later, on …", with the range.
+- *Test:* day 5, a list with one opt-out: it counts before the row is ended.
+
+**X-69 (medium, S10 §6.3). `fetched` can end a row whose gap is older than the oldest T.** Example: the first restore ended, and a customer kept `replies_unknown`, because the provider could not go back. Months later there is a second restore. The first had reached R12, so the oldest T is T2. In R11 everything from T2 on is fetched. The trigger asks for "a recorded request of this tenant from the oldest T on", finds it, and lets the row of the **first** restore end as `fetched`. Its gap was never looked at.
+- *Proposal:* the row keeps the beginning and the end of its gap from the start, not only when it is ended. `fetched` is allowed only if the request begins at or before the beginning of **this** row, less the hour. The same for `list_lost`: the numbers of the missing files.
+- *In the same trigger:* a tenant can have more than one provider for what comes in. The row stands for the tenant, so it may end only when each of them has a request like this.
+- *Test:* two rows of two restores; only the newer one can end as `fetched`.
+
+**X-70 (low, S08 §8.2). The look for a meeting that has come back stands under the wrong lock.** It is made "under the lock of the goal". But the inbound worker, which brings a meeting back, does not lock the goal (it has no right to); it holds the thread. So the look should come in the statement after the lock on the **thread.** Then a meeting that comes back at the same moment is either seen, or it comes after the booking and the person sees "Two meetings with the same person". No place in the lock list changes; only the sentence there ("under the lock on the goal") does.
+
+**X-71 (low, S05 N5-91). "After its start" is too early to look.** A program can load a package only when the first work comes. Better: after its start **and one normal call of the model,** as in N10-115.
+
+### 25.3 The author's three points
+
+| Point | Judgement |
+|---|---|
+| The end by cause, `ended_as`, the trigger with the open step | The form is right, and the limits are honest (the name of the owner; "complete" is the word of the command). X-68 and X-69 are what is missing |
+| Only the app stands against a second booking beside a meeting that has come back | **Acceptable:** it needs a cancelled meeting, a newer fact, a fault in the app and a second person who approves. The harm is two entries in a calendar, and a person sees them. X-70 for the place of the look |
+| N10-118 (i) to (k), N10-117 (h) | They fit the text. (i) is right to include the migration login |
+
+**Five minutes for two clocks (X-63):** right in both directions; too much is only asked twice.
+
+### 25.4 S05 and S07
+
+- **S05:** X-54, X-55 and X-65 are taken in as meant. The control for the app login on `audit_log` stands in N5-86. The columns in lines 4 to 6 of §8.7 are now complete, also those by which the rows are found. §5.6 says plainly that both barriers only notice a connection. Whether that is enough for the gate is the security reviewer's word, and it is quoted as such. The last sentence there ("S10 chooses") can point to S10 §11.5: the list of addresses is chosen.
+- **S07:** X-56 is one policy to read, one to insert, none to change: right. The end by time in §14.1 no. 1 is the same as in S10 §6.3, also for a cause that D1 does not know. Q-344 stands at E5 as an open question.
+
+### 25.5 Not checked
+
+Any try on a database for this section.
+
+## 26. Part B: all pairs of paths, the clean run (2026-12-31)
+
+**This was run,** on my own model of the lock list, in a container of my own (PostgreSQL 17.12, one processor, `nice` 19). Each pair began only at a load of at most 5. Model `e5332f2451bd`: the model made for lock list v0.10. v0.11 to v0.14 changed only pointers, by comparison of the texts.
+
+### 26.1 Result
+
+**No deadlock and no wait that ran into the limit of 3 seconds, in all 1,653 pairs.**
+
+| Part | Pairs | Rounds | Pairs in which one waited for the other | Deadlocks | Time limit reached | Other results |
+|---|---|---|---|---|---|---|
+| B1 | 551 of 551 | 14,403 | 117 | 0 | 0 | none |
+| B2 | 551 of 551 | 15,064 | 80 | 0 | 0 | 90 refusals, see 26.2 |
+| B3 | 551 of 551 | 16,171 | 77 | 0 | 0 | 2 refusals, see 26.2 |
+| **All** | **1,653** | **45,638** | **274** | **0** | **0** | 92 |
+
+57 paths in 109 variants. In each round the first path stops before one of its locking steps, for every such step in turn; the second then runs until it ends or waits; then the first goes on. So every pair meets in the order that makes a deadlock, if the pair has one.
+
+### 26.2 The 92 refusals are meant to be there
+
+- All of them come from one statement: the insert of a dispatch in the path "direct dispatch". That path is an attack: it writes the row by SQL and does **not** lock the goal first. The trigger of D1 takes the row in `goal_locks` with `NOWAIT` (place 1a) and refuses if somebody else holds it.
+- **All 92 were in the first run, the one of the table in 26.1: 90 in B2 and 2 in B3.** That run counted them by statement, not by pair. **The two of B3 I could not name:** the first run did not write the pair down, and in the second run they did not come again.
+- The second run, to find the pairs: I ran B2 and B3 once more and counted by pair. In B2 the refusals (87 this time) were in two pairs: "send T1" with "direct dispatch" (62) and "send no right" with "direct dispatch" (25). Both sends hold the goal. In B3 there were none the second time. The two of the first time depend on which of two programs is faster by a moment; **I did not see in which pair of B3 they were.** Of the 16 pairs there with "direct dispatch", only "approval" holds a row in `goal_locks`.
+- A refusal is the right answer here. It waits for nobody and stores nothing.
+
+### 26.3 Can this run see a deadlock at all?
+
+Yes. In the same container, with the same settings, I planted one fault: a send locks the goal *after* the action. 57 pairs with "send T1", 8,760 rounds: **45 deadlocks, in two pairs** ("send T1" with "clean goal", 24; "effect wants action" with "send T1", 21). Without the fault the same pairs have none.
+
+### 26.4 What this does not show
+
+- **It is a model:** the locks of the designs as lists of statements, not the code. The code does not exist yet. Each stage has its own races for that.
+- **Always two paths at once,** never three or more. Mixtures of 8, 16 and 32 paths are part C, waiting without end is part A; both are still to come.
+- **The second path always runs through as far as it can;** it is not stopped at each of its own steps. For two paths that is enough to find a deadlock. Part C does every step on both sides for the most important sets.
+- **Times are not judged.** Other programs were running beside it.
+- The second path gets 20 milliseconds to reach its wait. If it was slower in a round, the two met less exactly in that round.
+- **Newer than the model:** the key over the thread of a meeting, `thread_free_at` (S08 v0.12, X-61). By reading it adds no wait of a new kind, because whoever makes or changes a meeting holds the thread first. I take it into the model before A and C.
+
+### 26.5 What it means for the lock list
+
+**B is done, and nothing speaks against the order.** The mark W stays until A and C have run too, as agreed. The container has been removed.
+
+## 27. The key of X-61 is in the model; parts A and C in pieces (2026-12-31)
+
+Containers of my own, one after the other, one processor each, load below 5. All removed afterwards. Model now `1f9a770c4e5d` (hash over seven files; the new one is `v13.sql`). Part B ran on `e5332f2451bd`.
+
+### 27.1 What is new in the model
+
+- `meetings.thread_free_at`, and the key over `(tenant, thread)` where it is empty.
+- "meeting settle" sets it, once. "meeting moved" brings a cancelled meeting back and leaves it as it is.
+- "booking" looks for a meeting `requested`, `booked` or `needs_person` **after** the lock on the thread, as X-70 asks.
+- One more open meeting in a thread of its own, so that "meeting settle" also sets the field for the first time. 57 paths, now 111 variants; each runs alone without an error.
+
+### 27.2 The key and the look, with real commits, 20 times each
+
+In 1 to 5 the worker holds the thread and the booking comes meanwhile.
+
+| | Case | Result, 20 of 20 |
+|---|---|---|
+| 1 | The worker cancels; look after the thread lock | Booking waits, then is stored. One open meeting |
+| 2 | A cancelled meeting comes back; look after the thread lock (X-70) | Booking waits, then the look refuses. One open meeting |
+| 3 | The same, but the look comes under the goal lock only | **Booking is stored. Two open meetings** |
+| 4 | A meeting that is not over; no look at all | The key refuses |
+| 5 | The same without the key (planted) | Two open meetings |
+| 6 | A cancelled meeting comes back beside a newer one | Stored, as S08 wants. With a key over the states (planted) it is refused, and the fact would be lost |
+| 7 | Two bookings by direct SQL without any lock | The second waits for the first, then the key refuses |
+
+**So X-70 is now shown, not only read: case 3 is the hole, case 2 closes it.** The key cannot close it, because the field of the returned meeting stays filled. And the strength of the row lock does not change: setting `thread_free_at` passes beside a `KEY SHARE` on the same meeting; changing the `id` (control) does not.
+
+### 27.3 The pairs again
+
+All 275 pairs with "booking", "meeting settle", "meeting moved", "meeting check" or "clean person": 11,679 rounds, 57 pairs waited, **no deadlock, no time limit, no refusal**. Control with the planted fault, "send T1" with "clean goal": 24 deadlocks. A mixture of 8 for 15 seconds: 9,573 transactions ended well, 49 refusals by `NOWAIT`, all from "direct dispatch"; no deadlock. That mixture only shows that the piece works; it does not replace part C.
+
+I did not run the other 1,378 pairs again. Their statements are unchanged; only "clean goal" now meets one more thread row.
+
+### 27.4 Parts A and C in pieces
+
+`revprobe6/partAC.sh <piece>`. Every piece makes its own container, builds the model, runs, and removes the container. Each run has its own folder, so any piece can be repeated alone, in any order.
+
+| Piece | What | Expected, not measured |
+|---|---|---|
+| A1 | Waiting without end, 11 cases, decided form | 2 to 10 minutes, at most 18 |
+| A2 | The same, 16 other cases | 3 to 15 minutes, at most 26 |
+| A3 | A1 with the planted fault (`FOR UPDATE` on the goal). It must show the endless wait, or A1 proves nothing | 5 to 10 minutes |
+| C1 | Mixtures of 8, 16 and 32 paths, 60 seconds each | 4 minutes |
+| C2, C3 | Inbound work against goals, every step on both sides, half each | 32,260 and 32,666 rounds, 5 to 15 minutes each |
+| C4 | The second halves of the stops against sending and approving | 17,302 rounds, 3 to 10 minutes |
+| C5 | Suspension against effects | 31,243 rounds, 5 to 15 minutes |
+
+- **A piece begins only below load 3,** and gives up after 10 minutes of waiting. It ends after 1,700 seconds at the latest, plus about 20 seconds for the set-up. At a load above 6 for 30 seconds it stops itself and writes "STOPPED, repeat". I tried this stop once with the limit set to 0: it ended after 30 seconds, and the container was gone.
+- If C2 to C5 reach their time limit, the output says how many pairs are done. That piece then counts as not finished.
+- **For A the machine must really be quiet,** because A judges times. The load is written down every 5 seconds; if it was high, I repeat the piece. For C a load below 5 would do; the pairs wait above that.
+- Together about 30 to 80 minutes, in up to eight gaps. **Not begun; I wait for the word.**
+
+**The mark W on the lock list stays** until A and C have run.
+
+## 28. Part C: mixtures, and the sets with every step on both sides (2026-12-31)
+
+Model `1f9a770c4e5d`, form as decided, one processor, a container of its own for each piece, all removed. Between 09:44 and 10:32 UTC, in gaps. Outputs: `revprobe6/partAC/`.
+
+### 28.1 Result
+
+**All of C is through: no deadlock and no wait up to the time limit.**
+
+| Piece | What | Pairs | Rounds or transactions | Pairs that waited | Deadlocks | Time limits |
+|---|---|---|---|---|---|---|
+| C1 | Mixture of 8, 60 s | all 57 paths | 38,527 done, 214 refused | – | 0 | 0 |
+| C1 | Mixture of 16, 60 s | all 57 paths | 35,334 done, 218 refused | – | 0 | 0 |
+| C1b | Mixture of 32, 90 s, slower steps | all 57 paths | 7,330 done, 47 refused | – | 0 | 0 |
+| C2 | Inbound work against goals, first half | 77 of 77 | 32,260 | 53 | 0 | 0 |
+| C3 | The same, second half | 76 of 76 | 32,666 | 49 | 0 | 0 |
+| C4 | Second halves of the stops against sending and approving | 66 of 66 | 17,302 | 27 | 0 | 0 |
+| C5 | Suspension against effects | 36 of 36 | 31,243 | 31 | 0 | 0 |
+
+- C2 to C5 together: 113,471 rounds. The limit was 3 seconds there, and 20 seconds in the mixtures. In each mixture every path ran at least 105 times.
+- **The 479 refusals** are the known ones: all from "direct dispatch", by `NOWAIT` (26.2).
+- **Control with the planted fault** `goal_after_action`, in the same two forms. Mixture of 32, 60 s: **51 deadlocks.** Every step on both sides, 6 pairs, 11,486 rounds: **383 deadlocks** in two pairs ("effect wants action" with "send T1" 334, "send T1" with "clean goal" 49). So both forms can see a deadlock.
+
+### 28.2 What did not go as planned
+
+- **C1 stopped itself once,** at a load above 6, while the mixture of 32 was running. The mixtures of 8 and 16 were whole by then, and I count them; the 32 of that run I do not count. Part of the load was my own: 32 paths that all want one processor count as load. Another agent's stack also started in that minute; I cannot say how much was whose.
+- So I made the mixture of 32 a piece of its own (C1b). Each statement is followed by a pause of 0 to 16 ms. That holds the locks longer and needs less of the processor, but gives fewer transactions.
+- **The machine was restarted during C2.** I threw that half away and ran C2 again from its beginning.
+
+### 28.3 What this does not show
+
+It is a model, as in 26.4. A mixture is chance: it does not go through every order of three paths. **Part A, waiting without end, has not run. The mark W stays until then.**
+
+## 29. S10 v0.15, S08 v0.14, S09 v0.16, lock list v0.15: the changed lines (2026-12-31)
+
+Read: S10 (`17a8ea21f55e77b8`, record `2f6b0f25300bcf9e`), S08 (`591ec0f29711e9c4`, record `2568f0680eba5297`), S09 (`0b39d2c560477635`, record `85090f9741d24465`), lock list (`531fc437a2e97c6d`), each against the version of section 25. **By reading only.**
+
+**S09 v0.16 and lock list v0.15: yes. S10 v0.15: yes, with X-72, X-73 and X-75. S08 v0.14: yes, with X-74.** X-68, X-69 and X-70 are answered but for what X-72 says.
+
+### 29.1 X-72 (medium, S10 §6.3, §20.2, N10-119): a customer whom the owner has opened early has no way in for late messages
+
+A late request is allowed only "for a row that is open". *Example:* the provider cannot give its list. On day 2 the owner decides `not_looked_at`, and the row ends. The customer is sending again. On day 5 the list comes, with three opt-outs in it. The late run is refused, because the row has ended. **This is the hole of X-68 again, for just the customer to whom mails go out.** For the customers who are still closed, a missing opt-out does no harm yet. The row Q-333 promises the owner without a condition: "their opt-outs count at once".
+
+*Write:* a late request needs a row `replies_unknown` with a filled gap, **open or ended.** This frees nothing: what refers to it can only suppress, hold and block, and it ends no row. N10-119 today expects the refusal for an ended row; turn it round: the owner has decided on day 2, the late run on day 5, the opt-out counts, and the next mail to this person is refused. *Planted fault:* the trigger asks for an open row.
+
+### 29.2 X-73 (low, S10 §6.3, §20.2): a row that is written after the opening never gets its `gap_to`
+
+If the fetching breaks off for good in R11, "the tenant gets `replies_unknown` now". The way in is open by then, and the trigger that fills `gap_to` has already run. The field stays empty for ever. Then a late run has no upper bound, and the owner's decision has no whole gap to name.
+
+*Write:* if `way_in_open` of this restore is there already, the insert sets `gap_to` itself, to the same moment: opening plus 300 seconds. The line for `recovered_touches` in §20.2 names only R7 and R8 for the insert; R11 belongs there too. One case more in N10-82.
+
+### 29.3 X-74 (low, S08 §6.1, N8-90): the lookup of the connector is not counted by anything
+
+Until now 8 places stood before everything. Now transaction 1 comes first, so that the place can depend on the connector. **So every stranger gets a database connection, without a limit.** Slow bodies no longer do harm, but many short requests to invented IDs can use up the connections. A real webhook then waits longer than 1 second and gets 503. N8-90 tries only slow bodies.
+
+*Write:* the public process keeps the list of known connector IDs in memory and renews it every few seconds. **An ID that is not in the list first takes one of the 2 places for unknown IDs, and only then asks the database.** So a new connector works at once, and strangers never hold more than 2 connections. The list only chooses the place; the key and "deregistered" always come from the database, as now. N8-90 also gets: 500 short requests a second to invented IDs, and a real webhook meanwhile.
+
+### 29.4 X-75 (low, S10 §6.3): a late message that is older than the gap
+
+The text names what lies in the gap, what is newer, and what has no time. The trigger refuses anything older than 300 seconds before `gap_from`. If the provider's list goes back further, the program meets a refusal that no line explains. *Write:* treated like a newer one: not stored, searched, an opt-out counts, named for a person.
+
+### 29.5 The author's own points
+
+- **`gap_to` by a trigger, opening plus 300 seconds:** right, but for X-73. It also fits a row from a restore that was given up.
+- **A newer message is not stored:** right, for the reason of X-49.
+- **What a found file holds beside opt-outs is named and not carried out:** right. Orders for erasing need the agreement of a person anyway, and the next restore applies the whole list, this file included.
+- **Order in S08 §8.2** (goal, intent, thread, look, meeting, slot): **fits my model.** There the booking takes goal, tenant, platform and user; then the new intent; thread; look; the offer; meeting; slot. The offer is not named in §8.2, and its place in the lock list stays as it is.
+- **§20.2 and §20.3:** the three new lines are right. With X-72 the words "is this row open" in the line for `provider_fetches` and "its row open" in §20.3 change too.
+- **List of keys, held sign-in, marked entries, log of the migration login:** nothing against them. All sessions end in R7, so a held person cannot go on with an old one either.
+- **Lock list, "What is proven":** part C can now be added there, from section 28. "Nothing may rest on this order" stays until A has run.
+
+## 30. S10 v0.16, S08 v0.15, S09 v0.17, lock list v0.16: the lines for X-72 to X-75, and three points of the author (2026-12-31)
+
+Read: S10 (`b92bd168defef722`, record `c60b9eb50595670f`), S08 (`a81084671c39ae15`, record `a6b4fddda2249d8a`), S09 (`887a8cdd817ea126`, record `b0144b83325481f1`), lock list (`196d27e233eccace`), each against the version of section 29. By reading, but for 30.2.
+
+**X-72, X-73 and X-75 are answered in full. X-74 is answered but for X-77. Yes to all four documents, with two sentences: X-76 in S09 and S10, X-77 in S08.** Neither needs another reading by me.
+
+### 30.1 X-77 (low, S08 §6.1, N8-90): slow strangers can keep a fresh process from learning any connector
+
+*Point 1 of the author:* the list of what this process has found itself is fine, and better than mine, because it needs no new right. But one of the 2 places for unknown IDs is held until the end of the request, so also while the body is read, up to 10 seconds. After a start every connector is unknown. Two slow strangers then hold both places again and again, and each real webhook gets 503 before its look-up. A repeat of the provider has the same bad chance. **So "stored at the latest with a repeat" does not hold against slow strangers, and opt-outs may stay out while sends go on.** The same for a connector that was just registered.
+
+*Write:* two separate counts for unknown IDs. **2 places for the look-up, held only for the look-up and with a short wait; after it 2 places for reading the body of an ID that was not found.** A real webhook needs only the first, for milliseconds, and then goes to the places of its own connector. N8-90: the start in the flood once more with slow bodies. *Planted fault:* one place for both.
+
+*Point 3:* 64, 3 connections and 0.2 seconds are good as proposals. With 2 look-ups for unknown IDs at most, one of the 3 connections is always left for a known one.
+
+### 30.2 Point 2: do the 57 paths cover the late acts?
+
+**The acts themselves yes:** end of a role, end of a person, stop, suspension and their second halves. The locks come from the tables and triggers, not from the login. **Not covered was what is new: the sessions that end in the same transaction, the row in `sign_in_holds`, and a withdrawn connector.** So I tried these, small, as five more paths beside the 57 (`revprobe6/late.py`; model `1f9a770c4e5d` unchanged; own container, one processor, begun below load 3, removed):
+
+- **300 pairs, 6,821 rounds, 37 pairs waited, no deadlock, no time limit.** The second path always runs through, as in part B. The sessions are locked in the order of their ID, after the end itself. The lock list should say these two things in one sentence. No place and no strength changes.
+- *Not tried:* the check of the signature, the note in `journal_entries`, and the tables of the webhook keys, which are not in the model. The withdrawn connector stands there only as an update of its row.
+- My first try counted for nothing, because a row was left over from the test before; the numbers are those of the second.
+
+### 30.3 X-76 (low, S09 §5.4 and §4.1, S10 §6.2): a sign-in at the same moment slips past the hold
+
+The late act writes the hold and ends the open sessions. A sign-in that runs at the same time does not see the hold yet, and the late act does not see the new session yet. Tried with real commits: **in 40 of 40 cases the held person had one open session afterwards,** whichever of the two began first. The next sign-in was refused, as it should be. In R5 this cannot happen, because nobody is there and R7 ends all sessions; it is new with F10-9. For an end that I2 permits it does no harm, because each request reads roles and ends again. A held person still has the role, so the session is good for up to 8 hours, without step-ups.
+
+*Write:* **the look at each request, which already reads session, user, roles, ends and tenant, also asks for an open hold.** The login of the identity has this right already. No lock is needed, and the ending of the sessions is then only tidiness. One case more in N10-122: sign-in and late hold at the same moment; the next request is refused. *Planted fault:* only the insert of a session asks.
+
+### 30.4 Lock list
+
+Yes to v0.16 as far as it changed. "My reading, not tried" can now point to 30.2. **The mark W stays until part A has run.**
+
+## 31. S05 design v0.4.18: the changed lines since v0.4.13, and sketch B5 v6 §9 (2026-12-31)
+
+Read: `s05/build/repo` at `c199ebf`, design `fc52a34666c34398`, record `f37d659554e0f7be`, sketch `f8082aab43410077`; beside them the code of B5's first half and of S04 (`call_model.py`, `ledger.py`). **By reading only; nothing was run.**
+
+**Yes to v0.4.18, with X-78 to X-81, X-83 and X-84. No to rule b14 of the sketch as written (X-82); the rest of §9 yes.** For B3: X-79 first, then X-78 and X-80.
+
+### 31.1 What touches the migration (B3)
+
+**The form is right.** Exactly one of company or reason, the closed list of three, no right to change a row, several accounts without a company in one goal (the UNIQUE key does not count NULL): all fits. **The policy of line 9 keeps the rule of X-54:** it reads one other table, `goal_candidates`, on which its only login has `SELECT`; the columns of its own row need no right. Line 9 names all columns that it reads. Its statements that must pass cover both answers.
+
+**X-79 (medium, condition for N5-92): two ways to write this policy wrong, and one of them no case of N5-92 finds.**
+
+- *The names.* `goal_candidates` and `goal_documents` both have `tenant_id`, `goal_id` and `candidate_no`. In the sub-select a name without its table means the inner one. `c.candidate_no = candidate_no` then compares the row with itself and is always true. The policy asks "is there any account that fits?", not "does this account fit?". **With one account in the goal every case of N5-92 is still right.** So: write each outer column with its table (`goal_documents.candidate_no`), and give N5-92 a goal with **two accounts, one with a company and one without**: a document under the second is refused, a `no_documents` under the first too, and the control beside each passes. *Planted fault:* one outer name without its table. The same for the company in the policy on `evidence_items`, and for the policy of §7.3.
+- *The empty value.* An accepted document has no `refusal_code`. `refusal_code NOT IN (…)` is then neither true nor false, and the policy refuses the good document. So `IS DISTINCT FROM`, or ask for `document_id` first. The good page in line 9 finds this one.
+
+**X-78 (low, §7.3, N5-92): an account without a company can be stored as `unqualified`.** The probe of §7.3 says so: "`needs_review` and `unqualified` are accepted". But `unqualified` needs a confirmed fact against it, and such an account can have none. A mistake in the code would silently drop a company of which we only found nothing. The policy reads the column already. *Write:* without a company only `needs_review`. One case more for each of the three reasons, and the text of §7.3 and §8.1 ("can never be `qualified`") becomes "can only be `needs_review`".
+
+**X-80 (low, §7.1 rule 2, §8.1): the look at the host has no column.** When an account is decided, code looks for the host of its page in `goal_documents.address` over all goals of the tenant. There is no index for it, and the host must be cut out of an address in a second place. The rule also does not say which kind of reading counts. With every kind, a newspaper that is itself an account meets all companies that were read in its pages, and always goes to a person. *Write, while the table is still being made:* a generated column `page_host`, the host if `kind` is `company_page` and there is an address, otherwise empty; an index `(tenant_id, page_host)`. No program writes it, so nobody needs a right for it. The rule: "at a reading of the kind `company_page` of another company". Not tried.
+
+*One limit to name there:* a decision never changes. If the other company is read only after the first one was decided, for example in a later goal, the first one stays `qualified`. "Also the one that came first" holds only when both were read before.
+
+### 31.2 Joining companies on a shared host
+
+The rule is right: a host alone says nothing, and in doubt nothing is joined.
+
+**X-81 (low, §7.1 rule 2, b9, b10): a name of common words must not join.** Line 16 of §6.5 says that such a name can be told from nothing. But in rule 2 it still counts as "the same name". Two firms called "Our Company Ltd" or "Tamil Nadu Textiles" on one shared host, both without a number, become one, and the gate allows no wrong merge. *Write:* rule 2 joins only if the name is distinctive (`is_distinctive`); otherwise like another name: not merged, `identity_conflict`. One case more in N5-22 and in case 38. Row Q-200 in the decisions still says "same register number or same domain only"; the owner reads that row, so it needs the words of rule 2.
+
+### 31.3 The second half of B5 (sketch §9)
+
+**X-82 (medium, b14 and case 40): the phase is not the task, and `run_no` does not count over the calls of a task.** In S04 a phase is `task:<task>:<call>` (C, `task_phase`), and `run_no` counts the attempts **within one phase**, from 1 (C, `ledger.py`: highest `run_no` of this phase plus 1). A tool result is stored under `task:2:1`, the answer under `task:2:2`, mostly both with `run_no` 1. **"Same phase, `run_no` below the answer's" finds nothing, so every claim would be refused as `no_such_passage`.** If somebody mends that by comparing `run_no` over all phases of the task, a result from a second attempt (`task:2:1`, run 2) is missing for an answer in run 1.
+
+*Write:* what the answer could see is exactly what `call_model` put into its context: **the rows of `tool_calls` of the same tenant, goal and task, with a call number below that of the answer; whatever their `run_no`.** Best with one function for the list of these phases, used in both places, so that they cannot drift apart. Case 40: "of a later **call** than the answer"; as control a result from `task:2:1` run 2, with the answer in `task:2:2` run 1.
+
+*To the question for the security reviewer:* the author's aim is right, and "the same attempt" would refuse everything. An earlier attempt at the same call that failed or was refused has no row in `tool_calls`. The word stays the security reviewer's.
+
+The other rules (b1 to b13, b15 to b18): nothing against them. b7 and the policy fit together, because the account is inserted before its readings in a statement of its own. *One small edge in b6 with b7:* if the limit leaves room for one document only, and just this one is unreadable, the account gets `no_readable_text`, although not every document was read. It goes to a person anyway; a word in b7 is enough.
+
+### 31.4 §6.5, the rules for a certain fact
+
+"Read exactly what gives a value, read widely what refuses" is the right line, and the limits are named honestly.
+
+**X-83 (medium, §6.5, before the first version of the rules is on the main branch): three kinds of sentence that give a wrong fact.** By reading the code, not tried:
+
+| Sentence on the company's own page | Fact today | Why |
+|---|---|---|
+| "We completed our cloud migration." | `need_signal`: cloud migration | No word for "done" stands in `_PAST` or `_DENIED`, and `_need` asks only for the words of the term. **`need_signal` is a required criterion, and such a sentence is common, so this can make accounts `qualified` that have no need any more** |
+| "“We have 400 employees and saved much time,” says Ravi of Birch." | 400 employees | A customer's words. "We" counts on the own page; "says" is not among the words behind a name, and two single names do not make a row |
+| "We closed down our old line in Chennai." | `inactive` | "closed down" has two words, so it counts as a status. A living company becomes `unqualified` |
+
+*Write:* (1) for the need, words of something finished refuse: completed, finished, done, successfully, "have moved", "have migrated", "now live", "is complete". (2) On the own page "we" does not count if the passage or a neighbour holds "says", "said", "according to" or a quotation in quotation marks. (3) In a sentence `inactive` counts only if the company itself is what closed ("the company", "we have ceased operations"); with an object behind it, `value_ambiguous`. If that is too much for now, only behind a label. Each with a case. All three cost recall, never a wrong fact. What stays open belongs in the list of limits.
+
+### 31.5 X-84 (low, §6.4): a harmless change ends all facts after all
+
+The text gives as the reason for a version instead of a hash: "a harmless change of the code must not end all facts". But the test asks for a new version as soon as anything in the used modules changes except comments, and `DERIVE_VERSIONS.txt` allows each version one line only. A renamed variable, or the next version of Python, therefore makes every stored fact `not_confirmed`. *Either* say so plainly: each release that touches these modules ends all facts, and its notes name it. *Or* allow a second hash line for the same version, and the security reviewer agrees in the change that no value differs. I would take the first for S05: it is the safe side, and there are only invented data.
+
+### 31.6 The other changed lines
+
+A source is asked only about a company that it found itself; the link to the review only in this repository; the hash before the parsing; the hook in the activity worker as a second line; `no_readable_text` beside `no_documents`; the Tamil words as unread in the gate record; N5-91 with one normal call: **nothing against them.**
+
+## 32. S07 v0.2.15 (changes since v0.2.13), with the lines of S10 v0.18 on the same two questions (2026-12-31)
+
+Read: S07 `09f588d3546206d7`, record `c37668e903f1ab67` (appendices N and O; §4.1, §4.4, D5, §14.1, N7-119, N7-120; decisions no. 52 and 53); S10 v0.18 `638c9061a385c2de`, lines 484 to 486, 970, 1209, 1211, appendix Q; S10 record `0e898616b40cda3a`, line 134. **One short trial:** only the second key of `stop_events`, on a small table of its own (`revprobe6/stopkey.py`, PostgreSQL 17.12, container removed). All else by reading.
+
+**Yes to both, with X-85 as a condition; X-86 to X-88 are low.**
+
+### 32.1 The second key on `stop_events`: right, and it works (T)
+
+| Tried | Result |
+|---|---|
+| Without the key: the same cause twice for the whole tenant | Two stops. So the gap is real |
+| With the key: the same again | Refused (23505); with `ON CONFLICT DO NOTHING` no row and no error |
+| The same cause for the tenant and for a connector | Both stored; the second for the same connector refused |
+| The same words from another login (`code`), or for another tenant | Stored |
+| Two stops by persons, two by the suspension (empty `source_ref`), two releases | All stored |
+| A stop with `restored` is released, then the same cause again | Not stored again. That is what we want |
+| One is open and not committed | Only the same cause waits. A person, another cause and `code` go through |
+
+`NULLS NOT DISTINCT` on the old key would be wrong: two persons could then not both press. The partial key is the right form.
+
+**X-88 (low, §4.4, §14 no. 1): say how the insert is written.** `ON CONFLICT (tenant_id, pressed_by, source_ref, connector_id) DO NOTHING` does **not** catch the second key: it ends with 23505 (T), and everything in the same transaction is lost with it. *Write:* `ON CONFLICT DO NOTHING` without naming columns, for every insert into `stop_events`. The repeat in N7-119 finds it, if it runs with the note in `journal_entries` taken away.
+
+### 32.2 What counts as a later act
+
+**The release in R12 is not a later act: right.** Otherwise no late platform stop could ever count. Both texts say the same.
+
+**X-85 (medium, S07 §14.1 no. 6, S10 §6.3): the release of a stop must not swallow a suspension.** S07 names one object for both: "for a stop or a suspension the object is the tenant or the connector, and the later act is a release or a lifting after R12". *Example:* R5 pressed a tenant stop again. After R12 a supervisor of this customer releases it; that is the normal course. On day 5 a found file says that the operator had **suspended** this customer. There is "a release after R12 on the same tenant", so the suspension is only named, and the suspended customer goes on. But a person of the customer may never lift a suspension, and §8 keeps the two apart in the other direction too ("Lifting the suspension never starts sends again. The stop stays"). *Write, two lines:*
+
+- For a **suspension** only a lifting after R12 counts (`tenant_status_changes`, which 0012 brings).
+- For a **stop** only a release after R12 counts, and only of the same scope: a release for one connector says nothing about the tenant or another connector.
+
+Case for N7-119 and N10-119: stop released after R12, then a file with a suspension: carried out. *Planted fault:* one look for both.
+
+**X-86 (low, S07 and S10): a press is not a later act.** For the platform both texts let "a press or a release" count. Who presses for a new cause has decided nothing about the old one. If the late stop is then only named, the release of the new stop starts everything, and the lost stop is known only to the record outside. For tenant and connector S07 already counts only the release. *Write:* only a release after the one in R12.
+
+*A thought for the coordinator, no condition:* since G-02 a release names the one stop that it ends. A stop from a found file is not in this database, so nobody can have released it here. To be strict, every late stop would count, and a person would release it with one act. That is simpler and safer; the price is one more release, for the platform a pause for all customers until then. The ruling as it stands is possible too.
+
+### 32.3 A hold whose reply was already answered
+
+**The coordinator's proposal is right: named, not carried out, also with an answer from R11.** Two reasons. The answer is about exactly this reply, found by provider and event ID, so no clock is needed. And nobody would be asked a second time, because `opt_out` can be answered only once, so the address would be held for ever. If the answer was "yes", the opt-out stands and protects more than the hold.
+
+**X-87 (low, S07 §14.1 no. 6, S10 §6.3): two words are missing.**
+
+1. *Which answer:* the one to the question `opt_out`. `reply_reviews` also holds `thread`, `next` and `seen`; none of them ends a hold.
+2. *An answer at the same moment.* The command looks, finds no answer and stores the hold. Meanwhile somebody answers "no", and that ends only the holds it can see. The late one stays for ever: the very case that the rule wants to prevent. *Simple way out:* the ingress stores each reply together with a hold of its own, in one transaction (S08 §6.2). **So if the reply is here and has a hold of its own for the same address, open or ended, the entry is only named, whether answered or not.** Nothing is lost, because its own hold stands or a person has ended it. The look for the answer is then needed only if the own hold is for another address, for example because the start of the send was lost and only the sender could be held.
+
+*Case:* a reply that is here and not yet answered: no second hold; after "no" the address is free. The control in N10-119 (a hold whose reply nobody has answered) then needs a reply that is **not** here; it should say so.
+
+### 32.4 The other lines
+
+- **A late platform stop does not make the restore "not over":** right. The look asks only for the stop that this restore pressed. A tenant stop can still be released meanwhile; nothing is sent, because the platform stands.
+- **The trigger asks for the end of the restore, the command for the later act:** right, and the limit is named. Nothing is possible between the end of R11 and the release in R12, or in a database that was never restored.
+- **The late run for an open or an ended row; `restored` and `fetched` for one login each; the monitor makes the second half; the suspension goes the whole way of §8:** fit S08, S10 and §29 and §30 here.
+- **`organization_id` is `NOT NULL`:** fits S05 §8.1. An account without a company can have no contact.
+- **Lock list:** no place and no strength changes. The new key lets only the same cause wait for itself, as the old key does for connectors. **The mark W stays until part A has run.**

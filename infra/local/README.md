@@ -21,6 +21,8 @@ provisions cloud resources, and nothing here may be pointed at staging, pilot or
 | `s02-operator.sh` | Operator steps for the S02 roles: `before-migration` (step A), `after-migration` (step B), `check-events` (held events of every tenant), see [S02 roles](#s02-roles-operator-steps) |
 | `s03-operator.sh` | Operator steps for the S03 role: `before-migration` and `after-migration`, see [S03](#s03-monitor-role-temporal-and-the-workers) |
 | `upgrade-local.sh` | `make upgrade-status` and `make upgrade-local`: bring your own databases to S04, see [the guide](../../docs/runbooks/S04_LOCAL_UPGRADE.md) |
+| `put-back.sh` | `make put-back COPY=…`: put a saved copy of one of your own databases back; the present one stays under another name, see [the guide](../../docs/runbooks/S04_LOCAL_UPGRADE.md#put-an-old-copy-back) |
+| `local-databases.sh` | What `upgrade-local.sh` and `put-back.sh` share: the names of the stages, and the copy of a database |
 | `s04-operator.sh` | Operator steps for the S04 role: `before-migration` and `after-migration`, and `lock-rights` for the advisory locks, see [S04](#s04-agent-role) |
 | `gate-a07.sh` | The A-07 gate harness (`make gate-a07`; run order in `docs/architecture/A07_RLS_DESIGN.md` §8.2) |
 | `audit_pg_connections.py` | S01-SEC-19 superuser-use audit of a gate/CI connection log (with `--self-test`); SR-12 operator-session counts and windows |

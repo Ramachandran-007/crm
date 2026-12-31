@@ -13,7 +13,8 @@
 #   1 look for every reason to stop, before the first change: a program of ours that is still connected (an old relay
 #     would quarantine the new events for good), a stack that another copy of this repository started, a public example password, a missing word of the owner
 #   2 add the passwords that infra/local/.env does not have yet, random ones. An existing value is never changed
-#   3 before-migration of the S03 and of the S04 operator step, each only if its role is missing; then lock-rights of the S04
+#   3 before-migration of the S03 and of the S04 operator step, each only if its role is missing, or cannot enter one of the
+#     databases (an old copy that was put back does not know it); then lock-rights of the S04
 #     step, for both databases, if one of them does not have the reviewed rights to advisory locks (SR-153)
 #   4 for each database that is not at S04: a copy to infra/local/.state/ (git-ignored, mode 600), then `make migrate`
 #     (that does the S02 operator steps too)
@@ -38,6 +39,7 @@ LOG=build/upgrade-local/log.txt
 [[ $# -eq 1 && "$1" =~ ^(status|run)$ ]] || { echo "usage: infra/local/upgrade-local.sh status | run" >&2; exit 2; }
 [[ -z "${CI:-}${GITHUB_ACTIONS:-}" ]] || { echo "$ME: refused: this is for the owner's own computer, never for CI" >&2; exit 2; }
 unset REVENUEOS_COMPOSE_ENV_FILE   # it could name another file
+. infra/local/local-databases.sh
 [[ -f "$ENV_FILE" && ! -L "$ENV_FILE" ]] || { echo "$ME: refused: $ENV_FILE is missing or not a plain file" >&2; exit 2; }
 
 # One line for database $1: revision, missing roles, programs that are connected.
@@ -47,17 +49,13 @@ db = psycopg.connect(os.environ["REVENUEOS_APP_DATABASE_URL"], connect_timeout=1
 one = lambda sql: [row[0] for row in db.execute(sql)]
 there = one("SELECT to_regclass($$public.alembic_version$$) IS NOT NULL")[0]
 revision = "+".join(row.split("_")[0] for row in one("SELECT version_num FROM alembic_version")) if there else ""  # 0003_s02_events
-roles = one("SELECT rolname FROM pg_roles")
+# Here, not only in the server: an old copy that was put back does not know the logins that were made after it.
+roles = one("SELECT rolname FROM pg_roles WHERE has_database_privilege(oid, current_database(), $$CONNECT$$) "
+            "AND has_schema_privilege(oid, $$public$$, $$USAGE$$)")
 missing = [stage for stage, role in (("s03", "revenueos_monitor"), ("s04", "revenueos_agent")) if role not in roles]
 running = one("SELECT DISTINCT usename FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND usename IN "
               "($$revenueos_app$$, $$revenueos_relay$$, $$revenueos_monitor$$, $$revenueos_agent$$) ORDER BY 1")
 print(revision or "none", ",".join(missing) or "-", ",".join(running) or "-")'
-}
-stage_of() {
-  case "$1" in
-    none) echo "empty" ;; 0001|0002) echo "S01" ;; 0003) echo "S02" ;; 0004) echo "S03" ;; 0005) echo "S04" ;;
-    *) echo "unknown" ;;
-  esac
 }
 name_of() { if [[ "$1" == dev ]]; then echo "your database"; else echo "your test database"; fi; }
 declare -A at=([dev]="?" [test]="?")
@@ -69,16 +67,18 @@ from revenueos_persistence.role_catalog import main
 sys.exit(main(["lock-rights"]))'
 }
 look() {
-  local db line revision others rc
-  running=- rights=-
+  local db line revision others lacks rc
+  running=- rights=- missing=-
   for db in dev test; do
     line="$(ask "$db" 2>/dev/null)" || return 1
-    read -r revision missing others <<<"$line"
+    read -r revision lacks others <<<"$line"
+    missing="$(tr , '\n' <<<"$missing,$lacks" | sed '/^-$/d' | sort -u | paste -sd,)"   # what one of the two databases lacks
     at[$db]="$revision"
     [[ "$others" == - ]] || running="$others"
     rc=0; ask_rights "$db" >/dev/null 2>&1 || rc=$?
     case $rc in 0) ;; 1) rights=missing ;; *) return 1 ;; esac
   done
+  missing="${missing:--}"
 }
 say_where() {
   echo "  Your database:       $(stage_of "${at[dev]}") (revision ${at[dev]})"
@@ -120,13 +120,13 @@ ask_operator() {
 }
 role_of() { if [[ "$1" == s03 ]]; then echo revenueos_monitor; else echo revenueos_agent; fi; }
 operator() { infra/local/run-with-env.sh --stack local --db "$1" --dsns "$2-operator" "infra/local/$2-operator.sh" "$3"; }
-copy_of() {  # by the superuser over the socket of the container, because row security hides rows from every other role
+copy_of() {
   local file="$COPIES/before-s04-$1-$(date -u +%Y%m%dT%H%M%SZ).dump"
   mkdir -p "$COPIES" && chmod 700 "$COPIES"
   (umask 077; infra/local/run-with-env.sh --stack local --db "$1" bash -c '
     db="$REVENUEOS_DB"; [[ "$1" == dev ]] || db="$REVENUEOS_TEST_DB"
-    exec infra/local/run-with-env.sh --stack local compose exec -T postgres \
-      bash -c "exec pg_dump --username \"\$POSTGRES_USER\" --format=custom --create \"\$1\"" _ "$db"' _ "$1" >"$file.part") \
+    . infra/local/local-databases.sh
+    dump_database "$db"' _ "$1" >"$file.part") \
     && [[ -s "$file.part" ]] && mv "$file.part" "$file" && echo "copy: $file"
 }
 add_passwords() {
@@ -204,7 +204,7 @@ if [[ $done_already == no ]]; then
   step "$ENV_FILE: add a random password for each new role that has none; what is there stays" add_passwords
   for stage in s03 s04; do
     [[ ",$missing," == *",$stage,"* ]] || continue
-    step "create the database role $(role_of "$stage") of ${stage^^}, for both databases" operator dev "$stage" before-migration
+    step "make the database role $(role_of "$stage") of ${stage^^}, or let it into both databases again" operator dev "$stage" before-migration
   done
   if [[ "$rights" != - ]]; then
     step "both databases: only the roles revenueos_app and revenueos_owner may take advisory locks (SR-153)" operator dev s04 lock-rights

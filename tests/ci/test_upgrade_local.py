@@ -41,9 +41,10 @@ case "$*" in
     missing=""
     grep -q monitor state/roles || missing=s03
     grep -q agent state/roles || missing+="${missing:+,}s04"
+    [[ ! -e "state/shut-$db" ]] || missing="$(cat "state/shut-$db")"
     echo "$(cat "state/$db") ${missing:--} $(cat state/running)" ;;
-  "--dsns s03-operator infra/local/s03-operator.sh before-migration") echo monitor >>state/roles ;;
-  "--dsns s04-operator infra/local/s04-operator.sh before-migration") echo agent >>state/roles ;;
+  "--dsns s03-operator infra/local/s03-operator.sh before-migration") echo monitor >>state/roles; sed -i "s/s03//; s/^,//" state/shut-* 2>/dev/null || true ;;
+  "--dsns s04-operator infra/local/s04-operator.sh before-migration") echo agent >>state/roles; rm -f state/shut-* ;;
   "--dsns s04-operator infra/local/s04-operator.sh lock-rights") rm -f state/no-rights-* ;;
   "--dsns s0"[34]"-operator infra/local/s0"[34]"-operator.sh after-migration") ;;
   "bash -c "*) echo "copy of $db at $(cat "state/$db")" ;;
@@ -99,7 +100,7 @@ class Place:
 def place(tmp_path: Path) -> Place:
     for folder in ("infra/local", "bin", "state"):
         (tmp_path / folder).mkdir(parents=True)
-    for name in ("upgrade-local.sh", "s03-operator.sh", "s04-operator.sh"):
+    for name in ("upgrade-local.sh", "local-databases.sh", "s03-operator.sh", "s04-operator.sh"):
         shutil.copy(LOCAL / name, tmp_path / "infra/local" / name)
     docker = '#!/bin/sh\necho "docker $*" >>state/calls\nexit 1\n'
     for path, text in {"infra/local/run-with-env.sh": RUN_WITH_ENV, "bin/make": MAKE, "bin/docker": docker}.items():
@@ -306,3 +307,20 @@ def test_status_names_the_missing_step_and_no_answer_stops(place: Place) -> None
     (place.state / "rights-no-answer").touch()
     unchanged(place, "did not answer", mode="status")
     unchanged(place, "did not answer", **{RIGHTS: "yes"})
+
+
+# ---- J-12: an old copy that was put back ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("db", ["dev", "test"])
+def test_a_login_that_one_database_does_not_know_gets_its_step_again(place: Place, db: str) -> None:
+    """``put-back.sh`` brings the old rights back: the login is there, but this one database does not let it in."""
+    place.set(**{"dev": "0005", "test": "0005", db: "0003"}, roles=ALL_ROLES)
+    (place.state / f"shut-{db}").write_text("s03,s04\n")
+    place.without_rights(db)
+    unchanged(place, "of S03 and S04 and SR-153 is approved")
+    done = place.run("run", **BOTH, **{RIGHTS: "yes"})
+    assert (done.returncode, done.stderr) == (0, ""), done.stderr
+    changes = [c.split("infra/local/")[-1] for c in place.changes()]
+    assert changes[:3] == ["s03-operator.sh before-migration", "s04-operator.sh before-migration", LOCK_RIGHTS]
+    assert changes[-1] == f"make --no-print-directory migrate STACK=local DB={db}" and len(changes) == 5

@@ -115,7 +115,7 @@ def _log(summary: str, listed: list[str] | None = None, count: int | None = None
 # the module test_demo_s04.py adds 29: 3477 in 66 modules; who may run a step on the local stack adds 11: 3488;
 # the module test_local_stack_guard.py adds 108 and the make-worker tests 2: 3598 in 67 modules;
 # the module test_upgrade_local.py adds 25: 3623 in 68 modules; the parts of the database suites, 0005 and two source
-# checks add 13: 3636 in 68 modules; the module test_scratch_identity.py adds 3: 3639 in 69 modules; SR-153 adds 105 with the module test_shared_rows.py: now 3744 in 70 modules. The SEC-79
+# checks add 13: 3636 in 68 modules; the module test_scratch_identity.py adds 3: 3639 in 69 modules; SR-153 adds 105 with the module test_shared_rows.py: 3744 in 70 modules; J-12 adds 2: now 3746. The SEC-79
 # compensating testcases carry their real node ids (14 = all 10 of test_input_limits.py + the 4 named
 # test_error_precedence.py cases); every other testcase gets a synthetic name in its real module.
 REAL_SHAPE: dict[str, int] = {
@@ -145,7 +145,7 @@ REAL_SHAPE: dict[str, int] = {
     "tests/ci/test_s03_source_checks.py": 600,
     "tests/ci/test_s04_source_checks.py": 165,
     "tests/ci/test_shared_rows.py": 79,
-    "tests/ci/test_upgrade_local.py": 36,
+    "tests/ci/test_upgrade_local.py": 38,
     "tests/contract/test_contracts_s01.py": 232,
     "tests/contract/test_contracts_s02.py": 37,
     "tests/contract/test_contracts_s03.py": 12,

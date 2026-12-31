@@ -176,11 +176,65 @@ Normally the answer is: you go forward. If something is wrong, press Ctrl-C in t
   ```bash
   infra/local/run-with-env.sh --stack local check-folder && infra/local/run-with-env.sh --stack local --db dev --dsns migration .venv/bin/revenueos-migrate downgrade 0004
   ```
-- The copy from before the upgrade can be put back. **Everything that was written after the copy is lost then,** so this is the owner's decision. Stop the API and the workers first. For the normal database, with the name of the file from `ls infra/local/.state/`:
+- The copy from before the upgrade can be put back. That is the owner's decision. The next part says how.
 
-```bash
-infra/local/run-with-env.sh --stack local check-folder && infra/local/run-with-env.sh --stack local compose exec -T postgres bash -c 'exec pg_restore --username "$POSTGRES_USER" --dbname postgres --clean --if-exists --create --exit-on-error' < infra/local/.state/before-s04-dev-….dump
-make upgrade-status
-```
+#### Put an old copy back
 
-The two new logins stay. With the code of S04 the next step is step 3 again. Whether the code of an older stage runs beside the login `revenueos_agent` has not been tried. The old workflows in Temporal do not go back with the database, so stop here and ask before you start `make worker`.
+> **Read this first. An old copy does not only take new things away. It also brings old things back, and no program tells you so.**
+>
+> | After it, this is back or gone | What to do |
+> |---|---|
+> | Goals and events that were made after the copy are not in your database any more | They are still in the database from before, which the command keeps. No program brings single ones over. Write down which ones you still need |
+> | A goal that you paused or cancelled after the copy is running again | Pause or cancel it again **before** `make worker` |
+> | A company that you suspended after the copy is active again | Suspend it again **before** `make worker` |
+> | Something that was deleted after the copy is there again | Delete it again. With invented data there is no harm. **With real people's data this would not be allowed** |
+> | Money already spent after the copy is no longer counted, so the limits of the day and the month allow it once more | Today only the mock is asked, so nothing real is spent. **With a real AI provider: do not start the workers. Ask first** |
+> | Rights in the database are those of the old day | `make upgrade-status`, then step 3 again. Do not start anything before it says `Nothing to do` |
+> | Temporal does **not** go back. It still knows steps that the database has forgotten | Do not start `make worker`. Ask first |
+>
+> **From S07 on this way is closed:** a message could be sent a second time, and somebody who no longer wants mail could get some. Then only the restore procedure of S10 counts.
+
+1. Press Ctrl-C in every terminal with `make api` or `make worker`.
+2. See which copies there are. `before-s04-…` is from before the upgrade, `dev` is your normal database, and `test` is the one of the tests:
+   ```bash
+   ls infra/local/.state/
+   ```
+   **Use only a copy that `make upgrade-local` or this command made on this computer.** The database runs what is in the file with all rights, before anything is compared, so a file from somewhere else could do harm.
+3. Put one back, with its exact name from that list:
+   ```bash
+   make put-back COPY=infra/local/.state/before-s04-dev-….dump
+   ```
+
+**You should see** `ok` under each line, and then `put-back: DONE.` It takes less than a minute with a small database.
+
+**The command does not delete your present database.** It saves it to a file, loads the old copy into a new database beside it, and compares the two. Only if the new one holds exactly what the copy holds, it swaps the names. The database from before stays, with `_old_` and the time in its name. If anything is wrong, it stops, and your database is as it was:
+
+| You see | What to do |
+|---|---|
+| `the copy cannot be read` | The file is cut off or broken. Take another copy |
+| `the role "…" does not exist in this database server` | This is a new computer. Do steps 1 to 4 of this page first, then repeat |
+| `a program is still connected` | Press Ctrl-C in every terminal with `make api` or `make worker`. Close every other program that looks into the database. Then repeat |
+| `too little space` | Make room on the disk, then repeat |
+| `is not the same as the copy`, `has no row rules in force`, or something else | **Stop and ask for help.** Your present database is as it was |
+
+**If you press Ctrl-C:** wait for the next line. It says `the present database is still in place` or `the copy is in place, the old one is kept as …`, and what to do then.
+
+**If you change your mind:** the last lines name the file with the state from before, `infra/local/.state/before-put-back-….dump`. The same command puts that one back.
+
+Then do step 3 of this page again. If it says that a word is missing, the old copy does not know that login or that right yet, and your word is needed once more. The old workflows in Temporal do not go back, so **ask before you start `make worker`.** Whether the code of an older stage runs beside the newer logins has not been tried.
+
+#### Copies: how long to keep them
+
+Before each upgrade, and before a copy is put back, the command saves a copy of your database in `infra/local/.state/`. **Such a file holds everything: all companies, all goal texts, also what you delete later.** It is readable only for you, and nothing deletes it by itself. The same holds for a database with `_old_` in its name.
+
+- Keep them until the new version has worked for you for a while, **at most 30 days.** (Proposal; a real period for real people's data is a lawyer's question.)
+- Never send a copy to anyone, and do not put it into a cloud folder.
+- **See what is there.** The first command shows the names of the files that are older than 30 days, the second one all databases. Both change nothing:
+  ```bash
+  find infra/local/.state -maxdepth 1 -name 'before-*.dump' -mtime +30
+  infra/local/run-with-env.sh --stack local compose exec -T postgres bash -c 'psql --username "$POSTGRES_USER" --list'
+  ```
+- **Only you delete them,** one by one, with the exact name from that list. After that it cannot be put back any more. No program and no agent does it for you. For a file: `rm infra/local/.state/before-s04-dev-….dump`. For a database, only one with `_old_` in its name; it asks once more, and you answer `y`:
+  ```bash
+  infra/local/run-with-env.sh --stack local compose exec postgres bash -c 'dropdb --username "$POSTGRES_USER" --interactive "$1"' _ revenueos_old_…
+  ```

@@ -164,7 +164,7 @@ define after_migration
 endef
 
 .PHONY: help bootstrap tools up down migrate check-events relay-once purge-keys seed inspector api test test-security gate-a07 gate-s01 gate-fi gate-fi-base gate-fi-s03 gate-fi-s04 gate-down demo demo-s02 demo-s03 demo-s04 \
-        worker temporal-check lint typecheck sbom scan scan-source scan-one-writer scan-pins scan-secrets scan-deps audit-superuser rotate-local-passwords upgrade-status upgrade-local \
+        worker temporal-check lint typecheck sbom scan scan-source scan-one-writer scan-pins scan-secrets scan-deps audit-superuser rotate-local-passwords upgrade-status upgrade-local put-back \
         test-rotation
 
 help: ## List targets
@@ -507,6 +507,13 @@ upgrade-local: ## Bring your own local databases to S04, from S02 or S03; needs 
 	$(need_venv)
 	test "$(STACK)" = local || { echo "make: this is for the local stack only (STACK=local)" >&2; exit 2; }
 	infra/local/upgrade-local.sh run
+
+put-back: ## Put a saved copy of one of your own local databases back, COPY=infra/local/.state/….dump; the present one stays (S04_LOCAL_UPGRADE.md, "Going back")
+	@$(need_envfile)
+	$(need_docker)
+	$(need_venv)
+	test -n "$(COPY)" || { echo "make: which copy? make put-back COPY=infra/local/.state/<file>. See them with: ls infra/local/.state" >&2; exit 2; }
+	infra/local/run-with-env.sh --stack $(STACK) infra/local/put-back.sh "$(COPY)"
 
 rotate-local-passwords: ## Rotate stale role passwords in infra/local/.env and the running LOCAL cluster (Q-83 (ADR 1); ALL=1: every one)
 	$(need_docker)

@@ -25,7 +25,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 DEFAULT_TARGETS = (
-    "apps/api/src", "apps/workers/src", "packages/contracts/src", "packages/orchestrator/src", "packages/persistence/src",
+    "apps/api/src", "apps/workers/src", "packages/agents/src", "packages/contracts/src", "packages/orchestrator/src",
+    "packages/persistence/src", "packages/policy/src", "packages/usage/src",
 )
 LOCK_NAMES = ("uv.lock", "requirements.txt", "requirements.lock", "pyproject.toml")
 IMPORT_MODULES = (

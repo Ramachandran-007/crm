@@ -1,0 +1,12 @@
+gate-s01: <work>/s04_gate/work/hosted_97fd4ef/gate-g1-g3.log
+  ['3639 passed, 1 warning, 3 excluded in 523.91s (0:08:43)'], {'passed': 3639}
+gate-fi-base: <work>/s04_gate/work/hosted_97fd4ef/gate-g4-failure-injection.log
+  ['197 passed in 723.18s (0:12:03)'], {'passed': 197}
+gate-fi-s03: <work>/s04_gate/work/hosted_97fd4ef/gate-fi-s03.log
+  ['1 failed, 100 passed in 1771.58s (0:29:31)'], {'passed': 100, 'failed': 1}
+gate-fi-s04: <work>/s04_gate/work/hosted_97fd4ef/gate-fi-s04.log
+  ['301 passed in 2076.46s (0:34:36)'], {'passed': 301}
+PROBLEM [gate-fi-s03] tests/failure_injection/test_s03_kill.py::test_w4b_a_goal_with_a_waiting_event_is_left_to_the_relay (rows S03-Monitor (D-53)): NOT IN THE RUN
+PROBLEM [gate-fi-s03] tests/failure_injection/test_s03_kill.py::test_w4b_the_server_loses_everything (rows S03-Monitor (D-53)): failed
+PROBLEM [gate-fi-s03] table: tests/failure_injection/test_s03_kill.py::test_w4b_a_goal_with_a_waiting_event_is_left_to_the_relay has 0 cases, the table says 1
+1552 testcase IDs and 249 table entries checked, 3 problem(s)

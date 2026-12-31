@@ -9,7 +9,7 @@ import pytest
 
 from revenueos_workers import commands
 
-COMMANDS = ["workflow_worker", "activity_worker", "monitor"]
+COMMANDS = ["workflow_worker", "activity_worker", "agent_worker", "monitor"]
 
 
 class _Missing:

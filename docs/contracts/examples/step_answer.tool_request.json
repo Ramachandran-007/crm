@@ -1,0 +1,7 @@
+{
+  "kind": "tool_request",
+  "tool": "read_synthetic_accounts",
+  "arguments": {
+    "limit": 5
+  }
+}

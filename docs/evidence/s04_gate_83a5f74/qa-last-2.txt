@@ -1,0 +1,17 @@
+460aafed28630544be2dd4d6874a5170ce388761353bd691952b346491f4969f  tests/failure_injection/test_s04_goal.py
+7e757e12907480a649a8ee489ca4b9602cbe004e5d5fdae85c23b58ea970a9d3  tests/failure_injection/test_s04_call.py
+8643e8175263cac6280dea48023d953d9eedee4e80bd712e6b96039cfad1e21a  tests/failure_injection/test_s04_processes.py
+goal rc=0 ======================== 25 passed in 451.67s (0:07:31) ======================== sha256 7ae965fca64344efb8761ec0e5b76e9a07ba5ab77e6bbf9719e59c03575fcbce
+RED   10b next: no periodic heartbeat, whole | 1 failed, 24 deselected in 83.86s (0:01:23) | loaded by ['-c', 'revenueos-activity-worke'] | ['        AssertionError: not within 60 s: the long call has its settlement']
+DONE
+nothing left in /var/tmp
+460aafed28630544be2dd4d6874a5170ce388761353bd691952b346491f4969f  tests/failure_injection/test_s04_goal.py
+7e757e12907480a649a8ee489ca4b9602cbe004e5d5fdae85c23b58ea970a9d3  tests/failure_injection/test_s04_call.py
+8643e8175263cac6280dea48023d953d9eedee4e80bd712e6b96039cfad1e21a  tests/failure_injection/test_s04_processes.py
+ M tests/ci/check_gate_report.py
+ M tests/ci/test_gate_report.py
+ M tests/failure_injection/test_s04_call.py
+ M tests/failure_injection/test_s04_goal.py
+ M tests/failure_injection/test_s04_processes.py
+END
+stack removed

@@ -9,7 +9,7 @@
 # What it changes, and why:
 #   * Own project (`-p revenueos-fi`; fi_stack.sh refuses revenueos-local / revenueos-gate), so `stop`,
 #     `start` and `down` can only ever touch this project's container.
-#   * Own host port (REVENUEOS_FI_PG_PORT; fi_stack.sh refuses the dev 55432 and gate 55433 ports).
+#   * Own host port (REVENUEOS_FI_PG_PORT; fi_stack.sh refuses the dev 55432 and gate 25433 ports).
 #   * PERSISTENT data in its OWN named volume (REVENUEOS_FI_VOLUME, e.g. revenueos-fi_pgdata), so a
 #     PostgreSQL stop/start (FI-010, the DB-outage row) keeps the data, unlike the tmpfs gate stack. The
 #     developer volume revenueos_local_pgdata is never mounted. fi_stack.sh removes ONLY this volume, by

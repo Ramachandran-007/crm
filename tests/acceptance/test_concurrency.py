@@ -68,9 +68,8 @@ def test_acc020_concurrent_identical_requests_create_exactly_one_goal(api_a: Api
     assert len(db.goal_requests_for_key(key)) == 1
     assert len(db.outbox_for_aggregate(goal_id)) == 1
     after = db.table_counts()
-    assert {k: after[k] - before[k] for k in after} == {
-        "goals": 1, "goal_requests": 1, "outbox_events": 1, "domain_events": 1, "consumer_inbox": 0, "audit_log": 0,
-        "goal_operations": 0}
+    assert {k: after[k] - before[k] for k in after if after[k] != before[k]} == {  # nothing in any other table of WRITE_TABLES
+        "goals": 1, "goal_requests": 1, "outbox_events": 1, "domain_events": 1}
 
 
 def test_acc021_concurrent_different_bodies_same_key_one_winner(api_a: Api, db: Db) -> None:
@@ -85,6 +84,5 @@ def test_acc021_concurrent_different_bodies_same_key_one_winner(api_a: Api, db: 
     assert sum(db.count_rows_containing("goals", m) for m in markers) == 1
     assert len(db.goal_requests_for_key(key)) == 1
     after = db.table_counts()
-    assert {k: after[k] - before[k] for k in after} == {
-        "goals": 1, "goal_requests": 1, "outbox_events": 1, "domain_events": 1, "consumer_inbox": 0, "audit_log": 0,
-        "goal_operations": 0}
+    assert {k: after[k] - before[k] for k in after if after[k] != before[k]} == {  # nothing in any other table of WRITE_TABLES
+        "goals": 1, "goal_requests": 1, "outbox_events": 1, "domain_events": 1}

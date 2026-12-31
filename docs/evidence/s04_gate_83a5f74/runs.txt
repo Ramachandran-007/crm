@@ -1,0 +1,44 @@
+15:50:39 trial-fi-s03 exit 2 (2458 s), files and free name after it: 0; 100 passed', expected exactly '100 passed'
+== gate-fi s03 [16:31:37Z] RESULT: FAIL (see build/gate-fi/s03/)
+FAILED tests/failure_injection/test_s03_kill.py::test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated
+QA on trial-fi-s03, 2026-12-30: "same symptom, not proven". The log says "lost calls by customer: []"; match() and consistent() passed; whether this goal's times were moved can't be seen.
+16:31:37 trial-persistence exit 0 (520 s), files and free name after it: 0; 705 passed in 504.72s (0:08:24)
+17:17:11 persistence-api-qa exit 0 (985 s), files and free name after it: 0; 2758 passed, 1477 skipped in 272.09s (0:04:32) ================
+17:33:36 gate-s01 exit 0 (906 s), files and free name after it: 0; 3639 passed, 3 EXCLUDED (exactly the 3 ids of tests/gate_exclusions.toml), 0 failed, 0 errors, 0 skipped; compensating c
+== gate-s01 [17:48:41Z] RESULT: PASS (gate stack left running for inspection; stop it with 'make gate-down')
+17:48:42 gate-a07 exit 0 (49 s), files and free name after it: 0; 14 passed in 23.50s ==============================
+== gate-a07 [17:49:30Z] RESULT: PASS (record the command and this output in docs/evidence/S01_GATE.md)
+17:15:19 gate-fi-s04 exit 2 (2678 s), files and free name after it: 0; 294 passed', expected exactly '294 passed'
+== gate-fi s04 [17:59:57Z] RESULT: FAIL (see build/gate-fi/s04/)
+ERROR    revenueos_agents.call_model:call_model.py:369 the result of a model call is not stored
+ERROR    revenueos_usage.ledger:ledger.py:450 another time zone holds the spending window
+FAILED tests/failure_injection/test_s04_processes.py::test_the_settings_of_the_mock_are_for_the_profile_test_only
+note: gate-fi-s04 is RED: 294 passed, 1 failed (test_the_settings_of_the_mock_are_for_the_profile_test_only). Cause shown: the copy lies below /tmp, where the product allows a record file.
+17:49:31 gate-fi-base exit 0 (1075 s), files and free name after it: 0; 197 passed, 0 failed, 0 errors, 0 skipped, 0 excluded; floor: 197 >= 197 passed, 9 modules each with its pinned count
+== gate-fi base [18:07:26Z] RESULT: PASS
+18:07:26 demo exit 0 (23 s), files and free name after it: 0; 
+DEMO RESULT: PASS (every check gave the expected result; step 5 is shown by 'make gate-fi', not by this demo)
+18:07:49 demo-s02 exit 0 (43 s), files and free name after it: 0; 
+DEMO RESULT: PASS (every check gave the expected result)
+18:08:33 demo-s03 exit 0 (129 s), files and free name after it: 0; 
+DEMO RESULT: PASS (every check gave the expected result)
+18:10:42 demo-s04 exit 0 (53 s), files and free name after it: 0; 
+DEMO RESULT: PASS (every check gave the expected result)
+18:11:35 test-rotation exit 0 (100 s), files and free name after it: 0; 
+18:13:15 lint exit 0 (0 s), files and free name after it: 0; 
+18:13:15 typecheck exit 0 (10 s), files and free name after it: 0; 
+18:13:25 scan-source exit 0 (5 s), files and free name after it: 0; 
+18:13:30 scan-one-writer exit 0 (0 s), files and free name after it: 0; 
+18:13:30 scan-pins exit 0 (0 s), files and free name after it: 0; 
+18:13:30 scan-secrets exit 0 (16 s), files and free name after it: 0; 
+18:13:46 scan-deps exit 0 (4 s), files and free name after it: 0; 
+18:13:50 == end of chain a
+17:59:57 gate-fi-s03 exit 0 (2647 s), files and free name after it: 0; 101 passed, 0 failed, 0 errors, 0 skipped, 0 excluded; floor: 101 >= 101 passed, 5 modules each with its pinned count
+== gate-fi s03 [18:44:04Z] RESULT: PASS
+18:44:04 tests-ci exit 0 (206 s), files and free name after it: 0; 1803 passed in 204.60s (0:03:24)
+18:47:30 == end of chain b
+18:07:28 main-gate-fi-s04 exit 0, tree after it: the commit, unchanged; 295 passed, 0 failed, 0 errors, 0 skipped, 0 excluded; floor: 295 >= 295 passed, 10 modules each with its pinned count
+== gate-fi s04 [18:50:19Z] RESULT: PASS
+18:44:06 money-persistence-api-usage exit 0 (985 s), files and free name after it: 0; 236 passed in 328.39s (0:05:28)
+19:00:31 money-orchestrator exit 0 (131 s), files and free name after it: 0; 170 passed, 1 warning in 121.70s (0:02:01)
+19:02:42 == end of money

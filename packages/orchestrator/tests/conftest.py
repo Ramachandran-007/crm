@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import shutil
 from collections.abc import Iterator
 
@@ -27,3 +28,10 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
 def _own_timers() -> Iterator[None]:
     yield
     set_timers(GoalTimers())
+
+
+@pytest.fixture(autouse=True)
+def _no_open_workflow(request: pytest.FixtureRequest) -> Iterator[None]:
+    yield
+    if "stack" in request.fixturenames:
+        asyncio.run(request.getfixturevalue("stack").end_workflows())

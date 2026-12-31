@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "revenueos-policy"
+version = "0.1.0"
+description = "Revenue OS policy: the reviewed release file, the decision about a tool, and the tool gateway."
+requires-python = ">=3.12"
+license = { text = "Proprietary" }
+# Exact pins only (A-11). Transitive pins live in uv.lock. Imports neither Temporal
+# nor revenueos-usage nor revenueos-agents (tests/ci/check_imports.py).
+dependencies = [
+    "revenueos-contracts==0.6.0",
+    "revenueos-persistence==0.1.0",
+    "SQLAlchemy==2.1.10",
+    "psycopg[binary]==3.3.10",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0"]
+
+[tool.uv.sources]
+revenueos-contracts = { workspace = true }
+revenueos-persistence = { workspace = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/revenueos_policy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+addopts = "-ra --strict-markers"

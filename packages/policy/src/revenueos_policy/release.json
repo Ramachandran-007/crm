@@ -1,0 +1,86 @@
+{
+  "release": "release@0.1.0",
+  "policy_version": "policy@0.1.0",
+  "policy_rights": [
+    "evidence.read",
+    "goal.read"
+  ],
+  "tools": {
+    "read_goal_summary": {
+      "description": "Gives the type, industry, region and success numbers of the goal of this run.",
+      "arguments": {
+        "additionalProperties": false,
+        "description": "None: the gateway finds the goal in the database.",
+        "properties": {},
+        "title": "ReadGoalSummaryArgumentsV1",
+        "type": "object"
+      },
+      "tier": "R0",
+      "right": "goal.read",
+      "data_sha256": null
+    },
+    "read_synthetic_accounts": {
+      "description": "Gives 1 to 20 invented companies from a fixed file.",
+      "arguments": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "maximum": 20,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit"
+        ],
+        "title": "ReadSyntheticAccountsArgumentsV1",
+        "type": "object"
+      },
+      "tier": "R0",
+      "right": "evidence.read",
+      "data_sha256": "d49b45b3c2b9da3b4f6ff8dfd654639adadedaf1fb6846a26866708942b6055d"
+    }
+  },
+  "agents": {
+    "revenue_director": {
+      "version": "revenue_director@0.1.0",
+      "prompt_revision": "revenue_director-prompt@0.1.0",
+      "prompt_sha256": "7bcecd09525c5f1870b12b505f6cc0c588c211615a7ddb95ba0ec7d1f0272b3c",
+      "model_id": "mock-model@0.1.0",
+      "tools": [],
+      "rights": [
+        "goal.read"
+      ],
+      "timeout_seconds": 150
+    },
+    "research": {
+      "version": "research@0.1.0",
+      "prompt_revision": "research-prompt@0.1.0",
+      "prompt_sha256": "7a01c8ef4deb6ea3b3de0ff3f067fd53c50bc58e4dfa6e8b04be43fddfe2f8c5",
+      "model_id": "mock-model@0.1.0",
+      "tools": [
+        "read_goal_summary",
+        "read_synthetic_accounts"
+      ],
+      "rights": [
+        "evidence.read",
+        "goal.read"
+      ],
+      "timeout_seconds": 150
+    },
+    "qualification": {
+      "version": "qualification@0.1.0",
+      "prompt_revision": "qualification-prompt@0.1.0",
+      "prompt_sha256": "c00c45095570ed08b8051950ef73e28ab2e9d976e86b906982368ef004c0d200",
+      "model_id": "mock-model@0.1.0",
+      "tools": [
+        "read_goal_summary"
+      ],
+      "rights": [
+        "goal.read"
+      ],
+      "timeout_seconds": 150
+    }
+  }
+}

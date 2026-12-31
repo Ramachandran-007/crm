@@ -11,6 +11,9 @@ Methods, by step of ``ERROR_CHECK_ORDER`` (docs/contracts/HTTP_ERRORS.md §2.2):
   request, never cached (H-SEC-4, Q-69 (ADR-Q10)).
 * ``lookup_request`` (step 7): **read-only** ``SELECT`` of ``(tenant_id, idempotency_key)``.
   An invalid body never reserves a key, because nothing is written here.
+* ``closed_spend_window`` (step 5, S04): is less than one model call left in the tenant's day or in the
+  month? Read-only. If that cannot be answered, for whatever reason, it is ``DependencyUnavailable``
+  (-> 503): no goal is accepted without the check.
 * ``create_goal`` (step 9): ONE transaction (D-09), no external side effect before COMMIT:
 
   1. re-read the tenant status (a suspension after step 4 is still honoured);
@@ -19,8 +22,10 @@ Methods, by step of ``ERROR_CHECK_ORDER`` (docs/contracts/HTTP_ERRORS.md §2.2):
      the winner commits or rolls back (``lock_timeout`` bounds the wait -> 503);
   3. if nothing was inserted: ``SELECT`` the winner's row and re-apply the step-7 comparison:
      same principal AND same fingerprint -> the winner's stored 202; otherwise one identical 409;
-  4. otherwise: ``INSERT INTO goals``; [test-only fault point ``after_goal_insert``: raises a
-     ``DependencyUnavailable`` inside the transaction -> rollback -> 503, SR-05];
+  4. otherwise: ``INSERT INTO goals``, with the known roles of the person (``requested_roles``; no runtime
+     role can change them later, S04_PLANNER_DESIGN.md §7.3); [test-only fault point
+     ``after_goal_insert``: raises a ``DependencyUnavailable`` inside the transaction -> rollback
+     -> 503, SR-05];
      ``write_event`` (the ``goal.created`` ``EventEnvelopeV1`` mapped through ``OUTBOX_COLUMN_MAP``:
      first the ``domain_events`` row, then the ``outbox_events`` row, D-30, D-51); COMMIT. The
      deferred FK ``goal_requests -> goals`` is checked at COMMIT.
@@ -30,8 +35,11 @@ Methods, by step of ``ERROR_CHECK_ORDER`` (docs/contracts/HTTP_ERRORS.md §2.2):
   1. re-read the tenant status;
   2. read the goal and the database's ``now()``, **then** read the key again. In that order, a
      concurrent request with the same key whose change is visible in the goal is also visible as a
-     key, so an identical request gets its stored answer and never ``version_conflict``;
-  3. ``decide_goal_command`` (pure, contracts);
+     key, so an identical request gets its stored answer and never ``version_conflict``. ``resume``
+     locks the goal row while it reads it (S04_PLANNER_DESIGN.md §11);
+  3. ``decide_goal_command`` (pure, contracts). For ``resume`` from ``paused_budget`` it also gets what
+     the goal may still spend, read in this transaction (D-63). No other command asks for that, so
+     cancel works whatever the counters say;
   4. ``INSERT INTO goal_requests`` with the 200 answer. A concurrent identical request blocks here;
   5. applied only: ``UPDATE goals … WHERE status = … AND row_version = …``. Zero rows means another
      command won: ``version_conflict``, never a retry. Then ``write_event``. Both statements live in
@@ -62,24 +70,28 @@ import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Final, Protocol, TypeVar
+from typing import Any, Final, Protocol, TypeVar, cast
 
 import sqlalchemy.exc as sa_exc
 from sqlalchemy import Connection, Engine, text
 
+import revenueos_usage as usage
 from revenueos_contracts import (
     AUDIT_LOG_COLUMN_MAP,
     OUTBOX_COLUMN_MAP,
+    SPEND_WINDOW_TZ,
     AuditRecordV1,
     CommandOutcome,
     CommandRefusalReason,
     EventEnvelopeV1,
     GoalAcceptedV1,
+    GoalCommand,
     GoalCommandDecision,
     GoalCommandResultV1,
     GoalCommandV1,
     GoalCreateV1,
     GoalReadV1,
+    GoalStatus,
     PausedBudgetAlert,
     decide_goal_command,
     parse_event_for_consumer,
@@ -87,10 +99,12 @@ from revenueos_contracts import (
 from revenueos_contracts.events import ActorType, GoalCreatedPayloadV1, envelope_row
 from revenueos_contracts.goals import GoalType
 from revenueos_persistence import new_id, tenant_transaction
+from revenueos_persistence.effect_guard import LockedGoal
 from revenueos_persistence.goal_writes import change_status, write_event
 
 from . import metrics
 from .audit import CommandAttempt, Refusal, audit_record, audit_row
+from .capabilities import known_roles
 from .tokens import Principal
 
 __all__ = [
@@ -122,7 +136,8 @@ __all__ = [
 # No policy engine exists in S01. A static marker recorded on the goal, never a granted policy.
 POLICY_VERSION: Final = "policy@0.0.0-s01"
 # The schema revisions this code runs on (S03_WORKFLOW_DESIGN.md §7, OD-6). A new migration adds its own here.
-SUPPORTED_SCHEMA_REVISIONS: Final = frozenset({"0004"})
+# 0004 has neither the spend counters nor ``requested_roles``: no goal can be accepted on it.
+SUPPORTED_SCHEMA_REVISIONS: Final = frozenset({"0005"})
 FAULT_POINT_AFTER_GOAL_INSERT: Final = "after_goal_insert"
 FAULT_POINT_AFTER_GOAL_UPDATE: Final = "after_goal_update"
 FAULT_POINT_AFTER_EVENT_INSERT: Final = "after_event_insert"
@@ -302,10 +317,10 @@ _SELECT_REQUEST_SQL = text(
 
 _INSERT_GOAL_SQL = text(
     """
-    INSERT INTO goals (id, tenant_id, status, goal_type, industry_pack, requested_by, original_intent,
-                       goal_spec, outbound_enabled, max_model_spend_minor, currency, deadline, policy_version)
-    VALUES (:id, :tenant_id, 'accepted', :goal_type, :industry_pack, :requested_by, :original_intent,
-            CAST(:goal_spec AS jsonb), false, :max_model_spend_minor, :currency, :deadline, :policy_version)
+    INSERT INTO goals (id, tenant_id, status, goal_type, industry_pack, requested_by, requested_roles,
+                       original_intent, goal_spec, outbound_enabled, max_model_spend_minor, currency, deadline, policy_version)
+    VALUES (:id, :tenant_id, 'accepted', :goal_type, :industry_pack, :requested_by, CAST(:requested_roles AS text[]),
+            :original_intent, CAST(:goal_spec AS jsonb), false, :max_model_spend_minor, :currency, :deadline, :policy_version)
     """
 )
 
@@ -318,14 +333,16 @@ _READ_GOAL_SQL = text(
 )
 
 
-# The goal and the transaction's now(): everything ``decide_goal_command`` needs.
-_COMMAND_GOAL_SQL = text(
-    """
-    SELECT status, row_version, interrupted_status, status_entered_at, now() AS db_now
+# The goal and the transaction's now(): everything ``decide_goal_command`` needs but the budget,
+# and the names that ``usage.remaining`` reads.
+_COMMAND_GOAL = """
+    SELECT tenant_id, id AS goal_id, status, row_version, interrupted_status, status_entered_at,
+           max_model_spend_minor, now() AS db_now
       FROM goals
      WHERE tenant_id = :tenant_id AND id = :goal_id
-    """
-)
+"""
+_COMMAND_GOAL_SQL = text(_COMMAND_GOAL)
+_RESUME_GOAL_SQL = text(_COMMAND_GOAL + "       FOR UPDATE")
 
 _DB_NOW_SQL = text("SELECT now()")
 _SCHEMA_REVISION_SQL = text("SELECT version_num FROM alembic_version")
@@ -378,7 +395,7 @@ def _stored(row: Any) -> StoredRequest:
     )
 
 
-def _decide(request: GoalCommandV1, goal: Any) -> GoalCommandDecision:
+def _decide(request: GoalCommandV1, goal: Any, budget_remaining_minor: int | None = None) -> GoalCommandDecision:
     """Steps 10 and 11 on a row of ``_COMMAND_GOAL_SQL``. Database time only, never this host's clock."""
     return decide_goal_command(
         request.command,
@@ -388,7 +405,16 @@ def _decide(request: GoalCommandV1, goal: Any) -> GoalCommandDecision:
         interrupted_status=goal.interrupted_status,
         status_entered_at=goal.status_entered_at,
         db_now=goal.db_now,
+        budget_remaining_minor=budget_remaining_minor,
     )
+
+
+def _spend_check(fn: Callable[[], _T]) -> _T:
+    """Fail closed: whatever goes wrong, the budget is then not known (503). It is never taken as available."""
+    try:
+        return fn()
+    except Exception as exc:
+        raise DependencyUnavailable(classify_db_error(exc) or "spend_check_failed") from exc
 
 
 def _refusal_of(decision: GoalCommandDecision) -> Refusal:
@@ -415,10 +441,12 @@ class GoalStore:
         *,
         fault_hook: FaultHook | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        spend_window_tz: str = SPEND_WINDOW_TZ,
     ) -> None:
         self._engine = engine
         self._fault_hook = fault_hook
         self._clock = clock
+        self._spend_window_tz = spend_window_tz
 
     # -- helpers ---------------------------------------------------------------------------
     @staticmethod
@@ -471,6 +499,15 @@ class GoalStore:
 
         status: str | None = self._db_call(_read)
         return status
+
+    def closed_spend_window(self, tenant_id: uuid.UUID) -> usage.WindowClosed | None:
+        """Step 5: ``None`` while a new goal could still pay for its first call."""
+
+        def _read() -> usage.WindowClosed | None:
+            with tenant_transaction(self._engine, tenant_id) as conn:
+                return usage.window_closed(conn, tenant_id, self._spend_window_tz)
+
+        return _spend_check(_read)
 
     def lookup_request(self, *, tenant_id: uuid.UUID, idempotency_key: str) -> StoredRequest | None:
         """Step 7: read-only lookup of ``(tenant_id, idempotency_key)``. Writes nothing."""
@@ -569,6 +606,7 @@ class GoalStore:
                     "goal_type": GoalType(goal.goal_type).value,
                     "industry_pack": goal.industry_pack,
                     "requested_by": principal.sub,
+                    "requested_roles": list(known_roles(principal.roles)),  # never NULL: that means "before S04"
                     "original_intent": goal.intent,
                     "goal_spec": json.dumps(
                         goal.model_dump(mode="json", exclude={"intent"}), separators=(",", ":"), ensure_ascii=False
@@ -642,7 +680,8 @@ class GoalStore:
 
         with tenant_transaction(self._engine, tenant_id) as conn:
             self._require_active(conn, tenant_id)
-            goal = conn.execute(_COMMAND_GOAL_SQL, goal_ref).one_or_none()
+            resume = request.command is GoalCommand.RESUME
+            goal = conn.execute(_RESUME_GOAL_SQL if resume else _COMMAND_GOAL_SQL, goal_ref).one_or_none()
             # After the goal, never before it: see the module docstring.
             existing = conn.execute(_SELECT_REQUEST_SQL, key_ref).one_or_none()
             if existing is not None:
@@ -650,7 +689,12 @@ class GoalStore:
             if goal is None:  # unknown or another tenant's: the same query, the same answer (A-01)
                 raise _RefusedInTransaction(Refusal(CommandRefusalReason.GOAL_NOT_FOUND))
 
-            decision = _decide(request, goal)
+            budget = None
+            if resume and goal.status == GoalStatus.PAUSED_BUDGET:
+                # The row is locked and has every field that ``remaining`` reads. It is no whole LockedGoal.
+                locked = cast(LockedGoal, goal)
+                budget = _spend_check(lambda: usage.remaining(conn, locked, self._spend_window_tz))
+            decision = _decide(request, goal, budget)
             if decision.to_status is None:
                 raise _RefusedInTransaction(_refusal_of(decision))
 

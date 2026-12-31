@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One writer of goal state and events (S03_WORKFLOW_DESIGN.md section 4.4, S03-SEC-19).
+"""One writer of goal state and events (S03_WORKFLOW_DESIGN.md section 4.4, S03-SEC-19), and of each S04 table.
 
 Only ``packages/persistence/src/revenueos_persistence/goal_writes.py`` may change a row of ``goals`` or add a row to
 ``domain_events`` or ``outbox_events``. Scanned: the SQL text, also as bytes, in ``*.py`` and ``*.sql`` under ``apps/``
@@ -8,7 +8,9 @@ and ``packages/``. Not scanned: ``seed.py``, the migrations, and each member's o
 scanned: it could be shipped.
 
 A finding is, outside that module:
-  * ``UPDATE goals``, ``DELETE FROM goals``, ``MERGE INTO goals``, ``TRUNCATE goals``;
+  * ``UPDATE goals``, ``DELETE FROM goals``, ``MERGE INTO goals``, ``TRUNCATE goals``, ``INSERT INTO goals … DO UPDATE``;
+  * the same on ``tenants``: the app role may update ``effect_lock`` only so that it can lock the row with ``FOR SHARE``. That
+    one also inside the module: only ``seed.py`` changes a tenant;
   * ``INSERT INTO``, ``MERGE INTO`` or ``COPY`` with ``domain_events`` or ``outbox_events``;
   * a write whose table name is filled in later (``f"INSERT INTO {table} …"``): it could be any table, so the statement
     has to name it;
@@ -17,9 +19,16 @@ A finding is, outside that module:
     ``.update()`` and ``.delete()`` without arguments;
   * ``sqlalchemy.orm``, which writes without any statement in the source, and ``from sqlalchemy import *``;
   * a call of a function or procedure that a migration creates; a migration has to write out the name of each;
-  * in ``packages/orchestrator``: any write except ``INSERT INTO goal_operations`` (review section 1.9).
+  * in ``packages/orchestrator``: any write except ``INSERT INTO goal_operations`` (S03 review section 1.9) and ``INSERT
+    INTO goal_plans`` (S04 design section 2), both without ``DO UPDATE``.
+Everywhere, in that module too, a finding is a write to an S04 table by a package, or with a verb, that ``OWNERS`` below does
+not name: plans are stored by ``packages/orchestrator``, runs, settlements and counters by ``packages/usage``, tool calls and
+decisions by ``packages/policy``, model calls by ``packages/agents`` and, for a settlement's claim, ``packages/usage``. ``ON
+CONFLICT … DO NOTHING`` counts as a verb of its own there: it is right for a counter's first row and a settlement's claim, and
+for ``goal_operations``. On the other S04 tables, ``goal_plans`` too, a second row must raise.
 The module itself must exist and hold all three statements, so that the check cannot look in the wrong place.
-Not detected: SQL whose verb is put together at run time (accepted in section 7 of the S03 security review).
+Not detected: SQL whose verb is put together at run time (accepted in section 7 of the S03 security review), so also an
+``ON CONFLICT`` that is added to its ``INSERT`` from another variable.
 
 ``--before-t3`` is for commits made before S03-T3 adds the module: it tolerates the findings in ``store.py`` and the
 missing module, and nothing else. It refuses to run once the module exists.
@@ -48,6 +57,7 @@ METHODS = {"insert", "update", "delete"}
 BUILDERS = METHODS | {"merge", "Insert", "Update", "Delete", "Merge"}
 
 HOLE = "\N{REPLACEMENT CHARACTER}"  # stands for a value that is filled in later
+HIDDEN = {HOLE, "{", "%"}  # what is read in the place of a table name that is filled in later
 TABLE = r"(?:ONLY\s+)?(?:\"?\w+\"?\s*\.\s*)?\"?(?P<table>\w+|[" + HOLE + r"{%])"
 # "FOR UPDATE", "ON UPDATE" and "DO UPDATE" are not statements; "BEFORE UPDATE ON" and "UPDATE SET" name no table.
 WRITE = re.compile(
@@ -56,8 +66,23 @@ WRITE = re.compile(
     re.I,
 )
 CREATED = re.compile(r"\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\s+" + TABLE, re.I)
-GOALS = {"UPDATE", "DELETE FROM", "MERGE INTO", "TRUNCATE"}
+# What an INSERT does with a row that exists already. It counts as a verb of its own, beside INSERT INTO.
+CONFLICT = re.compile(r"\bON\s+CONFLICT\b[^;]*?\bDO\s+(?P<what>UPDATE|NOTHING)\b", re.I)
+UPSERT, SKIPS = "ON CONFLICT DO UPDATE", "ON CONFLICT DO NOTHING"
+GOALS = {"UPDATE", "DELETE FROM", "MERGE INTO", "TRUNCATE", UPSERT}
 EVENTS = {"INSERT INTO", "MERGE INTO", "COPY"}
+# Each S04 table: who may write it, and how. INSERT INTO and UPDATE as migration 0005 grants them.
+OWNERS = {
+    "goal_plans": {"packages/orchestrator": {"INSERT INTO"}},
+    "agent_runs": {"packages/usage": {"INSERT INTO"}},
+    "usage_settlements": {"packages/usage": {"INSERT INTO"}},
+    "spend_days": {"packages/usage": {"INSERT INTO", "UPDATE", SKIPS}},
+    "spend_months": {"packages/usage": {"INSERT INTO", "UPDATE", SKIPS}},
+    "tool_calls": {"packages/policy": {"INSERT INTO"}},
+    "policy_decisions": {"packages/policy": {"INSERT INTO"}},
+    "model_calls": {"packages/agents": {"INSERT INTO", "UPDATE"}, "packages/usage": {"INSERT INTO", SKIPS}},
+}
+ORCHESTRATOR = {("INSERT INTO", "goal_operations"), (SKIPS, "goal_operations")}  # and goal_plans, see OWNERS
 REQUIRED = {("UPDATE", "goals"), ("INSERT INTO", "domain_events"), ("INSERT INTO", "outbox_events")}
 
 
@@ -96,11 +121,15 @@ def texts(tree: ast.AST) -> Iterator[tuple[int, str]]:
 def writes(line: int, sql: str) -> Iterator[tuple[int, str, str]]:
     """(line, verb, table) of every write statement in one text. SQL comments are blanked, line breaks kept."""
     sql = re.sub(r"--[^\n]*|/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m[0]), sql, flags=re.S)
-    for m in WRITE.finditer(sql):
+    found = list(WRITE.finditer(sql))
+    for i, m in enumerate(found):
         verb = " ".join(m["verb"].upper().split()).removesuffix(" TABLE")
         table = m["table"].lower()
         if not (verb == "UPDATE" and table in {"on", "set", "of", "or"}):
             yield line + sql.count("\n", 0, m.start()), verb, table
+            after = found[i + 1].start() if i + 1 < len(found) else len(sql)
+            if verb == "INSERT INTO" and (second := CONFLICT.search(sql, m.end(), after)):
+                yield line + sql.count("\n", 0, second.start()), f"ON CONFLICT DO {second['what'].upper()}", table
 
 
 def dotted(node: ast.AST) -> list[str]:
@@ -157,7 +186,7 @@ def created_functions(root: Path) -> tuple[set[str], list[str]]:
         raw = path.read_text(encoding="utf-8")
         for line, text in texts(ast.parse(raw, str(path))) if path.suffix == ".py" else [(1, raw)]:
             for m in CREATED.finditer(text):
-                if m["table"] in {HOLE, "{", "%"}:
+                if m["table"] in HIDDEN:
                     at = f"{path.relative_to(root).as_posix()}:{line + text.count(chr(10), 0, m.start())}"
                     findings.append(f"{at}: creates a function whose name is filled in later; name it")
                 else:
@@ -175,11 +204,18 @@ def scan(path: Path, shown: str, functions: set[str]) -> tuple[list[str], set[tu
     else:
         sql = [(1, raw)]
     found = [w for line, text in sql for w in writes(line, text)]
+    member = "/".join(shown.split("/")[:2])
+    for line, verb, table in found:
+        if table in OWNERS and verb not in OWNERS[table].get(member, set()):
+            who = " and ".join(f"{m} ({', '.join(sorted(v))})" for m, v in OWNERS[table].items())
+            findings.append(f"{shown}:{line}: {verb} {table} belongs only in {who}")
+        elif table == "tenants" and verb in GOALS:
+            findings.append(f"{shown}:{line}: {verb} tenants belongs only in {EXCEPT[0]}")
     if shown == WRITER:
         inside = {(verb, table) for _, verb, table in found}
         if ("INSERT INTO", HOLE) in inside and path.suffix == ".py":  # a helper here may take the table as a constant
             inside |= {("INSERT INTO", text) for _, text in texts(tree)}
-        return [], inside
+        return findings, inside
     if functions:
         call = re.compile(rf"\b({'|'.join(sorted(functions))})\"?\s*\(", re.I)
         for line, text in sql:
@@ -188,12 +224,12 @@ def scan(path: Path, shown: str, functions: set[str]) -> tuple[list[str], set[tu
                 for m in call.finditer(text)
             ]
     for line, verb, table in found:
-        if table in {HOLE, "{", "%"}:
+        if table in HIDDEN:
             findings.append(f"{shown}:{line}: {verb} with a table name that is filled in later; name the table")
         elif (table == "goals" and verb in GOALS) or (table in {"domain_events", "outbox_events"} and verb in EVENTS):
             findings.append(f"{shown}:{line}: {verb} {table} belongs only in {WRITER}")
-        elif shown.startswith("packages/orchestrator/") and (verb, table) != ("INSERT INTO", "goal_operations"):
-            findings.append(f"{shown}:{line}: {verb} {table}: the orchestrator writes only goal_operations itself")
+        elif member == "packages/orchestrator" and table not in OWNERS and (verb, table) not in ORCHESTRATOR:
+            findings.append(f"{shown}:{line}: {verb} {table}: the orchestrator writes only goal_operations and goal_plans itself")
     return findings, set()
 
 

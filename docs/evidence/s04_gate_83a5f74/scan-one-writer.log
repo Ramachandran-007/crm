@@ -1,0 +1,5 @@
+ok: <work>/ad24/final/cand5-light, gate stack revenueos-gate
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+.venv/bin/python -I tests/ci/check_one_writer.py 
+one-writer: 99 file(s) scanned, 0 finding(s)
+ok: <work>/ad24/final/cand5-light, gate stack revenueos-gate

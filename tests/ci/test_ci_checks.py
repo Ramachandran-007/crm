@@ -509,7 +509,7 @@ def test_sec83_scan_of_nothing_fails(tmp_path: Path) -> None:
 
 # ---------------------------------------------------------------------------
 # S01-SEC-86(d): DSN variable names outside tests/ are the role-named ones: three from S01, two
-# from S02 (owner ruling D-27, S02-ratified section 5)
+# from S02 (owner ruling D-27, S02-ratified section 5), one from S03 (D-53) and one from S04 (D-61)
 # ---------------------------------------------------------------------------
 ROLE_DSN_NAMES = {
     "REVENUEOS_APP_DATABASE_URL",
@@ -518,6 +518,7 @@ ROLE_DSN_NAMES = {
     "REVENUEOS_RELAY_DATABASE_URL",
     "REVENUEOS_PURGE_DATABASE_URL",
     "REVENUEOS_MONITOR_DATABASE_URL",  # S03-ratified section 2 (D-53)
+    "REVENUEOS_AGENT_DATABASE_URL",  # S04-ratified section 2.1 (D-61)
 }
 # A line that names another DSN variable only to say it is refused, retired or ignored is allowed.
 DSN_CONTEXT_OK = ("ignored", "retired", "refus", "not an alias", "no alias", "rejected")
@@ -542,7 +543,7 @@ def scan_dsn_names(root: Path, rels: list[str]) -> list[str]:
 @pytest.mark.S01_SEC_86
 def test_sec86d_only_role_named_dsn_variables_outside_tests() -> None:
     """S01-SEC-86(d): apps/, packages/, infra/, .github/ and the Makefile name no DSN variable other than
-    the five role-named ones, except on a line that documents it as ignored/retired/refused."""
+    the seven role-named ones, except on a line that documents it as ignored/retired/refused."""
     out = subprocess.run(
         ["git", "-C", str(REPO), "ls-files", "-z", "--cached", "--others", "--exclude-standard",
          "apps", "packages", "infra", ".github", "Makefile"],

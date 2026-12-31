@@ -1,0 +1,33 @@
+{
+  "kind": "plan",
+  "tasks": [
+    {
+      "no": 1,
+      "agent": "research",
+      "depends_on": [],
+      "tools": [
+        "read_goal_summary",
+        "read_synthetic_accounts"
+      ],
+      "max_calls": 2,
+      "evidence": [
+        "goal_summary",
+        "synthetic_account"
+      ]
+    },
+    {
+      "no": 2,
+      "agent": "qualification",
+      "depends_on": [
+        1
+      ],
+      "tools": [
+        "read_goal_summary"
+      ],
+      "max_calls": 2,
+      "evidence": [
+        "goal_summary"
+      ]
+    }
+  ]
+}

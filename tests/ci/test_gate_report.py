@@ -36,6 +36,14 @@ FI_MODULES = sorted(
     for d in ("tests/failure_injection", "tests/throwaway")
     for p in (cgr.REPO / d).rglob("test_*.py")
 )
+_real_pending_problems = cgr.pending_problems
+
+
+@pytest.fixture(autouse=True)
+def _one_mistake_is_one_failure(monkeypatch) -> None:
+    """A new module or a wrong name in the real tree fails the two tests that are about the tree, not every test of a made-up report."""
+    monkeypatch.setattr(cgr, "fi_modules_on_disk", lambda: sorted({m for part in cgr.FI_PARTS.values() for m in part}))
+    monkeypatch.setattr(cgr, "pending_problems", lambda repo: [] if repo == cgr.REPO else _real_pending_problems(repo))
 
 
 def _main(argv: list[str]) -> tuple[int, str]:
@@ -97,7 +105,17 @@ def _log(summary: str, listed: list[str] | None = None, count: int | None = None
 # 6 to test_gate_exclusions.py (1721) and SR-106 adds 34 there (1755);
 # S02-T14 adds 3 to test_s02_units.py (1758); SR-108 adds 27 to test_gate_exclusions.py and SR-114 the module
 # test_demo_s02.py with 9 (1794); SR-125 adds 3 there (1797 in 53 modules);
-# S03 adds 564, with six modules (see the derivation in check_gate_report.py): now 2361 in 59 modules. The SEC-79
+# S03 adds 564, with six modules (see the derivation in check_gate_report.py): 2361 in 59 modules;
+# SR-131 and the parts of the hosted job add 96, with two modules: 2457 in 61 modules;
+# the S04 skeleton adds 115, with one module: 2572 in 62 modules;
+# A10 with SR-141, D-67 and the first tests of S04 add 567, with two modules: 3139 in 64 modules;
+# the decision about a tool and three smaller additions add 158, with one module: 3297 in 65 modules;
+# the operator steps of the agent role, SR-144 and the pending files add 32, the one-writer check 35: 3364 in 65 modules;
+# the histories and patch names of S04 add 84: 3448 in 65 modules;
+# the module test_demo_s04.py adds 29: 3477 in 66 modules; who may run a step on the local stack adds 11: 3488;
+# the module test_local_stack_guard.py adds 108 and the make-worker tests 2: 3598 in 67 modules;
+# the module test_upgrade_local.py adds 25: 3623 in 68 modules; the parts of the database suites, 0005 and two source
+# checks add 13: 3636 in 68 modules; the module test_scratch_identity.py adds 3: now 3639 in 69 modules. The SEC-79
 # compensating testcases carry their real node ids (14 = all 10 of test_input_limits.py + the 4 named
 # test_error_precedence.py cases); every other testcase gets a synthetic name in its real module.
 REAL_SHAPE: dict[str, int] = {
@@ -110,23 +128,30 @@ REAL_SHAPE: dict[str, int] = {
     "tests/acceptance/test_number_rule.py": 41,
     "tests/acceptance/test_s02_error_precedence.py": 4,
     "tests/acceptance/test_validation.py": 42,
-    "tests/ci/test_check_migrations_reviewed.py": 55,
+    "tests/ci/test_check_migrations_reviewed.py": 58,
+    "tests/ci/test_check_ports.py": 154,
     "tests/ci/test_ci_checks.py": 43,
+    "tests/ci/test_ci_test_parts.py": 36,
     "tests/ci/test_fi_stack_refusals.py": 236,
     "tests/ci/test_demo_s02.py": 24,  # 9 until SR-125; 12 until the demo had its own Temporal (S03)
     "tests/ci/test_demo_s03.py": 24,
-    "tests/ci/test_gate_exclusions.py": 134,  # 48 until D-52; 54 until SR-106; 88 until SR-108; 115 until D-58
-    "tests/ci/test_gate_report.py": 90,  # 27 at b3a77b9; 52 after SR-30 (§12.3 R3); 65 after SR-35/36; 73 after SR-105; 79 with S03
+    "tests/ci/test_demo_s04.py": 29,
+    "tests/ci/test_gate_exclusions.py": 154,  # 48 until D-52; 54 until SR-106; 88 until SR-108; 115 until D-58
+    "tests/ci/test_gate_report.py": 94,  # 27 at b3a77b9; 52 after SR-30 (§12.3 R3); 65 after SR-35/36; 73 after SR-105; 79 with S03
+    "tests/ci/test_local_stack_guard.py": 108,
     "tests/ci/test_p18_ci_profile.py": 12,
     "tests/ci/test_records_guard.py": 53,
     "tests/ci/test_s03_replay.py": 3,
-    "tests/ci/test_s03_source_checks.py": 441,
+    "tests/ci/test_s03_source_checks.py": 585,
+    "tests/ci/test_s04_source_checks.py": 165,
+    "tests/ci/test_upgrade_local.py": 25,
     "tests/contract/test_contracts_s01.py": 232,
     "tests/contract/test_contracts_s02.py": 37,
     "tests/contract/test_contracts_s03.py": 12,
+    "tests/contract/test_contracts_s04.py": 23,
     "tests/security/test_authn.py": 15,
     "tests/security/test_authz.py": 7,
-    "tests/security/test_db_roles.py": 14,
+    "tests/security/test_db_roles.py": 16,
     "tests/security/test_errors.py": 12,
     "tests/security/test_fault_hook.py": 1,
     "tests/security/test_forced_429.py": 5,
@@ -158,7 +183,10 @@ REAL_SHAPE: dict[str, int] = {
     "tests/security/test_tokens_helper.py": 9,
     "tests/security/test_validation_rules.py": 50,
     "tests/security/unit/test_s02_units.py": 13,
-    "tests/security/unit/test_s03_histscan.py": 12,
+    "tests/security/unit/test_s03_histscan.py": 24,
+    "tests/security/unit/test_s04_answers.py": 399,
+    "tests/security/unit/test_s04_policy.py": 151,
+    "tests/security/unit/test_scratch_identity.py": 3,
     "tests/security/unit/test_token_clock.py": 16,
 }
 _EP, _IL = "tests/acceptance/test_error_precedence.py", "tests/security/test_input_limits.py"
@@ -285,7 +313,7 @@ def _without(cases, drop: set[str], pad_module: str | None = None):
 
 def test_real_shape_is_the_reviewed_run_and_the_floor_is_defined_once() -> None:
     assert sum(REAL_SHAPE.values()) == cgr.S01_MIN_PASSED  # C1 / SR-35: the floor IS the reviewed count
-    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 59
+    assert sorted(REAL_SHAPE) == sorted(cgr.S01_REQUIRED_MODULES) and len(REAL_SHAPE) == 69
     assert len(SEC79_ALL) == len(set(SEC79_ALL)) == 14 and len(SEC79_MODULE_REST) + 1 == REAL_SHAPE[_IL]
     refs = cgr.parse_node_refs(EXCL.entries[0].compensating_control)
     assert refs == [f"{_IL}::test_limit_counts_bytes_read", f"{_EP}::test_row1b_413_streaming",
@@ -515,13 +543,25 @@ def _fi_out(tmp_path: Path, cases, summary: str, part: str = "base") -> tuple[in
 
 # The REAL shape of the fi gate run (SR-105): PASSED testcases per module, from the JUnit of the reviewed run
 # (S02_SECURITY_REVIEW §21.1: `129 passed`) plus the 24 testcases of S02-T14 (153);
-# S03 adds 40 (193), and a second part with 93. Written out here as well, so a change of the pinned map alone fails.
+# S03 adds 40 (193), and a second part with 95; S04 adds 4 and 7 to these (197, 102), and a third part with 301. Written out here as well, so a change of the pinned map alone fails.
 FI_S03_SHAPE: dict[str, int] = {
     "tests/failure_injection/test_s03_activities.py": 12,
-    "tests/failure_injection/test_s03_kill.py": 27,
+    "tests/failure_injection/test_s03_kill.py": 36,
     "tests/failure_injection/test_s03_monitor.py": 8,
     "tests/failure_injection/test_s03_processes.py": 16,
     "tests/failure_injection/test_s03_relay.py": 30,
+}
+FI_S04_SHAPE: dict[str, int] = {
+    "tests/failure_injection/test_s04_budget.py": 18,
+    "tests/failure_injection/test_s04_call.py": 22,
+    "tests/failure_injection/test_s04_gateway.py": 28,
+    "tests/failure_injection/test_s04_goal.py": 28,
+    "tests/failure_injection/test_s04_kill.py": 19,
+    "tests/failure_injection/test_s04_money.py": 55,
+    "tests/failure_injection/test_s04_monitor.py": 6,
+    "tests/failure_injection/test_s04_plan_cost.py": 36,
+    "tests/failure_injection/test_s04_processes.py": 15,
+    "tests/failure_injection/test_s04_schema.py": 74,
 }
 FI_REAL_SHAPE: dict[str, int] = {
     "tests/failure_injection/test_atomic_rollback.py": 3,
@@ -531,22 +571,23 @@ FI_REAL_SHAPE: dict[str, int] = {
     "tests/failure_injection/test_s02_relay_crash.py": 17,
     "tests/failure_injection/test_s02_relay_delivery.py": 18,
     "tests/failure_injection/test_s02_scratch_cluster.py": 65,
-    "tests/failure_injection/test_s03_schema.py": 39,
+    "tests/failure_injection/test_s03_schema.py": 43,
     "tests/throwaway/test_srq3_indirect_superuser.py": 16,
 }
 _SC = "tests/failure_injection/test_s02_scratch_cluster.py"
 _PORTS = [f"{_SC}::test_scratch_script_refuses_reserved_ports[{p}]"  # 9 real node ids of one parametrized test
-          for p in ("55432", "55433", "8000", "8001", "58000", "80", "70000", "", "x")]
+          for p in ("55432", "25433", "8000", "8001", "28100", "80", "70000", "", "x")]
 FI_GOOD = [(i, "passed", "") for m, n in FI_REAL_SHAPE.items()
            for i in (_PORTS if m == _SC else []) + [f"{m}::test_shape_{k}" for k in range(n - len(_PORTS) * (m == _SC))]]
 F = len(FI_GOOD)
 
 
 def test_fi_real_shape_is_the_reviewed_run_and_every_module_is_pinned() -> None:
-    assert cgr.FI_PARTS == {"base": FI_REAL_SHAPE, "s03": FI_S03_SHAPE}
-    assert sum(FI_REAL_SHAPE.values()) == cgr.FI_MIN_PASSED["base"] == F == 193
-    assert sum(FI_S03_SHAPE.values()) == cgr.FI_MIN_PASSED["s03"] == 93
-    assert sorted([*FI_REAL_SHAPE, *FI_S03_SHAPE]) == FI_MODULES  # exactly the modules on disk, each in one part
+    assert cgr.FI_PARTS == {"base": FI_REAL_SHAPE, "s03": FI_S03_SHAPE, "s04": FI_S04_SHAPE}
+    assert sum(FI_REAL_SHAPE.values()) == cgr.FI_MIN_PASSED["base"] == F == 197
+    assert sum(FI_S03_SHAPE.values()) == cgr.FI_MIN_PASSED["s03"] == 102
+    assert sum(FI_S04_SHAPE.values()) == cgr.FI_MIN_PASSED["s04"] == 301
+    assert sorted([*FI_REAL_SHAPE, *FI_S03_SHAPE, *FI_S04_SHAPE]) == FI_MODULES  # exactly the modules on disk, each in one part
     assert {m.rsplit("/", 1)[0] for m in FI_REAL_SHAPE} == set(cgr.S01_IGNORED_DIRS)  # what gate-s01 leaves to gate-fi
 
 
@@ -583,7 +624,7 @@ def test_fi_added_testcase_without_raising_the_count_fails(tmp_path: Path) -> No
 def test_fi_whole_module_missing_fails_even_if_deleted(tmp_path: Path, monkeypatch, mod: str) -> None:
     """The file is gone from disk as well, so discovery does not ask for it; the pinned list still does."""
     repo = tmp_path / "repo"
-    for m in FI_REAL_SHAPE | FI_S03_SHAPE:
+    for m in FI_REAL_SHAPE | FI_S03_SHAPE | FI_S04_SHAPE:
         if m != mod:
             (repo / m).parent.mkdir(parents=True, exist_ok=True)
             (repo / m).write_text("")
@@ -627,16 +668,17 @@ def test_fi_bad_run_fails(tmp_path: Path, cases, summary: str, expect: str) -> N
     assert rc == 1 and any(expect in f for f in fails), fails
 
 
-# ---- the two parts of gate-fi: each is complete by itself, and nothing is in neither
+# ---- the parts of gate-fi: each is complete by itself, and nothing is in none
 FI_S03_GOOD = [(f"{m}::test_shape_{i}", "passed", "") for m, n in FI_S03_SHAPE.items() for i in range(n)]
+F_S03 = len(FI_S03_GOOD)
 
 
 def test_fi_a_run_counts_for_its_own_part_only(tmp_path: Path) -> None:
-    assert _fi_out(tmp_path, FI_S03_GOOD, "93 passed", "s03") == (0, [])
+    assert _fi_out(tmp_path, FI_S03_GOOD, f"{F_S03} passed", "s03") == (0, [])
     rc, fails = _fi_out(tmp_path, FI_GOOD, f"{F} passed", "s03")
     assert rc == 1 and sum("has 0 PASSED" in f for f in fails) == 5 and sum("is not in part s03" in f for f in fails) == 9
-    rc, fails = _fi_out(tmp_path, FI_S03_GOOD, "93 passed")
-    assert rc == 1 and sum("has 0 PASSED" in f for f in fails) == 9 and "93 passed < FI_MIN_PASSED 193" in fails[-1]
+    rc, fails = _fi_out(tmp_path, FI_S03_GOOD, f"{F_S03} passed")
+    assert rc == 1 and sum("has 0 PASSED" in f for f in fails) == 9 and f"{F_S03} passed < FI_MIN_PASSED {F}" in fails[-1]
 
 
 @pytest.mark.parametrize("part", ["base", "s03"])
@@ -659,7 +701,7 @@ def test_fi_each_part_has_one_hosted_job_and_one_target() -> None:
     """A part that no job runs would be missing without a word."""
     jobs = re.split(r"(?m)^  (?=[a-z0-9-]+:$)", (REPO / ".github/workflows/ci.yml").read_text().split("\njobs:\n")[1])[1:]
     runs = [(job.split(":")[0], run) for job in jobs for run in re.findall(r"(?m)^        run: (make gate-fi\S*)$", job)]
-    assert runs == [("gate-fi", "make gate-fi-base"), ("gate-fi-s03", "make gate-fi-s03")]
+    assert runs == [("gate-fi", "make gate-fi-base"), ("gate-fi-s03", "make gate-fi-s03"), ("gate-fi-s04", "make gate-fi-s04")]
     makefile = (REPO / "Makefile").read_text()
     assert set(re.findall(r"(?m)^\tinfra/local/gate-fi\.sh (\S+)$", makefile)) == {"all", *cgr.FI_PARTS}
 
@@ -670,33 +712,49 @@ def test_fi_modules_are_what_pytest_gets() -> None:
     assert 'fi-modules --part "$PART"' in script and 'fi --part "$PART"' in script
 
 
+def test_fi_a_part_without_a_module_is_never_clean(tmp_path: Path, monkeypatch) -> None:
+    """Also with a run that is green in every other way, and with no run at all."""
+    monkeypatch.setitem(cgr.FI_PARTS, "s04", {})
+    monkeypatch.setitem(cgr.FI_MIN_PASSED, "s04", 0)  # the count does not help either
+    rc, fails = _fi_out(tmp_path, [], "0 passed", "s04")
+    assert rc == 1 and fails == ["check-gate-report: FAIL: floor: part s04 of FI_PARTS names no module, so nothing was tested"]
+    rc, out = _main(["fi-modules", "--part", "s04"])
+    assert rc == 1 and "part s04 of FI_PARTS names no module" in out
+
+
+def test_fi_script_starts_nothing_for_a_part_without_a_module(tmp_path: Path) -> None:
+    run = _gate_fi(tmp_path, "s04", NO_MODULE="1")
+    assert run.returncode == 1 and run.stdout.endswith("RESULT: FAIL (no module to run)\n") and not (tmp_path / "calls").exists(), run.stdout + run.stderr
+
+
 def _gate_fi(folder: Path, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
     """The real script in a folder of its own, with stand-ins for the stack (it notes its calls), pytest and python."""
     stack = """#!/usr/bin/env bash
 echo "$REVENUEOS_FI_PROJECT ${REVENUEOS_FI_PG_PORT:-default} $1" >>calls
 [[ "$1 $REVENUEOS_FI_PROJECT" != "up ${BROKEN:-}" ]]
 """
-    for name, body in {"tests/fixtures/fi_stack.sh": stack, "tests/.venv/bin/pytest": "", "tests/.venv/bin/python": "#!/bin/sh\necho m\n"}.items():
+    for name, body in {"tests/fixtures/fi_stack.sh": stack, "tests/.venv/bin/pytest": "", "tests/.venv/bin/python": "#!/bin/sh\n[ -n \"$NO_MODULE\" ] || echo m\n"}.items():
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_text(body)
         (folder / name).chmod(0o755)
     (folder / "infra/local").mkdir(parents=True)
-    shutil.copy(REPO / "infra/local/gate-fi.sh", folder / "infra/local")
+    for name in ("gate-fi.sh", "test-ports.sh"):
+        shutil.copy(REPO / "infra/local" / name, folder / "infra/local")
     return subprocess.run([str(folder / "infra/local/gate-fi.sh"), *args], env={"PATH": os.environ["PATH"], **env},
                           capture_output=True, text=True, timeout=60)
 
 
-@pytest.mark.parametrize("broken", ["", "revenueos-fi", "revenueos-fi-s03"], ids=["both-pass", "base-fails", "s03-fails"])
-def test_fi_all_passes_only_if_both_parts_pass(tmp_path: Path, broken: str) -> None:
+@pytest.mark.parametrize("broken", ["", "revenueos-fi", "revenueos-fi-s03", "revenueos-fi-s04"], ids=["all-pass", "base-fails", "s03-fails", "s04-fails"])
+def test_fi_all_passes_only_if_every_part_passes(tmp_path: Path, broken: str) -> None:
     run = _gate_fi(tmp_path, BROKEN=broken)
     assert run.returncode == (1 if broken else 0) and run.stdout.endswith(
-        "RESULT: FAIL (see build/gate-fi/)\n" if broken else "RESULT: PASS (both parts)\n"), run.stdout + run.stderr
+        "RESULT: FAIL (see build/gate-fi/)\n" if broken else "RESULT: PASS (all parts)\n"), run.stdout + run.stderr
     ups = {line for line in (tmp_path / "calls").read_text().splitlines() if line.endswith(" up")}
-    assert ups == {"revenueos-fi default up", "revenueos-fi-s03 55442 up"}, "the parts must not share a stack"
-    assert {p.name for p in (tmp_path / "build/gate-fi").iterdir()} == {"base", "s03"}
+    assert ups == {"revenueos-fi default up", "revenueos-fi-s03 25442 up", "revenueos-fi-s04 25443 up"}, "the parts must not share a stack"
+    assert {p.name for p in (tmp_path / "build/gate-fi").iterdir()} == {"base", "s03", "s04"}
 
 
-@pytest.mark.parametrize("args,env", [(["all"], {"CI": "true"}), (["s02"], {})], ids=["both-in-ci", "unknown-part"])
+@pytest.mark.parametrize("args,env", [(["all"], {"CI": "true"}), (["s02"], {})], ids=["all-in-ci", "unknown-part"])
 def test_fi_script_refuses(tmp_path: Path, args: list[str], env: dict[str, str]) -> None:
     assert _gate_fi(tmp_path, *args, **env).returncode == 2 and not (tmp_path / "calls").exists()
 
@@ -719,6 +777,10 @@ def test_no_pending_test_is_left_when_the_stage_is_recorded(tmp_path: Path, pend
         (tmp_path / name).touch()
     got = cgr.pending_problems(tmp_path)
     assert len(got) == len(want) and all(w in g for w, g in zip(want, got, strict=True)), got
+
+
+def test_the_pending_files_of_this_repository_are_in_order() -> None:
+    assert _real_pending_problems(cgr.REPO) == []
 
 
 def test_a_pending_test_fails_both_gates(tmp_path: Path, monkeypatch) -> None:

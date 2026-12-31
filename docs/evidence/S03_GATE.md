@@ -1,6 +1,6 @@
 # S03 Gate — Evidence and Sign-off
 
-**Status: OPEN. Waiting for the owner's decision (§9). Nothing here is signed.**
+**Status: SIGNED. The owner approved the S03 gate on 2026-12-27 (§12).**
 
 | Field | Value |
 |---|---|
@@ -192,3 +192,28 @@ The signature is recorded here in the first commit after the merge, before any S
 | Logs | `docs/evidence/s03_gate_hosted_5e86174/`, checksums in `SHA256SUMS` |
 
 `5e86174` differs from the commit under test (`8e7b0fa`) only in documents: this record, its evidence, the review, two README files and `FROZEN.toml`. The commits that add this section change documents only, too. The checks run again on them. All 8 jobs must be green on the last commit, and the owner's approval must be given on it, before the merge.
+
+## 12. Owner's signature and the merge (appended 2026-12-27)
+
+Copied from GitHub by the orchestrator, as §9 describes. The table in §9 stays as the owner saw it when approving.
+
+| Field | Value |
+|---|---|
+| Decision | **S03 gate: APPROVED**, no text in the review, so no changes asked |
+| Signature | Approving review `6522009090` of pull request 3 |
+| Reviewer | `Ramachandran-007`, repository owner |
+| Commit approved | `fcff0337d2b38576e7aa8f0c7953fb8728a3986e` |
+| Time | 2026-12-27 15:02:39 UTC |
+| Hosted checks on that commit | All 8 jobs green |
+| Merge | `f8027e08796a8c26e95210935b1fd3d4a355a07e`, a merge commit, 15:03:04 UTC, by the orchestrator with the agent account. Parents: `219caca` (`main`) and `fcff033` (the approved commit) |
+
+By §9 this review approves the gate, accepts the open points of §7, and approves the monitor role of `S03-ratified.md` section 2 (D-27), which is in force from now on.
+
+**The two conditions before the merge were met:**
+
+- **SR-115:** the owner reported the e-mail setting as done. The test merge commit that GitHub made afterwards, and the merge commit itself, show a no-reply address. The older merge commit `219caca` stays as it is.
+- **SR-127:** the owner added both crash-test jobs to the required checks at 14:59 UTC. `protect-main` now requires 4 checks (read back with `gh api`).
+
+Noticed for S04: the hosted job "all suites" took 20 and 26 minutes in the two runs; its limit is 30 minutes.
+
+This file is listed in `FROZEN.toml` as a signed gate in the commit right after this one.

@@ -1,0 +1,26 @@
+ M tests/ci/check_gate_report.py
+ M tests/ci/test_gate_report.py
+ M tests/failure_injection/test_s03_kill.py
+ M tests/failure_injection/test_s04_kill.py
+461fd89eb1f40938c55d61074b0c51795eafc18c2647336928e77251635b32fd  tests/failure_injection/test_s03_kill.py
+be4b42cdc866326bb805505731d7e44bf6a5287bda6c4c44337810c4976b2ad9  tests/failure_injection/test_s04_kill.py
+rep_01 rc=0 137s ================= 3 passed, 52 deselected in 136.02s (0:02:16) ================= sha256 8fd41c8b5c26292727ac10526a5644ca819bd34e910ce1d1be99b7864d7f74bf
+  load average: 7.94, 9.34, 8.70
+rep_02 rc=0 142s ================= 3 passed, 52 deselected in 141.02s (0:02:21) ================= sha256 48d07a06d02beb947d786b65b9b03f3afb62c813cd4b951f6d0718fe6aa895ff
+  load average: 9.83, 9.55, 8.87
+rep_03 rc=0 140s ================= 3 passed, 52 deselected in 139.03s (0:02:19) ================= sha256 5ad22f0ea0f910560884551b740200ebab00f512b48e86cdf7b918daf9440d68
+  load average: 7.53, 8.82, 8.71
+rep_04 rc=0 134s ================= 3 passed, 52 deselected in 132.59s (0:02:12) ================= sha256 5699aadc4905bff5ec5b298bdc03311a915d207ac168d8198f7e4564ef7ca9fc
+  load average: 9.25, 9.19, 8.87
+rep_05 rc=0 163s ================= 3 passed, 52 deselected in 161.29s (0:02:41) ================= sha256 a7feb8db4f41c6e81b4a6fb4aa06887a2e3551c23ae5645b4c3c935e50646198
+  load average: 11.94, 10.41, 9.39
+rep_06 rc=0 133s ================= 3 passed, 52 deselected in 131.69s (0:02:11) ================= sha256 0dee47c2f15290400651ede85416b42caa4970fc9679e3ba3c3a044dc8351541
+  load average: 7.84, 8.68, 8.87
+rep_07 rc=0 135s ================= 3 passed, 52 deselected in 134.21s (0:02:14) ================= sha256 acd5515defbdc1f05286dbc7c8539d1e7be4c454feb8b944464b24e2b20622b9
+  load average: 8.21, 8.76, 8.89
+rep_08 rc=0 129s ================= 3 passed, 52 deselected in 127.81s (0:02:07) ================= sha256 608a9fed680b2c5b5f1051a2617c39c3f97c0371f8484a47aa884493e1234d6d
+  load average: 6.86, 7.93, 8.56
+rep_09 rc=0 129s ================= 3 passed, 52 deselected in 127.79s (0:02:07) ================= sha256 6c465f42265535b66a0c82112b3ca2dc67dab32a26733d8465954d9f93e970d2
+  load average: 6.48, 7.40, 8.27
+rep_10 rc=0 123s ================= 3 passed, 52 deselected in 121.26s (0:02:01) ================= sha256 edc324401cd1579f428af73cc0a96addbfb613418c36f08b3b89127c42d4f84d
+  load average: 3.21, 5.92, 7.63

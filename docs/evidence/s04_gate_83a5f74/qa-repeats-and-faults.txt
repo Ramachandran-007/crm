@@ -1,0 +1,69 @@
+d097d69db09cf7f1a032befaed92e4277647a93aa27bd7799edda3a40b056fd9  <work>/ad24/final/last.all.sha256
+ok: <work>/ad24/final/last-qa, gate stack revenueos-gate
+run 1 rc=0 ================= 1 passed, 34 deselected in 212.25s (0:03:32) ================= sha256 9fa334273745dbaa3ffe6d12498b7dd57248ca59edc90d87996819abfe8e2945
+goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 0 []
+run 2 rc=0 ================= 1 passed, 34 deselected in 220.04s (0:03:40) ================= sha256 7175fca29ba3b133d7d10b7521511e162b94b0c1542327f5cdcf0c8a4cf43bef
+goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 1 [['01a2c84e-577b-77bd-88a0-61f60c88d0f4', 'task:1:1', '1', 'goal_not_active']]
+run 3 rc=0 ================= 1 passed, 34 deselected in 205.71s (0:03:25) ================= sha256 432a61cabbd38154265e647ffce684abc882992b42757e207323fd415abacb4c
+goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 0 []
+run 4 rc=0 ================= 1 passed, 34 deselected in 200.12s (0:03:20) ================= sha256 2c8a2d8b403bd89f247bd629338921fb9b1920fdd98b53007ce4a98dc889ad13
+goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 0 []
+run 5 rc=0 ================= 1 passed, 34 deselected in 187.31s (0:03:07) ================= sha256 a67e1e83934b05fdef51fc30280497db0ab0c03c7f6e036d6dac2fe8aeb82ef6
+goals moved by 151 s for a lost call: 2 - paid, refused after a change, and asked again: 0 []
+run 6 rc=0 ================= 1 passed, 34 deselected in 181.24s (0:03:01) ================= sha256 14782eebd64a9cdd74fb9cba94e8cf073884b80b8c8ecff5dd1c84ee289f5083
+goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 0 []
+run 7 rc=0 ================= 1 passed, 34 deselected in 164.43s (0:02:44) ================= sha256 ab22e975d5562edcb033e973d6383fa2b8f355248e22e9c4013cb7686e28f90f
+goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 0 []
+run 8 rc=0 ================= 1 passed, 34 deselected in 199.65s (0:03:19) ================= sha256 9ddc457974c3f8d1c656bafc3b97cc9f504cdba783fc1a3ffa8756f7c4cf0e4f
+goals moved by 151 s for a lost call: 3 - paid, refused after a change, and asked again: 0 []
+run 9 rc=0 ================= 1 passed, 34 deselected in 196.23s (0:03:16) ================= sha256 31b77e59042aacefe5153a0abf29cd1e7717458ec47f75b9b284751f4766961d
+goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 0 []
+run 10 rc=0 ================= 1 passed, 34 deselected in 185.55s (0:03:05) ================= sha256 c358a710dad821f95edbc77cd51009a39d57cea953bedf954b33855636c6f484
+goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 0 []
+ok: <work>/ad24/final/last-qa, gate stack revenueos-gate
+GREEN late: control, held for 25 s | 1 passed, 34 deselected in 50.55s | loaded by ['-c'] | []
+Traceback (most recent call last):
+  File "<work>/qa_s04/mut_late.py", line 93, in <module>
+    print("DONE", flush=True)
+    ~~~~~^^^^^^^^^^^^^^^^^^^^
+BrokenPipeError: [Errno 32] Broken pipe
+   held process:
+   {"event":"look","got":"used","file":"<work>/ad24/final/last-qa/packages/orchestrator/src/revenueos_orchestrator/activities.py","at":"19:24:14"}
+LOOK keys [['planning:1', '2026-12-30 19:23:57.978593+00'], ['used:plan:1', '2026-12-30 19:24:10.201964+00'], ['plan_accepted:2', '2026-12-30 19:24:10.201964+00'], ['used:task:1:2:1', '2026-12-30 19:24:11.928941+00'], ['used:task:2:2:1', '2026-12-30 19:24:14.685494+00']]
+RED   late12: the held attempt tries the key | 1 failed, 34 deselected in 39.76s | loaded by ['-c', 'revenueos-activity-worke'] | ["    AssertionError: {'planning:1': 1, 'plan_accepted:2': 1, 'used:plan:1': 2, 'used:task:1:2:1': 1, ...}", "    assert {'planning:1'...:2:1': 1, ...} == {'planning:1'...:2:1': 1, ...}"]
+Traceback (most recent call last):
+  File "<work>/qa_s04/mut_late.py", line 93, in <module>
+    print("DONE", flush=True)
+    ~~~~~^^^^^^^^^^^^^^^^^^^^
+BrokenPipeError: [Errno 32] Broken pipe
+   held process:
+   {"event":"look","got":"tool_due","file":"<work>/qa_s04/mutp_iqn66710/revenueos_orchestrator/activities.py","at":"19:25:03"}
+   {"event":"look","got":"nothing_due","file":"<work>/qa_s04/mutp_iqn66710/revenueos_orchestrator/activities.py","at":"19:25:03"}
+   {"event":"look","got":"used","file":"<work>/qa_s04/mutp_iqn66710/revenueos_orchestrator/activities.py","at":"19:25:04"}
+   {"event":"look","got":"tool_due","file":"<work>/qa_s04/mutp_iqn66710/revenueos_orchestrator/activities.py","at":"19:25:05"}
+RED   late12: the held attempt tries the key | 1 failed, 34 deselected in 39.13s | loaded by ['-c', 'revenueos-activity-worke'] | ["    AssertionError: {'planning:1': 1, 'plan_accepted:2': 1, 'used:plan:1': 2, 'used:task:1:2:1': 1, ...}", "    assert {'planning:1'...:2:1': 1, ...} == {'planning:1'...:2:1': 1, ...}"]
+Traceback (most recent call last):
+  File "<work>/qa_s04/mut_late.py", line 93, in <module>
+    print("DONE", flush=True)
+    ~~~~~^^^^^^^^^^^^^^^^^^^^
+BrokenPipeError: [Errno 32] Broken pipe
+   held process:
+   {"event":"look","got":"tool_due","file":"<work>/qa_s04/mutp_kgz4u8ti/revenueos_orchestrator/activities.py","at":"19:25:43"}
+   {"event":"look","got":"nothing_due","file":"<work>/qa_s04/mutp_kgz4u8ti/revenueos_orchestrator/activities.py","at":"19:25:44"}
+RED   late12: the held attempt tries the key | 1 failed, 34 deselected in 39.09s | loaded by ['-c', 'revenueos-activity-worke'] | ["    AssertionError: {'planning:1': 1, 'plan_accepted:2': 1, 'used:plan:1': 2, 'used:task:1:2:1': 1, ...}", "    assert {'planning:1'...:2:1': 1, ...} == {'planning:1'...:2:1': 1, ...}"]
+Traceback (most recent call last):
+  File "<work>/qa_s04/mut_late.py", line 93, in <module>
+    print("DONE", flush=True)
+    ~~~~~^^^^^^^^^^^^^^^^^^^^
+BrokenPipeError: [Errno 32] Broken pipe
+   held process:
+   {"event":"look","got":"used","file":"<work>/qa_s04/mutp_e59e_knh/revenueos_orchestrator/activities.py","at":"19:26:24"}
+   {"event":"look","got":"nothing_due","file":"<work>/qa_s04/mutp_e59e_knh/revenueos_orchestrator/activities.py","at":"19:26:25"}
+   {"event":"look","got":"tool_due","file":"<work>/qa_s04/mutp_e59e_knh/revenueos_orchestrator/activities.py","at":"19:26:27"}
+   {"event":"look","got":"used","file":"<work>/qa_s04/mutp_e59e_knh/revenueos_orchestrator/activities.py","at":"19:26:28"}
+RED   10b: no heartbeat timeout in the workflow | 1 failed, 23 deselected in 82.05s (0:01:22) | loaded by ['revenueos-workflow-worke'] | ['        AssertionError: not within 60 s: Temporal gives the call up']
+GREEN 10b: the agent sends no heartbeat while the model works | 2 passed, 22 deselected in 93.20s (0:01:33) | loaded by ['-c', 'revenueos-activity-worke', 'revenueos-agent-worker'] | []
+DONE
+ok: <work>/ad24/final/last-qa, gate stack revenueos-gate
+END
+stack removed

@@ -1,0 +1,888 @@
+﻿2026-12-30T23:14:15.6359550Z Current runner version: '2.338.2'
+2026-12-30T23:14:15.6381986Z ##[group]Runner Image Provisioner
+2026-12-30T23:14:15.6382806Z Hosted Compute Agent
+2026-12-30T23:14:15.6383293Z Version: 20261111.635
+2026-12-30T23:14:15.6383929Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-30T23:14:15.6384552Z Build Date: 2026-11-11T01:49:01Z
+2026-12-30T23:14:15.6385151Z Worker ID: {35ed015b-40e7-4a3f-b049-1d7a0123799e}
+2026-12-30T23:14:15.6385888Z Region: centralus
+2026-12-30T23:14:15.6386376Z Cloud: Azure
+2026-12-30T23:14:15.6386917Z ##[endgroup]
+2026-12-30T23:14:15.6388084Z ##[group]Operating System
+2026-12-30T23:14:15.6388688Z Ubuntu
+2026-12-30T23:14:15.6389153Z 24.04.5
+2026-12-30T23:14:15.6389599Z LTS
+2026-12-30T23:14:15.6391144Z ##[endgroup]
+2026-12-30T23:14:15.6391817Z ##[group]Runner Image
+2026-12-30T23:14:15.6392675Z Image: ubuntu-24.04
+2026-12-30T23:14:15.6393477Z Version: 20261129.29.1
+2026-12-30T23:14:15.6395086Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-30T23:14:15.6397422Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-30T23:14:15.6398674Z ##[endgroup]
+2026-12-30T23:14:15.6400188Z ##[group]GITHUB_TOKEN Permissions
+2026-12-30T23:14:15.6402871Z Contents: read
+2026-12-30T23:14:15.6403692Z Metadata: read
+2026-12-30T23:14:15.6404371Z ##[endgroup]
+2026-12-30T23:14:15.6407302Z Secret source: Actions
+2026-12-30T23:14:15.6408434Z Cache mode: write
+2026-12-30T23:14:15.6409376Z Prepare workflow directory
+2026-12-30T23:14:15.6787545Z Prepare all required actions
+2026-12-30T23:14:15.6835048Z Getting action download info
+2026-12-30T23:14:16.0370282Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-30T23:14:16.1685870Z Download action repository 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951' (SHA:36300bab3f61b84e19f32b6bd26b7897f3c7e951)
+2026-12-30T23:14:16.6657777Z Download action repository 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+2026-12-30T23:14:16.8552359Z Complete job name: S03 gate (kill tests W1-W12, outage and monitor rows on the throwaway stack)
+2026-12-30T23:14:16.9288655Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-12-30T23:14:16.9289559Z with:
+2026-12-30T23:14:16.9289965Z   persist-credentials: false
+2026-12-30T23:14:16.9290432Z   repository: Ramachandran-007/crm
+2026-12-30T23:14:16.9293726Z   token: ***
+2026-12-30T23:14:16.9294107Z   ssh-strict: true
+2026-12-30T23:14:16.9294496Z   ssh-user: git
+2026-12-30T23:14:16.9294861Z   clean: true
+2026-12-30T23:14:16.9295384Z   sparse-checkout-cone-mode: true
+2026-12-30T23:14:16.9295841Z   fetch-depth: 1
+2026-12-30T23:14:16.9296229Z   fetch-tags: false
+2026-12-30T23:14:16.9296614Z   show-progress: true
+2026-12-30T23:14:16.9297017Z   lfs: false
+2026-12-30T23:14:16.9297388Z   submodules: false
+2026-12-30T23:14:16.9297790Z   set-safe-directory: true
+2026-12-30T23:14:16.9298275Z   allow-unsafe-pr-checkout: false
+2026-12-30T23:14:16.9298947Z env:
+2026-12-30T23:14:16.9299310Z   UV_VERSION: 0.11.32
+2026-12-30T23:14:16.9299730Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T23:14:16.9300201Z   PY_COLORS: 0
+2026-12-30T23:14:16.9300576Z   REVENUEOS_ENV: test
+2026-12-30T23:14:16.9300964Z ##[endgroup]
+2026-12-30T23:14:17.1541758Z Syncing repository: Ramachandran-007/crm
+2026-12-30T23:14:17.1544397Z ##[group]Getting Git version info
+2026-12-30T23:14:17.1545209Z Working directory is '/home/runner/work/crm/crm'
+2026-12-30T23:14:17.1546307Z [command]/usr/bin/git version
+2026-12-30T23:14:17.1598572Z git version 2.56.1
+2026-12-30T23:14:17.1627826Z ##[endgroup]
+2026-12-30T23:14:17.1634067Z Temporarily overriding HOME='/home/runner/work/_temp/0d16e224-3e57-420e-9017-db6322103045' before making global git config changes
+2026-12-30T23:14:17.1635125Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-30T23:14:17.1636724Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/crm/crm
+2026-12-30T23:14:17.1684562Z Deleting the contents of '/home/runner/work/crm/crm'
+2026-12-30T23:14:17.1687783Z ##[group]Determining repository object format
+2026-12-30T23:14:17.1689394Z ##[endgroup]
+2026-12-30T23:14:17.1690168Z ##[group]Initializing the repository
+2026-12-30T23:14:17.1694230Z [command]/usr/bin/git init /home/runner/work/crm/crm
+2026-12-30T23:14:17.1822521Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-30T23:14:17.1824572Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-30T23:14:17.1826396Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-30T23:14:17.1827814Z hint: call:
+2026-12-30T23:14:17.1828731Z hint:
+2026-12-30T23:14:17.1829545Z hint: 	git config --global init.defaultBranch <name>
+2026-12-30T23:14:17.1830534Z hint:
+2026-12-30T23:14:17.1831463Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-30T23:14:17.1832847Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-30T23:14:17.1833953Z hint:
+2026-12-30T23:14:17.1834663Z hint: 	git branch -m <name>
+2026-12-30T23:14:17.1835623Z hint:
+2026-12-30T23:14:17.1836889Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-30T23:14:17.1838720Z Initialized empty Git repository in /home/runner/work/crm/crm/.git/
+2026-12-30T23:14:17.1841482Z [command]/usr/bin/git remote add origin https://github.com/Ramachandran-007/crm
+2026-12-30T23:14:17.1908524Z ##[endgroup]
+2026-12-30T23:14:17.1909457Z ##[group]Disabling automatic garbage collection
+2026-12-30T23:14:17.1912604Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-30T23:14:17.1947748Z ##[endgroup]
+2026-12-30T23:14:17.1955713Z ##[group]Setting up auth
+2026-12-30T23:14:17.1963414Z Removing SSH command configuration
+2026-12-30T23:14:17.1964635Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T23:14:17.1995008Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T23:14:17.2347749Z Removing HTTP extra header
+2026-12-30T23:14:17.2353654Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T23:14:17.2400975Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T23:14:17.2623732Z Removing includeIf entries pointing to credentials config files
+2026-12-30T23:14:17.2628772Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T23:14:17.2678282Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T23:14:17.2899380Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-08de4651-66ef-4b25-a81b-4914d969f971.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-30T23:14:17.2947521Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/crm/crm/.git.path /home/runner/work/_temp/git-credentials-08de4651-66ef-4b25-a81b-4914d969f971.config
+2026-12-30T23:14:17.2990227Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-08de4651-66ef-4b25-a81b-4914d969f971.config
+2026-12-30T23:14:17.3032389Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-08de4651-66ef-4b25-a81b-4914d969f971.config
+2026-12-30T23:14:17.3072802Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-08de4651-66ef-4b25-a81b-4914d969f971.config
+2026-12-30T23:14:17.3110885Z ##[endgroup]
+2026-12-30T23:14:17.3111512Z ##[group]Fetching the repository
+2026-12-30T23:14:17.3117768Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +83a5f74b9a21b7bfa48b39298f51a312f422e5ec:refs/remotes/origin/claude/loving-feynman-dqvv4d
+2026-12-30T23:14:18.0284464Z From https://github.com/Ramachandran-007/crm
+2026-12-30T23:14:18.0286415Z  * [new ref]         83a5f74b9a21b7bfa48b39298f51a312f422e5ec -> origin/claude/loving-feynman-dqvv4d
+2026-12-30T23:14:18.0292249Z [command]/usr/bin/git branch --list --remote origin/claude/loving-feynman-dqvv4d
+2026-12-30T23:14:18.0332773Z   origin/claude/loving-feynman-dqvv4d
+2026-12-30T23:14:18.0340455Z [command]/usr/bin/git rev-parse refs/remotes/origin/claude/loving-feynman-dqvv4d
+2026-12-30T23:14:18.0371339Z 83a5f74b9a21b7bfa48b39298f51a312f422e5ec
+2026-12-30T23:14:18.0375703Z ##[endgroup]
+2026-12-30T23:14:18.0376869Z ##[group]Determining the checkout info
+2026-12-30T23:14:18.0378248Z ##[endgroup]
+2026-12-30T23:14:18.0380017Z [command]/usr/bin/git sparse-checkout disable
+2026-12-30T23:14:18.0437955Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-30T23:14:18.0477206Z ##[group]Checking out the ref
+2026-12-30T23:14:18.0480983Z [command]/usr/bin/git checkout --progress --force -B claude/loving-feynman-dqvv4d refs/remotes/origin/claude/loving-feynman-dqvv4d
+2026-12-30T23:14:18.1219910Z Switched to a new branch 'claude/loving-feynman-dqvv4d'
+2026-12-30T23:14:18.1224199Z branch 'claude/loving-feynman-dqvv4d' set up to track 'origin/claude/loving-feynman-dqvv4d'.
+2026-12-30T23:14:18.1237389Z ##[endgroup]
+2026-12-30T23:14:18.1288550Z [command]/usr/bin/git log -1 --format=%H
+2026-12-30T23:14:18.1322983Z 83a5f74b9a21b7bfa48b39298f51a312f422e5ec
+2026-12-30T23:14:18.1333636Z ##[group]Removing auth
+2026-12-30T23:14:18.1334788Z Removing SSH command configuration
+2026-12-30T23:14:18.1338439Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T23:14:18.1381535Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T23:14:18.1613563Z Removing HTTP extra header
+2026-12-30T23:14:18.1616059Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T23:14:18.1652145Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T23:14:18.1857440Z Removing includeIf entries pointing to credentials config files
+2026-12-30T23:14:18.1861098Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T23:14:18.1903638Z includeif.gitdir:/home/runner/work/crm/crm/.git.path
+2026-12-30T23:14:18.1905856Z includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path
+2026-12-30T23:14:18.1907622Z includeif.gitdir:/github/workspace/.git.path
+2026-12-30T23:14:18.1909395Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-30T23:14:18.1912951Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/crm/crm/.git.path
+2026-12-30T23:14:18.1943714Z /home/runner/work/_temp/git-credentials-08de4651-66ef-4b25-a81b-4914d969f971.config
+2026-12-30T23:14:18.1958898Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/crm/crm/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-08de4651\-66ef\-4b25\-a81b\-4914d969f971\.config
+2026-12-30T23:14:18.1999006Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path
+2026-12-30T23:14:18.2032438Z /home/runner/work/_temp/git-credentials-08de4651-66ef-4b25-a81b-4914d969f971.config
+2026-12-30T23:14:18.2041241Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-08de4651\-66ef\-4b25\-a81b\-4914d969f971\.config
+2026-12-30T23:14:18.2077987Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-30T23:14:18.2108642Z /github/runner_temp/git-credentials-08de4651-66ef-4b25-a81b-4914d969f971.config
+2026-12-30T23:14:18.2116468Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-08de4651\-66ef\-4b25\-a81b\-4914d969f971\.config
+2026-12-30T23:14:18.2155794Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-30T23:14:18.2184877Z /github/runner_temp/git-credentials-08de4651-66ef-4b25-a81b-4914d969f971.config
+2026-12-30T23:14:18.2192129Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-08de4651\-66ef\-4b25\-a81b\-4914d969f971\.config
+2026-12-30T23:14:18.2229937Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T23:14:18.2431315Z Removing credentials config '/home/runner/work/_temp/git-credentials-08de4651-66ef-4b25-a81b-4914d969f971.config'
+2026-12-30T23:14:18.2442657Z ##[endgroup]
+2026-12-30T23:14:18.2859473Z ##[group]Run astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+2026-12-30T23:14:18.2860665Z with:
+2026-12-30T23:14:18.2861303Z   version: 0.11.32
+2026-12-30T23:14:18.2862024Z   enable-cache: false
+2026-12-30T23:14:18.2862801Z   activate-environment: false
+2026-12-30T23:14:18.2863639Z   no-project: false
+2026-12-30T23:14:18.2864444Z   working-directory: /home/runner/work/crm/crm
+2026-12-30T23:14:18.2865547Z   require-checksums: false
+2026-12-30T23:14:18.2872054Z   github-token: ***
+2026-12-30T23:14:18.2873775Z   cache-dependency-glob: **/*requirements*.txt
+**/*requirements*.in
+**/*constraints*.txt
+**/*constraints*.in
+**/pyproject.toml
+**/uv.lock
+**/*.py.lock
+
+2026-12-30T23:14:18.2875784Z   restore-cache: true
+2026-12-30T23:14:18.2876523Z   save-cache: auto
+2026-12-30T23:14:18.2877252Z   prune-cache: false
+2026-12-30T23:14:18.2877997Z   cache-python: false
+2026-12-30T23:14:18.2878777Z   ignore-nothing-to-cache: false
+2026-12-30T23:14:18.2879686Z   ignore-empty-workdir: false
+2026-12-30T23:14:18.2880558Z   download-from-astral-mirror: true
+2026-12-30T23:14:18.2881468Z   add-problem-matchers: true
+2026-12-30T23:14:18.2882263Z   quiet: false
+2026-12-30T23:14:18.2882977Z   resolution-strategy: highest
+2026-12-30T23:14:18.2883773Z env:
+2026-12-30T23:14:18.2884413Z   UV_VERSION: 0.11.32
+2026-12-30T23:14:18.2885174Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T23:14:18.2886079Z   PY_COLORS: 0
+2026-12-30T23:14:18.2886769Z   REVENUEOS_ENV: test
+2026-12-30T23:14:18.2887494Z ##[endgroup]
+2026-12-30T23:14:18.4318898Z Fetching manifest data from https://releases.astral.sh/github/versions/main/v1/uv.ndjson ...
+2026-12-30T23:14:18.5258743Z Downloading uv from "https://releases.astral.sh/github/uv/releases/download/0.11.32/uv-x86_64-unknown-linux-gnu.tar.gz" ...
+2026-12-30T23:14:18.8098328Z [command]/usr/bin/tar xz --warning=no-unknown-keyword --overwrite -C /home/runner/work/_temp/0f95a09c-6055-45c5-932f-cf71738ba512 -f /home/runner/work/_temp/7e031851-52d3-413e-a186-be116b8f3251
+2026-12-30T23:14:19.5586016Z Added /home/runner/.local/bin to the path
+2026-12-30T23:14:19.5586546Z Added /opt/hostedtoolcache/uv/0.11.32/x86_64 to the path
+2026-12-30T23:14:19.5587043Z Set UV_PYTHON_INSTALL_DIR to /home/runner/work/_temp/uv-python-dir
+2026-12-30T23:14:19.5587552Z Added /home/runner/work/_temp/uv-python-dir to the path
+2026-12-30T23:14:19.5608582Z Successfully installed uv version 0.11.32
+2026-12-30T23:14:19.7593427Z ##[group]Run cp infra/local/.env.example infra/local/.env
+2026-12-30T23:14:19.7593811Z [36;1mcp infra/local/.env.example infra/local/.env[0m
+2026-12-30T23:14:19.7638511Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-30T23:14:19.7639000Z env:
+2026-12-30T23:14:19.7639165Z   UV_VERSION: 0.11.32
+2026-12-30T23:14:19.7639363Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T23:14:19.7639561Z   PY_COLORS: 0
+2026-12-30T23:14:19.7639736Z   REVENUEOS_ENV: test
+2026-12-30T23:14:19.7639969Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T23:14:19.7640278Z ##[endgroup]
+2026-12-30T23:14:19.7760629Z ##[group]Run make bootstrap
+2026-12-30T23:14:19.7760870Z [36;1mmake bootstrap[0m
+2026-12-30T23:14:19.7794964Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-30T23:14:19.7795425Z env:
+2026-12-30T23:14:19.7795618Z   UV_VERSION: 0.11.32
+2026-12-30T23:14:19.7795819Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T23:14:19.7796029Z   PY_COLORS: 0
+2026-12-30T23:14:19.7796199Z   REVENUEOS_ENV: test
+2026-12-30T23:14:19.7796434Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T23:14:19.7796701Z ##[endgroup]
+2026-12-30T23:14:19.7867442Z command -v uv >/dev/null || { echo "make: prerequisite missing: uv 0.11.32 (https://docs.astral.sh/uv/)" >&2; exit 2; }
+2026-12-30T23:14:19.7868451Z uv --version | grep -q "^uv 0.11.32\b" || { echo "make: uv 0.11.32 required, found '$(uv --version)'" >&2; exit 2; }
+2026-12-30T23:14:19.7869059Z uv sync --locked --all-packages --all-extras \
+2026-12-30T23:14:19.7870195Z   || { echo "make: uv sync failed. If uv reports 'Workspace members must be declared as workspace sources', a member (apps/api) still uses a path source; it must use { workspace = true } (see pyproject.toml)." >&2; exit 1; }
+2026-12-30T23:14:19.7871299Z uv venv --allow-existing --python 3.13 tests/.venv
+2026-12-30T23:14:19.7871735Z mkdir -p build
+2026-12-30T23:14:19.7872244Z # QA venv: tests/requirements-test.txt pins, constrained to the versions in uv.lock so both agree.
+2026-12-30T23:14:19.7873123Z uv export --frozen --all-packages --all-extras --no-emit-workspace --no-hashes --format requirements.txt \
+2026-12-30T23:14:19.7873750Z   -o build/lock-constraints.txt >/dev/null
+2026-12-30T23:14:19.7874166Z uv pip install --python tests/.venv/bin/python -c build/lock-constraints.txt -r tests/requirements-test.txt
+2026-12-30T23:14:19.7874729Z # All workspace packages: contracts for the schema tests, and api (with persistence, which it needs)
+2026-12-30T23:14:19.7875423Z # for tests/security/unit, which imports revenueos_api and is a hard error in gate mode without it.
+2026-12-30T23:14:19.7875915Z uv pip install --python tests/.venv/bin/python -c build/lock-constraints.txt \
+2026-12-30T23:14:19.7876400Z   -e packages/contracts -e packages/persistence -e packages/usage -e packages/policy -e packages/agents \
+2026-12-30T23:14:19.7876827Z   -e packages/orchestrator -e apps/api -e apps/workers
+2026-12-30T23:14:19.7877177Z echo "bootstrap: Python done. JS (pnpm) dependencies: not applicable until S06."
+2026-12-30T23:14:19.9094533Z Downloading cpython-3.13.14-linux-x86_64-gnu (download) (33.2MiB)
+2026-12-30T23:14:20.5548309Z  Downloaded cpython-3.13.14-linux-x86_64-gnu (download)
+2026-12-30T23:14:20.6884221Z Using CPython 3.13.14
+2026-12-30T23:14:20.6884639Z Creating virtual environment at: .venv
+2026-12-30T23:14:20.6948939Z Resolved 75 packages in 1ms
+2026-12-30T23:14:20.7043500Z    Building revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-30T23:14:20.7046032Z    Building revenueos-orchestrator @ file:///home/runner/work/crm/crm/packages/orchestrator
+2026-12-30T23:14:20.7047956Z    Building revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-30T23:14:20.7048984Z    Building revenueos-policy @ file:///home/runner/work/crm/crm/packages/policy
+2026-12-30T23:14:20.7050021Z    Building revenueos-usage @ file:///home/runner/work/crm/crm/packages/usage
+2026-12-30T23:14:20.7056039Z    Building revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-30T23:14:20.7056971Z    Building revenueos-agents @ file:///home/runner/work/crm/crm/packages/agents
+2026-12-30T23:14:20.7058071Z    Building revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-30T23:14:20.7644239Z Downloading pydantic-core (2.2MiB)
+2026-12-30T23:14:20.7654212Z Downloading pygments (1.2MiB)
+2026-12-30T23:14:20.7659820Z Downloading sqlalchemy (4.5MiB)
+2026-12-30T23:14:20.7662448Z Downloading pip (1.9MiB)
+2026-12-30T23:14:20.7663444Z Downloading psycopg-binary (3.7MiB)
+2026-12-30T23:14:20.7666508Z Downloading ruff (10.2MiB)
+2026-12-30T23:14:20.7668189Z Downloading mypy (14.8MiB)
+2026-12-30T23:14:20.7670265Z Downloading ast-serialize (1.3MiB)
+2026-12-30T23:14:20.7673538Z Downloading temporalio (12.5MiB)
+2026-12-30T23:14:20.7678628Z Downloading cryptography (4.7MiB)
+2026-12-30T23:14:21.0297597Z  Downloaded ast-serialize
+2026-12-30T23:14:21.1182138Z  Downloaded pydantic-core
+2026-12-30T23:14:21.4816316Z  Downloaded psycopg-binary
+2026-12-30T23:14:21.8496435Z  Downloaded pygments
+2026-12-30T23:14:21.8525854Z  Downloaded sqlalchemy
+2026-12-30T23:14:21.9680559Z  Downloaded ruff
+2026-12-30T23:14:22.0016462Z  Downloaded cryptography
+2026-12-30T23:14:22.2356488Z  Downloaded pip
+2026-12-30T23:14:22.3055735Z  Downloaded temporalio
+2026-12-30T23:14:22.4271263Z       Built revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-30T23:14:22.4611622Z       Built revenueos-agents @ file:///home/runner/work/crm/crm/packages/agents
+2026-12-30T23:14:22.4641260Z       Built revenueos-orchestrator @ file:///home/runner/work/crm/crm/packages/orchestrator
+2026-12-30T23:14:22.6806850Z       Built revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-30T23:14:22.8800363Z  Downloaded mypy
+2026-12-30T23:14:22.9546583Z       Built revenueos-usage @ file:///home/runner/work/crm/crm/packages/usage
+2026-12-30T23:14:22.9695901Z       Built revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-30T23:14:22.9701642Z       Built revenueos-policy @ file:///home/runner/work/crm/crm/packages/policy
+2026-12-30T23:14:23.1248510Z       Built revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-30T23:14:23.1255791Z Prepared 74 packages in 2.42s
+2026-12-30T23:14:23.1858027Z Installed 74 packages in 60ms
+2026-12-30T23:14:23.1858391Z  + alembic==1.20.1
+2026-12-30T23:14:23.1858658Z  + annotated-doc==0.0.7
+2026-12-30T23:14:23.1858944Z  + annotated-types==0.8.0
+2026-12-30T23:14:23.1859364Z  + anyio==4.16.0
+2026-12-30T23:14:23.1859851Z  + ast-serialize==0.13.1
+2026-12-30T23:14:23.1860158Z  + boolean-py==5.0
+2026-12-30T23:14:23.1860473Z  + cachecontrol==0.15.0
+2026-12-30T23:14:23.1861040Z  + certifi==2026.11.20
+2026-12-30T23:14:23.1861288Z  + cffi==2.1.1
+2026-12-30T23:14:23.1861650Z  + charset-normalizer==3.5.3
+2026-12-30T23:14:23.1861991Z  + click==8.5.1
+2026-12-30T23:14:23.1862417Z  + cryptography==51.0.1
+2026-12-30T23:14:23.1862909Z  + cyclonedx-python-lib==11.14.0
+2026-12-30T23:14:23.1863320Z  + defusedxml==0.7.1
+2026-12-30T23:14:23.1863682Z  + fastapi==0.168.0
+2026-12-30T23:14:23.1864148Z  + filelock==4.5.1
+2026-12-30T23:14:23.1864566Z  + h11==0.16.0
+2026-12-30T23:14:23.1864933Z  + httpcore==1.0.9
+2026-12-30T23:14:23.1865597Z  + httpx==0.29.0
+2026-12-30T23:14:23.1872475Z  + idna==3.22
+2026-12-30T23:14:23.1872709Z  + iniconfig==2.3.1
+2026-12-30T23:14:23.1872950Z  + librt==0.17.0
+2026-12-30T23:14:23.1873231Z  + license-expression==30.4.4
+2026-12-30T23:14:23.1873517Z  + mako==1.4.3
+2026-12-30T23:14:23.1873755Z  + markdown-it-py==4.3.0
+2026-12-30T23:14:23.1874021Z  + markupsafe==3.0.4
+2026-12-30T23:14:23.1874270Z  + mdurl==0.1.2
+2026-12-30T23:14:23.1874498Z  + msgpack==1.2.4
+2026-12-30T23:14:23.1874729Z  + mypy==2.4.1
+2026-12-30T23:14:23.1874964Z  + mypy-extensions==1.2.0
+2026-12-30T23:14:23.1875337Z  + nexus-rpc==1.6.0
+2026-12-30T23:14:23.1875595Z  + opentelemetry-api==1.46.1
+2026-12-30T23:14:23.1875907Z  + packageurl-python==0.17.6
+2026-12-30T23:14:23.1876186Z  + packaging==26.4
+2026-12-30T23:14:23.1876422Z  + pathspec==1.1.1
+2026-12-30T23:14:23.1876652Z  + pip==26.3.1
+2026-12-30T23:14:23.1876879Z  + pip-api==0.0.35
+2026-12-30T23:14:23.1877114Z  + pip-audit==2.10.1
+2026-12-30T23:14:23.1877387Z  + pip-requirements-parser==32.0.1
+2026-12-30T23:14:23.1877707Z  + platformdirs==4.14.10
+2026-12-30T23:14:23.1878232Z  + pluggy==1.7.0
+2026-12-30T23:14:23.1878465Z  + protobuf==7.37.1
+2026-12-30T23:14:23.1878701Z  + psycopg==3.3.10
+2026-12-30T23:14:23.1878957Z  + psycopg-binary==3.3.10
+2026-12-30T23:14:23.1879231Z  + py-serializable==2.2.0
+2026-12-30T23:14:23.1879492Z  + pycparser==3.12
+2026-12-30T23:14:23.1879884Z  + pydantic==2.14.4
+2026-12-30T23:14:23.1880136Z  + pydantic-core==2.50.5
+2026-12-30T23:14:23.1880396Z  + pygments==2.21.0
+2026-12-30T23:14:23.1880628Z  + pyparsing==3.3.3
+2026-12-30T23:14:23.1880860Z  + pytest==9.2.0
+2026-12-30T23:14:23.1881087Z  + requests==2.34.2
+2026-12-30T23:14:23.1881505Z  + revenueos-agents==0.1.0 (from file:///home/runner/work/crm/crm/packages/agents)
+2026-12-30T23:14:23.1882140Z  + revenueos-api==0.1.0 (from file:///home/runner/work/crm/crm/apps/api)
+2026-12-30T23:14:23.1882763Z  + revenueos-contracts==0.6.0 (from file:///home/runner/work/crm/crm/packages/contracts)
+2026-12-30T23:14:23.1883484Z  + revenueos-orchestrator==0.1.0 (from file:///home/runner/work/crm/crm/packages/orchestrator)
+2026-12-30T23:14:23.1884222Z  + revenueos-persistence==0.1.0 (from file:///home/runner/work/crm/crm/packages/persistence)
+2026-12-30T23:14:23.1884893Z  + revenueos-policy==0.1.0 (from file:///home/runner/work/crm/crm/packages/policy)
+2026-12-30T23:14:23.1885631Z  + revenueos-usage==0.1.0 (from file:///home/runner/work/crm/crm/packages/usage)
+2026-12-30T23:14:23.1886244Z  + revenueos-workers==0.1.0 (from file:///home/runner/work/crm/crm/apps/workers)
+2026-12-30T23:14:23.1886628Z  + rich==15.0.0
+2026-12-30T23:14:23.1886783Z  + ruff==0.17.7
+2026-12-30T23:14:23.1886942Z  + sortedcontainers==2.4.0
+2026-12-30T23:14:23.1887131Z  + sqlalchemy==2.1.10
+2026-12-30T23:14:23.1887415Z  + starlette==1.10.0
+2026-12-30T23:14:23.1887657Z  + temporalio==1.38.0
+2026-12-30T23:14:23.1887828Z  + tomli==2.5.0
+2026-12-30T23:14:23.1887984Z  + tomli-w==1.2.0
+2026-12-30T23:14:23.1888162Z  + types-protobuf==7.37.0.20261223
+2026-12-30T23:14:23.1888373Z  + typing-extensions==4.16.0
+2026-12-30T23:14:23.1888580Z  + typing-inspection==0.4.5
+2026-12-30T23:14:23.1888760Z  + tzdata==2026.6
+2026-12-30T23:14:23.1888917Z  + urllib3==2.8.0
+2026-12-30T23:14:23.1889073Z  + uvicorn==0.56.0
+2026-12-30T23:14:23.4916864Z Using CPython 3.13.14
+2026-12-30T23:14:23.4917142Z Creating virtual environment at: tests/.venv
+2026-12-30T23:14:23.4922850Z Activate with: tests/.venv/bin/activate
+2026-12-30T23:14:23.6421503Z Using Python 3.13.14 environment at: tests/.venv
+2026-12-30T23:14:23.8484046Z Resolved 18 packages in 205ms
+2026-12-30T23:14:23.8636189Z Prepared 1 package in 14ms
+2026-12-30T23:14:23.8739514Z Installed 18 packages in 10ms
+2026-12-30T23:14:23.8739875Z  + anyio==4.16.0
+2026-12-30T23:14:23.8740133Z  + certifi==2026.11.20
+2026-12-30T23:14:23.8740389Z  + cffi==2.1.1
+2026-12-30T23:14:23.8740633Z  + cryptography==51.0.1
+2026-12-30T23:14:23.8740900Z  + h11==0.16.0
+2026-12-30T23:14:23.8741125Z  + httpcore==1.0.9
+2026-12-30T23:14:23.8741363Z  + httpx==0.29.0
+2026-12-30T23:14:23.8741594Z  + idna==3.22
+2026-12-30T23:14:23.8742161Z  + iniconfig==2.3.1
+2026-12-30T23:14:23.8742518Z  + packaging==26.4
+2026-12-30T23:14:23.8742904Z  + pluggy==1.7.0
+2026-12-30T23:14:23.8743413Z  + psycopg==3.3.10
+2026-12-30T23:14:23.8743870Z  + psycopg-binary==3.3.10
+2026-12-30T23:14:23.8744313Z  + psycopg-pool==3.3.4
+2026-12-30T23:14:23.8744640Z  + pycparser==3.12
+2026-12-30T23:14:23.8744997Z  + pygments==2.21.0
+2026-12-30T23:14:23.8745592Z  + pytest==9.2.0
+2026-12-30T23:14:23.8745940Z  + typing-extensions==4.16.0
+2026-12-30T23:14:24.0096092Z Using Python 3.13.14 environment at: tests/.venv
+2026-12-30T23:14:24.4221749Z Resolved 36 packages in 411ms
+2026-12-30T23:14:24.4245540Z    Building revenueos-policy @ file:///home/runner/work/crm/crm/packages/policy
+2026-12-30T23:14:24.4248882Z    Building revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-30T23:14:24.4250980Z    Building revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-30T23:14:24.4261146Z    Building revenueos-orchestrator @ file:///home/runner/work/crm/crm/packages/orchestrator
+2026-12-30T23:14:24.4263255Z    Building revenueos-usage @ file:///home/runner/work/crm/crm/packages/usage
+2026-12-30T23:14:24.4265545Z    Building revenueos-agents @ file:///home/runner/work/crm/crm/packages/agents
+2026-12-30T23:14:24.4268012Z    Building revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-30T23:14:24.4270044Z    Building revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-30T23:14:25.6259283Z       Built revenueos-policy @ file:///home/runner/work/crm/crm/packages/policy
+2026-12-30T23:14:25.6275992Z       Built revenueos-agents @ file:///home/runner/work/crm/crm/packages/agents
+2026-12-30T23:14:25.6316270Z       Built revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-30T23:14:25.6340111Z       Built revenueos-usage @ file:///home/runner/work/crm/crm/packages/usage
+2026-12-30T23:14:26.1296065Z       Built revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-30T23:14:26.1298549Z       Built revenueos-orchestrator @ file:///home/runner/work/crm/crm/packages/orchestrator
+2026-12-30T23:14:26.1313619Z       Built revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-30T23:14:26.1366977Z       Built revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-30T23:14:26.1372743Z Prepared 8 packages in 1.71s
+2026-12-30T23:14:26.1720376Z Installed 27 packages in 34ms
+2026-12-30T23:14:26.1720744Z  + alembic==1.20.1
+2026-12-30T23:14:26.1721009Z  + annotated-doc==0.0.7
+2026-12-30T23:14:26.1721289Z  + annotated-types==0.8.0
+2026-12-30T23:14:26.1721562Z  + click==8.5.1
+2026-12-30T23:14:26.1721793Z  + fastapi==0.168.0
+2026-12-30T23:14:26.1722026Z  + mako==1.4.3
+2026-12-30T23:14:26.1722337Z  + markupsafe==3.0.4
+2026-12-30T23:14:26.1722854Z  + nexus-rpc==1.6.0
+2026-12-30T23:14:26.1723277Z  + opentelemetry-api==1.46.1
+2026-12-30T23:14:26.1723658Z  + protobuf==7.37.1
+2026-12-30T23:14:26.1724103Z  + pydantic==2.14.4
+2026-12-30T23:14:26.1724506Z  + pydantic-core==2.50.5
+2026-12-30T23:14:26.1725479Z  + revenueos-agents==0.1.0 (from file:///home/runner/work/crm/crm/packages/agents)
+2026-12-30T23:14:26.1726106Z  + revenueos-api==0.1.0 (from file:///home/runner/work/crm/crm/apps/api)
+2026-12-30T23:14:26.1726755Z  + revenueos-contracts==0.6.0 (from file:///home/runner/work/crm/crm/packages/contracts)
+2026-12-30T23:14:26.1727474Z  + revenueos-orchestrator==0.1.0 (from file:///home/runner/work/crm/crm/packages/orchestrator)
+2026-12-30T23:14:26.1728209Z  + revenueos-persistence==0.1.0 (from file:///home/runner/work/crm/crm/packages/persistence)
+2026-12-30T23:14:26.1728902Z  + revenueos-policy==0.1.0 (from file:///home/runner/work/crm/crm/packages/policy)
+2026-12-30T23:14:26.1729519Z  + revenueos-usage==0.1.0 (from file:///home/runner/work/crm/crm/packages/usage)
+2026-12-30T23:14:26.1730122Z  + revenueos-workers==0.1.0 (from file:///home/runner/work/crm/crm/apps/workers)
+2026-12-30T23:14:26.1730581Z  + sqlalchemy==2.1.10
+2026-12-30T23:14:26.1730842Z  + starlette==1.10.0
+2026-12-30T23:14:26.1731092Z  + temporalio==1.38.0
+2026-12-30T23:14:26.1731357Z  + types-protobuf==7.37.0.20261223
+2026-12-30T23:14:26.1731679Z  + typing-inspection==0.4.5
+2026-12-30T23:14:26.1731957Z  + tzdata==2026.6
+2026-12-30T23:14:26.1732194Z  + uvicorn==0.56.0
+2026-12-30T23:14:26.2179316Z bootstrap: Python done. JS (pnpm) dependencies: not applicable until S06.
+2026-12-30T23:14:26.2214713Z ##[group]Run make gate-fi-s03
+2026-12-30T23:14:26.2214959Z [36;1mmake gate-fi-s03[0m
+2026-12-30T23:14:26.2252150Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-30T23:14:26.2252417Z env:
+2026-12-30T23:14:26.2252578Z   UV_VERSION: 0.11.32
+2026-12-30T23:14:26.2252766Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T23:14:26.2252959Z   PY_COLORS: 0
+2026-12-30T23:14:26.2253117Z   REVENUEOS_ENV: test
+2026-12-30T23:14:26.2253356Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T23:14:26.2253650Z   REVENUEOS_FI_ALLOW_CI: 1
+2026-12-30T23:14:26.2303044Z ##[endgroup]
+2026-12-30T23:14:26.2376227Z command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+2026-12-30T23:14:26.2377076Z docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+2026-12-30T23:14:26.2377662Z test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+2026-12-30T23:14:26.2378153Z test -x tests/.venv/bin/pytest || { echo "make: tests/.venv missing; run 'make bootstrap'" >&2; exit 2; }
+2026-12-30T23:14:26.2378507Z infra/local/gate-fi.sh s03
+2026-12-30T23:14:26.5153084Z 
+2026-12-30T23:14:26.5153606Z == gate-fi s03 [23:14:26Z] 0. prerequisites
+2026-12-30T23:14:26.7317430Z commit: 83a5f74b9a21b7bfa48b39298f51a312f422e5ec
+2026-12-30T23:14:26.7318101Z context: CI=true GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted REVENUEOS_FI_ALLOW_CI=1
+2026-12-30T23:14:26.7330071Z 
+2026-12-30T23:14:27.2142156Z == gate-fi s03 [23:14:26Z] 1. fi_stack.sh up (throwaway project revenueos-fi)
+2026-12-30T23:14:27.2143321Z == fi_stack [23:14:27Z] 1. PostgreSQL: project revenueos-fi, 127.0.0.1:25441, named volume revenueos-fi_pgdata
+2026-12-30T23:14:27.4017140Z  postgres Pulling 
+2026-12-30T23:14:27.9098978Z  b1dd3d113aab Pulling fs layer 
+2026-12-30T23:14:27.9099261Z  24397a51b4bb Pulling fs layer 
+2026-12-30T23:14:27.9099517Z  bd601577229d Pulling fs layer 
+2026-12-30T23:14:27.9099858Z  273a40752861 Pulling fs layer 
+2026-12-30T23:14:27.9100067Z  2c19f8cb75f9 Pulling fs layer 
+2026-12-30T23:14:27.9100317Z  e4f41589f5ae Pulling fs layer 
+2026-12-30T23:14:27.9100543Z  e82bd47ce1ad Pulling fs layer 
+2026-12-30T23:14:27.9100742Z  65b3d2b711b4 Pulling fs layer 
+2026-12-30T23:14:27.9100933Z  0c806bf4269e Pulling fs layer 
+2026-12-30T23:14:27.9101131Z  b3fe295a0def Pulling fs layer 
+2026-12-30T23:14:27.9101323Z  5becdd7eb439 Pulling fs layer 
+2026-12-30T23:14:27.9101508Z  61e9934b38e3 Pulling fs layer 
+2026-12-30T23:14:27.9101694Z  fc6c6c6e80da Pulling fs layer 
+2026-12-30T23:14:27.9101896Z  65b3d2b711b4 Waiting 
+2026-12-30T23:14:27.9102079Z  0c806bf4269e Waiting 
+2026-12-30T23:14:27.9102243Z  b3fe295a0def Waiting 
+2026-12-30T23:14:27.9102413Z  61e9934b38e3 Waiting 
+2026-12-30T23:14:27.9102573Z  5becdd7eb439 Waiting 
+2026-12-30T23:14:27.9102733Z  fc6c6c6e80da Waiting 
+2026-12-30T23:14:27.9102894Z  273a40752861 Waiting 
+2026-12-30T23:14:27.9103056Z  2c19f8cb75f9 Waiting 
+2026-12-30T23:14:27.9103215Z  e4f41589f5ae Waiting 
+2026-12-30T23:14:27.9103377Z  e82bd47ce1ad Waiting 
+2026-12-30T23:14:28.0619891Z  24397a51b4bb Downloading [=======================================>           ]  1.032kB/1.323kB
+2026-12-30T23:14:28.0620611Z  24397a51b4bb Downloading [==================================================>]  1.323kB/1.323kB
+2026-12-30T23:14:28.0621064Z  24397a51b4bb Verifying Checksum 
+2026-12-30T23:14:28.0621290Z  24397a51b4bb Download complete 
+2026-12-30T23:14:28.1797168Z  bd601577229d Downloading [>                                                  ]  45.78kB/4.534MB
+2026-12-30T23:14:28.2272844Z  b1dd3d113aab Downloading [>                                                  ]  283.4kB/28.25MB
+2026-12-30T23:14:28.2798106Z  bd601577229d Downloading [==================>                                ]  1.672MB/4.534MB
+2026-12-30T23:14:28.3029555Z  273a40752861 Downloading [>                                                  ]  13.33kB/1.251MB
+2026-12-30T23:14:28.3082847Z  bd601577229d Verifying Checksum 
+2026-12-30T23:14:28.3279278Z  bd601577229d Download complete 
+2026-12-30T23:14:28.3279721Z  b1dd3d113aab Downloading [==================>                                ]  10.46MB/28.25MB
+2026-12-30T23:14:28.3767068Z  b1dd3d113aab Verifying Checksum 
+2026-12-30T23:14:28.3769821Z  b1dd3d113aab Download complete 
+2026-12-30T23:14:28.3991527Z  b1dd3d113aab Extracting [>                                                  ]  294.9kB/28.25MB
+2026-12-30T23:14:28.4038552Z  273a40752861 Downloading [===========>                                       ]  299.8kB/1.251MB
+2026-12-30T23:14:28.4553792Z  273a40752861 Verifying Checksum 
+2026-12-30T23:14:28.4554652Z  273a40752861 Download complete 
+2026-12-30T23:14:28.5013480Z  b1dd3d113aab Extracting [=============>                                     ]  7.373MB/28.25MB
+2026-12-30T23:14:28.6031590Z  b1dd3d113aab Extracting [===================>                               ]  11.21MB/28.25MB
+2026-12-30T23:14:28.6084632Z  2c19f8cb75f9 Downloading [>                                                  ]  81.13kB/8.066MB
+2026-12-30T23:14:28.6269537Z  e82bd47ce1ad Downloading [==================================================>]     116B/116B
+2026-12-30T23:14:28.6284252Z  e82bd47ce1ad Verifying Checksum 
+2026-12-30T23:14:28.6284993Z  e82bd47ce1ad Download complete 
+2026-12-30T23:14:28.6542295Z  e4f41589f5ae Downloading [>                                                  ]  13.33kB/1.196MB
+2026-12-30T23:14:28.7047366Z  b1dd3d113aab Extracting [=====================================>             ]  20.94MB/28.25MB
+2026-12-30T23:14:28.7096533Z  2c19f8cb75f9 Downloading [============>                                      ]  2.096MB/8.066MB
+2026-12-30T23:14:28.7549340Z  e4f41589f5ae Downloading [=================>                                 ]  419.8kB/1.196MB
+2026-12-30T23:14:28.7584149Z  2c19f8cb75f9 Verifying Checksum 
+2026-12-30T23:14:28.7584741Z  2c19f8cb75f9 Download complete 
+2026-12-30T23:14:28.7889457Z  e4f41589f5ae Downloading [==================================================>]  1.196MB/1.196MB
+2026-12-30T23:14:28.7889949Z  e4f41589f5ae Verifying Checksum 
+2026-12-30T23:14:28.7890184Z  e4f41589f5ae Download complete 
+2026-12-30T23:14:28.7960219Z  65b3d2b711b4 Downloading [================>                                  ]  1.032kB/3.139kB
+2026-12-30T23:14:28.7964420Z  65b3d2b711b4 Downloading [==================================================>]  3.139kB/3.139kB
+2026-12-30T23:14:28.7964875Z  65b3d2b711b4 Verifying Checksum 
+2026-12-30T23:14:28.7965342Z  65b3d2b711b4 Download complete 
+2026-12-30T23:14:28.8382485Z  b1dd3d113aab Extracting [==========================================>        ]  23.89MB/28.25MB
+2026-12-30T23:14:28.9295873Z  5becdd7eb439 Downloading [==================================================>]     167B/167B
+2026-12-30T23:14:28.9296374Z  5becdd7eb439 Verifying Checksum 
+2026-12-30T23:14:28.9296694Z  5becdd7eb439 Download complete 
+2026-12-30T23:14:28.9561699Z  b3fe295a0def Downloading [====>                                              ]  1.031kB/10.35kB
+2026-12-30T23:14:28.9588929Z  b3fe295a0def Download complete 
+2026-12-30T23:14:28.9747301Z  b1dd3d113aab Extracting [================================================>  ]  27.13MB/28.25MB
+2026-12-30T23:14:29.0983829Z  61e9934b38e3 Downloading [========>                                          ]  1.032kB/6.1kB
+2026-12-30T23:14:29.0985012Z  61e9934b38e3 Downloading [==================================================>]    6.1kB/6.1kB
+2026-12-30T23:14:29.0986009Z  61e9934b38e3 Verifying Checksum 
+2026-12-30T23:14:29.0986270Z  61e9934b38e3 Download complete 
+2026-12-30T23:14:29.1262389Z  fc6c6c6e80da Downloading [==================================================>]     184B/184B
+2026-12-30T23:14:29.1263136Z  fc6c6c6e80da Download complete 
+2026-12-30T23:14:29.1462914Z  b1dd3d113aab Extracting [================================================>  ]  27.43MB/28.25MB
+2026-12-30T23:14:29.1463504Z  0c806bf4269e Downloading [>                                                  ]    525kB/119.2MB
+2026-12-30T23:14:29.2340101Z  b1dd3d113aab Extracting [==================================================>]  28.25MB/28.25MB
+2026-12-30T23:14:29.2488987Z  0c806bf4269e Downloading [===>                                               ]  8.504MB/119.2MB
+2026-12-30T23:14:29.2718080Z  b1dd3d113aab Pull complete 
+2026-12-30T23:14:29.2738456Z  24397a51b4bb Extracting [==================================================>]  1.323kB/1.323kB
+2026-12-30T23:14:29.2744508Z  24397a51b4bb Extracting [==================================================>]  1.323kB/1.323kB
+2026-12-30T23:14:29.3541407Z  0c806bf4269e Downloading [==============>                                    ]  35.72MB/119.2MB
+2026-12-30T23:14:29.3879879Z  24397a51b4bb Pull complete 
+2026-12-30T23:14:29.4222572Z  bd601577229d Extracting [>                                                  ]  65.54kB/4.534MB
+2026-12-30T23:14:29.4559378Z  0c806bf4269e Downloading [=========================>                         ]  60.33MB/119.2MB
+2026-12-30T23:14:29.5544394Z  bd601577229d Extracting [==>                                                ]  262.1kB/4.534MB
+2026-12-30T23:14:29.5552744Z  0c806bf4269e Downloading [==================================>                ]  81.18MB/119.2MB
+2026-12-30T23:14:29.6275761Z  bd601577229d Extracting [==================================================>]  4.534MB/4.534MB
+2026-12-30T23:14:29.6382469Z  0c806bf4269e Verifying Checksum 
+2026-12-30T23:14:29.6382864Z  0c806bf4269e Download complete 
+2026-12-30T23:14:33.3862448Z  bd601577229d Pull complete 
+2026-12-30T23:14:33.3870739Z  273a40752861 Extracting [=>                                                 ]  32.77kB/1.251MB
+2026-12-30T23:14:33.4036333Z  273a40752861 Extracting [==================================================>]  1.251MB/1.251MB
+2026-12-30T23:14:33.4332922Z  273a40752861 Pull complete 
+2026-12-30T23:14:33.4357588Z  2c19f8cb75f9 Extracting [>                                                  ]   98.3kB/8.066MB
+2026-12-30T23:14:33.5433957Z  2c19f8cb75f9 Extracting [=============================>                     ]  4.719MB/8.066MB
+2026-12-30T23:14:33.6413553Z  2c19f8cb75f9 Extracting [==================================================>]  8.066MB/8.066MB
+2026-12-30T23:14:33.8118207Z  2c19f8cb75f9 Pull complete 
+2026-12-30T23:14:33.8126246Z  e4f41589f5ae Extracting [=>                                                 ]  32.77kB/1.196MB
+2026-12-30T23:14:33.8352329Z  e4f41589f5ae Extracting [==================================================>]  1.196MB/1.196MB
+2026-12-30T23:14:33.8379511Z  e4f41589f5ae Extracting [==================================================>]  1.196MB/1.196MB
+2026-12-30T23:14:33.9011602Z  e4f41589f5ae Pull complete 
+2026-12-30T23:14:33.9021138Z  e82bd47ce1ad Extracting [==================================================>]     116B/116B
+2026-12-30T23:14:33.9024207Z  e82bd47ce1ad Extracting [==================================================>]     116B/116B
+2026-12-30T23:14:33.9080043Z  e82bd47ce1ad Pull complete 
+2026-12-30T23:14:33.9088672Z  65b3d2b711b4 Extracting [==================================================>]  3.139kB/3.139kB
+2026-12-30T23:14:33.9094150Z  65b3d2b711b4 Extracting [==================================================>]  3.139kB/3.139kB
+2026-12-30T23:14:33.9172285Z  65b3d2b711b4 Pull complete 
+2026-12-30T23:14:33.9626252Z  0c806bf4269e Extracting [>                                                  ]  557.1kB/119.2MB
+2026-12-30T23:14:34.0830755Z  0c806bf4269e Extracting [===>                                               ]   9.47MB/119.2MB
+2026-12-30T23:14:34.1904920Z  0c806bf4269e Extracting [=====>                                             ]  13.93MB/119.2MB
+2026-12-30T23:14:34.2924250Z  0c806bf4269e Extracting [========>                                          ]   19.5MB/119.2MB
+2026-12-30T23:14:34.4110061Z  0c806bf4269e Extracting [==========>                                        ]  24.51MB/119.2MB
+2026-12-30T23:14:34.5115374Z  0c806bf4269e Extracting [=============>                                     ]  32.87MB/119.2MB
+2026-12-30T23:14:34.6155373Z  0c806bf4269e Extracting [==================>                                ]  44.01MB/119.2MB
+2026-12-30T23:14:34.7198915Z  0c806bf4269e Extracting [=======================>                           ]  55.15MB/119.2MB
+2026-12-30T23:14:34.8288831Z  0c806bf4269e Extracting [==========================>                        ]  62.39MB/119.2MB
+2026-12-30T23:14:34.9289453Z  0c806bf4269e Extracting [==============================>                    ]  72.97MB/119.2MB
+2026-12-30T23:14:35.0329673Z  0c806bf4269e Extracting [===================================>               ]  84.67MB/119.2MB
+2026-12-30T23:14:35.1353948Z  0c806bf4269e Extracting [=======================================>           ]  95.26MB/119.2MB
+2026-12-30T23:14:35.2395792Z  0c806bf4269e Extracting [==========================================>        ]  100.3MB/119.2MB
+2026-12-30T23:14:35.3650510Z  0c806bf4269e Extracting [============================================>      ]  106.4MB/119.2MB
+2026-12-30T23:14:35.4753970Z  0c806bf4269e Extracting [==============================================>    ]  111.4MB/119.2MB
+2026-12-30T23:14:35.5787118Z  0c806bf4269e Extracting [===============================================>   ]  114.2MB/119.2MB
+2026-12-30T23:14:35.6879598Z  0c806bf4269e Extracting [================================================>  ]  116.4MB/119.2MB
+2026-12-30T23:14:35.8354176Z  0c806bf4269e Extracting [=================================================> ]  117.5MB/119.2MB
+2026-12-30T23:14:35.9503707Z  0c806bf4269e Extracting [=================================================> ]  119.2MB/119.2MB
+2026-12-30T23:14:35.9586575Z  0c806bf4269e Extracting [==================================================>]  119.2MB/119.2MB
+2026-12-30T23:14:38.1936697Z  0c806bf4269e Pull complete 
+2026-12-30T23:14:38.1944879Z  b3fe295a0def Extracting [==================================================>]  10.35kB/10.35kB
+2026-12-30T23:14:38.1948671Z  b3fe295a0def Extracting [==================================================>]  10.35kB/10.35kB
+2026-12-30T23:14:38.2090639Z  b3fe295a0def Pull complete 
+2026-12-30T23:14:38.2099556Z  5becdd7eb439 Extracting [==================================================>]     167B/167B
+2026-12-30T23:14:38.2102637Z  5becdd7eb439 Extracting [==================================================>]     167B/167B
+2026-12-30T23:14:38.2188871Z  5becdd7eb439 Pull complete 
+2026-12-30T23:14:38.2197533Z  61e9934b38e3 Extracting [==================================================>]    6.1kB/6.1kB
+2026-12-30T23:14:38.2200252Z  61e9934b38e3 Extracting [==================================================>]    6.1kB/6.1kB
+2026-12-30T23:14:38.2287590Z  61e9934b38e3 Pull complete 
+2026-12-30T23:14:38.2295809Z  fc6c6c6e80da Extracting [==================================================>]     184B/184B
+2026-12-30T23:14:38.2298957Z  fc6c6c6e80da Extracting [==================================================>]     184B/184B
+2026-12-30T23:14:38.2365127Z  fc6c6c6e80da Pull complete 
+2026-12-30T23:14:38.2412079Z  postgres Pulled 
+2026-12-30T23:14:38.2497602Z  Network revenueos-fi_default  Creating
+2026-12-30T23:14:38.2826962Z  Network revenueos-fi_default  Created
+2026-12-30T23:14:38.2834505Z  Volume "revenueos-fi_pgdata"  Creating
+2026-12-30T23:14:38.2845880Z  Volume "revenueos-fi_pgdata"  Created
+2026-12-30T23:14:38.2848547Z  Container revenueos-fi-postgres-1  Creating
+2026-12-30T23:14:38.3080119Z  Container revenueos-fi-postgres-1  Created
+2026-12-30T23:14:38.3086646Z  Container revenueos-fi-postgres-1  Starting
+2026-12-30T23:14:38.4725680Z  Container revenueos-fi-postgres-1  Started
+2026-12-30T23:14:38.4726418Z  Container revenueos-fi-postgres-1  Waiting
+2026-12-30T23:14:43.9738347Z  Container revenueos-fi-postgres-1  Healthy
+2026-12-30T23:14:43.9869778Z == fi_stack [23:14:43Z] 2. S02 step A (relay and purge roles), monitor and agent role, migrate (owner role, migration URL only), S02 step B, catalog
+2026-12-30T23:14:44.4501465Z s02-operator: step A done: revenueos_relay and revenueos_purge exist (no table privilege given); next: migrate
+2026-12-30T23:14:45.1800795Z s03-operator: before-migration done: revenueos_monitor exists (no table privilege given); next: migrate
+2026-12-30T23:14:45.9183325Z s04-operator: before-migration done: revenueos_agent exists (no table privilege given); next: migrate
+2026-12-30T23:14:47.2179784Z s02-operator: step B done: revenueos_purge may delete expired goal_requests rows in database revenueos_test
+2026-12-30T23:14:48.4713753Z s03-operator: after-migration done: roles, privileges and policies of database revenueos_test equal the reviewed catalog
+2026-12-30T23:14:49.7113148Z s04-operator: after-migration done: roles, privileges and policies of database revenueos_test equal the reviewed catalog
+2026-12-30T23:14:49.7131642Z == fi_stack [23:14:49Z] 3. seed
+2026-12-30T23:14:50.4494423Z seed: tenant A 019b1a00-5eed-7000-8000-00000000000a active created
+2026-12-30T23:14:50.4563736Z seed: tenant B 019b1a00-5eed-7000-8000-00000000000b active created
+2026-12-30T23:14:50.4632776Z seed: tenant S 019b1a00-5eed-7000-8000-00000000000c suspended created
+2026-12-30T23:14:50.4726246Z seed: tenant R 019b1a00-5eed-7000-8000-00000000000d active created
+2026-12-30T23:14:50.4726635Z seed: wrote /home/runner/work/crm/crm/build/fi/revenueos-fi/seed.env
+2026-12-30T23:14:50.5202935Z == fi_stack [23:14:50Z] 4. inspector (Q-61 (ADR-Q2) operator step, Unix socket)
+2026-12-30T23:14:50.6949048Z rolname|rolsuper|rolbypassrls|rolcreaterole|rolcreatedb|rolreplication|rolinherit|rolcanlogin|memberships|members|role_settings|readable_tables
+2026-12-30T23:14:50.6950006Z revenueos_qa_inspector|f|t|f|f|f|f|t|0|0|{default_transaction_read_only=on}|17
+2026-12-30T23:14:50.6950354Z (1 row)
+2026-12-30T23:14:50.7017041Z inspector role 'revenueos_qa_inspector' provisioned on database revenueos_test (read-only, BYPASSRLS, no superuser).
+2026-12-30T23:14:50.7035403Z == fi_stack [23:14:50Z] 5. Q-100 (SRQ-3) probe chain (Q-84 (PROBE-01) operator step, Unix socket)
+2026-12-30T23:14:50.8154575Z NOTICE:  role "probe_app" does not exist, skipping
+2026-12-30T23:14:50.8154955Z NOTICE:  role "probe_app_ctl" does not exist, skipping
+2026-12-30T23:14:50.8155461Z NOTICE:  role "probe_app_free" does not exist, skipping
+2026-12-30T23:14:50.8155781Z NOTICE:  role "probe_a" does not exist, skipping
+2026-12-30T23:14:50.8156049Z NOTICE:  role "probe_a_ctl" does not exist, skipping
+2026-12-30T23:14:50.8156311Z NOTICE:  role "probe_b" does not exist, skipping
+2026-12-30T23:14:50.8156565Z NOTICE:  role "probe_b_ctl" does not exist, skipping
+2026-12-30T23:14:50.8156817Z NOTICE:  role "probe_su" does not exist, skipping
+2026-12-30T23:14:50.8544066Z rolname|rolsuper|rolcanlogin|string_agg
+2026-12-30T23:14:50.8544523Z probe_a|f|f|probe_b
+2026-12-30T23:14:50.8544811Z probe_a_ctl|f|f|probe_b_ctl
+2026-12-30T23:14:50.8545120Z probe_app|f|t|probe_a
+2026-12-30T23:14:50.8545522Z probe_app_ctl|f|t|probe_a_ctl
+2026-12-30T23:14:50.8545802Z probe_app_free|f|t|
+2026-12-30T23:14:50.8546044Z probe_b|f|f|probe_su
+2026-12-30T23:14:50.8546287Z probe_b_ctl|f|f|
+2026-12-30T23:14:50.8546515Z probe_su|t|f|
+2026-12-30T23:14:50.8546746Z (8 rows)
+2026-12-30T23:14:50.8626164Z == fi_stack [23:14:50Z] 6. APIs
+2026-12-30T23:14:52.8196508Z == fi_stack [23:14:52Z] api API ready on 127.0.0.1:28101 (pid 4056)
+2026-12-30T23:14:53.5385037Z == fi_stack [23:14:53Z] faulty API ready on 127.0.0.1:28102 (pid 4074, REVENUEOS_FAULT_INJECT=after_goal_insert)
+2026-12-30T23:14:53.5397591Z == fi_stack [23:14:53Z] up: revenueos-fi ready (state /home/runner/work/crm/crm/build/fi/revenueos-fi; credentials are throwaway and stay in that mode-600 file)
+2026-12-30T23:14:53.5414743Z 
+2026-12-30T23:14:53.5415207Z == gate-fi s03 [23:14:53Z] 2. the modules of part s03, gate mode, on revenueos-fi only
+2026-12-30T23:14:55.2598789Z ============================= test session starts ==============================
+2026-12-30T23:14:55.2599412Z platform linux -- Python 3.13.14, pytest-9.2.0, pluggy-1.7.0
+2026-12-30T23:14:55.2599879Z rootdir: /home/runner/work/crm/crm
+2026-12-30T23:14:55.2600200Z configfile: pyproject.toml
+2026-12-30T23:14:55.2600807Z plugins: anyio-4.16.0
+2026-12-30T23:14:55.2601093Z collected 102 items
+2026-12-30T23:14:55.2601254Z 
+2026-12-30T23:17:25.0027020Z tests/failure_injection/test_s03_activities.py ............              [ 11%]
+2026-12-30T23:31:58.0049196Z tests/failure_injection/test_s03_kill.py ............................... [ 42%]
+2026-12-30T23:36:32.8015586Z .....                                                                    [ 47%]
+2026-12-30T23:39:05.5463311Z tests/failure_injection/test_s03_monitor.py ........                     [ 54%]
+2026-12-30T23:43:21.6116211Z tests/failure_injection/test_s03_processes.py ................           [ 70%]
+2026-12-30T23:49:36.3660730Z tests/failure_injection/test_s03_relay.py .............................. [100%]
+2026-12-30T23:49:36.3661026Z 
+2026-12-30T23:49:36.3661155Z ==================================== PASSES ====================================
+2026-12-30T23:49:36.3661514Z _____________________ test_w4b_the_server_loses_everything _____________________
+2026-12-30T23:49:36.3661912Z ----------------------------- Captured stdout call -----------------------------
+2026-12-30T23:49:36.3662586Z monitor: {('missing_workflow', '01a2c942-788f-7693-a6ec-25df4c0b8310'): 1, ('missing_workflow', '01a2c942-78a2-7d34-92e2-46106b0817d1'): 1, ('missing_workflow', '01a2c942-78b4-7f86-b742-ef2fc9f6e731'): 1}
+2026-12-30T23:49:36.3663244Z __________ test_w4b_a_goal_with_a_waiting_event_is_left_to_the_relay ___________
+2026-12-30T23:49:36.3663593Z ----------------------------- Captured stdout call -----------------------------
+2026-12-30T23:49:36.3664224Z monitor: {('waiting_too_long', '01a2c943-3dec-7a6e-a162-4072c9800224'): 1, ('missing_workflow', '01a2c943-1217-7fb8-b8d2-fd82c236749d'): 1, ('missing_workflow', '01a2c943-1231-7ea6-a8f8-68480927328f'): 1}
+2026-12-30T23:49:36.3665163Z monitor: {('waiting_too_long', '01a2c943-3dec-7a6e-a162-4072c9800224'): 1, ('workflow_not_running', '01a2c943-1231-7ea6-a8f8-68480927328f'): 1, ('workflow_not_running', '01a2c943-1217-7fb8-b8d2-fd82c236749d'): 1}
+2026-12-30T23:49:36.3666015Z ___________ test_w6_a_committed_command_stops_the_next_effect[pause] ___________
+2026-12-30T23:49:36.3666390Z ----------------------------- Captured stdout call -----------------------------
+2026-12-30T23:49:36.3666976Z goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 1 [['01a2c944-84d6-7029-aaf0-4b10037210c9', 'task:1:1', '1', 'goal_not_active']]
+2026-12-30T23:49:36.3667564Z goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 0 []
+2026-12-30T23:49:36.3668249Z == the work on goal 01a2c944-84d6-7029-aaf0-4b10037210c9 of 5ec02000-0000-4000-8000-00000000000a now ('running', 5)
+2026-12-30T23:49:36.3668730Z   event 1 goal.created human - - 2026-12-30 23:24:00.60352+00
+2026-12-30T23:49:36.3669155Z   event 2 goal.planning_started system accepted workflow_started 2026-12-30 23:24:02.402505+00
+2026-12-30T23:49:36.3669690Z   event 3 goal.plan_accepted system planning plan_accepted 2026-12-30 23:24:03.704335+00
+2026-12-30T23:49:36.3670109Z   event 4 goal.paused human running operator_request 2026-12-30 23:24:06.601982+00
+2026-12-30T23:49:36.3670596Z   event 5 goal.resumed human paused operator_request 2026-12-30 23:24:16.862089+00
+2026-12-30T23:49:36.3670956Z   run plan 1 410 2026-12-30 23:24:03.540719+00 2026-12-30 23:31:33.540719+00 f
+2026-12-30T23:49:36.3671374Z   run task:1:1 1 410 2026-12-30 23:24:05.769386+00 2026-12-30 23:31:35.769386+00 f
+2026-12-30T23:49:36.3671688Z   run task:1:1 2 410 2026-12-30 23:24:18.189544+00 2026-12-30 23:31:48.189543+00 f
+2026-12-30T23:49:36.3672090Z   run task:1:2 1 410 2026-12-30 23:24:20.4707+00 2026-12-30 23:31:50.4707+00 f
+2026-12-30T23:49:36.3672504Z   run task:2:1 1 410 2026-12-30 23:24:22.708401+00 2026-12-30 23:31:52.7084+00 f
+2026-12-30T23:49:36.3672985Z   run task:2:2 1 410 2026-12-30 23:24:24.887898+00 2026-12-30 23:31:54.887898+00 f
+2026-12-30T23:49:36.3673475Z   call plan 1 agent valid - 2565 274 plan 2026-12-30 23:24:03.650747+00 2026-12-30 23:24:03.656433+00
+2026-12-30T23:49:36.3674289Z   call task:1:1 1 agent valid - 1579 80 tool_request 2026-12-30 23:24:05.798045+00 2026-12-30 23:24:05.806065+00
+2026-12-30T23:49:36.3674867Z   call task:1:1 2 agent valid - 1579 80 tool_request 2026-12-30 23:24:18.236628+00 2026-12-30 23:24:18.242279+00
+2026-12-30T23:49:36.3675674Z   call task:1:2 1 agent valid - 2150 33 finish 2026-12-30 23:24:20.52616+00 2026-12-30 23:24:20.532952+00
+2026-12-30T23:49:36.3676282Z   call task:2:1 1 agent valid - 1429 65 tool_request 2026-12-30 23:24:22.733561+00 2026-12-30 23:24:22.739441+00
+2026-12-30T23:49:36.3677003Z   call task:2:2 1 agent valid - 1629 33 finish 2026-12-30 23:24:24.912518+00 2026-12-30 23:24:24.918577+00
+2026-12-30T23:49:36.3677607Z   settlement plan 1 measured 37 2026-12-30 23:24:03.678865+00
+2026-12-30T23:49:36.3677950Z   settlement task:1:1 1 measured 19 2026-12-30 23:24:05.860217+00
+2026-12-30T23:49:36.3678310Z   settlement task:1:1 2 measured 19 2026-12-30 23:24:18.267243+00
+2026-12-30T23:49:36.3678697Z   settlement task:1:2 1 measured 23 2026-12-30 23:24:20.558747+00
+2026-12-30T23:49:36.3678985Z   settlement task:2:1 1 measured 17 2026-12-30 23:24:22.768128+00
+2026-12-30T23:49:36.3679365Z   settlement task:2:2 1 measured 18 2026-12-30 23:24:24.984103+00
+2026-12-30T23:49:36.3679667Z   decision task:1:1 1 request allow - 2026-12-30 23:24:05.898509+00
+2026-12-30T23:49:36.3680047Z   decision task:1:1 2 request allow - 2026-12-30 23:24:18.298496+00
+2026-12-30T23:49:36.3680373Z   decision task:1:1 2 pre_dispatch allow - 2026-12-30 23:24:20.346303+00
+2026-12-30T23:49:36.3680741Z   decision task:2:1 1 request allow - 2026-12-30 23:24:22.81259+00
+2026-12-30T23:49:36.3681118Z   decision task:2:1 1 pre_dispatch allow - 2026-12-30 23:24:24.842929+00
+2026-12-30T23:49:36.3681441Z   tool task:1:1 2 read_synthetic_accounts 2026-12-30 23:24:20.347099+00
+2026-12-30T23:49:36.3681859Z   tool task:2:1 1 read_goal_summary 2026-12-30 23:24:24.843938+00
+2026-12-30T23:49:36.3682134Z   key planning:1 2026-12-30 23:24:02.402505+00
+2026-12-30T23:49:36.3682454Z   key used:plan:1 2026-12-30 23:24:03.704335+00
+2026-12-30T23:49:36.3682842Z   key plan_accepted:2 2026-12-30 23:24:03.704335+00
+2026-12-30T23:49:36.3683222Z   key used:task:1:2:1 2026-12-30 23:24:20.580191+00
+2026-12-30T23:49:36.3683582Z   key used:task:2:2:1 2026-12-30 23:24:25.004211+00
+2026-12-30T23:49:36.3684092Z goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 1 [['01a2c944-84d6-7029-aaf0-4b10037210c9', 'task:1:1', '1', 'goal_not_active']]
+2026-12-30T23:49:36.3684651Z ____________ test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated _____________
+2026-12-30T23:49:36.3685001Z ----------------------------- Captured stdout call -----------------------------
+2026-12-30T23:49:36.3685781Z lost calls by customer: []
+2026-12-30T23:49:36.3686085Z goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 0 []
+2026-12-30T23:49:36.3686441Z == monitor --once (default limits): exit code 0, stdout:
+2026-12-30T23:49:36.3687272Z {"ts":"2026-12-30T23:36:24.438+00:00","level":"INFO","logger":"revenueos_workers.monitor","msg":"monitor started","event":"startup","component":"revenueos-monitor","mode":"once","profile":"test"}
+2026-12-30T23:49:36.3688129Z {"ts":"2026-12-30T23:36:24.535+00:00","level":"INFO","logger":"revenueos_workers.monitor","msg":"round finished","event":"check","count":0,"total":44}
+2026-12-30T23:49:36.3688581Z == monitor --once (limit 1 s): exit code 0, stdout:
+2026-12-30T23:49:36.3689241Z {"ts":"2026-12-30T23:36:25.185+00:00","level":"INFO","logger":"revenueos_workers.monitor","msg":"monitor started","event":"startup","component":"revenueos-monitor","mode":"once","profile":"test"}
+2026-12-30T23:49:36.3690113Z {"ts":"2026-12-30T23:36:25.805+00:00","level":"INFO","logger":"revenueos_workers.monitor","msg":"round finished","event":"check","count":0,"total":44}
+2026-12-30T23:49:36.3690597Z == s02-operator.sh check-events: exit code 0, stdout:
+2026-12-30T23:49:36.3691222Z s02-operator: check-events: 0 finding(s) in database s02_t36 (limit 3600 s, all tenants)
+2026-12-30T23:49:36.3691675Z - generated xml file: /home/runner/work/crm/crm/build/gate-fi/s03/fi-junit.xml -
+2026-12-30T23:49:36.3692449Z == gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+2026-12-30T23:49:36.3693035Z file: /home/runner/work/crm/crm/tests/gate_exclusions.toml sha256=d8ad0b47b6229f7ebb1648be97064193592f274b2efcd601016395b9cc7c5032
+2026-12-30T23:49:36.3693540Z EXCLUDED: 0
+2026-12-30T23:49:36.3694140Z inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+2026-12-30T23:49:36.3694772Z inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+2026-12-30T23:49:36.3695907Z inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+2026-12-30T23:49:36.3696549Z =========================== short test summary info ============================
+2026-12-30T23:49:36.3696972Z PASSED tests/failure_injection/test_s03_activities.py::test_a_refused_operation_leaves_no_key
+2026-12-30T23:49:36.3697576Z PASSED tests/failure_injection/test_s03_activities.py::test_the_key_is_what_makes_a_second_run_harmless
+2026-12-30T23:49:36.3698057Z PASSED tests/failure_injection/test_s03_activities.py::test_no_activity_crosses_tenants
+2026-12-30T23:49:36.3698551Z PASSED tests/failure_injection/test_s03_activities.py::test_a_workflow_id_that_does_not_match_does_nothing
+2026-12-30T23:49:36.3699055Z PASSED tests/failure_injection/test_s03_activities.py::test_a_suspended_tenants_goals_do_nothing
+2026-12-30T23:49:36.3699587Z PASSED tests/failure_injection/test_s03_activities.py::test_a_suspension_before_the_transaction_stops_the_effect
+2026-12-30T23:49:36.3700101Z PASSED tests/failure_injection/test_s03_activities.py::test_effects_only_from_their_own_state
+2026-12-30T23:49:36.3700610Z PASSED tests/failure_injection/test_s03_activities.py::test_only_an_open_goal_fails_and_only_by_its_deadline
+2026-12-30T23:49:36.3701171Z PASSED tests/failure_injection/test_s03_activities.py::test_a_goal_paused_before_its_plan_is_planned_after_the_resume
+2026-12-30T23:49:36.3701717Z PASSED tests/failure_injection/test_s03_activities.py::test_seconds_left_is_rounded_up_on_database_time
+2026-12-30T23:49:36.3702224Z PASSED tests/failure_injection/test_s03_activities.py::test_the_worker_hosts_clock_decides_nothing
+2026-12-30T23:49:36.3702706Z PASSED tests/failure_injection/test_s03_activities.py::test_the_two_mutations_of_the_deadline_rule
+2026-12-30T23:49:36.3703263Z PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[start_planning-before_transaction]
+2026-12-30T23:49:36.3703868Z PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[start_planning-before_commit]
+2026-12-30T23:49:36.3706255Z PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[start_planning-after_commit]
+2026-12-30T23:49:36.3707161Z PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[use_run-before_transaction]
+2026-12-30T23:49:36.3707976Z PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[use_run-before_commit]
+2026-12-30T23:49:36.3708844Z PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[use_run-after_commit]
+2026-12-30T23:49:36.3709721Z PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[fail_goal-before_transaction]
+2026-12-30T23:49:36.3710682Z PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[fail_goal-before_commit]
+2026-12-30T23:49:36.3711629Z PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[fail_goal-after_commit]
+2026-12-30T23:49:36.3712458Z PASSED tests/failure_injection/test_s03_kill.py::test_w2_a_new_workflow_worker_repeats_no_step
+2026-12-30T23:49:36.3713467Z PASSED tests/failure_injection/test_s03_kill.py::test_w4_the_server_comes_back_with_its_data
+2026-12-30T23:49:36.3714181Z PASSED tests/failure_injection/test_s03_kill.py::test_w4b_the_server_loses_everything
+2026-12-30T23:49:36.3714917Z PASSED tests/failure_injection/test_s03_kill.py::test_w4b_a_goal_with_a_waiting_event_is_left_to_the_relay
+2026-12-30T23:49:36.3715923Z PASSED tests/failure_injection/test_s03_kill.py::test_w12_the_monitor_dies_between_describe_and_start
+2026-12-30T23:49:36.3716783Z PASSED tests/failure_injection/test_s03_kill.py::test_w5_relay_killed_between_the_parts[relay_kill_after_signal-0-2]
+2026-12-30T23:49:36.3717988Z PASSED tests/failure_injection/test_s03_kill.py::test_w5_relay_killed_between_the_parts[consumer_kill_before_commit-0-2]
+2026-12-30T23:49:36.3718962Z PASSED tests/failure_injection/test_s03_kill.py::test_w5_relay_killed_between_the_parts[relay_kill_after_deliver-1-1]
+2026-12-30T23:49:36.3719920Z PASSED tests/failure_injection/test_s03_kill.py::test_w6_a_committed_command_stops_the_next_effect[pause]
+2026-12-30T23:49:36.3720818Z PASSED tests/failure_injection/test_s03_kill.py::test_w6_a_committed_command_stops_the_next_effect[cancel]
+2026-12-30T23:49:36.3721686Z PASSED tests/failure_injection/test_s03_kill.py::test_a_late_attempt_finds_it_done[start_planning]
+2026-12-30T23:49:36.3722468Z PASSED tests/failure_injection/test_s03_kill.py::test_a_late_attempt_finds_it_done[use_run]
+2026-12-30T23:49:36.3723294Z PASSED tests/failure_injection/test_s03_kill.py::test_a_goal_that_s03_has_begun_goes_on_after_the_upgrade[idle]
+2026-12-30T23:49:36.3724227Z PASSED tests/failure_injection/test_s03_kill.py::test_a_goal_that_s03_has_begun_goes_on_after_the_upgrade[in-a-step]
+2026-12-30T23:49:36.3725186Z PASSED tests/failure_injection/test_s03_kill.py::test_a_goal_that_s03_has_begun_goes_on_after_the_upgrade[paused]
+2026-12-30T23:49:36.3726225Z PASSED tests/failure_injection/test_s03_kill.py::test_a_reset_repeats_no_effect
+2026-12-30T23:49:36.3726973Z PASSED tests/failure_injection/test_s03_kill.py::test_an_outside_stop_loses_no_goal[cancel]
+2026-12-30T23:49:36.3727778Z PASSED tests/failure_injection/test_s03_kill.py::test_an_outside_stop_loses_no_goal[terminate]
+2026-12-30T23:49:36.3728588Z PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_quarantines_nothing[frozen]
+2026-12-30T23:49:36.3729390Z PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_quarantines_nothing[killed]
+2026-12-30T23:49:36.3730143Z PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_quarantines_nothing[database]
+2026-12-30T23:49:36.3730946Z PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_while_a_worker_starts[activity-worker-frozen-40]
+2026-12-30T23:49:36.3731979Z PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_while_a_worker_starts[workflow-worker-killed-20]
+2026-12-30T23:49:36.3732908Z PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_while_a_worker_starts[agent-worker-frozen-40]
+2026-12-30T23:49:36.3733804Z PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_while_a_worker_starts[agent-worker-killed-20]
+2026-12-30T23:49:36.3734702Z PASSED tests/failure_injection/test_s03_kill.py::test_w8_w11_no_goal_is_lost_and_no_effect_is_repeated
+2026-12-30T23:49:36.3735734Z PASSED tests/failure_injection/test_s03_kill.py::test_w10_technical_trouble_never_fails_a_goal
+2026-12-30T23:49:36.3736557Z PASSED tests/failure_injection/test_s03_monitor.py::test_the_monitor_holds_its_own_string_only
+2026-12-30T23:49:36.3737400Z PASSED tests/failure_injection/test_s03_monitor.py::test_a_goal_with_a_quarantined_event_is_not_started
+2026-12-30T23:49:36.3738299Z PASSED tests/failure_injection/test_s03_monitor.py::test_every_finding_once_and_only_reads_and_starts
+2026-12-30T23:49:36.3739057Z PASSED tests/failure_injection/test_s03_monitor.py::test_exit_codes
+2026-12-30T23:49:36.3739759Z PASSED tests/failure_injection/test_s03_monitor.py::test_a_foreign_workflow_under_a_goals_id[type]
+2026-12-30T23:49:36.3740840Z PASSED tests/failure_injection/test_s03_monitor.py::test_a_foreign_workflow_under_a_goals_id[queue]
+2026-12-30T23:49:36.3741689Z PASSED tests/failure_injection/test_s03_monitor.py::test_a_workflow_that_stands_still_is_reported
+2026-12-30T23:49:36.3742517Z PASSED tests/failure_injection/test_s03_monitor.py::test_an_input_that_cannot_be_decoded_is_reported
+2026-12-30T23:49:36.3743355Z PASSED tests/failure_injection/test_s03_processes.py::test_the_content_of_a_signal_is_not_used
+2026-12-30T23:49:36.3744243Z PASSED tests/failure_injection/test_s03_processes.py::test_a_suspended_tenant_with_a_passed_deadline_makes_no_loop
+2026-12-30T23:49:36.3745168Z PASSED tests/failure_injection/test_s03_processes.py::test_queries_change_nothing_and_there_is_no_update
+2026-12-30T23:49:36.3746532Z PASSED tests/failure_injection/test_s03_processes.py::test_nothing_in_temporal_carries_authority
+2026-12-30T23:49:36.3747413Z PASSED tests/failure_injection/test_s03_processes.py::test_only_a_loopback_temporal_and_a_local_profile[relay]
+2026-12-30T23:49:36.3748401Z PASSED tests/failure_injection/test_s03_processes.py::test_only_a_loopback_temporal_and_a_local_profile[workflow-worker]
+2026-12-30T23:49:36.3749409Z PASSED tests/failure_injection/test_s03_processes.py::test_only_a_loopback_temporal_and_a_local_profile[activity-worker]
+2026-12-30T23:49:36.3750380Z PASSED tests/failure_injection/test_s03_processes.py::test_only_a_loopback_temporal_and_a_local_profile[monitor]
+2026-12-30T23:49:36.3751275Z PASSED tests/failure_injection/test_s03_processes.py::test_every_process_holds_only_its_own_strings[relay]
+2026-12-30T23:49:36.3752192Z PASSED tests/failure_injection/test_s03_processes.py::test_every_process_holds_only_its_own_strings[workflow-worker]
+2026-12-30T23:49:36.3753184Z PASSED tests/failure_injection/test_s03_processes.py::test_every_process_holds_only_its_own_strings[activity-worker]
+2026-12-30T23:49:36.3754163Z PASSED tests/failure_injection/test_s03_processes.py::test_every_process_holds_only_its_own_strings[monitor]
+2026-12-30T23:49:36.3755068Z PASSED tests/failure_injection/test_s03_processes.py::test_no_content_reaches_a_history_or_a_log
+2026-12-30T23:49:36.3756145Z PASSED tests/failure_injection/test_s03_processes.py::test_the_server_never_learns_the_name_of_this_computer
+2026-12-30T23:49:36.3757018Z PASSED tests/failure_injection/test_s03_processes.py::test_only_the_grpc_port_is_published
+2026-12-30T23:49:36.3757826Z PASSED tests/failure_injection/test_s03_processes.py::test_connections_of_the_five_processes
+2026-12-30T23:49:36.3758608Z PASSED tests/failure_injection/test_s03_relay.py::test_exactly_the_live_consumer[two]
+2026-12-30T23:49:36.3759417Z PASSED tests/failure_injection/test_s03_relay.py::test_exactly_the_live_consumer[live-and-retired]
+2026-12-30T23:49:36.3760270Z PASSED tests/failure_injection/test_s03_relay.py::test_exactly_the_live_consumer[only-the-retired]
+2026-12-30T23:49:36.3761090Z PASSED tests/failure_injection/test_s03_relay.py::test_exactly_the_live_consumer[unknown]
+2026-12-30T23:49:36.3761981Z PASSED tests/failure_injection/test_s03_relay.py::test_only_the_live_and_the_retired_consumer_count_for_the_version_before
+2026-12-30T23:49:36.3762906Z PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[UNAVAILABLE]
+2026-12-30T23:49:36.3763775Z PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[DEADLINE_EXCEEDED]
+2026-12-30T23:49:36.3764629Z PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[CANCELLED]
+2026-12-30T23:49:36.3765642Z PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[RESOURCE_EXHAUSTED]
+2026-12-30T23:49:36.3766520Z PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[hang]
+2026-12-30T23:49:36.3767355Z PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[cut-during-the-call]
+2026-12-30T23:49:36.3768205Z PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[no-connection]
+2026-12-30T23:49:36.3769297Z PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[INVALID_ARGUMENT]
+2026-12-30T23:49:36.3770171Z PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[FAILED_PRECONDITION]
+2026-12-30T23:49:36.3770969Z PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[NOT_FOUND]
+2026-12-30T23:49:36.3771793Z PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[PERMISSION_DENIED]
+2026-12-30T23:49:36.3772364Z PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[UNKNOWN-from-the-server]
+2026-12-30T23:49:36.3773106Z PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[exception-before-the-call]
+2026-12-30T23:49:36.3773586Z PASSED tests/failure_injection/test_s03_relay.py::test_already_started_is_success
+2026-12-30T23:49:36.3774019Z PASSED tests/failure_injection/test_s03_relay.py::test_the_sorting_is_what_serves_the_others
+2026-12-30T23:49:36.3774536Z PASSED tests/failure_injection/test_s03_relay.py::test_the_database_lost_during_a_delivery_costs_one_attempt
+2026-12-30T23:49:36.3775041Z PASSED tests/failure_injection/test_s03_relay.py::test_the_pause_grows_to_60_s_and_no_further
+2026-12-30T23:49:36.3775711Z PASSED tests/failure_injection/test_s03_relay.py::test_no_transaction_is_open_during_the_call
+2026-12-30T23:49:36.3776168Z PASSED tests/failure_injection/test_s03_relay.py::test_the_hard_limit_ends_the_call_after_4_s
+2026-12-30T23:49:36.5107714Z PASSED tests/failure_injection/test_s03_relay.py::test_twenty_refusals_do_not_quarantine_and_four_crashes_do
+2026-12-30T23:49:36.5108601Z PASSED tests/failure_injection/test_s03_relay.py::test_refusals_and_crashes_in_turn
+2026-12-30T23:49:36.5109357Z PASSED tests/failure_injection/test_s03_relay.py::test_plain_fail_would_quarantine_a_refused_event
+2026-12-30T23:49:36.5110113Z PASSED tests/failure_injection/test_s03_relay.py::test_a_flooded_workflow_harms_only_itself
+2026-12-30T23:49:36.5110829Z PASSED tests/failure_injection/test_s03_relay.py::test_a_thousand_signals_lose_no_state
+2026-12-30T23:49:36.5111608Z PASSED tests/failure_injection/test_s03_relay.py::test_an_event_after_the_end_of_its_workflow
+2026-12-30T23:49:36.5112117Z ======================= 102 passed in 2081.35s (0:34:41) =======================
+2026-12-30T23:49:36.7578903Z gate-fi: suite exit status 0
+2026-12-30T23:49:36.7594875Z 
+2026-12-30T23:49:36.7595676Z == gate-fi s03 [23:49:36Z] 3. result check (0 failed / errors / skipped / excluded; every module of the part with its pinned count)
+2026-12-30T23:49:36.8357667Z check-gate-report [fi s03]: OK: 102 passed, 0 failed, 0 errors, 0 skipped, 0 excluded; floor: 102 >= 102 passed, 5 modules each with its pinned count
+2026-12-30T23:49:36.8490562Z 
+2026-12-30T23:49:36.8491131Z == gate-fi s03 [23:49:36Z] 4. fi_stack.sh down (always)
+2026-12-30T23:49:37.5116959Z == fi_stack [23:49:37Z] probe-role teardown: probe_roles_remaining=0
+2026-12-30T23:49:37.5866876Z  Container revenueos-fi-postgres-1  Stopping
+2026-12-30T23:49:37.7316840Z  Container revenueos-fi-postgres-1  Stopped
+2026-12-30T23:49:37.7317234Z  Container revenueos-fi-postgres-1  Removing
+2026-12-30T23:49:37.7369193Z  Container revenueos-fi-postgres-1  Removed
+2026-12-30T23:49:37.7376226Z  Network revenueos-fi_default  Removing
+2026-12-30T23:49:37.8071510Z  Network revenueos-fi_default  Removed
+2026-12-30T23:49:37.8802850Z s02_scratch: down revenueos-fi-s02 containers=0 volumes=0
+2026-12-30T23:49:37.9496783Z s02_scratch: down revenueos-fi-s02-w10 containers=0 volumes=0
+2026-12-30T23:49:38.2389940Z == fi_stack [23:49:38Z] down: revenueos-fi removed (containers=0, volume revenueos-fi_pgdata present=0)
+2026-12-30T23:49:38.2407789Z 
+2026-12-30T23:49:38.2408188Z == gate-fi s03 [23:49:38Z] RESULT: PASS
+2026-12-30T23:49:38.2484336Z ##[group]Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+2026-12-30T23:49:38.2484672Z with:
+2026-12-30T23:49:38.2484839Z   name: s03-fi-artifacts
+2026-12-30T23:49:38.2485030Z   path: build/gate-fi/
+2026-12-30T23:49:38.2485385Z   if-no-files-found: warn
+2026-12-30T23:49:38.2485639Z   retention-days: 30
+2026-12-30T23:49:38.2485814Z   compression-level: 6
+2026-12-30T23:49:38.2485988Z   overwrite: false
+2026-12-30T23:49:38.2486171Z   include-hidden-files: false
+2026-12-30T23:49:38.2486361Z   archive: true
+2026-12-30T23:49:38.2486521Z env:
+2026-12-30T23:49:38.2486697Z   UV_VERSION: 0.11.32
+2026-12-30T23:49:38.2486883Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T23:49:38.2487078Z   PY_COLORS: 0
+2026-12-30T23:49:38.2487252Z   REVENUEOS_ENV: test
+2026-12-30T23:49:38.2487494Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T23:49:38.2487970Z ##[endgroup]
+2026-12-30T23:49:38.3755783Z With the provided path, there will be 6 files uploaded
+2026-12-30T23:49:38.3760211Z Artifact name is valid!
+2026-12-30T23:49:38.3760552Z Root directory input is valid!
+2026-12-30T23:49:38.6433053Z Uploading artifact: s03-fi-artifacts.zip
+2026-12-30T23:49:38.6463401Z Beginning upload of artifact content to blob storage
+2026-12-30T23:49:38.8256353Z Uploaded bytes 10433
+2026-12-30T23:49:38.8654274Z Finished uploading artifact content to blob storage!
+2026-12-30T23:49:38.8655563Z SHA256 digest of uploaded artifact is 33a24f9a640a3ac24941d9eb2974c3f8758c40c26705ca2c37512c8629f92253
+2026-12-30T23:49:38.8656253Z Finalizing artifact upload
+2026-12-30T23:49:39.2789628Z Artifact s03-fi-artifacts successfully finalized. Artifact ID 18288630630
+2026-12-30T23:49:39.2790486Z Artifact s03-fi-artifacts has been successfully uploaded! Final size is 10433 bytes. Artifact ID is 18288630630
+2026-12-30T23:49:39.2793599Z Artifact download URL: https://github.com/Ramachandran-007/crm/actions/runs/52860027392/artifacts/18288630630
+2026-12-30T23:49:39.2991780Z Post job cleanup.
+2026-12-30T23:49:39.4004661Z UV_PYTHON_INSTALL_DIR is already set to /home/runner/work/_temp/uv-python-dir
+2026-12-30T23:49:39.4144253Z Post job cleanup.
+2026-12-30T23:49:39.4995411Z [command]/usr/bin/git version
+2026-12-30T23:49:39.5039473Z git version 2.56.1
+2026-12-30T23:49:39.5072150Z Temporarily overriding HOME='/home/runner/work/_temp/3e934379-db73-4787-8330-180f055cca32' before making global git config changes
+2026-12-30T23:49:39.5072901Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-30T23:49:39.5077181Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/crm/crm
+2026-12-30T23:49:39.5115486Z Removing SSH command configuration
+2026-12-30T23:49:39.5121948Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T23:49:39.5159647Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T23:49:39.5425576Z Removing HTTP extra header
+2026-12-30T23:49:39.5430618Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T23:49:39.5473179Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T23:49:39.5702600Z Removing includeIf entries pointing to credentials config files
+2026-12-30T23:49:39.5709395Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T23:49:39.5756547Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T23:49:39.6158073Z Cleaning up orphan processes

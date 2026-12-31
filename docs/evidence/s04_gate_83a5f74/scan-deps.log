@@ -1,0 +1,27 @@
+ok: <work>/ad24/final/cand5-light, gate stack revenueos-gate
+command -v uv >/dev/null || { echo "make: prerequisite missing: uv 0.11.32 (https://docs.astral.sh/uv/)" >&2; exit 2; }
+uv --version | grep -q "^uv 0.11.32\b" || { echo "make: uv 0.11.32 required, found '$(uv --version)'" >&2; exit 2; }
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+mkdir -p build/audit
+uv lock --check
+uv export --frozen --all-packages --all-extras --no-emit-workspace --format requirements.txt \
+  -o build/audit/requirements-locked.txt >/dev/null
+.venv/bin/pip-audit --strict --require-hashes --disable-pip -r build/audit/requirements-locked.txt
+# tests/requirements-test.txt has exact pins but no hashes yet (QA-owned).
+.venv/bin/pip-audit --strict --disable-pip --no-deps -r tests/requirements-test.txt
+echo "== scan: dependency-audit self-test: a known-vulnerable pin (generated now, never installed) must fail"
+printf 'jinja2==2.10\n' > build/audit/selftest-vulnerable.txt
+if .venv/bin/pip-audit --disable-pip --no-deps -r build/audit/selftest-vulnerable.txt >build/audit/selftest.out 2>&1; then
+cat build/audit/selftest.out; echo "scan: dependency-audit self-test FAILED (no vulnerability reported)" >&2; exit 1
+fi
+echo "dependency-audit self-test: ok ($(grep -c '^jinja2' build/audit/selftest.out) jinja2 advisory line(s) reported)"
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+Resolved 75 packages in 5ms
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+No known vulnerabilities found
+WARNING:pip_audit._cli:--no-deps is supported, but users are encouraged to fully hash their pinned dependencies
+WARNING:pip_audit._cli:Consider using a tool like `pip-compile`: https://pip-tools.readthedocs.io/en/latest/#using-hashes
+No known vulnerabilities found
+== scan: dependency-audit self-test: a known-vulnerable pin (generated now, never installed) must fail
+dependency-audit self-test: ok (12 jinja2 advisory line(s) reported)
+ok: <work>/ad24/final/cand5-light, gate stack revenueos-gate

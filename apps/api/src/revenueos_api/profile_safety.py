@@ -8,9 +8,9 @@ every profile. Checks, in this order (the first failing one is reported):
    ``pilot``, ``production``. Unset or empty means ``production`` (§1.1 check 4, D-12, Q-64 (ADR-Q5)).
 2. ``inspector_url`` - ``REVENUEOS_INSPECTOR_DATABASE_URL`` is present (even empty) outside
    local/test (§1.1 check 1, D-06). Only its presence is checked; the API never connects with it.
-2a. ``relay_or_purge_url`` - ``REVENUEOS_RELAY_DATABASE_URL``, ``REVENUEOS_PURGE_DATABASE_URL`` or,
-   from S03, ``REVENUEOS_MONITOR_DATABASE_URL`` is present (even empty), in EVERY profile
-   (S02_DB_RELAY_DESIGN.md §1.6, D-27, D-53): no process gets a string it does not need. Only
+2a. ``relay_or_purge_url`` - ``REVENUEOS_RELAY_DATABASE_URL``, ``REVENUEOS_PURGE_DATABASE_URL``, from S03
+   ``REVENUEOS_MONITOR_DATABASE_URL`` or from S04 ``REVENUEOS_AGENT_DATABASE_URL`` is present (even empty),
+   in EVERY profile (S02_DB_RELAY_DESIGN.md §1.6, D-27, D-53, D-61): no process gets a string it does not need. Only
    presence is checked; the value is never read. The check keeps its S02 name.
 3. ``fault_inject`` - ``REVENUEOS_FAULT_INJECT`` is present (even empty) and the profile is not
    ``test``; or, in ``test``, names an unsupported fault point (§1.1 check 3, D-12).
@@ -62,7 +62,7 @@ from sqlalchemy import Connection, Engine, text
 
 import sqlalchemy.exc as sa_exc
 
-from revenueos_persistence.role_catalog import APP_ROLE
+from revenueos_persistence.role_catalog import APP_ROLE, MONTH_POLICY, TENANT_POLICY_TABLES
 
 from .config import (
     APP_DSN_ENV,
@@ -112,15 +112,9 @@ CHECKS: Final = (
 # Role NAME of the migration role (no secret); Platform's resolve_migration_role reads it too.
 MIGRATION_ROLE_ENV: Final = "REVENUEOS_MIGRATION_DB_ROLE"
 
-TENANT_TABLES: Final = (
-    "tenants",
-    "goals",
-    "goal_requests",
-    "outbox_events",
-    "domain_events",
-    "consumer_inbox",
-    "audit_log",
-)
+# From the reviewed catalog, so that a new table is never forgotten here. The owner of any of them is
+# the migration role.
+OWNED_TABLES: Final = (*TENANT_POLICY_TABLES, MONTH_POLICY.table)
 
 
 class DatabaseUnavailableAtStartup(RuntimeError):
@@ -281,7 +275,7 @@ _TENANT_TABLE_OWNERS_SQL = text(
 def _migration_role_names(conn: Connection, env: Mapping[str, str]) -> set[str]:
     """Every name the migration role is known by: tenant-table owners (catalog), the user of
     ``REVENUEOS_MIGRATION_DATABASE_URL`` (parsed) and ``REVENUEOS_MIGRATION_DB_ROLE``."""
-    names = {str(r[0]) for r in conn.execute(_TENANT_TABLE_OWNERS_SQL, {"tables": list(TENANT_TABLES)})}
+    names = {str(r[0]) for r in conn.execute(_TENANT_TABLE_OWNERS_SQL, {"tables": list(OWNED_TABLES)})}
     mig = (env.get(MIGRATION_DSN_ENV) or "").strip()
     if mig:
         try:

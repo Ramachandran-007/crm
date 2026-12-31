@@ -1,11 +1,11 @@
-# Revenue OS Contracts (package 0.5.0)
+# Revenue OS Contracts (package 0.6.0)
 
 **Status:** S00 baseline amended by the ratified pre-S01 contract amendments
 (`docs/decisions/S01-ratified.md` §6, items 1–7, package 0.2.0) and by the later owner rulings
 (§8, §8.2; execution step §8.3(1), package 0.3.0), the third owner ruling set (§8.4: Q-66 (ADR-Q7),
 Q-85 (Q-11), Q-86 (Q-12), Q-87 (Q-13); package 0.3.1) and the fourth owner ruling set (§8.5: SR-17, Q-86 details,
-tzdata, Q-96 (Q-14), Q-95 (Q-11a); plus reviewer finding SR-16; package 0.3.2), and by the S02 rulings (`docs/decisions/S02-ratified.md`; package 0.4.0) and the S03
-rulings (`docs/decisions/S03-ratified.md`; package **0.5.0**, see §7 changelog). These are contracts only; the services that use them live elsewhere. Source of truth: `packages/contracts/src/revenueos_contracts`
+tzdata, Q-96 (Q-14), Q-95 (Q-11a); plus reviewer finding SR-16; package 0.3.2), and by the S02 rulings (`docs/decisions/S02-ratified.md`; package 0.4.0), the S03
+rulings (`docs/decisions/S03-ratified.md`; package 0.5.0) and the S04 rulings (`docs/decisions/S04-ratified.md`; package **0.6.0**, see §7 changelog). These are contracts only; the services that use them live elsewhere. Source of truth: `packages/contracts/src/revenueos_contracts`
 (Pydantic v2). Everything in `schemas/` is **generated** by
 `packages/contracts/scripts/export_schemas.py`, so do not edit those files by hand.
 
@@ -32,6 +32,14 @@ later), which win where they disagree with it.
 | Goal workflow: inputs | `GoalRef`, `GoalTransitionInput`, `SyntheticStepInput` | `schemas/goal_ref.v1.json`, `goal_transition_input.v1.json`, `synthetic_step_input.v1.json` | in the Temporal history | S03 |
 | Goal workflow: answers | `Snapshot`, `SnapshotOutcome`, `GoalWorkflowState` | `schemas/goal_snapshot.v1.json`, `goal_workflow_state.v1.json` | in the Temporal history | S03 |
 | Goal workflow: names | `GOAL_WORKFLOW_TYPE`, `GOAL_TASK_QUEUE`, `GOAL_CHANGED_SIGNAL`, `GOAL_STATE_QUERY`, `GoalActivity`, `NOT_THIS_GOAL`, `SYNTHETIC_STEPS` | none | relay, workers, monitor | S03 |
+| Payloads of the S04 system events | `GoalPlanAcceptedPayloadV1`, `GoalBlockedPayloadV1`, `GoalBudgetPausedPayloadV1`, `GoalBudgetExpiredPayloadV1` | `schemas/event_payload.goal_{plan_accepted,blocked,budget_paused,budget_expired}.v1.json` | workflow → ledger, outbox | S04 |
+| Answer of the Revenue Director | `read_plan_answer`, `PlanAnswerV1` (`PlanV1`, `NeedsClarificationV1`, `CannotPlanV1`), `PlanTaskV1`, `AnswerRefused`, `AnswerRefusalCode` | `schemas/plan_answer.v1.json` | model → agent process, `use_run` | S04 |
+| Limits of a plan against money and deadline | `check_plan_limits`, `plan_budget_minor`, `plan_chain_seconds` | §4.2 below | `use_run` | S04 |
+| Answer of a specialist | `read_step_answer`, `StepAnswerV1` (`ToolRequestV1`, `FinishV1`), `TOOL_ARGUMENTS`, `AGENT_TOOLS`, `ToolName`, `SpecialistAgent` | `schemas/step_answer.v1.json` | model → agent process, gateway | S04 |
+| Runs: phases and activity types | `PLAN_PHASE`, `task_phase`, `parse_phase`, `PHASE_PATTERN`, `ModelCallInput`, `RunAnswer`, `RunOutcome`, `RUN_OUTCOMES`, `AGENT_TASK_QUEUE` | `schemas/model_call_input.v1.json`, `run_answer.v1.json` | in the Temporal history | S04 |
+| Value lists of migration 0005 | `ClaimedBy`, `ModelCallOutcome`, `REFUSAL_CODES`, `CallFailureCode`, `SettlementOutcome`, `PolicyDecision`, `PolicyPhase`, `PolicyReasonCode` | §4.2 below | persistence, usage, policy, agents | S04 |
+| Bounds of plans, calls and tools | module `agent_limits`: `MAX_PLAN_TASKS`, `MODEL_CALL_LIMIT_SECONDS`, `RUN_SECONDS` and others | n/a | all S04 packages | S04 |
+| Prices and the fixed estimate | `MODEL_CALL_ESTIMATE_MINOR`, `model_cost_minor`, `MOCK_PRICES`, `PriceTable` | n/a | usage, API, `use_run` | S04 |
 | Error body (all non-2xx) | `ErrorV1`, `ErrorCode` | `schemas/error.v1.json` | API → client | S01 |
 | `Allow` on 405 (Q-66 (ADR-Q7)) | `ALLOW_HEADER_ERROR_CODES`, `requires_allow_header` | see [`HTTP_ERRORS.md`](HTTP_ERRORS.md) §1 | API | S01 |
 | Safe 422 details / 422 code choice | `safe_validation_details`, `error_code_for_validation`, `is_unsupported_goal_type` | see [`HTTP_ERRORS.md`](HTTP_ERRORS.md) §4 | API | S01 |
@@ -88,6 +96,10 @@ from revenueos_contracts import (
     # added in 0.5.0
     GoalRef, Snapshot, SnapshotOutcome, goal_workflow_id, parse_goal_workflow_id,
     SystemReasonCode, WORKFLOW_STARTER_CONSUMER, RETIRED_CONSUMERS,
+    # added in 0.6.0
+    read_plan_answer, read_step_answer, check_plan_limits, AnswerRefused, PlanV1,
+    ModelCallInput, RunAnswer, RunOutcome, task_phase, parse_phase,
+    MODEL_CALL_ESTIMATE_MINOR, model_cost_minor,
 )
 ```
 
@@ -95,7 +107,8 @@ Examples in [`examples/`](examples/) are synthetic. Every example is checked the
 reads a body: `parse_json_strict(raw_bytes)` first, then the model. Any file named
 `*.invalid.*.json` must fail (the `goal_create.invalid.number_*` files, `amount_float` and
 `amount_above_2_53_minus_1` fail in the parser with a named `CanonicalJsonReason`), and every other
-file must pass. Each `ErrorCode` has an `error.<code>.json` example.
+file must pass. The answers of a model are read by `read_plan_answer` and `read_step_answer`; the name
+of a refused one holds its code (`plan_answer.invalid.dependency_order.json`). Each `ErrorCode` has an `error.<code>.json` example.
 These rules are enforced by `packages/contracts/tests/test_public_surface_and_artifacts.py`.
 
 ## 2. Invariants that every consumer must uphold
@@ -204,7 +217,7 @@ These rules are enforced by `packages/contracts/tests/test_public_surface_and_ar
   `revenueos.event.v1`). The package version (`revenueos_contracts.__version__`, also
   `x-revenueos-contracts-version` in every schema) follows SemVer. **0.2.0** carried the breaking
   pre-S01 amendments; **0.3.0** carries the §8/§8.2 owner rulings; **0.3.1** the §8.4 rulings;
-  **0.3.2** the §8.5 rulings and SR-16; **0.4.0** the S02 rulings; **0.5.0** the S03 rulings (§7 changelog). Breaking changes are allowed in 0.x before any S01 migration exists. From
+  **0.3.2** the §8.5 rulings and SR-16; **0.4.0** the S02 rulings; **0.5.0** the S03 rulings; **0.6.0** the S04 rulings (§7 changelog). Breaking changes are allowed in 0.x before any S01 migration exists. From
   the first S01 migration on, the rules below apply strictly.
 - **Request contracts are closed** (`additionalProperties: false`), so every change is visible:
   - *Additive, compatible (MINOR):* a new **optional** request field, a new response field
@@ -241,7 +254,7 @@ Field names are the blueprint §9.3 names, plus `aggregate_type`:
 | Field | Type | Rule |
 |---|---|---|
 | `event_id` | UUID | |
-| `event_type` | string | registered in `EVENT_PAYLOADS` (`goal.created`; from 0.4.0 `goal.paused`, `goal.resumed`, `goal.cancelled`; from 0.5.0 `goal.planning_started`, `goal.failed`) |
+| `event_type` | string | registered in `EVENT_PAYLOADS` (`goal.created`; from 0.4.0 `goal.paused`, `goal.resumed`, `goal.cancelled`; from 0.5.0 `goal.planning_started`, `goal.failed`; from 0.6.0 `goal.plan_accepted`, `goal.blocked`, `goal.budget_paused`, `goal.budget_expired`) |
 | `event_version` | int ≥ 1 | only `1` supported (default `1`) |
 | `tenant_id` | UUID | server-derived from the principal |
 | `aggregate_type` | string | must equal `EVENT_AGGREGATE_TYPES[event_type]` (`goal`) |
@@ -250,7 +263,7 @@ Field names are the blueprint §9.3 names, plus `aggregate_type`:
 | `occurred_at_utc` | RFC 3339 | UTC only |
 | `correlation_id` | UUID | |
 | `causation_id` | UUID \| null | must not equal `event_id`; required for the system events |
-| `actor_type` | `human` \| `agent` \| `system` | `system` for the two system events, and for no other event |
+| `actor_type` | `human` \| `agent` \| `system` | `system` for the events in `SYSTEM_EVENT_TYPES`, and for no other event |
 | `actor_id` | opaque id | never an email or name |
 | `trace_id` | opaque id \| null | |
 | `payload` | object | validated against the registered payload model |
@@ -273,6 +286,31 @@ exist. The constant `EVENT_SCHEMA_ID = "revenueos.event.v1"` remains as the enve
   `event_version`, and a number that breaks the number rule anywhere in the payload, also inside an
   unknown field.
 - When a consumer rejects an event, it must not log `str(exc)`: a validation error names the field.
+
+### 4.2 Answers of a model (0.6.0)
+
+- **The only way in** is `read_plan_answer(raw)` or `read_step_answer(raw)`, with the bytes as they came. Both
+  return the parsed answer or an `AnswerRefused(code)`, and never raise. Do not build these models from
+  Python values, and do not call `model_validate`: that skips size, nesting, duplicate keys and the task rules.
+- **Two times.** The agent process reads the answer before it stores it. `use_run` reads the stored bytes
+  again and then calls `check_plan_limits(plan, remaining_minor=…, seconds_left=…)`. The second result counts.
+  There the money is judged last, under the locks of the ledger: a good plan that costs more than is left pauses
+  the goal (`paused_budget`) and is no unusable answer (design §5.5).
+- **No field holds free text.** What the server sets (tenant, budget, timeout, tier, rights) is not a field;
+  sending it refuses the whole answer (`schema`).
+- **Codes,** in the order of the checks: `too_large`, `too_deep`, `not_json`, `duplicate_key`, `number_form`,
+  `schema`, `task_numbers`, `dependency_order`, `plan_too_deep`, `tool_not_allowed`; from `check_plan_limits`:
+  `budget_exceeds_goal`, `deadline_too_short`. Only the code may be stored or logged, never the answer.
+- `model_calls.refusal_code` has three more values, for calls without an answer to refuse:
+  `context_too_large`, `model_error`, `model_timeout` (`CallFailureCode`).
+- **Started calls per phase:** at most `MAX_CALLS_PER_PHASE` (5) since the goal last entered its
+  state, whatever came of them. `reserve` enforces it.
+- **Timeout of a task** = `max_calls` × `MODEL_CALL_LIMIT_SECONDS` (150 s). `plan_chain_seconds` is the longest
+  chain of these. It does not include waiting for a worker or a second attempt.
+- `isinstance(answer, PlanAnswerV1)`, `StepAnswerV1` and `ToolRequestV1` work: they are unions of models.
+- **Cost:** `model_cost_minor(tokens_in, tokens_out)` gives whole paise, rounded up, or `None` if a count is
+  missing, not a whole number from 0, or above `MAX_PLAUSIBLE_TOKENS_IN` (24,576) or `MAX_PLAUSIBLE_TOKENS_OUT`
+  (4,096): no call can have more. So no reported count costs more than the estimate (SR-143). `None` means: charge `MODEL_CALL_ESTIMATE_MINOR`, outcome `unknown`.
 
 ## 5. Envelope ↔ `outbox_events` column map (D-02)
 
@@ -338,7 +376,7 @@ Per `AGENTS.md`, the blueprint wins when it conflicts with other inputs. The rat
 | Q-70 (Q-8) | Model-spend ceiling | **RESOLVED by owner Q-70 (2026-12-12)** | Hard caps, fail closed: ₹500 per goal, ₹2,000 per tenant per day, ₹25,000 per month global (`spend_caps.py`, integer paise). Reserve before each provider call, reconcile after. On breach the goal goes to `paused_budget` and new goals get `429 spend_cap_reached` + `Retry-After`. Cap changes are audited owner actions. Enforcement ships with S04; 0.3.0 adds only the contract surface. |
 | Q-71 (Q-9) | Error precedence | **RESOLVED by owner Q-71 (2026-12-12); amends D-04** | First failing check wins, one code per response: 413 → 415 → 401 → 403 → 429 → 422 (parse/canonical) → 409 → 422 (validation, all field errors listed). `ERROR_CHECK_ORDER`; `HTTP_ERRORS.md` §2 with the adjacent-pair test matrix. Inside step 8, `unsupported_goal_type` still wins over `validation_failed`. |
 | Q-72 (Q-10) | Edge 413 before authn | **RESOLVED by owner Q-72 (2026-12-12)** | Yes. The edge returns the `ErrorV1` shape and counts bytes as they stream, not from `Content-Length`. The app keeps its own 64 KiB check (`HTTP_ERRORS.md` §2.4). |
-| Q-85 (Q-11) | Budget above cap | **RESOLVED by owner Q-85 (2026-12-12, §8.4)** | **No clamping.** Remaining = lowest of goal, tenant-day and global-month remaining (`remaining_budget_minor`); an estimate above it is refused (`reservation_allowed` is `False`) and the goal goes to `paused_budget`. `execution.max_model_spend_minor` is still accepted up to 2^53−1 at intake (no 422 tied to a changeable cap); S04 decides whether it is a fourth input to the minimum. Enforcement S04. |
+| Q-85 (Q-11) | Budget above cap | **RESOLVED by owner Q-85 (2026-12-12, §8.4)** | **No clamping.** Remaining = lowest of goal, tenant-day and global-month remaining (`remaining_budget_minor`); an estimate above it is refused (`reservation_allowed` is `False`) and the goal goes to `paused_budget`. `execution.max_model_spend_minor` is still accepted up to 2^53−1 at intake (no 422 tied to a changeable cap); **S04-ratified D-64:** the lower of ₹500 and this limit is the goal's cap. Enforcement S04. |
 | Q-95 (Q-11a) | Zero-cost estimate | **RESOLVED: accepted by the owner (§8.5)** | `reservation_allowed` raises `ValueError` for an estimate of 0, because `0 ≤ 0` would let a call through an exhausted cap. Every provider call must reserve at least 1 paisa. |
 | Q-86 (Q-12) | Exits from `paused_budget` | **RESOLVED by owner Q-86 (2026-12-12, §8.4), details §8.5** | Explicit only: audited human resume to the **stored previous state** or cancel; no auto-resume; system auto-cancel after 7 × 24 h measured in UTC (`PAUSED_BUDGET_AUTO_CANCEL_AFTER`); agents never exit (accepted, §8.5). **Changed in §8.5:** an invalid stored previous state refuses resume, still allows cancel (human, or the due auto-cancel) and raises `PausedBudgetAlert.INVALID_PREVIOUS_STATE`; a goal is never permanently stuck. `decide_paused_budget_exit`; see `STATE_MACHINES.md`. |
 | SR-17 (also raised as Q-97 (Q-12a)) | Resume after the auto-cancel is due | **RESOLVED by the owner (§8.5)** | **Cancel only** once the 7-day auto-cancel is due; "due" is judged on **database time** (`db_now=`, the transaction's `now()`), never the caller's clock. Reason `auto_cancel_due`. |
@@ -346,6 +384,31 @@ Per `AGENTS.md`, the blueprint wins when it conflicts with other inputs. The rat
 | Q-96 (Q-14) | Routing position (404/405 vs 413/415/401) | **RESOLVED: accepted by the owner (§8.5)** | `route` (404) → `method` (405) precede the Q-71 (Q-9) order: an unserved route or method never reads the body or authenticates; the app reads **no body byte** before routing. The route set is public. Through the edge an oversized body may get the edge's 413 first (Q-72 (Q-10)). See `HTTP_ERRORS.md` §2.6. |
 
 ## 7. Changelog
+
+### 0.6.0 (S04-ratified D-61 to D-68; design `docs/architecture/S04_PLANNER_DESIGN.md`)
+
+MINOR. Deploy readers before writers: relay and API first, then the workers. A 0.5.x reader rejects the four
+new event types, a `goal.failed` from `running` or `blocked`, and a `goal.resumed` from `paused_budget`.
+
+- **Answers of a model** (`agent_answers`, §4.2): closed models without free text, and the two readers.
+- **Runs** (`agent_runs`): phases, `ModelCallInput`, `RunAnswer` with the outcomes of each activity, the queue
+  `agent_model`, and the value lists of migration 0005. `GoalActivity` has six new names. `expire_budget_pause`
+  takes `GoalTransitionInput` and answers a `Snapshot`, as `fail_goal`.
+- **Bounds** (`agent_limits`) and **prices** (`prices`): `mock-prices@0.1.0`, 10 and 40 paise per 1,000 tokens;
+  every call reserves 410 paise. No real provider has a price (D-62).
+- **System events:** `goal.plan_accepted`, `goal.blocked`, `goal.budget_paused`, `goal.budget_expired`, with nine new
+  `SystemReasonCode` values. `goal.failed` also from `running` and `blocked` (D-65). The event page shows them
+  with `GoalSystemChangeEventDataV1`.
+- **`goal.budget_paused` has the reason `budget_not_available`**, not `spend_cap_reached` as in the first commit of 0.6.0,
+  which was never on `main`: it must also be true when the rest of the budget is not known (SR-146). The refused
+  resume uses the same word. The error code `spend_cap_reached` (429 for a new goal) is unchanged.
+- **Resume from `paused_budget` (D-63):** new optional argument `budget_remaining_minor` of `decide_goal_command`
+  and the refusal reason `budget_not_available`. Without the argument nothing changes.
+- `SnapshotOutcome` has `held`: an event of the goal is quarantined (D-59).
+- No status, transition, error code, check order or stored fingerprint changes. Payloads in S03 histories stay valid.
+- 8 new schemas (31 in all). In the 23 existing files only the version changed, except `audit_record.v1`,
+  `event_payload.goal_failed.v1`, `event_payload.goal_resumed.v1`, `goal_event_page.v1`, `goal_snapshot.v1` and a
+  description in `goal_transition_input.v1`.
 
 ### 0.5.0 (S03-ratified D-53 to D-60; design `docs/architecture/S03_WORKFLOW_DESIGN.md`)
 

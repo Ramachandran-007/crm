@@ -1,0 +1,120 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: <work>/qa_s04/w4b
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 68 items
+
+tests/failure_injection/test_s04_kill.py ...................             [ 27%]
+tests/failure_injection/test_s04_monitor.py ......                       [ 36%]
+tests/failure_injection/test_s04_goal.py ............................    [ 77%]
+tests/failure_injection/test_s04_processes.py ...............            [100%]
+
+==================================== PASSES ====================================
+_______________ test_a_workflow_that_is_terminated_during_a_call _______________
+----------------------------- Captured stdout call -----------------------------
+-- before the monitor: open workflows []
+   goal 01a2c934-2a74-76ab-8f76-d6235949b682 planning version 2 age 604220 ms
+   event 01a2c934-2a74-76ab-8f76-d6235949b682 v1 attempts 1 published 2026-12-30 23:06:11.004187+00 claimed until - quarantined - occurred 2026-12-30 23:06:08.89236+00 now 2026-12-30 23:06:13.28908+00
+   event 01a2c934-2a74-76ab-8f76-d6235949b682 v2 attempts 1 published 2026-12-30 23:06:12.15191+00 claimed until - quarantined - occurred 2026-12-30 23:06:11.069117+00 now 2026-12-30 23:06:13.28908+00
+   monitor rc 4 findings {('missing_workflow', '01a2c934-2a74-76ab-8f76-d6235949b682'): 1} check_failed 0
+_________________ test_temporal_loses_everything_after_a_plan __________________
+----------------------------- Captured stdout call -----------------------------
+-- before the monitor: open workflows []
+   goal 01a2c934-85e0-7e50-9df3-d0b36ddeadd4 running version 3 age 621629 ms
+   goal 01a2c934-8600-70a5-a2e4-86c2377e90cc running version 3 age 621597 ms
+   goal 01a2c934-8620-7850-bef4-1d61e9c4e5d6 running version 3 age 621565 ms
+   goal 01a2c934-8640-74dc-aa49-6fe0e87fcb78 running version 3 age 621533 ms
+   goal 01a2c934-865e-73c0-9aa2-f64bff024f0f running version 3 age 621504 ms
+   event 01a2c934-85e0-7e50-9df3-d0b36ddeadd4 v1 attempts 1 published 2026-12-30 23:06:34.500461+00 claimed until - quarantined - occurred 2026-12-30 23:06:32.294461+00 now 2026-12-30 23:06:54.274421+00
+   event 01a2c934-8600-70a5-a2e4-86c2377e90cc v1 attempts 1 published 2026-12-30 23:06:35.558081+00 claimed until - quarantined - occurred 2026-12-30 23:06:32.32451+00 now 2026-12-30 23:06:54.274421+00
+   event 01a2c934-8620-7850-bef4-1d61e9c4e5d6 v1 attempts 1 published 2026-12-30 23:06:36.594732+00 claimed until - quarantined - occurred 2026-12-30 23:06:32.356811+00 now 2026-12-30 23:06:54.274421+00
+   event 01a2c934-8640-74dc-aa49-6fe0e87fcb78 v1 attempts 1 published 2026-12-30 23:06:37.627356+00 claimed until - quarantined - occurred 2026-12-30 23:06:32.387767+00 now 2026-12-30 23:06:54.274421+00
+   event 01a2c934-865e-73c0-9aa2-f64bff024f0f v1 attempts 1 published 2026-12-30 23:06:38.66786+00 claimed until - quarantined - occurred 2026-12-30 23:06:32.418951+00 now 2026-12-30 23:06:54.274421+00
+   event 01a2c934-85e0-7e50-9df3-d0b36ddeadd4 v2 attempts 1 published 2026-12-30 23:06:39.700314+00 claimed until - quarantined - occurred 2026-12-30 23:06:34.622721+00 now 2026-12-30 23:06:54.274421+00
+   event 01a2c934-8600-70a5-a2e4-86c2377e90cc v2 attempts 1 published 2026-12-30 23:06:40.731107+00 claimed until - quarantined - occurred 2026-12-30 23:06:35.682871+00 now 2026-12-30 23:06:54.274421+00
+   event 01a2c934-85e0-7e50-9df3-d0b36ddeadd4 v3 attempts 1 published 2026-12-30 23:06:43.819204+00 claimed until - quarantined - occurred 2026-12-30 23:06:35.962106+00 now 2026-12-30 23:06:54.274421+00
+   event 01a2c934-8620-7850-bef4-1d61e9c4e5d6 v2 attempts 1 published 2026-12-30 23:06:41.767384+00 claimed until - quarantined - occurred 2026-12-30 23:06:36.727869+00 now 2026-12-30 23:06:54.274421+00
+   event 01a2c934-8600-70a5-a2e4-86c2377e90cc v3 attempts 1 published 2026-12-30 23:06:44.843776+00 claimed until - quarantined - occurred 2026-12-30 23:06:36.929932+00 now 2026-12-30 23:06:54.274421+00
+   event 01a2c934-8640-74dc-aa49-6fe0e87fcb78 v2 attempts 1 published 2026-12-30 23:06:42.791078+00 claimed until - quarantined - occurred 2026-12-30 23:06:37.69712+00 now 2026-12-30 23:06:54.274421+00
+   event 01a2c934-8620-7850-bef4-1d61e9c4e5d6 v3 attempts 1 published 2026-12-30 23:06:45.878566+00 claimed until - quarantined - occurred 2026-12-30 23:06:37.936014+00 now 2026-12-30 23:06:54.274421+00
+   event 01a2c934-865e-73c0-9aa2-f64bff024f0f v2 attempts 1 published 2026-12-30 23:06:46.921809+00 claimed until - quarantined - occurred 2026-12-30 23:06:38.763763+00 now 2026-12-30 23:06:54.274421+00
+   event 01a2c934-8640-74dc-aa49-6fe0e87fcb78 v3 attempts 1 published 2026-12-30 23:06:47.950333+00 claimed until - quarantined - occurred 2026-12-30 23:06:38.917131+00 now 2026-12-30 23:06:54.274421+00
+   event 01a2c934-865e-73c0-9aa2-f64bff024f0f v3 attempts 1 published 2026-12-30 23:06:48.988431+00 claimed until - quarantined - occurred 2026-12-30 23:06:39.922486+00 now 2026-12-30 23:06:54.274421+00
+   monitor rc 4 findings {('missing_workflow', '01a2c934-85e0-7e50-9df3-d0b36ddeadd4'): 1, ('missing_workflow', '01a2c934-8600-70a5-a2e4-86c2377e90cc'): 1, ('missing_workflow', '01a2c934-8620-7850-bef4-1d61e9c4e5d6'): 1, ('missing_workflow', '01a2c934-8640-74dc-aa49-6fe0e87fcb78'): 1, ('missing_workflow', '01a2c934-865e-73c0-9aa2-f64bff024f0f'): 1} check_failed 0
+== gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+file: <work>/qa_s04/w4b/tests/gate_exclusions.toml sha256=d8ad0b47b6229f7ebb1648be97064193592f274b2efcd601016395b9cc7c5032
+EXCLUDED: 0
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+=========================== short test summary info ============================
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[reserve_run_kill_before_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[reserve_run_kill_after_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[call_model_kill_before_claim]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[call_model_kill_after_claim]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[call_model_kill_after_answer]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[call_model_kill_after_store]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[settle_run_kill_before_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[settle_run_kill_after_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[use_run_kill_before_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[use_run_kill_after_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[run_tool_kill_before_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[run_tool_kill_after_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_the_pause_for_a_plan_that_costs_too_much[use_run_kill_before_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_the_pause_for_a_plan_that_costs_too_much[use_run_kill_after_commit]
+PASSED tests/failure_injection/test_s04_kill.py::test_the_workflow_worker_dies_during_a_call
+PASSED tests/failure_injection/test_s04_kill.py::test_temporal_is_gone_during_the_first_calls[frozen]
+PASSED tests/failure_injection/test_s04_kill.py::test_temporal_is_gone_during_the_first_calls[killed]
+PASSED tests/failure_injection/test_s04_kill.py::test_a_workflow_that_is_terminated_during_a_call
+PASSED tests/failure_injection/test_s04_kill.py::test_temporal_loses_everything_after_a_plan
+PASSED tests/failure_injection/test_s04_monitor.py::test_an_overrun_is_reported_for_seven_days_and_while_the_goal_is_open
+PASSED tests/failure_injection/test_s04_monitor.py::test_many_lost_calls_are_reported_and_a_few_are_not
+PASSED tests/failure_injection/test_s04_monitor.py::test_a_paused_goal_that_nobody_ends
+PASSED tests/failure_injection/test_s04_monitor.py::test_a_stored_state_that_is_not_valid
+PASSED tests/failure_injection/test_s04_monitor.py::test_a_closed_goal_with_an_unsettled_call[cancelled]
+PASSED tests/failure_injection/test_s04_monitor.py::test_a_closed_goal_with_an_unsettled_call[quarantined]
+PASSED tests/failure_injection/test_s04_goal.py::test_two_customers_two_plans_and_nothing_mixed
+PASSED tests/failure_injection/test_s04_goal.py::test_many_first_calls_at_the_same_moment
+PASSED tests/failure_injection/test_s04_goal.py::test_a_plan_is_stored_once_even_if_the_step_is_done_again
+PASSED tests/failure_injection/test_s04_goal.py::test_temporal_holds_ids_and_codes_only
+PASSED tests/failure_injection/test_s04_goal.py::test_no_log_line_holds_a_text_at_any_level[default-running]
+PASSED tests/failure_injection/test_s04_goal.py::test_no_log_line_holds_a_text_at_any_level[error_500-blocked]
+PASSED tests/failure_injection/test_s04_goal.py::test_no_log_line_holds_a_text_at_any_level[obey-blocked]
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[obey]
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[authority]
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[graph_cycle]
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[sql]
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[broken_5mb]
+PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[graph_planner]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_hostile_specialist_after_a_good_plan[authority/task]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_hostile_specialist_after_a_good_plan[sql/task]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_hostile_specialist_after_a_good_plan[obey/task]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_model_that_always_wants_one_more_step
+PASSED tests/failure_injection/test_s04_goal.py::test_a_failing_model_is_asked_twice[error_429]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_failing_model_is_asked_twice[error_500]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_failing_model_is_asked_twice[drop]
+PASSED tests/failure_injection/test_s04_goal.py::test_a_model_that_answers_byte_by_byte
+PASSED tests/failure_injection/test_s04_goal.py::test_a_living_agent_may_work_longer_than_the_heartbeat_limit
+PASSED tests/failure_injection/test_s04_goal.py::test_an_agent_process_that_is_alive_but_silent
+PASSED tests/failure_injection/test_s04_goal.py::test_a_pause_stops_the_running_call_and_a_resume_makes_a_new_one
+PASSED tests/failure_injection/test_s04_goal.py::test_a_cancel_during_a_call_ends_everything
+PASSED tests/failure_injection/test_s04_goal.py::test_no_money_then_a_person_decides
+PASSED tests/failure_injection/test_s04_goal.py::test_a_plan_that_the_rest_of_the_day_cannot_pay_waits_for_the_next_day
+PASSED tests/failure_injection/test_s04_goal.py::test_a_cancel_ends_a_goal_with_a_paid_plan
+PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[agent-worker]
+PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[workflow-worker]
+PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[activity-worker]
+PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[relay]
+PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[purge]
+PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[monitor]
+PASSED tests/failure_injection/test_s04_processes.py::test_the_settings_of_the_mock_are_for_the_profile_test_only
+PASSED tests/failure_injection/test_s04_processes.py::test_the_record_of_requests_is_for_its_owner_only
+PASSED tests/failure_injection/test_s04_processes.py::test_the_agent_worker_holds_one_string_and_no_other_process_holds_it
+PASSED tests/failure_injection/test_s04_processes.py::test_a_full_planning_run_connects_to_nothing_else
+PASSED tests/failure_injection/test_s04_processes.py::test_no_process_has_a_tracer
+PASSED tests/failure_injection/test_s04_processes.py::test_a_changed_release_does_not_start[revenueos_agents-prompts/*]
+PASSED tests/failure_injection/test_s04_processes.py::test_a_changed_release_does_not_start[revenueos_policy-release.json]
+PASSED tests/failure_injection/test_s04_processes.py::test_a_changed_release_does_not_start[revenueos_policy-synthetic_accounts.json]
+PASSED tests/failure_injection/test_s04_processes.py::test_a_running_call_holds_no_transaction
+======================= 68 passed in 1628.40s (0:27:08) ========================

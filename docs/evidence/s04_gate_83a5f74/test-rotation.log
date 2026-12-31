@@ -1,0 +1,91 @@
+ok: <work>/ad24/final/last-gates, gate stack revenueos-gate, name free
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+.venv/bin/python -I infra/local/rotation_selftest.py
+rotation-selftest: disposable project revenueos-rotatetest-st181be7a8, 127.0.0.1:20933, tmpfs data, env copy in /dev/shm/revenueos-rotatetest-28eplvvg (from .env.example)
+rotation-selftest: ok    control: the original values log in before any rotation
+rotation-selftest: ok    R refusal: CI=1 -> exit 2, nothing changed
+rotation-selftest: ok    R CI=1: no password or verifier in the tool output
+rotation-selftest: ok    R refusal: GITHUB_ACTIONS=true -> exit 2, nothing changed
+rotation-selftest: ok    R GITHUB_ACTIONS=true: no password or verifier in the tool output
+rotation-selftest: ok    R refusal: --disposable revenueos-gate -> exit 2, nothing changed
+rotation-selftest: ok    R --disposable revenueos-gate: no password or verifier in the tool output
+rotation-selftest: ok    R refusal: --disposable revenueos-local -> exit 2, nothing changed
+rotation-selftest: ok    R --disposable revenueos-local: no password or verifier in the tool output
+rotation-selftest: ok    R refusal: --disposable malformed name -> exit 2, nothing changed
+rotation-selftest: ok    R --disposable malformed name: no password or verifier in the tool output
+rotation-selftest: ok    R refusal: --env-file without --disposable -> exit 2, nothing changed
+rotation-selftest: ok    R --env-file without --disposable: no password or verifier in the tool output
+rotation-selftest: ok    R refusal: --disposable with infra/local/.env -> exit 2, nothing changed
+rotation-selftest: ok    R --disposable with infra/local/.env: no password or verifier in the tool output
+rotation-selftest: ok    R refusal: project without a container -> exit 2, nothing changed
+rotation-selftest: ok    R project without a container: no password or verifier in the tool output
+rotation-selftest: ok    R refusal: dev port 55432 -> exit 2, nothing changed
+rotation-selftest: ok    R dev port 55432: no password or verifier in the tool output
+rotation-selftest: ok    R refusal: port not the published one -> exit 2, nothing changed
+rotation-selftest: ok    R port not the published one: no password or verifier in the tool output
+rotation-selftest: ok    R refusal: REVENUEOS_ENV=staging -> exit 2, nothing changed
+rotation-selftest: ok    R REVENUEOS_ENV=staging: no password or verifier in the tool output
+rotation-selftest: ok    R: after every refusal the roles still accept the original values
+rotation-selftest: ok    S run 1: exit 0, PASS
+rotation-selftest: ok    S run 1: POSTGRES_SUPERUSER_PASSWORD detected stale (public placeholder form)
+rotation-selftest: ok    S run 1: POSTGRES_SUPERUSER_PASSWORD replaced by a fresh 48-hex value
+rotation-selftest: ok    S run 1: REVENUEOS_OWNER_PASSWORD detected stale (shorter than 24 characters)
+rotation-selftest: ok    S run 1: REVENUEOS_OWNER_PASSWORD replaced by a fresh 48-hex value
+rotation-selftest: ok    S run 1: REVENUEOS_APP_PASSWORD detected stale (value occurs in this repository (git history or working tree))
+rotation-selftest: ok    S run 1: REVENUEOS_APP_PASSWORD replaced by a fresh 48-hex value
+rotation-selftest: ok    S run 1: REVENUEOS_INSPECTOR_PASSWORD detected stale (public placeholder form)
+rotation-selftest: ok    S run 1: REVENUEOS_INSPECTOR_PASSWORD replaced by a fresh 48-hex value
+rotation-selftest: ok    S run 1: REVENUEOS_RELAY_PASSWORD detected stale (public placeholder form)
+rotation-selftest: ok    S run 1: REVENUEOS_RELAY_PASSWORD replaced by a fresh 48-hex value
+rotation-selftest: ok    S run 1: REVENUEOS_PURGE_PASSWORD detected stale (shorter than 24 characters)
+rotation-selftest: ok    S run 1: REVENUEOS_PURGE_PASSWORD replaced by a fresh 48-hex value
+rotation-selftest: ok    S run 1: REVENUEOS_MONITOR_PASSWORD detected stale (public placeholder form)
+rotation-selftest: ok    S run 1: REVENUEOS_MONITOR_PASSWORD replaced by a fresh 48-hex value
+rotation-selftest: ok    S run 1: REVENUEOS_AGENT_PASSWORD detected stale (shorter than 24 characters)
+rotation-selftest: ok    S run 1: REVENUEOS_AGENT_PASSWORD replaced by a fresh 48-hex value
+rotation-selftest: ok    N run 1: all eight stored verifiers match the env file
+rotation-selftest: ok    N run 1: no replaced value survives in the env file
+rotation-selftest: ok    N run 1: DSN lines re-derived with new values
+rotation-selftest: ok    H run 1: env file mode 600, no pending file left
+rotation-selftest: ok    N run 1: every role logs in with the new values
+rotation-selftest: ok    N run 1: replaced values refused for owner, app, inspector, relay, purge, monitor, agent
+rotation-selftest: ok    H run 1: no password or verifier in the tool output
+rotation-selftest: ok    I run 2: all eight fresh and kept, 0 rotated, env file byte-identical, PASS
+rotation-selftest: ok    I run 2: values still log in
+rotation-selftest: ok    H run 2: no password or verifier in the tool output
+rotation-selftest: ok    I run 3 (--all): all eight rotated, PASS
+rotation-selftest: ok    N run 3 (--all): every role logs in with the new values
+rotation-selftest: ok    N run 3 (--all): replaced values refused for owner, app, inspector, relay, purge, monitor, agent
+rotation-selftest: ok    H run 3: no password or verifier in the tool output
+rotation-selftest: ok    C1 resume (pending written, database unchanged, mode 644): converged to the pending values
+rotation-selftest: ok    C1: every role logs in with the new values
+rotation-selftest: ok    C1: replaced values refused for owner, app, inspector, relay, purge, monitor, agent
+rotation-selftest: ok    H C1: no password or verifier in the tool output
+rotation-selftest: ok    C2 setup: database already holds the pending values
+rotation-selftest: ok    C2 setup: the env file's (not yet replaced) values no longer log in: a real half-done state
+rotation-selftest: ok    C2 resume (database changed, rename lost): converged, PASS
+rotation-selftest: ok    C2: every role logs in with the new values
+rotation-selftest: ok    C2: replaced values refused for owner, app, inspector, relay, purge, monitor, agent
+rotation-selftest: ok    H C2: no password or verifier in the tool output
+rotation-selftest: ok    C3 invalid pending file: refused (exit 2), env file and roles unchanged
+rotation-selftest: ok    M run without the S02, S03 and S04 lines: all four added, the other four kept, PASS
+rotation-selftest: ok    M: every role logs in, the four new ones with the added values
+rotation-selftest: ok    H M: no password or verifier in the tool output
+rotation-selftest: ok    M2 run with a file from before S03: 2 added, the others kept, PASS
+rotation-selftest: ok    M2: every role logs in, the new ones with the added values
+rotation-selftest: ok    H M2: no password or verifier in the tool output
+rotation-selftest: ok    M3 run with a file from before S04: 1 added, the others kept, PASS
+rotation-selftest: ok    M3: every role logs in, the new ones with the added values
+rotation-selftest: ok    H M3: no password or verifier in the tool output
+rotation-selftest: ok    H server log (1011 lines): no password or verifier
+rotation-selftest: ok    H final: env file mode 600
+rotation-selftest: cleanup: project revenueos-rotatetest-st181be7a8 removed (compose down, tmpfs data discarded, no volume touched)
+rotation-selftest: infra/local/.env: untouched (inode, mtime and size unchanged; never read)
+rotation-selftest: PASS (77 checks)
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+infra/local/run-with-env.sh --stack gate compose --profile workflow down
+ok: <work>/ad24/final/last-gates, gate stack revenueos-gate, name free

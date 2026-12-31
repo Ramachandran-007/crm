@@ -29,6 +29,9 @@ from revenueos_persistence.role_catalog import ROLE_BOUND_POLICIES, catalog_diff
 
 S01_TENANT_TABLES = {"tenants", "goals", "goal_requests", "outbox_events"}
 TENANT_TABLES = S01_TENANT_TABLES | {"domain_events", "consumer_inbox", "audit_log", "goal_operations"}
+S04_TENANT_TABLES = {"agent_runs", "model_calls", "usage_settlements", "goal_plans", "tool_calls", "policy_decisions", "spend_days"}
+TENANT_TABLES |= S04_TENANT_TABLES
+NO_TENANT = {"alembic_version", "spend_months"}
 
 pytestmark = pytest.mark.usefixtures("migrated")
 
@@ -61,10 +64,10 @@ def _tables_with_tenant_id(engine: Engine) -> set[str]:
 
 def test_upgrade_downgrade_upgrade_cycle(owner_dsn: str, owner_engine: Engine) -> None:
     # Start: migrated by the session fixture from blank.
-    assert _public_tables(owner_engine) == TENANT_TABLES | {"alembic_version"}
+    assert _public_tables(owner_engine) == TENANT_TABLES | NO_TENANT
     cur = run_migrate("current", dsn=owner_dsn)
     assert cur.returncode == 0, cur.stderr
-    assert "0004 (head)" in cur.stdout
+    assert "0005 (head)" in cur.stdout
 
     down = run_migrate("downgrade", "base", dsn=owner_dsn)
     assert down.returncode == 0, down.stderr
@@ -75,9 +78,9 @@ def test_upgrade_downgrade_upgrade_cycle(owner_dsn: str, owner_engine: Engine) -
 
     up = run_migrate("upgrade", "head", dsn=owner_dsn)
     assert up.returncode == 0, up.stderr
-    assert _public_tables(owner_engine) == TENANT_TABLES | {"alembic_version"}
+    assert _public_tables(owner_engine) == TENANT_TABLES | NO_TENANT
     with owner_engine.connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0004"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0005"
 
 
 def test_no_sequences_and_uuid_primary_keys(owner_engine: Engine) -> None:
@@ -99,10 +102,17 @@ def test_no_sequences_and_uuid_primary_keys(owner_engine: Engine) -> None:
             {"t": sorted(TENANT_TABLES)},
         ).all()
     # consumer_inbox: one row per tenant, consumer name and event. goal_operations: one row per tenant,
-    # goal and operation key. Every other key is one uuid.
+    # goal and operation key. The tables of S04: one row per run, plan or decision of a goal, and per day of a tenant.
+    # Every other key is one uuid.
     inbox = [("consumer_inbox", "text"), ("consumer_inbox", "uuid"), ("consumer_inbox", "uuid")]
     operations = [("goal_operations", "text"), ("goal_operations", "uuid"), ("goal_operations", "uuid")]
-    assert sorted(pk_types) == sorted([(t, "uuid") for t in TENANT_TABLES - {"consumer_inbox", "goal_operations"}] + inbox + operations)
+    run_key = ["uuid", "uuid", "text", "integer"]
+    s04 = {t: run_key for t in ("agent_runs", "model_calls", "usage_settlements", "tool_calls")}
+    s04 |= {"policy_decisions": [*run_key, "text"], "goal_plans": ["uuid", "uuid", "integer"]}
+    s04 |= {"spend_days": ["uuid", "timestamp with time zone"]}
+    assert set(s04) == S04_TENANT_TABLES
+    others = [(t, "uuid") for t in TENANT_TABLES - {"consumer_inbox", "goal_operations"} - S04_TENANT_TABLES]
+    assert sorted(pk_types) == sorted(others + inbox + operations + [(t, k) for t, kinds in s04.items() for k in kinds])
 
 
 def test_rls_catalog_is_compliant(owner_engine: Engine) -> None:
@@ -205,7 +215,7 @@ def test_0002_is_reversible_and_keeps_rls_and_grants(owner_dsn: str, owner_engin
     assert at_head[0] == [] and at_head[1] == EXPECTED_APP_PRIVS
     assert _status_values(owner_engine) == contract
 
-    # 0004 -> 0002: the S01 schema with the S01 grants, exactly.
+    # head -> 0002: the S01 schema with the S01 grants, exactly.
     down = run_migrate("downgrade", "0002_paused_budget", dsn=owner_dsn)
     assert down.returncode == 0, down.stderr
     at_0002 = _rls_and_grants(owner_engine, S01_APP_PRIVS)
@@ -341,6 +351,15 @@ EXPECTED_APP_PRIVS = S01_APP_PRIVS | {
     "consumer_inbox": {"SELECT", "INSERT"},
     "audit_log": {"INSERT"},
     "goal_operations": {"SELECT", "INSERT"},
+    # INSERT and UPDATE only on some columns
+    "agent_runs": {"SELECT"},
+    "model_calls": {"SELECT"},
+    "usage_settlements": {"SELECT"},
+    "goal_plans": {"SELECT"},
+    "tool_calls": {"SELECT"},
+    "policy_decisions": {"SELECT"},
+    "spend_days": {"SELECT"},
+    "spend_months": {"SELECT"},
 }
 
 
@@ -353,10 +372,10 @@ def test_app_role_privileges_are_narrow(owner_engine: Engine) -> None:
                 if c.execute(text("SELECT has_table_privilege('revenueos_app', :t, :p)"), {"t": table, "p": p}).scalar()
             }
             assert got == expected, table
-        for role in ("revenueos_app", "revenueos_relay", "revenueos_purge", "revenueos_monitor"):
+        for role in ("revenueos_app", "revenueos_relay", "revenueos_purge", "revenueos_monitor", "revenueos_agent"):
             may_create = text("SELECT has_schema_privilege(:r, 'public', 'CREATE')")
             assert c.execute(may_create, {"r": role}).scalar() is False, role
-        # Every table and column grant of all four roles, every policy, the receipt constraints and
+        # Every table and column grant of all five roles, every policy, the receipt constraints and
         # the role attributes. Step B needs an operator and is undone by each downgrade: not here.
         assert catalog_differences(c, purge_granted=False) == []
 
@@ -437,14 +456,15 @@ PINNED = {
     "REVENUEOS_RELAY_DB_ROLE": "revenueos_relay",
     "REVENUEOS_PURGE_DB_ROLE": "revenueos_purge",
     "REVENUEOS_MONITOR_DB_ROLE": "revenueos_monitor",
+    "REVENUEOS_AGENT_DB_ROLE": "revenueos_agent",
 }
 
 
 @pytest.mark.parametrize("var", PINNED)
 @pytest.mark.parametrize(
     "value",
-    ["revenueos_app", "revenueos_relay", "revenueos_purge", "revenueos_monitor", "revenueos_owner", "revenueos_app2",
-     "Revenueos_app", "no_such_role_x", "x; drop table goals"],
+    ["revenueos_app", "revenueos_relay", "revenueos_purge", "revenueos_monitor", "revenueos_agent", "revenueos_owner",
+     "revenueos_app2", "Revenueos_app", "no_such_role_x", "x; drop table goals"],
 )  # fmt: skip
 def test_migrate_refuses_another_role_name_before_connecting(var: str, value: str) -> None:
     """SR-100: no setting can send a role's rights to another role, whether that role exists or not."""

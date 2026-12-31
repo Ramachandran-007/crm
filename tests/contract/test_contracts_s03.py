@@ -1,4 +1,5 @@
-"""CT-201..CT-208: contract tests for ``revenueos_contracts`` 0.5.0 (durable workflows).
+"""CT-201..CT-208: contract tests for ``revenueos_contracts`` 0.5.0 (durable workflows);
+CT-201 changed for 0.6.0 (S04-ratified D-65).
 
 Written with the package (ticket S03-T1) against docs/architecture/S03_WORKFLOW_DESIGN.md §2, §4, §5 and
 docs/decisions/S03-ratified.md. They use only the package root, like CT-101..CT-108. They are not the security
@@ -49,8 +50,8 @@ def _valid(model: type, body: object) -> bool:
     return True
 
 
-def test_ct201_the_system_can_write_exactly_four_transitions() -> None:
-    """CT-201 (design §5, D-56, D-57): over all status pairs, and each one is in the transition table."""
+def test_ct201_the_two_s03_events_have_exactly_six_transitions() -> None:
+    """CT-201 (design §5, D-56, D-57, D-65): over all status pairs, and each one is in the transition table."""
     allowed = {
         (kind, a, b) for kind in REASON for a in STATUSES for b in STATUSES
         if _valid(rc.EventEnvelopeV1, _event(kind, a, b))
@@ -58,6 +59,7 @@ def test_ct201_the_system_can_write_exactly_four_transitions() -> None:
     assert allowed == {
         ("goal.planning_started", "accepted", "planning"),
         ("goal.failed", "accepted", "failed"), ("goal.failed", "planning", "failed"), ("goal.failed", "paused", "failed"),
+        ("goal.failed", "running", "failed"), ("goal.failed", "blocked", "failed"),  # D-65
     }
     assert all(rc.can_transition(a, b) for _, a, b in allowed)
 

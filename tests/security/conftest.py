@@ -99,20 +99,24 @@ def tenants() -> Tenants:
 
 @pytest.fixture(scope="session")
 def s02_precondition_rows(env: Env, inspector: Db, tenants: Tenants) -> None:
-    """One committed ``consumer_inbox``, ``audit_log`` and ``goal_operations`` row for T_A and for T_B, if there is none yet.
+    """One committed row for T_A and for T_B, if there is none yet, in every table that neither seed nor API fills: the
+    inbox, the audit log, the operations and the seven tables of S04.
 
     Goals, keys and events come from the seed and accepted POSTs, as in S01. Inbox rows come from the
     dispatcher (S02-T5) and audit rows from commands, operation rows from a workflow, and none has to run before the A-07 rows. So they
     are written here through the real path: as the app role, in that tenant's own context, committed. The
     inbox row names a real event of the tenant and the consumer ``sec_probe``, which is no product consumer.
-    The operation row names a real goal and a version that no workflow reaches. No event is invented: without one the non-vacuity check below fails."""
+    The operation row names a real goal and a version that no workflow reaches; the run of S04 names the same goal, is
+    settled as never started and costs nothing. No event is invented: without one the non-vacuity check below fails."""
     from ._db import insert_sql, set_tenant
     from ._rows import build_row
 
     for tenant in (tenants.a, tenants.b):
         event = inspector.scalar("SELECT id FROM domain_events WHERE tenant_id = %s ORDER BY id LIMIT 1", (tenant,))
         goal = inspector.scalar("SELECT id FROM goals WHERE tenant_id = %s ORDER BY id LIMIT 1", (tenant,))
-        for table, parents in (("consumer_inbox", {"domain_events": event}), ("audit_log", {}), ("goal_operations", {"goals": goal})):
+        for table, parents in (("consumer_inbox", {"domain_events": event}), ("audit_log", {}), ("goal_operations", {"goals": goal}),
+                               *((t, {"goals": goal}) for t in ("agent_runs", "model_calls", "usage_settlements", "goal_plans",
+                                                                "tool_calls", "policy_decisions")), ("spend_days", {})):
             count = f"SELECT count(*) FROM {table} WHERE tenant_id = %s"
             if inspector.scalar(count, (tenant,)) or not all(parents.values()):
                 continue

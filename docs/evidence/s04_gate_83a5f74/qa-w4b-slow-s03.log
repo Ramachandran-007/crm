@@ -1,0 +1,313 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: <work>/qa_s04/w4b
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 90 items / 2 deselected / 88 selected
+
+tests/failure_injection/test_s03_kill.py ............................... [ 35%]
+...                                                                      [ 38%]
+tests/failure_injection/test_s03_monitor.py ........                     [ 47%]
+tests/failure_injection/test_s03_relay.py .............................. [ 81%]
+                                                                         [ 81%]
+tests/failure_injection/test_s03_processes.py ................           [100%]
+
+==================================== PASSES ====================================
+_____________________ test_w4b_the_server_loses_everything _____________________
+----------------------------- Captured stdout call -----------------------------
+-- before the monitor: open workflows []
+   goal 01a2c90d-f949-7e12-83c6-3ea23671fbf4 running version 3 age 17540 ms
+   goal 01a2c90d-f972-7ba2-8469-67ae15140aca running version 3 age 17500 ms
+   goal 01a2c90d-f99b-7255-ac1a-9842d626b4f6 running version 3 age 17458 ms
+   event 01a2c90d-f949-7e12-83c6-3ea23671fbf4 v1 attempts 1 published 2026-12-30 22:24:28.738774+00 claimed until - quarantined - occurred 2026-12-30 22:24:25.93795+00 now 2026-12-30 22:24:43.707472+00
+   event 01a2c90d-f972-7ba2-8469-67ae15140aca v1 attempts 1 published 2026-12-30 22:24:29.769788+00 claimed until - quarantined - occurred 2026-12-30 22:24:25.975386+00 now 2026-12-30 22:24:43.707472+00
+   event 01a2c90d-f99b-7255-ac1a-9842d626b4f6 v1 attempts 1 published 2026-12-30 22:24:30.810949+00 claimed until - quarantined - occurred 2026-12-30 22:24:26.017389+00 now 2026-12-30 22:24:43.707472+00
+   event 01a2c90d-f949-7e12-83c6-3ea23671fbf4 v2 attempts 1 published 2026-12-30 22:24:31.855067+00 claimed until - quarantined - occurred 2026-12-30 22:24:28.838694+00 now 2026-12-30 22:24:43.707472+00
+   event 01a2c90d-f972-7ba2-8469-67ae15140aca v2 attempts 1 published 2026-12-30 22:24:32.914863+00 claimed until - quarantined - occurred 2026-12-30 22:24:29.85907+00 now 2026-12-30 22:24:43.707472+00
+   event 01a2c90d-f949-7e12-83c6-3ea23671fbf4 v3 attempts 1 published 2026-12-30 22:24:33.983788+00 claimed until - quarantined - occurred 2026-12-30 22:24:30.133411+00 now 2026-12-30 22:24:43.707472+00
+   event 01a2c90d-f99b-7255-ac1a-9842d626b4f6 v2 attempts 1 published 2026-12-30 22:24:35.02752+00 claimed until - quarantined - occurred 2026-12-30 22:24:31.022059+00 now 2026-12-30 22:24:43.707472+00
+   event 01a2c90d-f972-7ba2-8469-67ae15140aca v3 attempts 1 published 2026-12-30 22:24:36.075988+00 claimed until - quarantined - occurred 2026-12-30 22:24:32.333026+00 now 2026-12-30 22:24:43.707472+00
+   event 01a2c90d-f99b-7255-ac1a-9842d626b4f6 v3 attempts 1 published 2026-12-30 22:24:37.502086+00 claimed until - quarantined - occurred 2026-12-30 22:24:32.366723+00 now 2026-12-30 22:24:43.707472+00
+   monitor rc 4 findings {('missing_workflow', '01a2c90d-f949-7e12-83c6-3ea23671fbf4'): 1, ('missing_workflow', '01a2c90d-f972-7ba2-8469-67ae15140aca'): 1, ('missing_workflow', '01a2c90d-f99b-7255-ac1a-9842d626b4f6'): 1} check_failed 0
+monitor: {('missing_workflow', '01a2c90d-f949-7e12-83c6-3ea23671fbf4'): 1, ('missing_workflow', '01a2c90d-f972-7ba2-8469-67ae15140aca'): 1, ('missing_workflow', '01a2c90d-f99b-7255-ac1a-9842d626b4f6'): 1}
+-- before the monitor: open workflows ['goal/5ec02000-0000-4000-8000-00000000000a/01a2c90d-f949-7e12-83c6-3ea23671fbf4', 'goal/5ec02000-0000-4000-8000-00000000000a/01a2c90d-f99b-7255-ac1a-9842d626b4f6', 'goal/5ec02000-0000-4000-8000-00000000000b/01a2c90d-f972-7ba2-8469-67ae15140aca']
+   goal 01a2c90d-f949-7e12-83c6-3ea23671fbf4 running version 3 age 20324 ms
+   goal 01a2c90d-f972-7ba2-8469-67ae15140aca running version 3 age 20285 ms
+   goal 01a2c90d-f99b-7255-ac1a-9842d626b4f6 running version 3 age 20243 ms
+   event 01a2c90d-f949-7e12-83c6-3ea23671fbf4 v1 attempts 1 published 2026-12-30 22:24:28.738774+00 claimed until - quarantined - occurred 2026-12-30 22:24:25.93795+00 now 2026-12-30 22:24:46.468859+00
+   event 01a2c90d-f972-7ba2-8469-67ae15140aca v1 attempts 1 published 2026-12-30 22:24:29.769788+00 claimed until - quarantined - occurred 2026-12-30 22:24:25.975386+00 now 2026-12-30 22:24:46.468859+00
+   event 01a2c90d-f99b-7255-ac1a-9842d626b4f6 v1 attempts 1 published 2026-12-30 22:24:30.810949+00 claimed until - quarantined - occurred 2026-12-30 22:24:26.017389+00 now 2026-12-30 22:24:46.468859+00
+   event 01a2c90d-f949-7e12-83c6-3ea23671fbf4 v2 attempts 1 published 2026-12-30 22:24:31.855067+00 claimed until - quarantined - occurred 2026-12-30 22:24:28.838694+00 now 2026-12-30 22:24:46.468859+00
+   event 01a2c90d-f972-7ba2-8469-67ae15140aca v2 attempts 1 published 2026-12-30 22:24:32.914863+00 claimed until - quarantined - occurred 2026-12-30 22:24:29.85907+00 now 2026-12-30 22:24:46.468859+00
+   event 01a2c90d-f949-7e12-83c6-3ea23671fbf4 v3 attempts 1 published 2026-12-30 22:24:33.983788+00 claimed until - quarantined - occurred 2026-12-30 22:24:30.133411+00 now 2026-12-30 22:24:46.468859+00
+   event 01a2c90d-f99b-7255-ac1a-9842d626b4f6 v2 attempts 1 published 2026-12-30 22:24:35.02752+00 claimed until - quarantined - occurred 2026-12-30 22:24:31.022059+00 now 2026-12-30 22:24:46.468859+00
+   event 01a2c90d-f972-7ba2-8469-67ae15140aca v3 attempts 1 published 2026-12-30 22:24:36.075988+00 claimed until - quarantined - occurred 2026-12-30 22:24:32.333026+00 now 2026-12-30 22:24:46.468859+00
+   event 01a2c90d-f99b-7255-ac1a-9842d626b4f6 v3 attempts 1 published 2026-12-30 22:24:37.502086+00 claimed until - quarantined - occurred 2026-12-30 22:24:32.366723+00 now 2026-12-30 22:24:46.468859+00
+   monitor rc 4 findings {('workflow_not_running', '01a2c90d-f99b-7255-ac1a-9842d626b4f6'): 1, ('workflow_not_running', '01a2c90d-f972-7ba2-8469-67ae15140aca'): 1, ('workflow_not_running', '01a2c90d-f949-7e12-83c6-3ea23671fbf4'): 1} check_failed 0
+-- before the monitor: open workflows ['goal/5ec02000-0000-4000-8000-00000000000a/01a2c90d-f949-7e12-83c6-3ea23671fbf4', 'goal/5ec02000-0000-4000-8000-00000000000a/01a2c90d-f99b-7255-ac1a-9842d626b4f6', 'goal/5ec02000-0000-4000-8000-00000000000b/01a2c90d-f972-7ba2-8469-67ae15140aca']
+   goal 01a2c90d-f949-7e12-83c6-3ea23671fbf4 running version 3 age 37343 ms
+   goal 01a2c90d-f972-7ba2-8469-67ae15140aca running version 3 age 37303 ms
+   goal 01a2c90d-f99b-7255-ac1a-9842d626b4f6 running version 3 age 37261 ms
+   event 01a2c90d-f949-7e12-83c6-3ea23671fbf4 v1 attempts 1 published 2026-12-30 22:24:28.738774+00 claimed until - quarantined - occurred 2026-12-30 22:24:25.93795+00 now 2026-12-30 22:25:03.605+00
+   event 01a2c90d-f972-7ba2-8469-67ae15140aca v1 attempts 1 published 2026-12-30 22:24:29.769788+00 claimed until - quarantined - occurred 2026-12-30 22:24:25.975386+00 now 2026-12-30 22:25:03.605+00
+   event 01a2c90d-f99b-7255-ac1a-9842d626b4f6 v1 attempts 1 published 2026-12-30 22:24:30.810949+00 claimed until - quarantined - occurred 2026-12-30 22:24:26.017389+00 now 2026-12-30 22:25:03.605+00
+   event 01a2c90d-f949-7e12-83c6-3ea23671fbf4 v2 attempts 1 published 2026-12-30 22:24:31.855067+00 claimed until - quarantined - occurred 2026-12-30 22:24:28.838694+00 now 2026-12-30 22:25:03.605+00
+   event 01a2c90d-f972-7ba2-8469-67ae15140aca v2 attempts 1 published 2026-12-30 22:24:32.914863+00 claimed until - quarantined - occurred 2026-12-30 22:24:29.85907+00 now 2026-12-30 22:25:03.605+00
+   event 01a2c90d-f949-7e12-83c6-3ea23671fbf4 v3 attempts 1 published 2026-12-30 22:24:33.983788+00 claimed until - quarantined - occurred 2026-12-30 22:24:30.133411+00 now 2026-12-30 22:25:03.605+00
+   event 01a2c90d-f99b-7255-ac1a-9842d626b4f6 v2 attempts 1 published 2026-12-30 22:24:35.02752+00 claimed until - quarantined - occurred 2026-12-30 22:24:31.022059+00 now 2026-12-30 22:25:03.605+00
+   event 01a2c90d-f972-7ba2-8469-67ae15140aca v3 attempts 1 published 2026-12-30 22:24:36.075988+00 claimed until - quarantined - occurred 2026-12-30 22:24:32.333026+00 now 2026-12-30 22:25:03.605+00
+   event 01a2c90d-f99b-7255-ac1a-9842d626b4f6 v3 attempts 1 published 2026-12-30 22:24:37.502086+00 claimed until - quarantined - occurred 2026-12-30 22:24:32.366723+00 now 2026-12-30 22:25:03.605+00
+   monitor rc 0 findings {} check_failed 0
+__________ test_w4b_a_goal_with_a_waiting_event_is_left_to_the_relay ___________
+----------------------------- Captured stdout call -----------------------------
+-- before the monitor: open workflows []
+   goal 01a2c90e-a2f6-7290-84a5-38a7a9300ba0 running version 3 age 17593 ms
+   goal 01a2c90e-a32a-710d-b52d-d0a72051c893 running version 3 age 17540 ms
+   goal 01a2c90e-c4d8-7dba-803d-9000e1220eb9 running version 3 age 8917 ms
+   event 01a2c90e-a2f6-7290-84a5-38a7a9300ba0 v1 attempts 1 published 2026-12-30 22:25:11.037046+00 claimed until - quarantined - occurred 2026-12-30 22:25:09.371165+00 now 2026-12-30 22:25:27.167134+00
+   event 01a2c90e-a32a-710d-b52d-d0a72051c893 v1 attempts 1 published 2026-12-30 22:25:11.087694+00 claimed until - quarantined - occurred 2026-12-30 22:25:09.422583+00 now 2026-12-30 22:25:27.167134+00
+   event 01a2c90e-a2f6-7290-84a5-38a7a9300ba0 v2 attempts 1 published 2026-12-30 22:25:11.286205+00 claimed until - quarantined - occurred 2026-12-30 22:25:11.207501+00 now 2026-12-30 22:25:27.167134+00
+   event 01a2c90e-a32a-710d-b52d-d0a72051c893 v2 attempts 1 published 2026-12-30 22:25:11.377264+00 claimed until - quarantined - occurred 2026-12-30 22:25:11.307674+00 now 2026-12-30 22:25:27.167134+00
+   event 01a2c90e-a2f6-7290-84a5-38a7a9300ba0 v3 attempts 1 published 2026-12-30 22:25:14.657399+00 claimed until - quarantined - occurred 2026-12-30 22:25:12.562011+00 now 2026-12-30 22:25:27.167134+00
+   event 01a2c90e-a32a-710d-b52d-d0a72051c893 v3 attempts 1 published 2026-12-30 22:25:16.721464+00 claimed until - quarantined - occurred 2026-12-30 22:25:12.622447+00 now 2026-12-30 22:25:27.167134+00
+   event 01a2c90e-c4d8-7dba-803d-9000e1220eb9 v1 attempts 1 published 2026-12-30 22:25:18.079481+00 claimed until - quarantined - occurred 2026-12-30 22:25:18.048619+00 now 2026-12-30 22:25:27.167134+00
+   event 01a2c90e-c4d8-7dba-803d-9000e1220eb9 v2 attempts 1 published 2026-12-30 22:25:18.299343+00 claimed until - quarantined - occurred 2026-12-30 22:25:18.212652+00 now 2026-12-30 22:25:27.167134+00
+   event 01a2c90e-c4d8-7dba-803d-9000e1220eb9 v3 attempts 1 published NOT PUBLISHED claimed until 2026-12-30 22:26:21.576163+00 quarantined - occurred 2026-12-30 22:25:19.51445+00 now 2026-12-30 22:25:27.167134+00
+   monitor rc 4 findings {('waiting_too_long', '01a2c90e-cab1-74af-8dd4-133a818bfaa3'): 1, ('missing_workflow', '01a2c90e-a2f6-7290-84a5-38a7a9300ba0'): 1, ('missing_workflow', '01a2c90e-a32a-710d-b52d-d0a72051c893'): 1} check_failed 0
+monitor: {('waiting_too_long', '01a2c90e-cab1-74af-8dd4-133a818bfaa3'): 1, ('missing_workflow', '01a2c90e-a2f6-7290-84a5-38a7a9300ba0'): 1, ('missing_workflow', '01a2c90e-a32a-710d-b52d-d0a72051c893'): 1}
+-- before the monitor: open workflows ['goal/5ec02000-0000-4000-8000-00000000000a/01a2c90e-a2f6-7290-84a5-38a7a9300ba0', 'goal/5ec02000-0000-4000-8000-00000000000b/01a2c90e-a32a-710d-b52d-d0a72051c893']
+   goal 01a2c90e-a2f6-7290-84a5-38a7a9300ba0 running version 3 age 19580 ms
+   goal 01a2c90e-a32a-710d-b52d-d0a72051c893 running version 3 age 19527 ms
+   goal 01a2c90e-c4d8-7dba-803d-9000e1220eb9 running version 3 age 10904 ms
+   event 01a2c90e-a2f6-7290-84a5-38a7a9300ba0 v1 attempts 1 published 2026-12-30 22:25:11.037046+00 claimed until - quarantined - occurred 2026-12-30 22:25:09.371165+00 now 2026-12-30 22:25:29.152854+00
+   event 01a2c90e-a32a-710d-b52d-d0a72051c893 v1 attempts 1 published 2026-12-30 22:25:11.087694+00 claimed until - quarantined - occurred 2026-12-30 22:25:09.422583+00 now 2026-12-30 22:25:29.152854+00
+   event 01a2c90e-a2f6-7290-84a5-38a7a9300ba0 v2 attempts 1 published 2026-12-30 22:25:11.286205+00 claimed until - quarantined - occurred 2026-12-30 22:25:11.207501+00 now 2026-12-30 22:25:29.152854+00
+   event 01a2c90e-a32a-710d-b52d-d0a72051c893 v2 attempts 1 published 2026-12-30 22:25:11.377264+00 claimed until - quarantined - occurred 2026-12-30 22:25:11.307674+00 now 2026-12-30 22:25:29.152854+00
+   event 01a2c90e-a2f6-7290-84a5-38a7a9300ba0 v3 attempts 1 published 2026-12-30 22:25:14.657399+00 claimed until - quarantined - occurred 2026-12-30 22:25:12.562011+00 now 2026-12-30 22:25:29.152854+00
+   event 01a2c90e-a32a-710d-b52d-d0a72051c893 v3 attempts 1 published 2026-12-30 22:25:16.721464+00 claimed until - quarantined - occurred 2026-12-30 22:25:12.622447+00 now 2026-12-30 22:25:29.152854+00
+   event 01a2c90e-c4d8-7dba-803d-9000e1220eb9 v1 attempts 1 published 2026-12-30 22:25:18.079481+00 claimed until - quarantined - occurred 2026-12-30 22:25:18.048619+00 now 2026-12-30 22:25:29.152854+00
+   event 01a2c90e-c4d8-7dba-803d-9000e1220eb9 v2 attempts 1 published 2026-12-30 22:25:18.299343+00 claimed until - quarantined - occurred 2026-12-30 22:25:18.212652+00 now 2026-12-30 22:25:29.152854+00
+   event 01a2c90e-c4d8-7dba-803d-9000e1220eb9 v3 attempts 1 published NOT PUBLISHED claimed until 2026-12-30 22:26:21.576163+00 quarantined - occurred 2026-12-30 22:25:19.51445+00 now 2026-12-30 22:25:29.152854+00
+   monitor rc 4 findings {('waiting_too_long', '01a2c90e-cab1-74af-8dd4-133a818bfaa3'): 1, ('workflow_not_running', '01a2c90e-a32a-710d-b52d-d0a72051c893'): 1, ('workflow_not_running', '01a2c90e-a2f6-7290-84a5-38a7a9300ba0'): 1} check_failed 0
+monitor: {('waiting_too_long', '01a2c90e-cab1-74af-8dd4-133a818bfaa3'): 1, ('workflow_not_running', '01a2c90e-a32a-710d-b52d-d0a72051c893'): 1, ('workflow_not_running', '01a2c90e-a2f6-7290-84a5-38a7a9300ba0'): 1}
+-- before the monitor: open workflows ['goal/5ec02000-0000-4000-8000-00000000000a/01a2c90e-a2f6-7290-84a5-38a7a9300ba0', 'goal/5ec02000-0000-4000-8000-00000000000a/01a2c90e-c4d8-7dba-803d-9000e1220eb9', 'goal/5ec02000-0000-4000-8000-00000000000b/01a2c90e-a32a-710d-b52d-d0a72051c893']
+   goal 01a2c90e-a2f6-7290-84a5-38a7a9300ba0 running version 3 age 25119 ms
+   goal 01a2c90e-a32a-710d-b52d-d0a72051c893 running version 3 age 25067 ms
+   goal 01a2c90e-c4d8-7dba-803d-9000e1220eb9 running version 3 age 16444 ms
+   event 01a2c90e-a2f6-7290-84a5-38a7a9300ba0 v1 attempts 1 published 2026-12-30 22:25:11.037046+00 claimed until - quarantined - occurred 2026-12-30 22:25:09.371165+00 now 2026-12-30 22:25:34.907472+00
+   event 01a2c90e-a32a-710d-b52d-d0a72051c893 v1 attempts 1 published 2026-12-30 22:25:11.087694+00 claimed until - quarantined - occurred 2026-12-30 22:25:09.422583+00 now 2026-12-30 22:25:34.907472+00
+   event 01a2c90e-a2f6-7290-84a5-38a7a9300ba0 v2 attempts 1 published 2026-12-30 22:25:11.286205+00 claimed until - quarantined - occurred 2026-12-30 22:25:11.207501+00 now 2026-12-30 22:25:34.907472+00
+   event 01a2c90e-a32a-710d-b52d-d0a72051c893 v2 attempts 1 published 2026-12-30 22:25:11.377264+00 claimed until - quarantined - occurred 2026-12-30 22:25:11.307674+00 now 2026-12-30 22:25:34.907472+00
+   event 01a2c90e-a2f6-7290-84a5-38a7a9300ba0 v3 attempts 1 published 2026-12-30 22:25:14.657399+00 claimed until - quarantined - occurred 2026-12-30 22:25:12.562011+00 now 2026-12-30 22:25:34.907472+00
+   event 01a2c90e-a32a-710d-b52d-d0a72051c893 v3 attempts 1 published 2026-12-30 22:25:16.721464+00 claimed until - quarantined - occurred 2026-12-30 22:25:12.622447+00 now 2026-12-30 22:25:34.907472+00
+   event 01a2c90e-c4d8-7dba-803d-9000e1220eb9 v1 attempts 1 published 2026-12-30 22:25:18.079481+00 claimed until - quarantined - occurred 2026-12-30 22:25:18.048619+00 now 2026-12-30 22:25:34.907472+00
+   event 01a2c90e-c4d8-7dba-803d-9000e1220eb9 v2 attempts 1 published 2026-12-30 22:25:18.299343+00 claimed until - quarantined - occurred 2026-12-30 22:25:18.212652+00 now 2026-12-30 22:25:34.907472+00
+   event 01a2c90e-c4d8-7dba-803d-9000e1220eb9 v3 attempts 2 published 2026-12-30 22:25:32.462761+00 claimed until - quarantined - occurred 2026-12-30 22:25:19.51445+00 now 2026-12-30 22:25:34.907472+00
+   monitor rc 4 findings {('workflow_not_running', '01a2c90e-c4d8-7dba-803d-9000e1220eb9'): 1, ('workflow_not_running', '01a2c90e-a32a-710d-b52d-d0a72051c893'): 1, ('workflow_not_running', '01a2c90e-a2f6-7290-84a5-38a7a9300ba0'): 1} check_failed 0
+-- before the monitor: open workflows ['goal/5ec02000-0000-4000-8000-00000000000a/01a2c90e-a2f6-7290-84a5-38a7a9300ba0', 'goal/5ec02000-0000-4000-8000-00000000000a/01a2c90e-c4d8-7dba-803d-9000e1220eb9', 'goal/5ec02000-0000-4000-8000-00000000000b/01a2c90e-a32a-710d-b52d-d0a72051c893']
+   goal 01a2c90e-a2f6-7290-84a5-38a7a9300ba0 running version 3 age 40979 ms
+   goal 01a2c90e-a32a-710d-b52d-d0a72051c893 running version 3 age 40927 ms
+   goal 01a2c90e-c4d8-7dba-803d-9000e1220eb9 running version 3 age 32304 ms
+   event 01a2c90e-a2f6-7290-84a5-38a7a9300ba0 v1 attempts 1 published 2026-12-30 22:25:11.037046+00 claimed until - quarantined - occurred 2026-12-30 22:25:09.371165+00 now 2026-12-30 22:25:50.68162+00
+   event 01a2c90e-a32a-710d-b52d-d0a72051c893 v1 attempts 1 published 2026-12-30 22:25:11.087694+00 claimed until - quarantined - occurred 2026-12-30 22:25:09.422583+00 now 2026-12-30 22:25:50.68162+00
+   event 01a2c90e-a2f6-7290-84a5-38a7a9300ba0 v2 attempts 1 published 2026-12-30 22:25:11.286205+00 claimed until - quarantined - occurred 2026-12-30 22:25:11.207501+00 now 2026-12-30 22:25:50.68162+00
+   event 01a2c90e-a32a-710d-b52d-d0a72051c893 v2 attempts 1 published 2026-12-30 22:25:11.377264+00 claimed until - quarantined - occurred 2026-12-30 22:25:11.307674+00 now 2026-12-30 22:25:50.68162+00
+   event 01a2c90e-a2f6-7290-84a5-38a7a9300ba0 v3 attempts 1 published 2026-12-30 22:25:14.657399+00 claimed until - quarantined - occurred 2026-12-30 22:25:12.562011+00 now 2026-12-30 22:25:50.68162+00
+   event 01a2c90e-a32a-710d-b52d-d0a72051c893 v3 attempts 1 published 2026-12-30 22:25:16.721464+00 claimed until - quarantined - occurred 2026-12-30 22:25:12.622447+00 now 2026-12-30 22:25:50.68162+00
+   event 01a2c90e-c4d8-7dba-803d-9000e1220eb9 v1 attempts 1 published 2026-12-30 22:25:18.079481+00 claimed until - quarantined - occurred 2026-12-30 22:25:18.048619+00 now 2026-12-30 22:25:50.68162+00
+   event 01a2c90e-c4d8-7dba-803d-9000e1220eb9 v2 attempts 1 published 2026-12-30 22:25:18.299343+00 claimed until - quarantined - occurred 2026-12-30 22:25:18.212652+00 now 2026-12-30 22:25:50.68162+00
+   event 01a2c90e-c4d8-7dba-803d-9000e1220eb9 v3 attempts 2 published 2026-12-30 22:25:32.462761+00 claimed until - quarantined - occurred 2026-12-30 22:25:19.51445+00 now 2026-12-30 22:25:50.68162+00
+   monitor rc 0 findings {} check_failed 0
+_____________ test_w12_the_monitor_dies_between_describe_and_start _____________
+----------------------------- Captured stdout call -----------------------------
+-- before the monitor: open workflows []
+   goal 01a2c90f-5bb0-786f-833b-b8f2a29c066f accepted version 1 age 5459 ms
+   goal 01a2c90f-5bea-708c-9f4c-28cd767dba23 accepted version 1 age 5401 ms
+   event 01a2c90f-5bb0-786f-833b-b8f2a29c066f v1 attempts 1 published 2026-12-30 22:25:57.800304+00 claimed until - quarantined - occurred 2026-12-30 22:25:56.663069+00 now 2026-12-30 22:26:02.31299+00
+   event 01a2c90f-5bea-708c-9f4c-28cd767dba23 v1 attempts 1 published 2026-12-30 22:25:57.863507+00 claimed until - quarantined - occurred 2026-12-30 22:25:56.71823+00 now 2026-12-30 22:26:02.31299+00
+   monitor rc -9 findings {('accepted_too_long', '01a2c90f-5bb0-786f-833b-b8f2a29c066f'): 1, ('accepted_too_long', '01a2c90f-5bea-708c-9f4c-28cd767dba23'): 1} check_failed 0
+-- before the monitor: open workflows []
+   goal 01a2c90f-5bb0-786f-833b-b8f2a29c066f accepted version 1 age 6770 ms
+   goal 01a2c90f-5bea-708c-9f4c-28cd767dba23 accepted version 1 age 6712 ms
+   event 01a2c90f-5bb0-786f-833b-b8f2a29c066f v1 attempts 1 published 2026-12-30 22:25:57.800304+00 claimed until - quarantined - occurred 2026-12-30 22:25:56.663069+00 now 2026-12-30 22:26:03.665195+00
+   event 01a2c90f-5bea-708c-9f4c-28cd767dba23 v1 attempts 1 published 2026-12-30 22:25:57.863507+00 claimed until - quarantined - occurred 2026-12-30 22:25:56.71823+00 now 2026-12-30 22:26:03.665195+00
+   monitor rc 4 findings {('accepted_too_long', '01a2c90f-5bb0-786f-833b-b8f2a29c066f'): 1, ('accepted_too_long', '01a2c90f-5bea-708c-9f4c-28cd767dba23'): 1, ('missing_workflow', '01a2c90f-5bb0-786f-833b-b8f2a29c066f'): 1, ('missing_workflow', '01a2c90f-5bea-708c-9f4c-28cd767dba23'): 1} check_failed 0
+___________ test_w6_a_committed_command_stops_the_next_effect[pause] ___________
+----------------------------- Captured stdout call -----------------------------
+goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 1 [['01a2c910-79db-7a2d-a860-1a985f0d4976', 'task:1:1', '1', 'goal_not_active']]
+goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 0 []
+== the work on goal 01a2c910-79db-7a2d-a860-1a985f0d4976 of 5ec02000-0000-4000-8000-00000000000a now ('running', 5)
+  event 1 goal.created human - - 2026-12-30 22:27:09.923717+00
+  event 2 goal.planning_started system accepted workflow_started 2026-12-30 22:27:12.591656+00
+  event 3 goal.plan_accepted system planning plan_accepted 2026-12-30 22:27:13.901761+00
+  event 4 goal.paused human running operator_request 2026-12-30 22:27:17.135446+00
+  event 5 goal.resumed human paused operator_request 2026-12-30 22:27:28.049223+00
+  run plan 1 410 2026-12-30 22:27:13.722573+00 2026-12-30 22:34:43.722572+00 f
+  run task:1:1 1 410 2026-12-30 22:27:16.004506+00 2026-12-30 22:34:46.004506+00 f
+  run task:1:1 2 410 2026-12-30 22:27:28.416961+00 2026-12-30 22:34:58.416961+00 f
+  run task:1:2 1 410 2026-12-30 22:27:30.6979+00 2026-12-30 22:35:00.6979+00 f
+  run task:2:1 1 410 2026-12-30 22:27:32.952771+00 2026-12-30 22:35:02.952771+00 f
+  run task:2:2 1 410 2026-12-30 22:27:35.273711+00 2026-12-30 22:35:05.273711+00 f
+  call plan 1 agent valid - 2565 274 plan 2026-12-30 22:27:13.771956+00 2026-12-30 22:27:13.780041+00
+  call task:1:1 1 agent valid - 1579 80 tool_request 2026-12-30 22:27:16.046562+00 2026-12-30 22:27:16.0607+00
+  call task:1:1 2 agent valid - 1579 80 tool_request 2026-12-30 22:27:28.463889+00 2026-12-30 22:27:28.483306+00
+  call task:1:2 1 agent valid - 2150 33 finish 2026-12-30 22:27:30.73139+00 2026-12-30 22:27:30.741572+00
+  call task:2:1 1 agent valid - 1429 65 tool_request 2026-12-30 22:27:32.995247+00 2026-12-30 22:27:33.005069+00
+  call task:2:2 1 agent valid - 1629 33 finish 2026-12-30 22:27:35.308375+00 2026-12-30 22:27:35.319326+00
+  settlement plan 1 measured 37 2026-12-30 22:27:13.826466+00
+  settlement task:1:1 1 measured 19 2026-12-30 22:27:16.096255+00
+  settlement task:1:1 2 measured 19 2026-12-30 22:27:28.537683+00
+  settlement task:1:2 1 measured 23 2026-12-30 22:27:30.776527+00
+  settlement task:2:1 1 measured 17 2026-12-30 22:27:33.046103+00
+  settlement task:2:2 1 measured 18 2026-12-30 22:27:35.360373+00
+  decision task:1:1 1 request allow - 2026-12-30 22:27:16.133517+00
+  decision task:1:1 2 request allow - 2026-12-30 22:27:28.584216+00
+  decision task:1:1 2 pre_dispatch allow - 2026-12-30 22:27:30.632681+00
+  decision task:2:1 1 request allow - 2026-12-30 22:27:33.105592+00
+  decision task:2:1 1 pre_dispatch allow - 2026-12-30 22:27:35.176687+00
+  tool task:1:1 2 read_synthetic_accounts 2026-12-30 22:27:30.634315+00
+  tool task:2:1 1 read_goal_summary 2026-12-30 22:27:35.179011+00
+  key planning:1 2026-12-30 22:27:12.591656+00
+  key used:plan:1 2026-12-30 22:27:13.901761+00
+  key plan_accepted:2 2026-12-30 22:27:13.901761+00
+  key used:task:1:2:1 2026-12-30 22:27:30.816511+00
+  key used:task:2:2:1 2026-12-30 22:27:35.399881+00
+goals moved by 151 s for a lost call: 0 - paid, refused after a change, and asked again: 1 [['01a2c910-79db-7a2d-a860-1a985f0d4976', 'task:1:1', '1', 'goal_not_active']]
+__________________ test_an_outside_stop_loses_no_goal[cancel] __________________
+----------------------------- Captured stdout call -----------------------------
+-- before the monitor: open workflows []
+   goal 01a2c914-4683-7a5a-9168-037294985fa2 running version 3 age 7133 ms
+   event 01a2c914-4683-7a5a-9168-037294985fa2 v1 attempts 1 published 2026-12-30 22:31:21.174757+00 claimed until - quarantined - occurred 2026-12-30 22:31:18.921677+00 now 2026-12-30 22:31:26.37036+00
+   event 01a2c914-4683-7a5a-9168-037294985fa2 v2 attempts 1 published 2026-12-30 22:31:22.35086+00 claimed until - quarantined - occurred 2026-12-30 22:31:21.275847+00 now 2026-12-30 22:31:26.37036+00
+   event 01a2c914-4683-7a5a-9168-037294985fa2 v3 attempts 1 published 2026-12-30 22:31:25.689656+00 claimed until - quarantined - occurred 2026-12-30 22:31:22.570972+00 now 2026-12-30 22:31:26.37036+00
+   monitor rc 4 findings {('missing_workflow', '01a2c914-4683-7a5a-9168-037294985fa2'): 1} check_failed 0
+________________ test_an_outside_stop_loses_no_goal[terminate] _________________
+----------------------------- Captured stdout call -----------------------------
+-- before the monitor: open workflows []
+   goal 01a2c914-b025-7bc5-929d-9882dd19680b running version 3 age 7867 ms
+   event 01a2c914-b025-7bc5-929d-9882dd19680b v1 attempts 1 published 2026-12-30 22:31:48.796107+00 claimed until - quarantined - occurred 2026-12-30 22:31:45.964179+00 now 2026-12-30 22:31:54.07031+00
+   event 01a2c914-b025-7bc5-929d-9882dd19680b v2 attempts 1 published 2026-12-30 22:31:50.017467+00 claimed until - quarantined - occurred 2026-12-30 22:31:48.927602+00 now 2026-12-30 22:31:54.07031+00
+   event 01a2c914-b025-7bc5-929d-9882dd19680b v3 attempts 1 published 2026-12-30 22:31:53.373203+00 claimed until - quarantined - occurred 2026-12-30 22:31:50.265134+00 now 2026-12-30 22:31:54.07031+00
+   monitor rc 4 findings {('missing_workflow', '01a2c914-b025-7bc5-929d-9882dd19680b'): 1} check_failed 0
+_______________ test_an_input_that_cannot_be_decoded_is_reported _______________
+----------------------------- Captured stdout call -----------------------------
+-- before the monitor: open workflows []
+   goal 01a2c91c-fabd-7dac-bbae-5fb2af83478b accepted version 1 age 23814 ms
+   event 01a2c91c-fabd-7dac-bbae-5fb2af83478b v1 attempts 1 published 2026-12-30 22:40:51.74254+00 claimed until - quarantined - occurred 2026-12-30 22:40:49.347796+00 now 2026-12-30 22:41:13.356773+00
+   monitor rc 4 findings {('accepted_too_long', '01a2c91c-fabd-7dac-bbae-5fb2af83478b'): 1, ('missing_workflow', '01a2c91c-fabd-7dac-bbae-5fb2af83478b'): 1} check_failed 0
+______________________ test_refusals_and_crashes_in_turn _______________________
+----------------------------- Captured stdout call -----------------------------
+-- before the monitor: open workflows []
+   goal 01a2c922-e93a-7625-9ad3-aae12aefac29 accepted version 1 age 32319 ms
+   goal 01a2c922-e95e-7c6c-b5d6-a47797c6d45f accepted version 1 age 32284 ms
+   goal 01a2c922-ffb2-7889-ac32-b6c0ace3c819 accepted version 1 age 26568 ms
+   goal 01a2c923-1256-7bc0-800d-e5aab290b598 accepted version 1 age 21796 ms
+   goal 01a2c923-2494-710b-9a2c-b63060e14c2c accepted version 1 age 17125 ms
+   goal 01a2c923-36bf-735d-8521-177c711b2229 accepted version 1 age 12474 ms
+   goal 01a2c923-48d6-7770-a480-a8b1fbb62477 accepted version 1 age 7844 ms
+   goal 01a2c923-5b40-7b9d-83bc-5fa27f88cfe1 accepted version 1 age 3129 ms
+   event 01a2c922-e93a-7625-9ad3-aae12aefac29 v1 attempts 5 published NOT PUBLISHED claimed until 2026-12-30 22:47:49.904968+00 quarantined - occurred 2026-12-30 22:47:18.08044+00 now 2026-12-30 22:47:50.558385+00
+   event 01a2c922-e95e-7c6c-b5d6-a47797c6d45f v1 attempts 1 published 2026-12-30 22:47:19.469976+00 claimed until - quarantined - occurred 2026-12-30 22:47:18.113976+00 now 2026-12-30 22:47:50.558385+00
+   event 01a2c922-ffb2-7889-ac32-b6c0ace3c819 v1 attempts 1 published 2026-12-30 22:47:24.916377+00 claimed until - quarantined - occurred 2026-12-30 22:47:23.830597+00 now 2026-12-30 22:47:50.558385+00
+   event 01a2c923-1256-7bc0-800d-e5aab290b598 v1 attempts 1 published 2026-12-30 22:47:29.783568+00 claimed until - quarantined - occurred 2026-12-30 22:47:28.603072+00 now 2026-12-30 22:47:50.558385+00
+   event 01a2c923-2494-710b-9a2c-b63060e14c2c v1 attempts 1 published 2026-12-30 22:47:34.433074+00 claimed until - quarantined - occurred 2026-12-30 22:47:33.274686+00 now 2026-12-30 22:47:50.558385+00
+   event 01a2c923-36bf-735d-8521-177c711b2229 v1 attempts 1 published 2026-12-30 22:47:39.018089+00 claimed until - quarantined - occurred 2026-12-30 22:47:37.924806+00 now 2026-12-30 22:47:50.558385+00
+   event 01a2c923-48d6-7770-a480-a8b1fbb62477 v1 attempts 1 published 2026-12-30 22:47:43.635949+00 claimed until - quarantined - occurred 2026-12-30 22:47:42.556742+00 now 2026-12-30 22:47:50.558385+00
+   event 01a2c923-5b40-7b9d-83bc-5fa27f88cfe1 v1 attempts 1 published 2026-12-30 22:47:48.540875+00 claimed until - quarantined - occurred 2026-12-30 22:47:47.271132+00 now 2026-12-30 22:47:50.558385+00
+   monitor rc 4 findings {('waiting_too_long', '01a2c922-e93b-7184-bd59-19519a436d97'): 1, ('accepted_too_long', '01a2c922-e93a-7625-9ad3-aae12aefac29'): 1, ('accepted_too_long', '01a2c922-e95e-7c6c-b5d6-a47797c6d45f'): 1, ('accepted_too_long', '01a2c922-ffb2-7889-ac32-b6c0ace3c819'): 1, ('accepted_too_long', '01a2c923-1256-7bc0-800d-e5aab290b598'): 1, ('accepted_too_long', '01a2c923-2494-710b-9a2c-b63060e14c2c'): 1, ('accepted_too_long', '01a2c923-36bf-735d-8521-177c711b2229'): 1, ('accepted_too_long', '01a2c923-48d6-7770-a480-a8b1fbb62477'): 1, ('accepted_too_long', '01a2c923-5b40-7b9d-83bc-5fa27f88cfe1'): 1, ('missing_workflow', '01a2c922-e95e-7c6c-b5d6-a47797c6d45f'): 1, ('missing_workflow', '01a2c922-ffb2-7889-ac32-b6c0ace3c819'): 1, ('missing_workflow', '01a2c923-1256-7bc0-800d-e5aab290b598'): 1, ('missing_workflow', '01a2c923-2494-710b-9a2c-b63060e14c2c'): 1, ('missing_workflow', '01a2c923-36bf-735d-8521-177c711b2229'): 1, ('missing_workflow', '01a2c923-48d6-7770-a480-a8b1fbb62477'): 1, ('missing_workflow', '01a2c923-5b40-7b9d-83bc-5fa27f88cfe1'): 1} check_failed 0
+== gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+file: <work>/qa_s04/w4b/tests/gate_exclusions.toml sha256=d8ad0b47b6229f7ebb1648be97064193592f274b2efcd601016395b9cc7c5032
+EXCLUDED: 0
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+=========================== short test summary info ============================
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[start_planning-before_transaction]
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[start_planning-before_commit]
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[start_planning-after_commit]
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[use_run-before_transaction]
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[use_run-before_commit]
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[use_run-after_commit]
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[fail_goal-before_transaction]
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[fail_goal-before_commit]
+PASSED tests/failure_injection/test_s03_kill.py::test_w1_w3_a_killed_activity_has_one_effect[fail_goal-after_commit]
+PASSED tests/failure_injection/test_s03_kill.py::test_w2_a_new_workflow_worker_repeats_no_step
+PASSED tests/failure_injection/test_s03_kill.py::test_w4_the_server_comes_back_with_its_data
+PASSED tests/failure_injection/test_s03_kill.py::test_w4b_the_server_loses_everything
+PASSED tests/failure_injection/test_s03_kill.py::test_w4b_a_goal_with_a_waiting_event_is_left_to_the_relay
+PASSED tests/failure_injection/test_s03_kill.py::test_w12_the_monitor_dies_between_describe_and_start
+PASSED tests/failure_injection/test_s03_kill.py::test_w5_relay_killed_between_the_parts[relay_kill_after_signal-0-2]
+PASSED tests/failure_injection/test_s03_kill.py::test_w5_relay_killed_between_the_parts[consumer_kill_before_commit-0-2]
+PASSED tests/failure_injection/test_s03_kill.py::test_w5_relay_killed_between_the_parts[relay_kill_after_deliver-1-1]
+PASSED tests/failure_injection/test_s03_kill.py::test_w6_a_committed_command_stops_the_next_effect[pause]
+PASSED tests/failure_injection/test_s03_kill.py::test_w6_a_committed_command_stops_the_next_effect[cancel]
+PASSED tests/failure_injection/test_s03_kill.py::test_a_late_attempt_finds_it_done[start_planning]
+PASSED tests/failure_injection/test_s03_kill.py::test_a_late_attempt_finds_it_done[use_run]
+PASSED tests/failure_injection/test_s03_kill.py::test_a_goal_that_s03_has_begun_goes_on_after_the_upgrade[idle]
+PASSED tests/failure_injection/test_s03_kill.py::test_a_goal_that_s03_has_begun_goes_on_after_the_upgrade[in-a-step]
+PASSED tests/failure_injection/test_s03_kill.py::test_a_goal_that_s03_has_begun_goes_on_after_the_upgrade[paused]
+PASSED tests/failure_injection/test_s03_kill.py::test_a_reset_repeats_no_effect
+PASSED tests/failure_injection/test_s03_kill.py::test_an_outside_stop_loses_no_goal[cancel]
+PASSED tests/failure_injection/test_s03_kill.py::test_an_outside_stop_loses_no_goal[terminate]
+PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_quarantines_nothing[frozen]
+PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_quarantines_nothing[killed]
+PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_quarantines_nothing[database]
+PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_while_a_worker_starts[activity-worker-frozen-40]
+PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_while_a_worker_starts[workflow-worker-killed-20]
+PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_while_a_worker_starts[agent-worker-frozen-40]
+PASSED tests/failure_injection/test_s03_kill.py::test_w9_an_outage_while_a_worker_starts[agent-worker-killed-20]
+PASSED tests/failure_injection/test_s03_monitor.py::test_the_monitor_holds_its_own_string_only
+PASSED tests/failure_injection/test_s03_monitor.py::test_a_goal_with_a_quarantined_event_is_not_started
+PASSED tests/failure_injection/test_s03_monitor.py::test_every_finding_once_and_only_reads_and_starts
+PASSED tests/failure_injection/test_s03_monitor.py::test_exit_codes
+PASSED tests/failure_injection/test_s03_monitor.py::test_a_foreign_workflow_under_a_goals_id[type]
+PASSED tests/failure_injection/test_s03_monitor.py::test_a_foreign_workflow_under_a_goals_id[queue]
+PASSED tests/failure_injection/test_s03_monitor.py::test_a_workflow_that_stands_still_is_reported
+PASSED tests/failure_injection/test_s03_monitor.py::test_an_input_that_cannot_be_decoded_is_reported
+PASSED tests/failure_injection/test_s03_relay.py::test_exactly_the_live_consumer[two]
+PASSED tests/failure_injection/test_s03_relay.py::test_exactly_the_live_consumer[live-and-retired]
+PASSED tests/failure_injection/test_s03_relay.py::test_exactly_the_live_consumer[only-the-retired]
+PASSED tests/failure_injection/test_s03_relay.py::test_exactly_the_live_consumer[unknown]
+PASSED tests/failure_injection/test_s03_relay.py::test_only_the_live_and_the_retired_consumer_count_for_the_version_before
+PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[UNAVAILABLE]
+PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[DEADLINE_EXCEEDED]
+PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[CANCELLED]
+PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[RESOURCE_EXHAUSTED]
+PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[hang]
+PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[cut-during-the-call]
+PASSED tests/failure_injection/test_s03_relay.py::test_an_outage_gives_the_batch_back[no-connection]
+PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[INVALID_ARGUMENT]
+PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[FAILED_PRECONDITION]
+PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[NOT_FOUND]
+PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[PERMISSION_DENIED]
+PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[UNKNOWN-from-the-server]
+PASSED tests/failure_injection/test_s03_relay.py::test_a_refusal_delays_one_event[exception-before-the-call]
+PASSED tests/failure_injection/test_s03_relay.py::test_already_started_is_success
+PASSED tests/failure_injection/test_s03_relay.py::test_the_sorting_is_what_serves_the_others
+PASSED tests/failure_injection/test_s03_relay.py::test_the_database_lost_during_a_delivery_costs_one_attempt
+PASSED tests/failure_injection/test_s03_relay.py::test_the_pause_grows_to_60_s_and_no_further
+PASSED tests/failure_injection/test_s03_relay.py::test_no_transaction_is_open_during_the_call
+PASSED tests/failure_injection/test_s03_relay.py::test_the_hard_limit_ends_the_call_after_4_s
+PASSED tests/failure_injection/test_s03_relay.py::test_twenty_refusals_do_not_quarantine_and_four_crashes_do
+PASSED tests/failure_injection/test_s03_relay.py::test_refusals_and_crashes_in_turn
+PASSED tests/failure_injection/test_s03_relay.py::test_plain_fail_would_quarantine_a_refused_event
+PASSED tests/failure_injection/test_s03_relay.py::test_a_flooded_workflow_harms_only_itself
+PASSED tests/failure_injection/test_s03_relay.py::test_a_thousand_signals_lose_no_state
+PASSED tests/failure_injection/test_s03_relay.py::test_an_event_after_the_end_of_its_workflow
+PASSED tests/failure_injection/test_s03_processes.py::test_the_content_of_a_signal_is_not_used
+PASSED tests/failure_injection/test_s03_processes.py::test_a_suspended_tenant_with_a_passed_deadline_makes_no_loop
+PASSED tests/failure_injection/test_s03_processes.py::test_queries_change_nothing_and_there_is_no_update
+PASSED tests/failure_injection/test_s03_processes.py::test_nothing_in_temporal_carries_authority
+PASSED tests/failure_injection/test_s03_processes.py::test_only_a_loopback_temporal_and_a_local_profile[relay]
+PASSED tests/failure_injection/test_s03_processes.py::test_only_a_loopback_temporal_and_a_local_profile[workflow-worker]
+PASSED tests/failure_injection/test_s03_processes.py::test_only_a_loopback_temporal_and_a_local_profile[activity-worker]
+PASSED tests/failure_injection/test_s03_processes.py::test_only_a_loopback_temporal_and_a_local_profile[monitor]
+PASSED tests/failure_injection/test_s03_processes.py::test_every_process_holds_only_its_own_strings[relay]
+PASSED tests/failure_injection/test_s03_processes.py::test_every_process_holds_only_its_own_strings[workflow-worker]
+PASSED tests/failure_injection/test_s03_processes.py::test_every_process_holds_only_its_own_strings[activity-worker]
+PASSED tests/failure_injection/test_s03_processes.py::test_every_process_holds_only_its_own_strings[monitor]
+PASSED tests/failure_injection/test_s03_processes.py::test_no_content_reaches_a_history_or_a_log
+PASSED tests/failure_injection/test_s03_processes.py::test_the_server_never_learns_the_name_of_this_computer
+PASSED tests/failure_injection/test_s03_processes.py::test_only_the_grpc_port_is_published
+PASSED tests/failure_injection/test_s03_processes.py::test_connections_of_the_five_processes
+================ 88 passed, 2 deselected in 2107.79s (0:35:07) =================

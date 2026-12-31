@@ -11,8 +11,8 @@
 #   up         create the stack: own compose project P (default revenueos-fi) from the UNCHANGED platform base
 #              file + tests/fixtures/fi/docker-compose.fi.yml, own host port, own NAMED volume P_pgdata;
 #              freshly generated throwaway credentials (build/fi/P/compose.env, mode 600, never committed);
-#              S02 operator step A (relay and purge roles) -> S03 operator step (monitor role) -> migrate (owner) ->
-#              S02 operator step B -> comparison with the reviewed role catalog (S03 operator) -> seed ->
+#              S02 operator step A (relay and purge roles) -> S03 and S04 step (monitor, agent role) -> migrate (owner) ->
+#              S02 operator step B -> comparison with the reviewed role catalog (S03 and S04 operator) -> seed ->
 #              inspector (Q-61 (ADR-Q2) operator step) -> Q-100 probe chain (operator step, Q-84 (PROBE-01)) ->
 #              start the API (test profile, pool 1) and a faulty API (after_goal_insert).
 #   run -- CMD exec CMD with the QA gate environment for this stack (DSNs app + inspector + relay + purge,
@@ -26,8 +26,8 @@
 #              volume P_pgdata by exact name, and delete build/fi/P. Verifies nothing of P is left.
 #
 # Refusals (exit 2, before Docker is called): a project other than ^revenueos-fi(-[a-z0-9]+)*$ (so never
-# revenueos-local or revenueos-gate); the dev (55432) or gate (55433) PostgreSQL ports, or the ports set
-# in infra/local/.env (only the two port keys are read); the dev/gate API ports 8000, 8001, 58000; equal
+# revenueos-local or revenueos-gate); the dev (55432) or gate (25433) PostgreSQL ports, or the ports set
+# in infra/local/.env (only the two port keys are read); the dev/gate API ports 8000, 8001, 28100; equal
 # ports; REVENUEOS_ENV other than local/test; and any CI run outside the one narrow CI allowance below.
 #
 # CI ALLOWANCE (owner ruling S01-ratified §8.6: a hosted CI run is required for S01; SECURITY REVIEW: this
@@ -50,10 +50,11 @@ cd "$ROOT"
 die() { echo "fi_stack: $*" >&2; exit 2; }
 log() { printf '== fi_stack [%s] %s\n' "$(date -u +%H:%M:%SZ)" "$*" >&2; }
 
+. infra/local/test-ports.sh
 PROJECT="${REVENUEOS_FI_PROJECT:-revenueos-fi}"
-PG_PORT="${REVENUEOS_FI_PG_PORT:-55441}"
-API_PORT="${REVENUEOS_FI_API_PORT:-58101}"
-FAULTY_PORT="${REVENUEOS_FI_FAULTY_PORT:-58102}"
+PG_PORT="${REVENUEOS_FI_PG_PORT:-$FI_PG_PORT}"
+API_PORT="${REVENUEOS_FI_API_PORT:-$FI_API_PORT}"
+FAULTY_PORT="${REVENUEOS_FI_FAULTY_PORT:-$FI_FAULTY_PORT}"
 while (($#)); do
   case "$1" in
     --project) PROJECT="${2:?}"; shift 2 ;;
@@ -74,7 +75,7 @@ case "$PROJECT" in revenueos-local|revenueos-gate) die "refusing project '$PROJE
 for p in "$PG_PORT" "$API_PORT" "$FAULTY_PORT"; do
   [[ "$p" =~ ^[0-9]{4,5}$ && "$p" -ge 1024 && "$p" -le 65535 ]] || die "ports must be numeric 1024..65535"
 done
-reserved=(55432 55433 8000 8001 58000)
+reserved=("${SHARED_STACK_PORTS[@]}")
 if [[ -f infra/local/.env ]]; then  # read ONLY the two port keys; never the credentials
   while IFS='=' read -r k v; do
     [[ "$k" == POSTGRES_HOST_PORT || "$k" == REVENUEOS_GATE_PG_PORT ]] && [[ "$v" =~ ^[0-9]+$ ]] && reserved+=("$v")
@@ -140,6 +141,14 @@ s03_operator() { # $1 = before-migration | after-migration (infra/local/s03-oper
     [[ -n "$monitor_pw" ]] || die "the monitor password is missing from $ENVF (stack created before S03? run down, then up)"
   fi
   REVENUEOS_MONITOR_PASSWORD="$monitor_pw" REVENUEOS_OPERATOR_DB="$REVENUEOS_TEST_DB" infra/local/s03-operator.sh "$1"
+}
+s04_operator() { # $1 = before-migration | after-migration (infra/local/s04-operator.sh, D-61)
+  local agent_pw=""
+  if [[ "$1" == before-migration ]]; then
+    agent_pw="$(cfg REVENUEOS_AGENT_PASSWORD)"
+    [[ -n "$agent_pw" ]] || die "the agent password is missing from $ENVF (stack created before S04? run down, then up)"
+  fi
+  REVENUEOS_AGENT_PASSWORD="$agent_pw" REVENUEOS_OPERATOR_DB="$REVENUEOS_TEST_DB" infra/local/s04-operator.sh "$1"
 }
 
 wait_pg() {
@@ -270,13 +279,13 @@ case "$CMD" in
     # Every password is generated and checked BEFORE the file is written: inside a heredoc a failing $(pw)
     # would not stop the script, it would silently leave an empty password.
     declare -A gen=()
-    for name in SUPERUSER OWNER APP INSPECTOR RELAY PURGE MONITOR; do
+    for name in SUPERUSER OWNER APP INSPECTOR RELAY PURGE MONITOR AGENT; do
       value="$(pw)" || die "password generation failed ($name)"
       [[ "$value" =~ ^fi-[0-9a-f]{40}$ ]] || die "generated password for $name has the wrong form"
       gen[$name]="$value"
     done
     unset value
-    [[ "$(printf '%s\n' "${gen[@]}" | sort -u | wc -l)" == 7 ]] || die "generated passwords are not distinct"
+    [[ "$(printf '%s\n' "${gen[@]}" | sort -u | wc -l)" == 8 ]] || die "generated passwords are not distinct"
     ( umask 077
       cat >"$ENVF" <<EOF
 # Throwaway credentials for the disposable $PROJECT stack (tests/fixtures/fi_stack.sh). Never commit.
@@ -294,6 +303,7 @@ REVENUEOS_INSPECTOR_PASSWORD=${gen[INSPECTOR]}
 REVENUEOS_RELAY_PASSWORD=${gen[RELAY]}
 REVENUEOS_PURGE_PASSWORD=${gen[PURGE]}
 REVENUEOS_MONITOR_PASSWORD=${gen[MONITOR]}
+REVENUEOS_AGENT_PASSWORD=${gen[AGENT]}
 REVENUEOS_DB=revenueos
 REVENUEOS_TEST_DB=revenueos_test
 EOF
@@ -302,12 +312,14 @@ EOF
     log "1. PostgreSQL: project $PROJECT, 127.0.0.1:$PG_PORT, named volume $VOLUME"
     compose up -d --wait --wait-timeout 180 postgres
     stack_env
-    log "2. S02 step A (relay and purge roles), monitor role, migrate (owner role, migration URL only), S02 step B, catalog"
+    log "2. S02 step A (relay and purge roles), monitor and agent role, migrate (owner role, migration URL only), S02 step B, catalog"
     s02_operator before-migration
     s03_operator before-migration
+    s04_operator before-migration
     REVENUEOS_MIGRATION_DATABASE_URL="$(mig_url)" .venv/bin/revenueos-migrate upgrade head
     s02_operator after-migration
     s03_operator after-migration
+    s04_operator after-migration
     log "3. seed"
     REVENUEOS_MIGRATION_DATABASE_URL="$(mig_url)" .venv/bin/revenueos-seed --env-file "$STATE/seed.env" >/dev/null
     log "4. inspector (Q-61 (ADR-Q2) operator step, Unix socket)"
@@ -337,6 +349,7 @@ EOF
     export REVENUEOS_WORKFLOW_WORKER_RUN_CMD="$ROOT/.venv/bin/revenueos-workflow-worker"
     export REVENUEOS_ACTIVITY_WORKER_RUN_CMD="$ROOT/.venv/bin/revenueos-activity-worker"
     export REVENUEOS_MONITOR_RUN_CMD="$ROOT/.venv/bin/revenueos-monitor"
+    export REVENUEOS_AGENT_WORKER_RUN_CMD="$ROOT/.venv/bin/revenueos-agent-worker"
     exec tests/fixtures/qa_gate_env.sh --seed-env "$STATE/seed.env" --api-url "$API_URL" --faulty-url "$FAULTY_URL" \
       --api-log "$STATE/api.log" --api-pid "$(cat "$STATE/api.pid")" --no-seed-cmd -- "$@"
     ;;

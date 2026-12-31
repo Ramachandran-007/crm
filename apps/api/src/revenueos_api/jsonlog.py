@@ -55,6 +55,8 @@ LOG_FIELDS: Final = frozenset(
         "event_type",
         "count",
         "total",
+        # S04: which spend window is closed, "tenant_day" or "global_month". Never an amount
+        "limit_kind",
     }
 )
 

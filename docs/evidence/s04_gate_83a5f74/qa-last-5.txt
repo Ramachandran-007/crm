@@ -1,0 +1,20 @@
+7a67140110eb15c676beccfb85b0320c04b29894c65e17ef6cc7bfa477f64485  tests/failure_injection/test_s04_goal.py
+f17a55311301b37735b30d48a0ebeea586ad4b1c63ef141eb3af472976c5a4ec  tests/failure_injection/test_s04_call.py
+bf6ac21ce4cdca4d7605a13841608b049d4c049e0171899ec4e7a4847ce1266c  tests/failure_injection/test_s04_kill.py
+2447298f2e43e5654f7943827a4334d7d4b2b17f869c6a5fc0b6ad2280782b62  tests/failure_injection/test_s04_plan_cost.py
+RED   10b next: no heartbeat timeout in the workflow | 1 failed, 27 deselected in 83.23s (0:01:23) | loaded by ['revenueos-workflow-worke'] | ['        AssertionError: not within 60 s: Temporal gives the call up']
+RED   05a: the text of an error in finding, call | 1 failed, 21 deselected in 18.10s | loaded by ['__main__.py'] | ["    AssertionError: assert [('revenueos_... not stored')] == []", '      ']
+DONE
+7a67140110eb15c676beccfb85b0320c04b29894c65e17ef6cc7bfa477f64485  tests/failure_injection/test_s04_goal.py
+f17a55311301b37735b30d48a0ebeea586ad4b1c63ef141eb3af472976c5a4ec  tests/failure_injection/test_s04_call.py
+bf6ac21ce4cdca4d7605a13841608b049d4c049e0171899ec4e7a4847ce1266c  tests/failure_injection/test_s04_kill.py
+2447298f2e43e5654f7943827a4334d7d4b2b17f869c6a5fc0b6ad2280782b62  tests/failure_injection/test_s04_plan_cost.py
+ M tests/ci/check_gate_report.py
+ M tests/ci/test_gate_report.py
+ M tests/failure_injection/test_s04_call.py
+ M tests/failure_injection/test_s04_goal.py
+ M tests/failure_injection/test_s04_kill.py
+ M tests/failure_injection/test_s04_plan_cost.py
+ M tests/failure_injection/test_s04_processes.py
+END
+stack removed

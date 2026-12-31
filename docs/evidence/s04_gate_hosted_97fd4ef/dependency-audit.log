@@ -1,0 +1,503 @@
+﻿2026-12-30T21:28:20.8639192Z Current runner version: '2.338.2'
+2026-12-30T21:28:20.8665972Z ##[group]Runner Image Provisioner
+2026-12-30T21:28:20.8666996Z Hosted Compute Agent
+2026-12-30T21:28:20.8667721Z Version: 20261111.635
+2026-12-30T21:28:20.8668384Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-30T21:28:20.8669227Z Build Date: 2026-11-11T01:49:01Z
+2026-12-30T21:28:20.8669957Z Worker ID: {2fa4ede8-e24a-4956-bbdb-135da21003b9}
+2026-12-30T21:28:20.8670776Z Region: eastus
+2026-12-30T21:28:20.8671376Z Cloud: Azure
+2026-12-30T21:28:20.8671925Z ##[endgroup]
+2026-12-30T21:28:20.8673539Z ##[group]Operating System
+2026-12-30T21:28:20.8674206Z Ubuntu
+2026-12-30T21:28:20.8675194Z 24.04.5
+2026-12-30T21:28:20.8675816Z LTS
+2026-12-30T21:28:20.8676406Z ##[endgroup]
+2026-12-30T21:28:20.8677004Z ##[group]Runner Image
+2026-12-30T21:28:20.8677738Z Image: ubuntu-24.04
+2026-12-30T21:28:20.8678352Z Version: 20261129.29.1
+2026-12-30T21:28:20.8679615Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-30T21:28:20.8681370Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-30T21:28:20.8682394Z ##[endgroup]
+2026-12-30T21:28:20.8683747Z ##[group]GITHUB_TOKEN Permissions
+2026-12-30T21:28:20.8686327Z Contents: read
+2026-12-30T21:28:20.8687419Z Metadata: read
+2026-12-30T21:28:20.8688008Z ##[endgroup]
+2026-12-30T21:28:20.8690166Z Secret source: Actions
+2026-12-30T21:28:20.8691254Z Cache mode: write
+2026-12-30T21:28:20.8692360Z Prepare workflow directory
+2026-12-30T21:28:20.9117087Z Prepare all required actions
+2026-12-30T21:28:20.9166809Z Getting action download info
+2026-12-30T21:28:21.2461498Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-30T21:28:21.3968595Z Download action repository 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951' (SHA:36300bab3f61b84e19f32b6bd26b7897f3c7e951)
+2026-12-30T21:28:21.5707477Z Download action repository 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+2026-12-30T21:28:21.7662288Z Complete job name: dependency-audit + SBOM
+2026-12-30T21:28:21.8724825Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-12-30T21:28:21.8726448Z with:
+2026-12-30T21:28:21.8726968Z   persist-credentials: false
+2026-12-30T21:28:21.8727556Z   repository: Ramachandran-007/crm
+2026-12-30T21:28:21.8731748Z   token: ***
+2026-12-30T21:28:21.8732223Z   ssh-strict: true
+2026-12-30T21:28:21.8732689Z   ssh-user: git
+2026-12-30T21:28:21.8733135Z   clean: true
+2026-12-30T21:28:21.8733635Z   sparse-checkout-cone-mode: true
+2026-12-30T21:28:21.8734193Z   fetch-depth: 1
+2026-12-30T21:28:21.8734948Z   fetch-tags: false
+2026-12-30T21:28:21.8735451Z   show-progress: true
+2026-12-30T21:28:21.8735936Z   lfs: false
+2026-12-30T21:28:21.8736386Z   submodules: false
+2026-12-30T21:28:21.8736872Z   set-safe-directory: true
+2026-12-30T21:28:21.8737425Z   allow-unsafe-pr-checkout: false
+2026-12-30T21:28:21.8738321Z env:
+2026-12-30T21:28:21.8738782Z   UV_VERSION: 0.11.32
+2026-12-30T21:28:21.8739302Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T21:28:21.8739901Z   PY_COLORS: 0
+2026-12-30T21:28:21.8740426Z ##[endgroup]
+2026-12-30T21:28:22.1858822Z Syncing repository: Ramachandran-007/crm
+2026-12-30T21:28:22.1861160Z ##[group]Getting Git version info
+2026-12-30T21:28:22.1861941Z Working directory is '/home/runner/work/crm/crm'
+2026-12-30T21:28:22.1863046Z [command]/usr/bin/git version
+2026-12-30T21:28:22.2011642Z git version 2.56.1
+2026-12-30T21:28:22.2040561Z ##[endgroup]
+2026-12-30T21:28:22.2053343Z Temporarily overriding HOME='/home/runner/work/_temp/b6a8f104-efab-458e-b5a1-4fc90d767589' before making global git config changes
+2026-12-30T21:28:22.2056679Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-30T21:28:22.2060989Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/crm/crm
+2026-12-30T21:28:22.2128570Z Deleting the contents of '/home/runner/work/crm/crm'
+2026-12-30T21:28:22.2136795Z ##[group]Determining repository object format
+2026-12-30T21:28:22.2138873Z ##[endgroup]
+2026-12-30T21:28:22.2140606Z ##[group]Initializing the repository
+2026-12-30T21:28:22.2141942Z [command]/usr/bin/git init /home/runner/work/crm/crm
+2026-12-30T21:28:22.2324787Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-30T21:28:22.2326889Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-30T21:28:22.2328646Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-30T21:28:22.2330044Z hint: call:
+2026-12-30T21:28:22.2330746Z hint:
+2026-12-30T21:28:22.2331622Z hint: 	git config --global init.defaultBranch <name>
+2026-12-30T21:28:22.2332758Z hint:
+2026-12-30T21:28:22.2333893Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-30T21:28:22.2335778Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-30T21:28:22.2337259Z hint:
+2026-12-30T21:28:22.2338072Z hint: 	git branch -m <name>
+2026-12-30T21:28:22.2338902Z hint:
+2026-12-30T21:28:22.2340010Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-30T21:28:22.2355580Z Initialized empty Git repository in /home/runner/work/crm/crm/.git/
+2026-12-30T21:28:22.2378445Z [command]/usr/bin/git remote add origin https://github.com/Ramachandran-007/crm
+2026-12-30T21:28:22.2440137Z ##[endgroup]
+2026-12-30T21:28:22.2441588Z ##[group]Disabling automatic garbage collection
+2026-12-30T21:28:22.2446434Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-30T21:28:22.2491774Z ##[endgroup]
+2026-12-30T21:28:22.2493547Z ##[group]Setting up auth
+2026-12-30T21:28:22.2494823Z Removing SSH command configuration
+2026-12-30T21:28:22.2498551Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T21:28:22.2548891Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T21:28:22.3007200Z Removing HTTP extra header
+2026-12-30T21:28:22.3013266Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T21:28:22.3060021Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T21:28:22.3308144Z Removing includeIf entries pointing to credentials config files
+2026-12-30T21:28:22.3313543Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T21:28:22.3366007Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T21:28:22.3626199Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-17baa115-6781-4577-adc8-5638506687cc.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-30T21:28:22.3683082Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/crm/crm/.git.path /home/runner/work/_temp/git-credentials-17baa115-6781-4577-adc8-5638506687cc.config
+2026-12-30T21:28:22.3729776Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-17baa115-6781-4577-adc8-5638506687cc.config
+2026-12-30T21:28:22.3775937Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-17baa115-6781-4577-adc8-5638506687cc.config
+2026-12-30T21:28:22.3820256Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-17baa115-6781-4577-adc8-5638506687cc.config
+2026-12-30T21:28:22.3862006Z ##[endgroup]
+2026-12-30T21:28:22.3862903Z ##[group]Fetching the repository
+2026-12-30T21:28:22.3869812Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +97fd4ef5d6137f32b1885a44e8992363313ec72d:refs/remotes/origin/claude/loving-feynman-dqvv4d
+2026-12-30T21:28:22.9962722Z From https://github.com/Ramachandran-007/crm
+2026-12-30T21:28:22.9965046Z  * [new ref]         97fd4ef5d6137f32b1885a44e8992363313ec72d -> origin/claude/loving-feynman-dqvv4d
+2026-12-30T21:28:22.9977734Z [command]/usr/bin/git branch --list --remote origin/claude/loving-feynman-dqvv4d
+2026-12-30T21:28:23.0026470Z   origin/claude/loving-feynman-dqvv4d
+2026-12-30T21:28:23.0037722Z [command]/usr/bin/git rev-parse refs/remotes/origin/claude/loving-feynman-dqvv4d
+2026-12-30T21:28:23.0074630Z 97fd4ef5d6137f32b1885a44e8992363313ec72d
+2026-12-30T21:28:23.0080395Z ##[endgroup]
+2026-12-30T21:28:23.0082187Z ##[group]Determining the checkout info
+2026-12-30T21:28:23.0085085Z ##[endgroup]
+2026-12-30T21:28:23.0087056Z [command]/usr/bin/git sparse-checkout disable
+2026-12-30T21:28:23.0158606Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-30T21:28:23.0210085Z ##[group]Checking out the ref
+2026-12-30T21:28:23.0212484Z [command]/usr/bin/git checkout --progress --force -B claude/loving-feynman-dqvv4d refs/remotes/origin/claude/loving-feynman-dqvv4d
+2026-12-30T21:28:23.1080244Z Switched to a new branch 'claude/loving-feynman-dqvv4d'
+2026-12-30T21:28:23.1085811Z branch 'claude/loving-feynman-dqvv4d' set up to track 'origin/claude/loving-feynman-dqvv4d'.
+2026-12-30T21:28:23.1100241Z ##[endgroup]
+2026-12-30T21:28:23.1160614Z [command]/usr/bin/git log -1 --format=%H
+2026-12-30T21:28:23.1201269Z 97fd4ef5d6137f32b1885a44e8992363313ec72d
+2026-12-30T21:28:23.1218540Z ##[group]Removing auth
+2026-12-30T21:28:23.1220558Z Removing SSH command configuration
+2026-12-30T21:28:23.1223345Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T21:28:23.1270850Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T21:28:23.1532896Z Removing HTTP extra header
+2026-12-30T21:28:23.1536788Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T21:28:23.1586143Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T21:28:23.1843701Z Removing includeIf entries pointing to credentials config files
+2026-12-30T21:28:23.1847686Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T21:28:23.1897158Z includeif.gitdir:/home/runner/work/crm/crm/.git.path
+2026-12-30T21:28:23.1900362Z includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path
+2026-12-30T21:28:23.1903039Z includeif.gitdir:/github/workspace/.git.path
+2026-12-30T21:28:23.1905295Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-30T21:28:23.1910135Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/crm/crm/.git.path
+2026-12-30T21:28:23.1948535Z /home/runner/work/_temp/git-credentials-17baa115-6781-4577-adc8-5638506687cc.config
+2026-12-30T21:28:23.1961969Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/crm/crm/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-17baa115\-6781\-4577\-adc8\-5638506687cc\.config
+2026-12-30T21:28:23.2013539Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path
+2026-12-30T21:28:23.2056591Z /home/runner/work/_temp/git-credentials-17baa115-6781-4577-adc8-5638506687cc.config
+2026-12-30T21:28:23.2071986Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-17baa115\-6781\-4577\-adc8\-5638506687cc\.config
+2026-12-30T21:28:23.2122028Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-30T21:28:23.2160705Z /github/runner_temp/git-credentials-17baa115-6781-4577-adc8-5638506687cc.config
+2026-12-30T21:28:23.2171967Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-17baa115\-6781\-4577\-adc8\-5638506687cc\.config
+2026-12-30T21:28:23.2218835Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-30T21:28:23.2255086Z /github/runner_temp/git-credentials-17baa115-6781-4577-adc8-5638506687cc.config
+2026-12-30T21:28:23.2265577Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-17baa115\-6781\-4577\-adc8\-5638506687cc\.config
+2026-12-30T21:28:23.2312556Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T21:28:23.2569780Z Removing credentials config '/home/runner/work/_temp/git-credentials-17baa115-6781-4577-adc8-5638506687cc.config'
+2026-12-30T21:28:23.2585810Z ##[endgroup]
+2026-12-30T21:28:23.3147583Z ##[group]Run astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+2026-12-30T21:28:23.3149220Z with:
+2026-12-30T21:28:23.3150055Z   version: 0.11.32
+2026-12-30T21:28:23.3150977Z   enable-cache: false
+2026-12-30T21:28:23.3151971Z   activate-environment: false
+2026-12-30T21:28:23.3153043Z   no-project: false
+2026-12-30T21:28:23.3154097Z   working-directory: /home/runner/work/crm/crm
+2026-12-30T21:28:23.3155554Z   require-checksums: false
+2026-12-30T21:28:23.3164265Z   github-token: ***
+2026-12-30T21:28:23.3166682Z   cache-dependency-glob: **/*requirements*.txt
+**/*requirements*.in
+**/*constraints*.txt
+**/*constraints*.in
+**/pyproject.toml
+**/uv.lock
+**/*.py.lock
+
+2026-12-30T21:28:23.3169217Z   restore-cache: true
+2026-12-30T21:28:23.3170171Z   save-cache: auto
+2026-12-30T21:28:23.3171150Z   prune-cache: false
+2026-12-30T21:28:23.3172111Z   cache-python: false
+2026-12-30T21:28:23.3173128Z   ignore-nothing-to-cache: false
+2026-12-30T21:28:23.3174312Z   ignore-empty-workdir: false
+2026-12-30T21:28:23.3175540Z   download-from-astral-mirror: true
+2026-12-30T21:28:23.3176711Z   add-problem-matchers: true
+2026-12-30T21:28:23.3177751Z   quiet: false
+2026-12-30T21:28:23.3178684Z   resolution-strategy: highest
+2026-12-30T21:28:23.3179890Z env:
+2026-12-30T21:28:23.3180728Z   UV_VERSION: 0.11.32
+2026-12-30T21:28:23.3181725Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T21:28:23.3182776Z   PY_COLORS: 0
+2026-12-30T21:28:23.3183646Z ##[endgroup]
+2026-12-30T21:28:23.5076606Z Fetching manifest data from https://releases.astral.sh/github/versions/main/v1/uv.ndjson ...
+2026-12-30T21:28:23.6062021Z Downloading uv from "https://releases.astral.sh/github/uv/releases/download/0.11.32/uv-x86_64-unknown-linux-gnu.tar.gz" ...
+2026-12-30T21:28:23.8652347Z [command]/usr/bin/tar xz --warning=no-unknown-keyword --overwrite -C /home/runner/work/_temp/de901bf9-83e6-49af-bbfb-708758d2f3f1 -f /home/runner/work/_temp/5f60ded5-db77-4a54-ad8f-3ef49db79743
+2026-12-30T21:28:24.3693951Z Added /home/runner/.local/bin to the path
+2026-12-30T21:28:24.3698440Z Added /opt/hostedtoolcache/uv/0.11.32/x86_64 to the path
+2026-12-30T21:28:24.3700335Z Set UV_PYTHON_INSTALL_DIR to /home/runner/work/_temp/uv-python-dir
+2026-12-30T21:28:24.3701619Z Added /home/runner/work/_temp/uv-python-dir to the path
+2026-12-30T21:28:24.3727304Z Successfully installed uv version 0.11.32
+2026-12-30T21:28:24.6034209Z ##[group]Run make bootstrap
+2026-12-30T21:28:24.6034767Z [36;1mmake bootstrap[0m
+2026-12-30T21:28:24.6086136Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-30T21:28:24.6086585Z env:
+2026-12-30T21:28:24.6086824Z   UV_VERSION: 0.11.32
+2026-12-30T21:28:24.6087135Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T21:28:24.6087469Z   PY_COLORS: 0
+2026-12-30T21:28:24.6087850Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T21:28:24.6088529Z ##[endgroup]
+2026-12-30T21:28:24.6208887Z command -v uv >/dev/null || { echo "make: prerequisite missing: uv 0.11.32 (https://docs.astral.sh/uv/)" >&2; exit 2; }
+2026-12-30T21:28:24.6210746Z uv --version | grep -q "^uv 0.11.32\b" || { echo "make: uv 0.11.32 required, found '$(uv --version)'" >&2; exit 2; }
+2026-12-30T21:28:24.6211848Z uv sync --locked --all-packages --all-extras \
+2026-12-30T21:28:24.6214143Z   || { echo "make: uv sync failed. If uv reports 'Workspace members must be declared as workspace sources', a member (apps/api) still uses a path source; it must use { workspace = true } (see pyproject.toml)." >&2; exit 1; }
+2026-12-30T21:28:24.6216552Z uv venv --allow-existing --python 3.13 tests/.venv
+2026-12-30T21:28:24.6217083Z mkdir -p build
+2026-12-30T21:28:24.6217718Z # QA venv: tests/requirements-test.txt pins, constrained to the versions in uv.lock so both agree.
+2026-12-30T21:28:24.6218788Z uv export --frozen --all-packages --all-extras --no-emit-workspace --no-hashes --format requirements.txt \
+2026-12-30T21:28:24.6219575Z   -o build/lock-constraints.txt >/dev/null
+2026-12-30T21:28:24.6220321Z uv pip install --python tests/.venv/bin/python -c build/lock-constraints.txt -r tests/requirements-test.txt
+2026-12-30T21:28:24.6221326Z # All workspace packages: contracts for the schema tests, and api (with persistence, which it needs)
+2026-12-30T21:28:24.6222293Z # for tests/security/unit, which imports revenueos_api and is a hard error in gate mode without it.
+2026-12-30T21:28:24.6223168Z uv pip install --python tests/.venv/bin/python -c build/lock-constraints.txt \
+2026-12-30T21:28:24.6224086Z   -e packages/contracts -e packages/persistence -e packages/usage -e packages/policy -e packages/agents \
+2026-12-30T21:28:24.6225213Z   -e packages/orchestrator -e apps/api -e apps/workers
+2026-12-30T21:28:24.6226120Z echo "bootstrap: Python done. JS (pnpm) dependencies: not applicable until S06."
+2026-12-30T21:28:24.7446190Z Downloading cpython-3.13.14-linux-x86_64-gnu (download) (33.2MiB)
+2026-12-30T21:28:25.5729251Z  Downloaded cpython-3.13.14-linux-x86_64-gnu (download)
+2026-12-30T21:28:25.7236952Z Using CPython 3.13.14
+2026-12-30T21:28:25.7238134Z Creating virtual environment at: .venv
+2026-12-30T21:28:25.7321876Z Resolved 75 packages in 1ms
+2026-12-30T21:28:25.7448170Z    Building revenueos-policy @ file:///home/runner/work/crm/crm/packages/policy
+2026-12-30T21:28:25.7467148Z    Building revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-30T21:28:25.7468889Z    Building revenueos-orchestrator @ file:///home/runner/work/crm/crm/packages/orchestrator
+2026-12-30T21:28:25.7471116Z    Building revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-30T21:28:25.7500581Z    Building revenueos-usage @ file:///home/runner/work/crm/crm/packages/usage
+2026-12-30T21:28:25.7520467Z    Building revenueos-agents @ file:///home/runner/work/crm/crm/packages/agents
+2026-12-30T21:28:25.7521528Z    Building revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-30T21:28:25.7522564Z    Building revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-30T21:28:25.7865908Z Downloading ruff (10.2MiB)
+2026-12-30T21:28:25.7866772Z Downloading ast-serialize (1.3MiB)
+2026-12-30T21:28:25.7875541Z Downloading sqlalchemy (4.5MiB)
+2026-12-30T21:28:25.7886069Z Downloading psycopg-binary (3.7MiB)
+2026-12-30T21:28:25.7887047Z Downloading pydantic-core (2.2MiB)
+2026-12-30T21:28:25.7896161Z Downloading temporalio (12.5MiB)
+2026-12-30T21:28:25.7909281Z Downloading pip (1.9MiB)
+2026-12-30T21:28:25.7933489Z Downloading cryptography (4.7MiB)
+2026-12-30T21:28:25.7936610Z Downloading mypy (14.8MiB)
+2026-12-30T21:28:25.7948303Z Downloading pygments (1.2MiB)
+2026-12-30T21:28:26.0916102Z  Downloaded ast-serialize
+2026-12-30T21:28:26.2076837Z  Downloaded pydantic-core
+2026-12-30T21:28:26.7723677Z  Downloaded psycopg-binary
+2026-12-30T21:28:26.9965829Z  Downloaded sqlalchemy
+2026-12-30T21:28:27.1802817Z  Downloaded pygments
+2026-12-30T21:28:27.2330944Z  Downloaded ruff
+2026-12-30T21:28:27.2445427Z  Downloaded cryptography
+2026-12-30T21:28:27.8055722Z  Downloaded pip
+2026-12-30T21:28:27.8306009Z       Built revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-30T21:28:28.0535398Z  Downloaded temporalio
+2026-12-30T21:28:28.1055718Z       Built revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-30T21:28:28.2425742Z       Built revenueos-agents @ file:///home/runner/work/crm/crm/packages/agents
+2026-12-30T21:28:28.4075520Z  Downloaded mypy
+2026-12-30T21:28:28.5789961Z       Built revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-30T21:28:28.7572905Z       Built revenueos-usage @ file:///home/runner/work/crm/crm/packages/usage
+2026-12-30T21:28:28.9686083Z       Built revenueos-policy @ file:///home/runner/work/crm/crm/packages/policy
+2026-12-30T21:28:29.0121598Z       Built revenueos-orchestrator @ file:///home/runner/work/crm/crm/packages/orchestrator
+2026-12-30T21:28:29.2225465Z       Built revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-30T21:28:29.2235117Z Prepared 74 packages in 3.48s
+2026-12-30T21:28:29.3002444Z Installed 74 packages in 76ms
+2026-12-30T21:28:29.3003209Z  + alembic==1.20.1
+2026-12-30T21:28:29.3003634Z  + annotated-doc==0.0.7
+2026-12-30T21:28:29.3004061Z  + annotated-types==0.8.0
+2026-12-30T21:28:29.3004670Z  + anyio==4.16.0
+2026-12-30T21:28:29.3005064Z  + ast-serialize==0.13.1
+2026-12-30T21:28:29.3005476Z  + boolean-py==5.0
+2026-12-30T21:28:29.3005895Z  + cachecontrol==0.15.0
+2026-12-30T21:28:29.3006290Z  + certifi==2026.11.20
+2026-12-30T21:28:29.3006659Z  + cffi==2.1.1
+2026-12-30T21:28:29.3007037Z  + charset-normalizer==3.5.3
+2026-12-30T21:28:29.3007453Z  + click==8.5.1
+2026-12-30T21:28:29.3007810Z  + cryptography==51.0.1
+2026-12-30T21:28:29.3008237Z  + cyclonedx-python-lib==11.14.0
+2026-12-30T21:28:29.3008692Z  + defusedxml==0.7.1
+2026-12-30T21:28:29.3009070Z  + fastapi==0.168.0
+2026-12-30T21:28:29.3009446Z  + filelock==4.5.1
+2026-12-30T21:28:29.3009796Z  + h11==0.16.0
+2026-12-30T21:28:29.3010119Z  + httpcore==1.0.9
+2026-12-30T21:28:29.3017524Z  + httpx==0.29.0
+2026-12-30T21:28:29.3017845Z  + idna==3.22
+2026-12-30T21:28:29.3018075Z  + iniconfig==2.3.1
+2026-12-30T21:28:29.3018307Z  + librt==0.17.0
+2026-12-30T21:28:29.3018540Z  + license-expression==30.4.4
+2026-12-30T21:28:29.3018791Z  + mako==1.4.3
+2026-12-30T21:28:29.3019005Z  + markdown-it-py==4.3.0
+2026-12-30T21:28:29.3019245Z  + markupsafe==3.0.4
+2026-12-30T21:28:29.3019465Z  + mdurl==0.1.2
+2026-12-30T21:28:29.3019692Z  + msgpack==1.2.4
+2026-12-30T21:28:29.3019895Z  + mypy==2.4.1
+2026-12-30T21:28:29.3020105Z  + mypy-extensions==1.2.0
+2026-12-30T21:28:29.3020341Z  + nexus-rpc==1.6.0
+2026-12-30T21:28:29.3020580Z  + opentelemetry-api==1.46.1
+2026-12-30T21:28:29.3020840Z  + packageurl-python==0.17.6
+2026-12-30T21:28:29.3021085Z  + packaging==26.4
+2026-12-30T21:28:29.3021299Z  + pathspec==1.1.1
+2026-12-30T21:28:29.3021506Z  + pip==26.3.1
+2026-12-30T21:28:29.3021717Z  + pip-api==0.0.35
+2026-12-30T21:28:29.3021929Z  + pip-audit==2.10.1
+2026-12-30T21:28:29.3022166Z  + pip-requirements-parser==32.0.1
+2026-12-30T21:28:29.3022441Z  + platformdirs==4.14.10
+2026-12-30T21:28:29.3022667Z  + pluggy==1.7.0
+2026-12-30T21:28:29.3022879Z  + protobuf==7.37.1
+2026-12-30T21:28:29.3023090Z  + psycopg==3.3.10
+2026-12-30T21:28:29.3023722Z  + psycopg-binary==3.3.10
+2026-12-30T21:28:29.3024212Z  + py-serializable==2.2.0
+2026-12-30T21:28:29.3026399Z  + pycparser==3.12
+2026-12-30T21:28:29.3026979Z  + pydantic==2.14.4
+2026-12-30T21:28:29.3027849Z  + pydantic-core==2.50.5
+2026-12-30T21:28:29.3028373Z  + pygments==2.21.0
+2026-12-30T21:28:29.3028878Z  + pyparsing==3.3.3
+2026-12-30T21:28:29.3029327Z  + pytest==9.2.0
+2026-12-30T21:28:29.3029745Z  + requests==2.34.2
+2026-12-30T21:28:29.3032440Z  + revenueos-agents==0.1.0 (from file:///home/runner/work/crm/crm/packages/agents)
+2026-12-30T21:28:29.3033395Z  + revenueos-api==0.1.0 (from file:///home/runner/work/crm/crm/apps/api)
+2026-12-30T21:28:29.3034749Z  + revenueos-contracts==0.6.0 (from file:///home/runner/work/crm/crm/packages/contracts)
+2026-12-30T21:28:29.3035873Z  + revenueos-orchestrator==0.1.0 (from file:///home/runner/work/crm/crm/packages/orchestrator)
+2026-12-30T21:28:29.3037024Z  + revenueos-persistence==0.1.0 (from file:///home/runner/work/crm/crm/packages/persistence)
+2026-12-30T21:28:29.3038121Z  + revenueos-policy==0.1.0 (from file:///home/runner/work/crm/crm/packages/policy)
+2026-12-30T21:28:29.3039293Z  + revenueos-usage==0.1.0 (from file:///home/runner/work/crm/crm/packages/usage)
+2026-12-30T21:28:29.3040292Z  + revenueos-workers==0.1.0 (from file:///home/runner/work/crm/crm/apps/workers)
+2026-12-30T21:28:29.3041033Z  + rich==15.0.0
+2026-12-30T21:28:29.3041394Z  + ruff==0.17.7
+2026-12-30T21:28:29.3042010Z  + sortedcontainers==2.4.0
+2026-12-30T21:28:29.3042574Z  + sqlalchemy==2.1.10
+2026-12-30T21:28:29.3042987Z  + starlette==1.10.0
+2026-12-30T21:28:29.3043387Z  + temporalio==1.38.0
+2026-12-30T21:28:29.3043770Z  + tomli==2.5.0
+2026-12-30T21:28:29.3044161Z  + tomli-w==1.2.0
+2026-12-30T21:28:29.3044782Z  + types-protobuf==7.37.0.20261223
+2026-12-30T21:28:29.3045285Z  + typing-extensions==4.16.0
+2026-12-30T21:28:29.3045751Z  + typing-inspection==0.4.5
+2026-12-30T21:28:29.3046181Z  + tzdata==2026.6
+2026-12-30T21:28:29.3046542Z  + urllib3==2.8.0
+2026-12-30T21:28:29.3046922Z  + uvicorn==0.56.0
+2026-12-30T21:28:29.5219164Z Using CPython 3.13.14
+2026-12-30T21:28:29.5220257Z Creating virtual environment at: tests/.venv
+2026-12-30T21:28:29.5227924Z Activate with: tests/.venv/bin/activate
+2026-12-30T21:28:29.7170116Z Using Python 3.13.14 environment at: tests/.venv
+2026-12-30T21:28:29.8719908Z Resolved 18 packages in 154ms
+2026-12-30T21:28:29.8798463Z Prepared 1 package in 6ms
+2026-12-30T21:28:29.8943163Z Installed 18 packages in 14ms
+2026-12-30T21:28:29.8943675Z  + anyio==4.16.0
+2026-12-30T21:28:29.8944046Z  + certifi==2026.11.20
+2026-12-30T21:28:29.8944582Z  + cffi==2.1.1
+2026-12-30T21:28:29.8944965Z  + cryptography==51.0.1
+2026-12-30T21:28:29.8945383Z  + h11==0.16.0
+2026-12-30T21:28:29.8945719Z  + httpcore==1.0.9
+2026-12-30T21:28:29.8946069Z  + httpx==0.29.0
+2026-12-30T21:28:29.8946411Z  + idna==3.22
+2026-12-30T21:28:29.8946737Z  + iniconfig==2.3.1
+2026-12-30T21:28:29.8947099Z  + packaging==26.4
+2026-12-30T21:28:29.8947449Z  + pluggy==1.7.0
+2026-12-30T21:28:29.8947904Z  + psycopg==3.3.10
+2026-12-30T21:28:29.8948391Z  + psycopg-binary==3.3.10
+2026-12-30T21:28:29.8948816Z  + psycopg-pool==3.3.4
+2026-12-30T21:28:29.8949194Z  + pycparser==3.12
+2026-12-30T21:28:29.8949545Z  + pygments==2.21.0
+2026-12-30T21:28:29.8949912Z  + pytest==9.2.0
+2026-12-30T21:28:29.8950277Z  + typing-extensions==4.16.0
+2026-12-30T21:28:30.0701463Z Using Python 3.13.14 environment at: tests/.venv
+2026-12-30T21:28:30.3162430Z Resolved 36 packages in 244ms
+2026-12-30T21:28:30.3190425Z    Building revenueos-policy @ file:///home/runner/work/crm/crm/packages/policy
+2026-12-30T21:28:30.3191735Z    Building revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-30T21:28:30.3194311Z    Building revenueos-agents @ file:///home/runner/work/crm/crm/packages/agents
+2026-12-30T21:28:30.3197008Z    Building revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-30T21:28:30.3198997Z    Building revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-30T21:28:30.3218865Z    Building revenueos-orchestrator @ file:///home/runner/work/crm/crm/packages/orchestrator
+2026-12-30T21:28:30.3229285Z    Building revenueos-usage @ file:///home/runner/work/crm/crm/packages/usage
+2026-12-30T21:28:30.3231430Z    Building revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-30T21:28:31.8676097Z       Built revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-30T21:28:31.8705434Z       Built revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-30T21:28:31.9256004Z       Built revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-30T21:28:31.9285704Z       Built revenueos-usage @ file:///home/runner/work/crm/crm/packages/usage
+2026-12-30T21:28:32.5395969Z       Built revenueos-agents @ file:///home/runner/work/crm/crm/packages/agents
+2026-12-30T21:28:32.5459814Z       Built revenueos-orchestrator @ file:///home/runner/work/crm/crm/packages/orchestrator
+2026-12-30T21:28:32.5596916Z       Built revenueos-policy @ file:///home/runner/work/crm/crm/packages/policy
+2026-12-30T21:28:32.5598390Z       Built revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-30T21:28:32.5609307Z Prepared 8 packages in 2.24s
+2026-12-30T21:28:32.5866593Z Installed 27 packages in 25ms
+2026-12-30T21:28:32.5867125Z  + alembic==1.20.1
+2026-12-30T21:28:32.5867508Z  + annotated-doc==0.0.7
+2026-12-30T21:28:32.5867924Z  + annotated-types==0.8.0
+2026-12-30T21:28:32.5868320Z  + click==8.5.1
+2026-12-30T21:28:32.5868665Z  + fastapi==0.168.0
+2026-12-30T21:28:32.5869013Z  + mako==1.4.3
+2026-12-30T21:28:32.5869357Z  + markupsafe==3.0.4
+2026-12-30T21:28:32.5869723Z  + nexus-rpc==1.6.0
+2026-12-30T21:28:32.5870155Z  + opentelemetry-api==1.46.1
+2026-12-30T21:28:32.5870575Z  + protobuf==7.37.1
+2026-12-30T21:28:32.5870935Z  + pydantic==2.14.4
+2026-12-30T21:28:32.5871314Z  + pydantic-core==2.50.5
+2026-12-30T21:28:32.5872147Z  + revenueos-agents==0.1.0 (from file:///home/runner/work/crm/crm/packages/agents)
+2026-12-30T21:28:32.5873066Z  + revenueos-api==0.1.0 (from file:///home/runner/work/crm/crm/apps/api)
+2026-12-30T21:28:32.5873983Z  + revenueos-contracts==0.6.0 (from file:///home/runner/work/crm/crm/packages/contracts)
+2026-12-30T21:28:32.5875295Z  + revenueos-orchestrator==0.1.0 (from file:///home/runner/work/crm/crm/packages/orchestrator)
+2026-12-30T21:28:32.5876413Z  + revenueos-persistence==0.1.0 (from file:///home/runner/work/crm/crm/packages/persistence)
+2026-12-30T21:28:32.5877415Z  + revenueos-policy==0.1.0 (from file:///home/runner/work/crm/crm/packages/policy)
+2026-12-30T21:28:32.5878329Z  + revenueos-usage==0.1.0 (from file:///home/runner/work/crm/crm/packages/usage)
+2026-12-30T21:28:32.5879248Z  + revenueos-workers==0.1.0 (from file:///home/runner/work/crm/crm/apps/workers)
+2026-12-30T21:28:32.5879943Z  + sqlalchemy==2.1.10
+2026-12-30T21:28:32.5880319Z  + starlette==1.10.0
+2026-12-30T21:28:32.5880689Z  + temporalio==1.38.0
+2026-12-30T21:28:32.5881072Z  + types-protobuf==7.37.0.20261223
+2026-12-30T21:28:32.5881526Z  + typing-inspection==0.4.5
+2026-12-30T21:28:32.5881809Z  + tzdata==2026.6
+2026-12-30T21:28:32.5882015Z  + uvicorn==0.56.0
+2026-12-30T21:28:32.6345496Z bootstrap: Python done. JS (pnpm) dependencies: not applicable until S06.
+2026-12-30T21:28:32.6390218Z ##[group]Run make scan-deps
+2026-12-30T21:28:32.6390544Z [36;1mmake scan-deps[0m
+2026-12-30T21:28:32.6433395Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-30T21:28:32.6433786Z env:
+2026-12-30T21:28:32.6434003Z   UV_VERSION: 0.11.32
+2026-12-30T21:28:32.6434270Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T21:28:32.6434803Z   PY_COLORS: 0
+2026-12-30T21:28:32.6435128Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T21:28:32.6435540Z ##[endgroup]
+2026-12-30T21:28:32.6515774Z command -v uv >/dev/null || { echo "make: prerequisite missing: uv 0.11.32 (https://docs.astral.sh/uv/)" >&2; exit 2; }
+2026-12-30T21:28:32.6517552Z uv --version | grep -q "^uv 0.11.32\b" || { echo "make: uv 0.11.32 required, found '$(uv --version)'" >&2; exit 2; }
+2026-12-30T21:28:32.6519078Z test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+2026-12-30T21:28:32.6519840Z mkdir -p build/audit
+2026-12-30T21:28:32.6520231Z uv lock --check
+2026-12-30T21:28:32.6520829Z uv export --frozen --all-packages --all-extras --no-emit-workspace --format requirements.txt \
+2026-12-30T21:28:32.6521604Z   -o build/audit/requirements-locked.txt >/dev/null
+2026-12-30T21:28:32.6522372Z .venv/bin/pip-audit --strict --require-hashes --disable-pip -r build/audit/requirements-locked.txt
+2026-12-30T21:28:32.6523306Z # tests/requirements-test.txt has exact pins but no hashes yet (QA-owned).
+2026-12-30T21:28:32.6524353Z .venv/bin/pip-audit --strict --disable-pip --no-deps -r tests/requirements-test.txt
+2026-12-30T21:28:32.6525584Z echo "== scan: dependency-audit self-test: a known-vulnerable pin (generated now, never installed) must fail"
+2026-12-30T21:28:32.6526467Z printf 'jinja2==2.10\n' > build/audit/selftest-vulnerable.txt
+2026-12-30T21:28:32.6527417Z if .venv/bin/pip-audit --disable-pip --no-deps -r build/audit/selftest-vulnerable.txt >build/audit/selftest.out 2>&1; then
+2026-12-30T21:28:32.6528371Z cat build/audit/selftest.out; echo "scan: dependency-audit self-test FAILED (no vulnerability reported)" >&2; exit 1
+2026-12-30T21:28:32.6528945Z fi
+2026-12-30T21:28:32.6529416Z echo "dependency-audit self-test: ok ($(grep -c '^jinja2' build/audit/selftest.out) jinja2 advisory line(s) reported)"
+2026-12-30T21:28:32.8283288Z Resolved 75 packages in 1ms
+2026-12-30T21:28:34.6815664Z No known vulnerabilities found
+2026-12-30T21:28:36.1576217Z WARNING:pip_audit._cli:--no-deps is supported, but users are encouraged to fully hash their pinned dependencies
+2026-12-30T21:28:36.1578286Z WARNING:pip_audit._cli:Consider using a tool like `pip-compile`: https://pip-tools.readthedocs.io/en/latest/#using-hashes
+2026-12-30T21:28:36.2164122Z No known vulnerabilities found
+2026-12-30T21:28:36.2718079Z == scan: dependency-audit self-test: a known-vulnerable pin (generated now, never installed) must fail
+2026-12-30T21:28:37.8189759Z dependency-audit self-test: ok (12 jinja2 advisory line(s) reported)
+2026-12-30T21:28:37.8270401Z ##[group]Run make sbom
+2026-12-30T21:28:37.8270710Z [36;1mmake sbom[0m
+2026-12-30T21:28:37.8313356Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-30T21:28:37.8313707Z env:
+2026-12-30T21:28:37.8313907Z   UV_VERSION: 0.11.32
+2026-12-30T21:28:37.8314158Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T21:28:37.8314577Z   PY_COLORS: 0
+2026-12-30T21:28:37.8314910Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T21:28:37.8315267Z ##[endgroup]
+2026-12-30T21:28:37.8397595Z command -v uv >/dev/null || { echo "make: prerequisite missing: uv 0.11.32 (https://docs.astral.sh/uv/)" >&2; exit 2; }
+2026-12-30T21:28:37.8399136Z uv --version | grep -q "^uv 0.11.32\b" || { echo "make: uv 0.11.32 required, found '$(uv --version)'" >&2; exit 2; }
+2026-12-30T21:28:37.8399844Z mkdir -p build/sbom
+2026-12-30T21:28:37.8400478Z uv export --frozen --all-packages --no-dev --preview-features sbom-export --format cyclonedx1.5 \
+2026-12-30T21:28:37.8401315Z   -o build/sbom/revenueos-runtime.cdx.json >/dev/null
+2026-12-30T21:28:37.8402092Z python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); assert d['bomFormat']=='CycloneDX'; \
+2026-12-30T21:28:37.8403037Z print(f\"sbom: {sys.argv[1]}: CycloneDX {d['specVersion']}, {len(d['components'])} components\")" \
+2026-12-30T21:28:37.8403731Z   build/sbom/revenueos-runtime.cdx.json
+2026-12-30T21:28:37.8927872Z sbom: build/sbom/revenueos-runtime.cdx.json: CycloneDX 1.5, 36 components
+2026-12-30T21:28:37.9049889Z ##[group]Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+2026-12-30T21:28:37.9050350Z with:
+2026-12-30T21:28:37.9050555Z   name: sbom-cyclonedx
+2026-12-30T21:28:37.9050829Z   path: build/sbom/
+2026-12-30T21:28:37.9051052Z   if-no-files-found: error
+2026-12-30T21:28:37.9051289Z   retention-days: 30
+2026-12-30T21:28:37.9051509Z   compression-level: 6
+2026-12-30T21:28:37.9051729Z   overwrite: false
+2026-12-30T21:28:37.9051947Z   include-hidden-files: false
+2026-12-30T21:28:37.9052198Z   archive: true
+2026-12-30T21:28:37.9052395Z env:
+2026-12-30T21:28:37.9052581Z   UV_VERSION: 0.11.32
+2026-12-30T21:28:37.9052813Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T21:28:37.9053066Z   PY_COLORS: 0
+2026-12-30T21:28:37.9053350Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T21:28:37.9053689Z ##[endgroup]
+2026-12-30T21:28:38.0636743Z With the provided path, there will be 1 file uploaded
+2026-12-30T21:28:38.0643437Z Artifact name is valid!
+2026-12-30T21:28:38.0644323Z Root directory input is valid!
+2026-12-30T21:28:38.2588727Z Uploading artifact: sbom-cyclonedx.zip
+2026-12-30T21:28:38.2631964Z Beginning upload of artifact content to blob storage
+2026-12-30T21:28:38.3339429Z Uploaded bytes 1975
+2026-12-30T21:28:38.3478610Z Finished uploading artifact content to blob storage!
+2026-12-30T21:28:38.3479735Z SHA256 digest of uploaded artifact is cec9105b5454f19955b896a125996a02ce0fd081cc2652d28e328b980514dabe
+2026-12-30T21:28:38.3480795Z Finalizing artifact upload
+2026-12-30T21:28:38.6879116Z Artifact sbom-cyclonedx successfully finalized. Artifact ID 18278133203
+2026-12-30T21:28:38.6880980Z Artifact sbom-cyclonedx has been successfully uploaded! Final size is 1975 bytes. Artifact ID is 18278133203
+2026-12-30T21:28:38.6883637Z Artifact download URL: https://github.com/Ramachandran-007/crm/actions/runs/52843580509/artifacts/18278133203
+2026-12-30T21:28:38.7109847Z Post job cleanup.
+2026-12-30T21:28:38.8340754Z UV_PYTHON_INSTALL_DIR is already set to /home/runner/work/_temp/uv-python-dir
+2026-12-30T21:28:38.8530737Z Post job cleanup.
+2026-12-30T21:28:38.9549686Z [command]/usr/bin/git version
+2026-12-30T21:28:38.9605059Z git version 2.56.1
+2026-12-30T21:28:38.9678241Z Temporarily overriding HOME='/home/runner/work/_temp/b2ff4f2f-3c4d-4674-b772-400a743b9185' before making global git config changes
+2026-12-30T21:28:38.9679661Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-30T21:28:38.9686250Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/crm/crm
+2026-12-30T21:28:38.9731206Z Removing SSH command configuration
+2026-12-30T21:28:38.9756908Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T21:28:38.9833958Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T21:28:39.0228654Z Removing HTTP extra header
+2026-12-30T21:28:39.0238007Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T21:28:39.0291106Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T21:28:39.0598456Z Removing includeIf entries pointing to credentials config files
+2026-12-30T21:28:39.0610051Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T21:28:39.0678422Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T21:28:39.1210513Z Cleaning up orphan processes

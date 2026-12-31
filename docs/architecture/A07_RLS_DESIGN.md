@@ -220,7 +220,7 @@ not used. `test_migrations_db.py` covers the app and owner roles of the compose 
 ### 8.2 Required run order for a gate run (`make gate-a07`)
 
 `make gate-a07` (`infra/local/gate-a07.sh`) runs exactly this order on a **dedicated, ephemeral** database:
-compose project `revenueos-gate`, PGDATA on tmpfs (`infra/local/docker-compose.gate.yml`), port 55433,
+compose project `revenueos-gate`, PGDATA on tmpfs (`infra/local/docker-compose.gate.yml`), port 25433,
 connection logging on. It runs `down` first, so every run starts from a blank cluster; it never touches the
 developer volume and never needs `down -v`.
 

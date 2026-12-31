@@ -119,3 +119,30 @@ def test_forced_limit_points_do_not_fault_the_transaction(tx_log: list[str], mon
     monkeypatch.setenv("REVENUEOS_ENV", "test")
     assert isinstance(_create(GoalStore(engine=object(), fault_hook=build_fault_hook(point))), Created)  # type: ignore[arg-type]
     assert tx_log[-1] == "commit"
+
+
+@pytest.mark.parametrize(("roles", "stored"), [
+    ({"business_owner", "superadmin"}, ["business_owner"]), ({"superadmin"}, []), (set(), []),
+])
+def test_requested_roles_is_always_a_list(monkeypatch: pytest.MonkeyPatch, roles: set[str], stored: list[str]) -> None:
+    """S04: empty means "no role, nothing allowed"; NULL would mean "from before S04". The route lets neither
+    of the last two through (403), so this is the store alone."""
+    rows: list[dict[str, Any]] = []
+
+    class Recording(_Conn):
+        def execute(self, statement: Any, params: Any = None) -> _Result:
+            if statement is store_mod._INSERT_GOAL_SQL:
+                rows.append(params)
+            return super().execute(statement, params)
+
+    @contextmanager
+    def transaction(_engine: Any, _tenant: uuid.UUID) -> Iterator[_Conn]:
+        yield Recording([])
+
+    monkeypatch.setattr(store_mod, "tenant_transaction", transaction)
+    GoalStore(engine=object()).create_goal(  # type: ignore[arg-type]
+        principal=Principal(sub="unit-principal-a1", tenant_id=TENANT, roles=frozenset(roles)),
+        idempotency_key="unit-key-roles", fingerprint="0" * 64, goal=_goal(), request_id="req-" + "0" * 32,
+        correlation_id=uuid.uuid4(),
+    )
+    assert [r["requested_roles"] for r in rows] == [stored]

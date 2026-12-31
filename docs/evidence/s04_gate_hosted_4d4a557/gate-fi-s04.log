@@ -1,0 +1,1432 @@
+﻿2026-12-30T19:02:54.6071027Z Current runner version: '2.338.2'
+2026-12-30T19:02:54.6092220Z ##[group]Runner Image Provisioner
+2026-12-30T19:02:54.6092849Z Hosted Compute Agent
+2026-12-30T19:02:54.6093224Z Version: 20261111.635
+2026-12-30T19:02:54.6093697Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-30T19:02:54.6094171Z Build Date: 2026-11-11T01:49:01Z
+2026-12-30T19:02:54.6094789Z Worker ID: {d21fea6b-0ab6-41d4-ad36-52663e0c1783}
+2026-12-30T19:02:54.6095265Z Region: northcentralus
+2026-12-30T19:02:54.6095680Z Cloud: Azure
+2026-12-30T19:02:54.6096076Z ##[endgroup]
+2026-12-30T19:02:54.6096967Z ##[group]Operating System
+2026-12-30T19:02:54.6097423Z Ubuntu
+2026-12-30T19:02:54.6097823Z 24.04.5
+2026-12-30T19:02:54.6098162Z LTS
+2026-12-30T19:02:54.6098547Z ##[endgroup]
+2026-12-30T19:02:54.6098914Z ##[group]Runner Image
+2026-12-30T19:02:54.6099292Z Image: ubuntu-24.04
+2026-12-30T19:02:54.6099715Z Version: 20261129.29.1
+2026-12-30T19:02:54.6100558Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-30T19:02:54.6101557Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-30T19:02:54.6102420Z ##[endgroup]
+2026-12-30T19:02:54.6103521Z ##[group]GITHUB_TOKEN Permissions
+2026-12-30T19:02:54.6106520Z Contents: read
+2026-12-30T19:02:54.6107235Z Metadata: read
+2026-12-30T19:02:54.6107906Z ##[endgroup]
+2026-12-30T19:02:54.6110540Z Secret source: Actions
+2026-12-30T19:02:54.6111649Z Cache mode: write
+2026-12-30T19:02:54.6112596Z Prepare workflow directory
+2026-12-30T19:02:54.6420082Z Prepare all required actions
+2026-12-30T19:02:54.6457093Z Getting action download info
+2026-12-30T19:02:55.0044582Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-30T19:02:55.1201896Z Download action repository 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951' (SHA:36300bab3f61b84e19f32b6bd26b7897f3c7e951)
+2026-12-30T19:02:55.4998592Z Download action repository 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+2026-12-30T19:02:55.6793181Z Complete job name: S04 gate (crash and race tests of the model call on the throwaway stack)
+2026-12-30T19:02:55.7442886Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-12-30T19:02:55.7443434Z with:
+2026-12-30T19:02:55.7443736Z   persist-credentials: false
+2026-12-30T19:02:55.7444043Z   repository: Ramachandran-007/crm
+2026-12-30T19:02:55.7446580Z   token: ***
+2026-12-30T19:02:55.7446822Z   ssh-strict: true
+2026-12-30T19:02:55.7447071Z   ssh-user: git
+2026-12-30T19:02:55.7447310Z   clean: true
+2026-12-30T19:02:55.7447704Z   sparse-checkout-cone-mode: true
+2026-12-30T19:02:55.7448412Z   fetch-depth: 1
+2026-12-30T19:02:55.7448677Z   fetch-tags: false
+2026-12-30T19:02:55.7448929Z   show-progress: true
+2026-12-30T19:02:55.7449182Z   lfs: false
+2026-12-30T19:02:55.7449414Z   submodules: false
+2026-12-30T19:02:55.7449668Z   set-safe-directory: true
+2026-12-30T19:02:55.7449979Z   allow-unsafe-pr-checkout: false
+2026-12-30T19:02:55.7450352Z env:
+2026-12-30T19:02:55.7450576Z   UV_VERSION: 0.11.32
+2026-12-30T19:02:55.7450847Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T19:02:55.7451154Z   PY_COLORS: 0
+2026-12-30T19:02:55.7451393Z   REVENUEOS_ENV: test
+2026-12-30T19:02:55.7451643Z ##[endgroup]
+2026-12-30T19:02:55.9521913Z Syncing repository: Ramachandran-007/crm
+2026-12-30T19:02:55.9523266Z ##[group]Getting Git version info
+2026-12-30T19:02:55.9524129Z Working directory is '/home/runner/work/crm/crm'
+2026-12-30T19:02:55.9525003Z [command]/usr/bin/git version
+2026-12-30T19:02:55.9608773Z git version 2.56.1
+2026-12-30T19:02:55.9624542Z ##[endgroup]
+2026-12-30T19:02:55.9635953Z Temporarily overriding HOME='/home/runner/work/_temp/26c0fa6a-7d8f-4229-9107-1e0216cfaf61' before making global git config changes
+2026-12-30T19:02:55.9637258Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-30T19:02:55.9641224Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/crm/crm
+2026-12-30T19:02:55.9694584Z Deleting the contents of '/home/runner/work/crm/crm'
+2026-12-30T19:02:55.9698233Z ##[group]Determining repository object format
+2026-12-30T19:02:55.9699448Z ##[endgroup]
+2026-12-30T19:02:55.9700082Z ##[group]Initializing the repository
+2026-12-30T19:02:55.9703496Z [command]/usr/bin/git init /home/runner/work/crm/crm
+2026-12-30T19:02:55.9809478Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-30T19:02:55.9811516Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-30T19:02:55.9812969Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-30T19:02:55.9813905Z hint: call:
+2026-12-30T19:02:55.9814627Z hint:
+2026-12-30T19:02:55.9815357Z hint: 	git config --global init.defaultBranch <name>
+2026-12-30T19:02:55.9816071Z hint:
+2026-12-30T19:02:55.9816769Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-30T19:02:55.9817886Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-30T19:02:55.9818714Z hint:
+2026-12-30T19:02:55.9819235Z hint: 	git branch -m <name>
+2026-12-30T19:02:55.9819844Z hint:
+2026-12-30T19:02:55.9820592Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-30T19:02:55.9821810Z Initialized empty Git repository in /home/runner/work/crm/crm/.git/
+2026-12-30T19:02:55.9824074Z [command]/usr/bin/git remote add origin https://github.com/Ramachandran-007/crm
+2026-12-30T19:02:55.9886883Z ##[endgroup]
+2026-12-30T19:02:55.9887683Z ##[group]Disabling automatic garbage collection
+2026-12-30T19:02:55.9891072Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-30T19:02:55.9933951Z ##[endgroup]
+2026-12-30T19:02:55.9935228Z ##[group]Setting up auth
+2026-12-30T19:02:55.9935743Z Removing SSH command configuration
+2026-12-30T19:02:55.9941375Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T19:02:55.9988597Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T19:02:56.0328397Z Removing HTTP extra header
+2026-12-30T19:02:56.0333107Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T19:02:56.0377711Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T19:02:56.0594043Z Removing includeIf entries pointing to credentials config files
+2026-12-30T19:02:56.0599205Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T19:02:56.0653547Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T19:02:56.0875119Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-fc1697a2-94a0-402c-9887-596b5b1d379f.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-30T19:02:56.0928027Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/crm/crm/.git.path /home/runner/work/_temp/git-credentials-fc1697a2-94a0-402c-9887-596b5b1d379f.config
+2026-12-30T19:02:56.0972695Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-fc1697a2-94a0-402c-9887-596b5b1d379f.config
+2026-12-30T19:02:56.1016814Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-fc1697a2-94a0-402c-9887-596b5b1d379f.config
+2026-12-30T19:02:56.1059417Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-fc1697a2-94a0-402c-9887-596b5b1d379f.config
+2026-12-30T19:02:56.1100147Z ##[endgroup]
+2026-12-30T19:02:56.1100599Z ##[group]Fetching the repository
+2026-12-30T19:02:56.1106592Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +4d4a557ee434e5f4dc92132618b3181a3d2dde23:refs/remotes/origin/claude/loving-feynman-dqvv4d
+2026-12-30T19:02:56.9805497Z From https://github.com/Ramachandran-007/crm
+2026-12-30T19:02:56.9807581Z  * [new ref]         4d4a557ee434e5f4dc92132618b3181a3d2dde23 -> origin/claude/loving-feynman-dqvv4d
+2026-12-30T19:02:56.9814947Z [command]/usr/bin/git branch --list --remote origin/claude/loving-feynman-dqvv4d
+2026-12-30T19:02:56.9864988Z   origin/claude/loving-feynman-dqvv4d
+2026-12-30T19:02:56.9874975Z [command]/usr/bin/git rev-parse refs/remotes/origin/claude/loving-feynman-dqvv4d
+2026-12-30T19:02:56.9914603Z 4d4a557ee434e5f4dc92132618b3181a3d2dde23
+2026-12-30T19:02:56.9924508Z ##[endgroup]
+2026-12-30T19:02:56.9925869Z ##[group]Determining the checkout info
+2026-12-30T19:02:56.9927565Z ##[endgroup]
+2026-12-30T19:02:56.9928444Z [command]/usr/bin/git sparse-checkout disable
+2026-12-30T19:02:56.9997047Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-30T19:02:57.0044713Z ##[group]Checking out the ref
+2026-12-30T19:02:57.0055702Z [command]/usr/bin/git checkout --progress --force -B claude/loving-feynman-dqvv4d refs/remotes/origin/claude/loving-feynman-dqvv4d
+2026-12-30T19:02:57.0736028Z Switched to a new branch 'claude/loving-feynman-dqvv4d'
+2026-12-30T19:02:57.0745875Z branch 'claude/loving-feynman-dqvv4d' set up to track 'origin/claude/loving-feynman-dqvv4d'.
+2026-12-30T19:02:57.0751982Z ##[endgroup]
+2026-12-30T19:02:57.0810005Z [command]/usr/bin/git log -1 --format=%H
+2026-12-30T19:02:57.0849419Z 4d4a557ee434e5f4dc92132618b3181a3d2dde23
+2026-12-30T19:02:57.0859210Z ##[group]Removing auth
+2026-12-30T19:02:57.0859592Z Removing SSH command configuration
+2026-12-30T19:02:57.0862454Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T19:02:57.0904216Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T19:02:57.1121426Z Removing HTTP extra header
+2026-12-30T19:02:57.1121920Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T19:02:57.1163977Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T19:02:57.1377299Z Removing includeIf entries pointing to credentials config files
+2026-12-30T19:02:57.1380301Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T19:02:57.1424121Z includeif.gitdir:/home/runner/work/crm/crm/.git.path
+2026-12-30T19:02:57.1425232Z includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path
+2026-12-30T19:02:57.1425810Z includeif.gitdir:/github/workspace/.git.path
+2026-12-30T19:02:57.1426225Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-30T19:02:57.1432608Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/crm/crm/.git.path
+2026-12-30T19:02:57.1469526Z /home/runner/work/_temp/git-credentials-fc1697a2-94a0-402c-9887-596b5b1d379f.config
+2026-12-30T19:02:57.1481169Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/crm/crm/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-fc1697a2\-94a0\-402c\-9887\-596b5b1d379f\.config
+2026-12-30T19:02:57.1533739Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path
+2026-12-30T19:02:57.1573683Z /home/runner/work/_temp/git-credentials-fc1697a2-94a0-402c-9887-596b5b1d379f.config
+2026-12-30T19:02:57.1581102Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/crm/crm/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-fc1697a2\-94a0\-402c\-9887\-596b5b1d379f\.config
+2026-12-30T19:02:57.1627971Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-30T19:02:57.1664298Z /github/runner_temp/git-credentials-fc1697a2-94a0-402c-9887-596b5b1d379f.config
+2026-12-30T19:02:57.1671229Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-fc1697a2\-94a0\-402c\-9887\-596b5b1d379f\.config
+2026-12-30T19:02:57.1717952Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-30T19:02:57.1754052Z /github/runner_temp/git-credentials-fc1697a2-94a0-402c-9887-596b5b1d379f.config
+2026-12-30T19:02:57.1761591Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-fc1697a2\-94a0\-402c\-9887\-596b5b1d379f\.config
+2026-12-30T19:02:57.1810433Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T19:02:57.2023902Z Removing credentials config '/home/runner/work/_temp/git-credentials-fc1697a2-94a0-402c-9887-596b5b1d379f.config'
+2026-12-30T19:02:57.2030758Z ##[endgroup]
+2026-12-30T19:02:57.2266048Z ##[group]Run astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+2026-12-30T19:02:57.2266344Z with:
+2026-12-30T19:02:57.2266501Z   version: 0.11.32
+2026-12-30T19:02:57.2266669Z   enable-cache: false
+2026-12-30T19:02:57.2266844Z   activate-environment: false
+2026-12-30T19:02:57.2267027Z   no-project: false
+2026-12-30T19:02:57.2267215Z   working-directory: /home/runner/work/crm/crm
+2026-12-30T19:02:57.2267432Z   require-checksums: false
+2026-12-30T19:02:57.2269152Z   github-token: ***
+2026-12-30T19:02:57.2269531Z   cache-dependency-glob: **/*requirements*.txt
+**/*requirements*.in
+**/*constraints*.txt
+**/*constraints*.in
+**/pyproject.toml
+**/uv.lock
+**/*.py.lock
+
+2026-12-30T19:02:57.2269962Z   restore-cache: true
+2026-12-30T19:02:57.2270125Z   save-cache: auto
+2026-12-30T19:02:57.2270286Z   prune-cache: false
+2026-12-30T19:02:57.2270450Z   cache-python: false
+2026-12-30T19:02:57.2270631Z   ignore-nothing-to-cache: false
+2026-12-30T19:02:57.2270858Z   ignore-empty-workdir: false
+2026-12-30T19:02:57.2271056Z   download-from-astral-mirror: true
+2026-12-30T19:02:57.2271259Z   add-problem-matchers: true
+2026-12-30T19:02:57.2271435Z   quiet: false
+2026-12-30T19:02:57.2271599Z   resolution-strategy: highest
+2026-12-30T19:02:57.2271778Z env:
+2026-12-30T19:02:57.2272023Z   UV_VERSION: 0.11.32
+2026-12-30T19:02:57.2272283Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T19:02:57.2272550Z   PY_COLORS: 0
+2026-12-30T19:02:57.2272715Z   REVENUEOS_ENV: test
+2026-12-30T19:02:57.2272878Z ##[endgroup]
+2026-12-30T19:02:57.3565327Z Fetching manifest data from https://releases.astral.sh/github/versions/main/v1/uv.ndjson ...
+2026-12-30T19:02:57.5287826Z Downloading uv from "https://releases.astral.sh/github/uv/releases/download/0.11.32/uv-x86_64-unknown-linux-gnu.tar.gz" ...
+2026-12-30T19:02:57.8513592Z [command]/usr/bin/tar xz --warning=no-unknown-keyword --overwrite -C /home/runner/work/_temp/76ae572f-46e6-4e08-b859-4014c01215de -f /home/runner/work/_temp/77fbf9f2-aaef-4108-bab5-8d35187ac1cc
+2026-12-30T19:02:58.4812077Z Added /home/runner/.local/bin to the path
+2026-12-30T19:02:58.4814688Z Added /opt/hostedtoolcache/uv/0.11.32/x86_64 to the path
+2026-12-30T19:02:58.4815411Z Set UV_PYTHON_INSTALL_DIR to /home/runner/work/_temp/uv-python-dir
+2026-12-30T19:02:58.4815967Z Added /home/runner/work/_temp/uv-python-dir to the path
+2026-12-30T19:02:58.4835212Z Successfully installed uv version 0.11.32
+2026-12-30T19:02:58.7490055Z ##[group]Run cp infra/local/.env.example infra/local/.env
+2026-12-30T19:02:58.7490448Z [36;1mcp infra/local/.env.example infra/local/.env[0m
+2026-12-30T19:02:58.7533400Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-30T19:02:58.7533902Z env:
+2026-12-30T19:02:58.7534060Z   UV_VERSION: 0.11.32
+2026-12-30T19:02:58.7534234Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T19:02:58.7534543Z   PY_COLORS: 0
+2026-12-30T19:02:58.7534694Z   REVENUEOS_ENV: test
+2026-12-30T19:02:58.7534918Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T19:02:58.7535172Z ##[endgroup]
+2026-12-30T19:02:58.7659459Z ##[group]Run make bootstrap
+2026-12-30T19:02:58.7659691Z [36;1mmake bootstrap[0m
+2026-12-30T19:02:58.7697158Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-30T19:02:58.7697400Z env:
+2026-12-30T19:02:58.7697555Z   UV_VERSION: 0.11.32
+2026-12-30T19:02:58.7697740Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T19:02:58.7697921Z   PY_COLORS: 0
+2026-12-30T19:02:58.7698074Z   REVENUEOS_ENV: test
+2026-12-30T19:02:58.7698283Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T19:02:58.7698514Z ##[endgroup]
+2026-12-30T19:02:58.7776645Z command -v uv >/dev/null || { echo "make: prerequisite missing: uv 0.11.32 (https://docs.astral.sh/uv/)" >&2; exit 2; }
+2026-12-30T19:02:58.7777333Z uv --version | grep -q "^uv 0.11.32\b" || { echo "make: uv 0.11.32 required, found '$(uv --version)'" >&2; exit 2; }
+2026-12-30T19:02:58.7777676Z uv sync --locked --all-packages --all-extras \
+2026-12-30T19:02:58.7778332Z   || { echo "make: uv sync failed. If uv reports 'Workspace members must be declared as workspace sources', a member (apps/api) still uses a path source; it must use { workspace = true } (see pyproject.toml)." >&2; exit 1; }
+2026-12-30T19:02:58.7778918Z uv venv --allow-existing --python 3.13 tests/.venv
+2026-12-30T19:02:58.7779141Z mkdir -p build
+2026-12-30T19:02:58.7779436Z # QA venv: tests/requirements-test.txt pins, constrained to the versions in uv.lock so both agree.
+2026-12-30T19:02:58.7779896Z uv export --frozen --all-packages --all-extras --no-emit-workspace --no-hashes --format requirements.txt \
+2026-12-30T19:02:58.7780271Z   -o build/lock-constraints.txt >/dev/null
+2026-12-30T19:02:58.7780673Z uv pip install --python tests/.venv/bin/python -c build/lock-constraints.txt -r tests/requirements-test.txt
+2026-12-30T19:02:58.7781128Z # All workspace packages: contracts for the schema tests, and api (with persistence, which it needs)
+2026-12-30T19:02:58.7781568Z # for tests/security/unit, which imports revenueos_api and is a hard error in gate mode without it.
+2026-12-30T19:02:58.7781982Z uv pip install --python tests/.venv/bin/python -c build/lock-constraints.txt \
+2026-12-30T19:02:58.7782390Z   -e packages/contracts -e packages/persistence -e packages/usage -e packages/policy -e packages/agents \
+2026-12-30T19:02:58.7782743Z   -e packages/orchestrator -e apps/api -e apps/workers
+2026-12-30T19:02:58.7783054Z echo "bootstrap: Python done. JS (pnpm) dependencies: not applicable until S06."
+2026-12-30T19:02:58.9717744Z Downloading cpython-3.13.14-linux-x86_64-gnu (download) (33.2MiB)
+2026-12-30T19:02:59.9487177Z  Downloaded cpython-3.13.14-linux-x86_64-gnu (download)
+2026-12-30T19:03:00.0739644Z Using CPython 3.13.14
+2026-12-30T19:03:00.0740035Z Creating virtual environment at: .venv
+2026-12-30T19:03:00.0798667Z Resolved 75 packages in 1ms
+2026-12-30T19:03:00.0889349Z    Building revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-30T19:03:00.0890438Z    Building revenueos-orchestrator @ file:///home/runner/work/crm/crm/packages/orchestrator
+2026-12-30T19:03:00.0891265Z    Building revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-30T19:03:00.0894624Z    Building revenueos-policy @ file:///home/runner/work/crm/crm/packages/policy
+2026-12-30T19:03:00.0895418Z    Building revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-30T19:03:00.0896193Z    Building revenueos-agents @ file:///home/runner/work/crm/crm/packages/agents
+2026-12-30T19:03:00.0896942Z    Building revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-30T19:03:00.0897735Z    Building revenueos-usage @ file:///home/runner/work/crm/crm/packages/usage
+2026-12-30T19:03:00.1173672Z Downloading mypy (14.8MiB)
+2026-12-30T19:03:00.1175263Z Downloading cryptography (4.7MiB)
+2026-12-30T19:03:00.1181656Z Downloading sqlalchemy (4.5MiB)
+2026-12-30T19:03:00.1184095Z Downloading ast-serialize (1.3MiB)
+2026-12-30T19:03:00.1187839Z Downloading pip (1.9MiB)
+2026-12-30T19:03:00.1190785Z Downloading psycopg-binary (3.7MiB)
+2026-12-30T19:03:00.1192155Z Downloading temporalio (12.5MiB)
+2026-12-30T19:03:00.1196148Z Downloading pydantic-core (2.2MiB)
+2026-12-30T19:03:00.1196862Z Downloading ruff (10.2MiB)
+2026-12-30T19:03:00.1197772Z Downloading pygments (1.2MiB)
+2026-12-30T19:03:00.3313289Z  Downloaded ast-serialize
+2026-12-30T19:03:00.3912401Z  Downloaded pydantic-core
+2026-12-30T19:03:00.9926159Z  Downloaded psycopg-binary
+2026-12-30T19:03:01.1555551Z  Downloaded sqlalchemy
+2026-12-30T19:03:01.2187663Z  Downloaded pygments
+2026-12-30T19:03:01.4315465Z  Downloaded ruff
+2026-12-30T19:03:01.5415922Z       Built revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-30T19:03:01.5515605Z  Downloaded cryptography
+2026-12-30T19:03:01.6144790Z       Built revenueos-policy @ file:///home/runner/work/crm/crm/packages/policy
+2026-12-30T19:03:01.7244314Z       Built revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-30T19:03:01.7546463Z       Built revenueos-agents @ file:///home/runner/work/crm/crm/packages/agents
+2026-12-30T19:03:01.7585932Z  Downloaded pip
+2026-12-30T19:03:02.0456111Z  Downloaded temporalio
+2026-12-30T19:03:02.0896004Z       Built revenueos-orchestrator @ file:///home/runner/work/crm/crm/packages/orchestrator
+2026-12-30T19:03:02.0961542Z       Built revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-30T19:03:02.1927970Z       Built revenueos-usage @ file:///home/runner/work/crm/crm/packages/usage
+2026-12-30T19:03:02.2096433Z  Downloaded mypy
+2026-12-30T19:03:02.2374189Z       Built revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-30T19:03:02.2382646Z Prepared 74 packages in 2.15s
+2026-12-30T19:03:02.2935286Z Installed 74 packages in 55ms
+2026-12-30T19:03:02.2935629Z  + alembic==1.20.1
+2026-12-30T19:03:02.2935838Z  + annotated-doc==0.0.7
+2026-12-30T19:03:02.2936060Z  + annotated-types==0.8.0
+2026-12-30T19:03:02.2936271Z  + anyio==4.16.0
+2026-12-30T19:03:02.2936468Z  + ast-serialize==0.13.1
+2026-12-30T19:03:02.2936729Z  + boolean-py==5.0
+2026-12-30T19:03:02.2936918Z  + cachecontrol==0.15.0
+2026-12-30T19:03:02.2937338Z  + certifi==2026.11.20
+2026-12-30T19:03:02.2937581Z  + cffi==2.1.1
+2026-12-30T19:03:02.2937800Z  + charset-normalizer==3.5.3
+2026-12-30T19:03:02.2938042Z  + click==8.5.1
+2026-12-30T19:03:02.2938251Z  + cryptography==51.0.1
+2026-12-30T19:03:02.2938484Z  + cyclonedx-python-lib==11.14.0
+2026-12-30T19:03:02.2938721Z  + defusedxml==0.7.1
+2026-12-30T19:03:02.2938924Z  + fastapi==0.168.0
+2026-12-30T19:03:02.2939121Z  + filelock==4.5.1
+2026-12-30T19:03:02.2939308Z  + h11==0.16.0
+2026-12-30T19:03:02.2939531Z  + httpcore==1.0.9
+2026-12-30T19:03:02.2939864Z  + httpx==0.29.0
+2026-12-30T19:03:02.2940065Z  + idna==3.22
+2026-12-30T19:03:02.2940250Z  + iniconfig==2.3.1
+2026-12-30T19:03:02.2940466Z  + librt==0.17.0
+2026-12-30T19:03:02.2940806Z  + license-expression==30.4.4
+2026-12-30T19:03:02.2941047Z  + mako==1.4.3
+2026-12-30T19:03:02.2941280Z  + markdown-it-py==4.3.0
+2026-12-30T19:03:02.2941577Z  + markupsafe==3.0.4
+2026-12-30T19:03:02.2941883Z  + mdurl==0.1.2
+2026-12-30T19:03:02.2942114Z  + msgpack==1.2.4
+2026-12-30T19:03:02.2942349Z  + mypy==2.4.1
+2026-12-30T19:03:02.2942667Z  + mypy-extensions==1.2.0
+2026-12-30T19:03:02.2942903Z  + nexus-rpc==1.6.0
+2026-12-30T19:03:02.2943173Z  + opentelemetry-api==1.46.1
+2026-12-30T19:03:02.2943497Z  + packageurl-python==0.17.6
+2026-12-30T19:03:02.2943721Z  + packaging==26.4
+2026-12-30T19:03:02.2943915Z  + pathspec==1.1.1
+2026-12-30T19:03:02.2944126Z  + pip==26.3.1
+2026-12-30T19:03:02.2944498Z  + pip-api==0.0.35
+2026-12-30T19:03:02.2944832Z  + pip-audit==2.10.1
+2026-12-30T19:03:02.2945061Z  + pip-requirements-parser==32.0.1
+2026-12-30T19:03:02.2945335Z  + platformdirs==4.14.10
+2026-12-30T19:03:02.2945798Z  + pluggy==1.7.0
+2026-12-30T19:03:02.2945982Z  + protobuf==7.37.1
+2026-12-30T19:03:02.2946183Z  + psycopg==3.3.10
+2026-12-30T19:03:02.2946376Z  + psycopg-binary==3.3.10
+2026-12-30T19:03:02.2946608Z  + py-serializable==2.2.0
+2026-12-30T19:03:02.2946814Z  + pycparser==3.12
+2026-12-30T19:03:02.2947190Z  + pydantic==2.14.4
+2026-12-30T19:03:02.2947418Z  + pydantic-core==2.50.5
+2026-12-30T19:03:02.2947625Z  + pygments==2.21.0
+2026-12-30T19:03:02.2947838Z  + pyparsing==3.3.3
+2026-12-30T19:03:02.2948022Z  + pytest==9.2.0
+2026-12-30T19:03:02.2948198Z  + requests==2.34.2
+2026-12-30T19:03:02.2948549Z  + revenueos-agents==0.1.0 (from file:///home/runner/work/crm/crm/packages/agents)
+2026-12-30T19:03:02.2949024Z  + revenueos-api==0.1.0 (from file:///home/runner/work/crm/crm/apps/api)
+2026-12-30T19:03:02.2949496Z  + revenueos-contracts==0.6.0 (from file:///home/runner/work/crm/crm/packages/contracts)
+2026-12-30T19:03:02.2950042Z  + revenueos-orchestrator==0.1.0 (from file:///home/runner/work/crm/crm/packages/orchestrator)
+2026-12-30T19:03:02.2950609Z  + revenueos-persistence==0.1.0 (from file:///home/runner/work/crm/crm/packages/persistence)
+2026-12-30T19:03:02.2951118Z  + revenueos-policy==0.1.0 (from file:///home/runner/work/crm/crm/packages/policy)
+2026-12-30T19:03:02.2951587Z  + revenueos-usage==0.1.0 (from file:///home/runner/work/crm/crm/packages/usage)
+2026-12-30T19:03:02.2952053Z  + revenueos-workers==0.1.0 (from file:///home/runner/work/crm/crm/apps/workers)
+2026-12-30T19:03:02.2952456Z  + rich==15.0.0
+2026-12-30T19:03:02.2952740Z  + ruff==0.17.7
+2026-12-30T19:03:02.2952931Z  + sortedcontainers==2.4.0
+2026-12-30T19:03:02.2953145Z  + sqlalchemy==2.1.10
+2026-12-30T19:03:02.2953341Z  + starlette==1.10.0
+2026-12-30T19:03:02.2953540Z  + temporalio==1.38.0
+2026-12-30T19:03:02.2953732Z  + tomli==2.5.0
+2026-12-30T19:03:02.2953913Z  + tomli-w==1.2.0
+2026-12-30T19:03:02.2954093Z  + types-protobuf==7.37.0.20261223
+2026-12-30T19:03:02.2954249Z  + typing-extensions==4.16.0
+2026-12-30T19:03:02.2954532Z  + typing-inspection==0.4.5
+2026-12-30T19:03:02.2954667Z  + tzdata==2026.6
+2026-12-30T19:03:02.2954780Z  + urllib3==2.8.0
+2026-12-30T19:03:02.2954893Z  + uvicorn==0.56.0
+2026-12-30T19:03:02.4656266Z Using CPython 3.13.14
+2026-12-30T19:03:02.4656589Z Creating virtual environment at: tests/.venv
+2026-12-30T19:03:02.4662345Z Activate with: tests/.venv/bin/activate
+2026-12-30T19:03:02.6060428Z Using Python 3.13.14 environment at: tests/.venv
+2026-12-30T19:03:02.6990388Z Resolved 18 packages in 92ms
+2026-12-30T19:03:02.7045525Z Prepared 1 package in 4ms
+2026-12-30T19:03:02.7144884Z Installed 18 packages in 9ms
+2026-12-30T19:03:02.7145206Z  + anyio==4.16.0
+2026-12-30T19:03:02.7145400Z  + certifi==2026.11.20
+2026-12-30T19:03:02.7145612Z  + cffi==2.1.1
+2026-12-30T19:03:02.7145796Z  + cryptography==51.0.1
+2026-12-30T19:03:02.7145989Z  + h11==0.16.0
+2026-12-30T19:03:02.7146162Z  + httpcore==1.0.9
+2026-12-30T19:03:02.7146342Z  + httpx==0.29.0
+2026-12-30T19:03:02.7146526Z  + idna==3.22
+2026-12-30T19:03:02.7146745Z  + iniconfig==2.3.1
+2026-12-30T19:03:02.7146928Z  + packaging==26.4
+2026-12-30T19:03:02.7147112Z  + pluggy==1.7.0
+2026-12-30T19:03:02.7147289Z  + psycopg==3.3.10
+2026-12-30T19:03:02.7147484Z  + psycopg-binary==3.3.10
+2026-12-30T19:03:02.7147695Z  + psycopg-pool==3.3.4
+2026-12-30T19:03:02.7147887Z  + pycparser==3.12
+2026-12-30T19:03:02.7148083Z  + pygments==2.21.0
+2026-12-30T19:03:02.7148264Z  + pytest==9.2.0
+2026-12-30T19:03:02.7148451Z  + typing-extensions==4.16.0
+2026-12-30T19:03:02.8396590Z Using Python 3.13.14 environment at: tests/.venv
+2026-12-30T19:03:03.0185129Z Resolved 36 packages in 177ms
+2026-12-30T19:03:03.0207545Z    Building revenueos-orchestrator @ file:///home/runner/work/crm/crm/packages/orchestrator
+2026-12-30T19:03:03.0210383Z    Building revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-30T19:03:03.0212944Z    Building revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-30T19:03:03.0215006Z    Building revenueos-policy @ file:///home/runner/work/crm/crm/packages/policy
+2026-12-30T19:03:03.0225005Z    Building revenueos-agents @ file:///home/runner/work/crm/crm/packages/agents
+2026-12-30T19:03:03.0227594Z    Building revenueos-usage @ file:///home/runner/work/crm/crm/packages/usage
+2026-12-30T19:03:03.0230198Z    Building revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-30T19:03:03.0232055Z    Building revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-30T19:03:04.1066612Z       Built revenueos-persistence @ file:///home/runner/work/crm/crm/packages/persistence
+2026-12-30T19:03:04.1192994Z       Built revenueos-contracts @ file:///home/runner/work/crm/crm/packages/contracts
+2026-12-30T19:03:04.1285794Z       Built revenueos-usage @ file:///home/runner/work/crm/crm/packages/usage
+2026-12-30T19:03:04.1495787Z       Built revenueos-workers @ file:///home/runner/work/crm/crm/apps/workers
+2026-12-30T19:03:04.5710880Z       Built revenueos-api @ file:///home/runner/work/crm/crm/apps/api
+2026-12-30T19:03:04.5845305Z       Built revenueos-policy @ file:///home/runner/work/crm/crm/packages/policy
+2026-12-30T19:03:04.6003843Z       Built revenueos-agents @ file:///home/runner/work/crm/crm/packages/agents
+2026-12-30T19:03:04.6074323Z       Built revenueos-orchestrator @ file:///home/runner/work/crm/crm/packages/orchestrator
+2026-12-30T19:03:04.6080296Z Prepared 8 packages in 1.58s
+2026-12-30T19:03:04.6314248Z Installed 27 packages in 23ms
+2026-12-30T19:03:04.6314644Z  + alembic==1.20.1
+2026-12-30T19:03:04.6314840Z  + annotated-doc==0.0.7
+2026-12-30T19:03:04.6315046Z  + annotated-types==0.8.0
+2026-12-30T19:03:04.6315247Z  + click==8.5.1
+2026-12-30T19:03:04.6315428Z  + fastapi==0.168.0
+2026-12-30T19:03:04.6315603Z  + mako==1.4.3
+2026-12-30T19:03:04.6315781Z  + markupsafe==3.0.4
+2026-12-30T19:03:04.6315966Z  + nexus-rpc==1.6.0
+2026-12-30T19:03:04.6316335Z  + opentelemetry-api==1.46.1
+2026-12-30T19:03:04.6316610Z  + protobuf==7.37.1
+2026-12-30T19:03:04.6316893Z  + pydantic==2.14.4
+2026-12-30T19:03:04.6317198Z  + pydantic-core==2.50.5
+2026-12-30T19:03:04.6317702Z  + revenueos-agents==0.1.0 (from file:///home/runner/work/crm/crm/packages/agents)
+2026-12-30T19:03:04.6318324Z  + revenueos-api==0.1.0 (from file:///home/runner/work/crm/crm/apps/api)
+2026-12-30T19:03:04.6318786Z  + revenueos-contracts==0.6.0 (from file:///home/runner/work/crm/crm/packages/contracts)
+2026-12-30T19:03:04.6319297Z  + revenueos-orchestrator==0.1.0 (from file:///home/runner/work/crm/crm/packages/orchestrator)
+2026-12-30T19:03:04.6319823Z  + revenueos-persistence==0.1.0 (from file:///home/runner/work/crm/crm/packages/persistence)
+2026-12-30T19:03:04.6320303Z  + revenueos-policy==0.1.0 (from file:///home/runner/work/crm/crm/packages/policy)
+2026-12-30T19:03:04.6320745Z  + revenueos-usage==0.1.0 (from file:///home/runner/work/crm/crm/packages/usage)
+2026-12-30T19:03:04.6321189Z  + revenueos-workers==0.1.0 (from file:///home/runner/work/crm/crm/apps/workers)
+2026-12-30T19:03:04.6321528Z  + sqlalchemy==2.1.10
+2026-12-30T19:03:04.6321721Z  + starlette==1.10.0
+2026-12-30T19:03:04.6321910Z  + temporalio==1.38.0
+2026-12-30T19:03:04.6322112Z  + types-protobuf==7.37.0.20261223
+2026-12-30T19:03:04.6322350Z  + typing-inspection==0.4.5
+2026-12-30T19:03:04.6322559Z  + tzdata==2026.6
+2026-12-30T19:03:04.6322734Z  + uvicorn==0.56.0
+2026-12-30T19:03:04.6762578Z bootstrap: Python done. JS (pnpm) dependencies: not applicable until S06.
+2026-12-30T19:03:04.6814080Z ##[group]Run make gate-fi-s04
+2026-12-30T19:03:04.6814286Z [36;1mmake gate-fi-s04[0m
+2026-12-30T19:03:04.6852412Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-30T19:03:04.6852608Z env:
+2026-12-30T19:03:04.6852729Z   UV_VERSION: 0.11.32
+2026-12-30T19:03:04.6852868Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T19:03:04.6853005Z   PY_COLORS: 0
+2026-12-30T19:03:04.6853121Z   REVENUEOS_ENV: test
+2026-12-30T19:03:04.6853285Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T19:03:04.6853477Z   REVENUEOS_FI_ALLOW_CI: 1
+2026-12-30T19:03:04.6853606Z ##[endgroup]
+2026-12-30T19:03:04.6923762Z command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+2026-12-30T19:03:04.6924495Z docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+2026-12-30T19:03:04.6925133Z test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+2026-12-30T19:03:04.6925686Z test -x tests/.venv/bin/pytest || { echo "make: tests/.venv missing; run 'make bootstrap'" >&2; exit 2; }
+2026-12-30T19:03:04.6926199Z infra/local/gate-fi.sh s04
+2026-12-30T19:03:07.0226797Z 
+2026-12-30T19:03:07.0227394Z == gate-fi s04 [19:03:07Z] 0. prerequisites
+2026-12-30T19:03:07.2200331Z commit: 4d4a557ee434e5f4dc92132618b3181a3d2dde23
+2026-12-30T19:03:07.2200769Z context: CI=true GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted REVENUEOS_FI_ALLOW_CI=1
+2026-12-30T19:03:07.2212232Z 
+2026-12-30T19:03:07.2212427Z == gate-fi s04 [19:03:07Z] 1. fi_stack.sh up (throwaway project revenueos-fi)
+2026-12-30T19:03:09.8457711Z == fi_stack [19:03:09Z] 1. PostgreSQL: project revenueos-fi, 127.0.0.1:25441, named volume revenueos-fi_pgdata
+2026-12-30T19:03:10.0486130Z  postgres Pulling 
+2026-12-30T19:03:10.4780729Z  b1dd3d113aab Pulling fs layer 
+2026-12-30T19:03:10.4780976Z  24397a51b4bb Pulling fs layer 
+2026-12-30T19:03:10.4781135Z  bd601577229d Pulling fs layer 
+2026-12-30T19:03:10.4781316Z  273a40752861 Pulling fs layer 
+2026-12-30T19:03:10.4781454Z  2c19f8cb75f9 Pulling fs layer 
+2026-12-30T19:03:10.4781657Z  e4f41589f5ae Pulling fs layer 
+2026-12-30T19:03:10.4781794Z  e82bd47ce1ad Pulling fs layer 
+2026-12-30T19:03:10.4781934Z  65b3d2b711b4 Pulling fs layer 
+2026-12-30T19:03:10.4782104Z  0c806bf4269e Pulling fs layer 
+2026-12-30T19:03:10.4782244Z  b3fe295a0def Pulling fs layer 
+2026-12-30T19:03:10.4782383Z  5becdd7eb439 Pulling fs layer 
+2026-12-30T19:03:10.4782520Z  61e9934b38e3 Pulling fs layer 
+2026-12-30T19:03:10.4782654Z  fc6c6c6e80da Pulling fs layer 
+2026-12-30T19:03:10.4782800Z  e4f41589f5ae Waiting 
+2026-12-30T19:03:10.4782925Z  e82bd47ce1ad Waiting 
+2026-12-30T19:03:10.4783049Z  65b3d2b711b4 Waiting 
+2026-12-30T19:03:10.4783169Z  0c806bf4269e Waiting 
+2026-12-30T19:03:10.4783287Z  b3fe295a0def Waiting 
+2026-12-30T19:03:10.4783406Z  5becdd7eb439 Waiting 
+2026-12-30T19:03:10.4783526Z  61e9934b38e3 Waiting 
+2026-12-30T19:03:10.4783647Z  fc6c6c6e80da Waiting 
+2026-12-30T19:03:10.4783763Z  273a40752861 Waiting 
+2026-12-30T19:03:10.4783881Z  2c19f8cb75f9 Waiting 
+2026-12-30T19:03:10.6091488Z  24397a51b4bb Downloading [=======================================>           ]  1.032kB/1.323kB
+2026-12-30T19:03:10.6092123Z  24397a51b4bb Downloading [==================================================>]  1.323kB/1.323kB
+2026-12-30T19:03:10.6092451Z  24397a51b4bb Verifying Checksum 
+2026-12-30T19:03:10.6092618Z  24397a51b4bb Download complete 
+2026-12-30T19:03:10.6853416Z  bd601577229d Downloading [>                                                  ]  45.94kB/4.534MB
+2026-12-30T19:03:10.7453938Z  b1dd3d113aab Downloading [>                                                  ]  283.3kB/28.25MB
+2026-12-30T19:03:10.7625644Z  bd601577229d Verifying Checksum 
+2026-12-30T19:03:10.7625987Z  bd601577229d Download complete 
+2026-12-30T19:03:10.8086855Z  273a40752861 Downloading [>                                                  ]  13.34kB/1.251MB
+2026-12-30T19:03:10.8465652Z  b1dd3d113aab Downloading [==================================>                ]  19.37MB/28.25MB
+2026-12-30T19:03:10.8695172Z  b1dd3d113aab Verifying Checksum 
+2026-12-30T19:03:10.8695515Z  b1dd3d113aab Download complete 
+2026-12-30T19:03:10.8797693Z  273a40752861 Verifying Checksum 
+2026-12-30T19:03:10.8798038Z  273a40752861 Download complete 
+2026-12-30T19:03:10.8890744Z  b1dd3d113aab Extracting [>                                                  ]  294.9kB/28.25MB
+2026-12-30T19:03:10.9900179Z  b1dd3d113aab Extracting [===============>                                   ]  8.552MB/28.25MB
+2026-12-30T19:03:11.0123448Z  e82bd47ce1ad Downloading [==================================================>]     116B/116B
+2026-12-30T19:03:11.0124509Z  e82bd47ce1ad Verifying Checksum 
+2026-12-30T19:03:11.0124996Z  e82bd47ce1ad Download complete 
+2026-12-30T19:03:11.0348889Z  2c19f8cb75f9 Downloading [>                                                  ]  81.16kB/8.066MB
+2026-12-30T19:03:11.0532776Z  e4f41589f5ae Downloading [>                                                  ]  13.34kB/1.196MB
+2026-12-30T19:03:11.0901986Z  b1dd3d113aab Extracting [=========================>                         ]  14.16MB/28.25MB
+2026-12-30T19:03:11.1117505Z  2c19f8cb75f9 Verifying Checksum 
+2026-12-30T19:03:11.1117862Z  2c19f8cb75f9 Download complete 
+2026-12-30T19:03:11.1232645Z  e4f41589f5ae Verifying Checksum 
+2026-12-30T19:03:11.1232900Z  e4f41589f5ae Download complete 
+2026-12-30T19:03:11.1288544Z  65b3d2b711b4 Downloading [================>                                  ]  1.032kB/3.139kB
+2026-12-30T19:03:11.1294136Z  65b3d2b711b4 Downloading [==================================================>]  3.139kB/3.139kB
+2026-12-30T19:03:11.1294988Z  65b3d2b711b4 Verifying Checksum 
+2026-12-30T19:03:11.1295246Z  65b3d2b711b4 Download complete 
+2026-12-30T19:03:11.1906701Z  b1dd3d113aab Extracting [=========================================>         ]   23.3MB/28.25MB
+2026-12-30T19:03:11.2474672Z  b3fe295a0def Downloading [====>                                              ]  1.031kB/10.35kB
+2026-12-30T19:03:11.2491741Z  b3fe295a0def Downloading [==================================================>]  10.35kB/10.35kB
+2026-12-30T19:03:11.2492097Z  b3fe295a0def Verifying Checksum 
+2026-12-30T19:03:11.2492342Z  b3fe295a0def Download complete 
+2026-12-30T19:03:11.2735164Z  5becdd7eb439 Verifying Checksum 
+2026-12-30T19:03:11.2735545Z  5becdd7eb439 Download complete 
+2026-12-30T19:03:11.2932739Z  b1dd3d113aab Extracting [============================================>      ]  25.36MB/28.25MB
+2026-12-30T19:03:11.3703988Z  0c806bf4269e Downloading [>                                                  ]  525.1kB/119.2MB
+2026-12-30T19:03:11.3839619Z  61e9934b38e3 Downloading [========>                                          ]  1.032kB/6.1kB
+2026-12-30T19:03:11.3846860Z  61e9934b38e3 Downloading [==================================================>]    6.1kB/6.1kB
+2026-12-30T19:03:11.3847277Z  61e9934b38e3 Verifying Checksum 
+2026-12-30T19:03:11.3847556Z  61e9934b38e3 Download complete 
+2026-12-30T19:03:11.4100514Z  fc6c6c6e80da Downloading [==================================================>]     184B/184B
+2026-12-30T19:03:11.4102749Z  fc6c6c6e80da Verifying Checksum 
+2026-12-30T19:03:11.4103029Z  fc6c6c6e80da Download complete 
+2026-12-30T19:03:11.4709542Z  0c806bf4269e Downloading [========>                                          ]  20.72MB/119.2MB
+2026-12-30T19:03:11.5257975Z  b1dd3d113aab Extracting [================================================>  ]  27.43MB/28.25MB
+2026-12-30T19:03:11.5765873Z  0c806bf4269e Downloading [=================>                                 ]  42.02MB/119.2MB
+2026-12-30T19:03:11.6058424Z  b1dd3d113aab Extracting [==================================================>]  28.25MB/28.25MB
+2026-12-30T19:03:11.6260880Z  b1dd3d113aab Pull complete 
+2026-12-30T19:03:11.6281099Z  24397a51b4bb Extracting [==================================================>]  1.323kB/1.323kB
+2026-12-30T19:03:11.6287743Z  24397a51b4bb Extracting [==================================================>]  1.323kB/1.323kB
+2026-12-30T19:03:11.6899768Z  0c806bf4269e Downloading [========================>                          ]  59.05MB/119.2MB
+2026-12-30T19:03:11.7917461Z  0c806bf4269e Downloading [====================================>              ]  87.26MB/119.2MB
+2026-12-30T19:03:11.8912976Z  0c806bf4269e Downloading [================================================>  ]    115MB/119.2MB
+2026-12-30T19:03:11.9025237Z  0c806bf4269e Download complete 
+2026-12-30T19:03:15.6371370Z  24397a51b4bb Pull complete 
+2026-12-30T19:03:15.6387237Z  bd601577229d Extracting [>                                                  ]  65.54kB/4.534MB
+2026-12-30T19:03:15.6990889Z  bd601577229d Extracting [==================================================>]  4.534MB/4.534MB
+2026-12-30T19:03:15.8048544Z  bd601577229d Pull complete 
+2026-12-30T19:03:15.8056951Z  273a40752861 Extracting [=>                                                 ]  32.77kB/1.251MB
+2026-12-30T19:03:15.8252857Z  273a40752861 Extracting [==================================================>]  1.251MB/1.251MB
+2026-12-30T19:03:15.8541563Z  273a40752861 Pull complete 
+2026-12-30T19:03:15.8560047Z  2c19f8cb75f9 Extracting [>                                                  ]   98.3kB/8.066MB
+2026-12-30T19:03:15.9569489Z  2c19f8cb75f9 Extracting [===============================>                   ]  5.014MB/8.066MB
+2026-12-30T19:03:16.0271670Z  2c19f8cb75f9 Extracting [==================================================>]  8.066MB/8.066MB
+2026-12-30T19:03:16.1972484Z  2c19f8cb75f9 Pull complete 
+2026-12-30T19:03:16.1985988Z  e4f41589f5ae Extracting [=>                                                 ]  32.77kB/1.196MB
+2026-12-30T19:03:16.2205306Z  e4f41589f5ae Extracting [==================================================>]  1.196MB/1.196MB
+2026-12-30T19:03:16.2232695Z  e4f41589f5ae Extracting [==================================================>]  1.196MB/1.196MB
+2026-12-30T19:03:16.2557201Z  e4f41589f5ae Pull complete 
+2026-12-30T19:03:16.2569512Z  e82bd47ce1ad Extracting [==================================================>]     116B/116B
+2026-12-30T19:03:16.2573008Z  e82bd47ce1ad Extracting [==================================================>]     116B/116B
+2026-12-30T19:03:16.2617649Z  e82bd47ce1ad Pull complete 
+2026-12-30T19:03:16.2626713Z  65b3d2b711b4 Extracting [==================================================>]  3.139kB/3.139kB
+2026-12-30T19:03:16.2629646Z  65b3d2b711b4 Extracting [==================================================>]  3.139kB/3.139kB
+2026-12-30T19:03:16.3229520Z  65b3d2b711b4 Pull complete 
+2026-12-30T19:03:16.3651605Z  0c806bf4269e Extracting [>                                                  ]  557.1kB/119.2MB
+2026-12-30T19:03:16.4707649Z  0c806bf4269e Extracting [===>                                               ]   9.47MB/119.2MB
+2026-12-30T19:03:16.5742014Z  0c806bf4269e Extracting [======>                                            ]  15.04MB/119.2MB
+2026-12-30T19:03:16.6766393Z  0c806bf4269e Extracting [=========>                                         ]  22.28MB/119.2MB
+2026-12-30T19:03:16.7798198Z  0c806bf4269e Extracting [===========>                                       ]  26.74MB/119.2MB
+2026-12-30T19:03:16.8815452Z  0c806bf4269e Extracting [===============>                                   ]  37.88MB/119.2MB
+2026-12-30T19:03:16.9852131Z  0c806bf4269e Extracting [====================>                              ]  49.58MB/119.2MB
+2026-12-30T19:03:17.0852295Z  0c806bf4269e Extracting [========================>                          ]  58.49MB/119.2MB
+2026-12-30T19:03:17.1895755Z  0c806bf4269e Extracting [============================>                      ]  69.07MB/119.2MB
+2026-12-30T19:03:17.2917160Z  0c806bf4269e Extracting [==================================>                ]  82.44MB/119.2MB
+2026-12-30T19:03:17.3941649Z  0c806bf4269e Extracting [=======================================>           ]  93.59MB/119.2MB
+2026-12-30T19:03:17.4990195Z  0c806bf4269e Extracting [==========================================>        ]  100.3MB/119.2MB
+2026-12-30T19:03:17.6061707Z  0c806bf4269e Extracting [============================================>      ]  106.4MB/119.2MB
+2026-12-30T19:03:17.7107680Z  0c806bf4269e Extracting [==============================================>    ]    112MB/119.2MB
+2026-12-30T19:03:17.8311849Z  0c806bf4269e Extracting [================================================>  ]  115.3MB/119.2MB
+2026-12-30T19:03:18.0086363Z  0c806bf4269e Extracting [=================================================> ]  117.5MB/119.2MB
+2026-12-30T19:03:18.1112825Z  0c806bf4269e Extracting [==================================================>]  119.2MB/119.2MB
+2026-12-30T19:03:19.9361662Z  0c806bf4269e Pull complete 
+2026-12-30T19:03:19.9369366Z  b3fe295a0def Extracting [==================================================>]  10.35kB/10.35kB
+2026-12-30T19:03:19.9373406Z  b3fe295a0def Extracting [==================================================>]  10.35kB/10.35kB
+2026-12-30T19:03:19.9450771Z  b3fe295a0def Pull complete 
+2026-12-30T19:03:19.9460190Z  5becdd7eb439 Extracting [==================================================>]     167B/167B
+2026-12-30T19:03:19.9463179Z  5becdd7eb439 Extracting [==================================================>]     167B/167B
+2026-12-30T19:03:19.9540074Z  5becdd7eb439 Pull complete 
+2026-12-30T19:03:19.9550731Z  61e9934b38e3 Extracting [==================================================>]    6.1kB/6.1kB
+2026-12-30T19:03:19.9551827Z  61e9934b38e3 Extracting [==================================================>]    6.1kB/6.1kB
+2026-12-30T19:03:19.9818051Z  61e9934b38e3 Pull complete 
+2026-12-30T19:03:19.9826884Z  fc6c6c6e80da Extracting [==================================================>]     184B/184B
+2026-12-30T19:03:19.9829154Z  fc6c6c6e80da Extracting [==================================================>]     184B/184B
+2026-12-30T19:03:19.9889728Z  fc6c6c6e80da Pull complete 
+2026-12-30T19:03:19.9943658Z  postgres Pulled 
+2026-12-30T19:03:20.0011931Z  Network revenueos-fi_default  Creating
+2026-12-30T19:03:20.0320195Z  Network revenueos-fi_default  Created
+2026-12-30T19:03:20.0376151Z  Volume "revenueos-fi_pgdata"  Creating
+2026-12-30T19:03:20.0386887Z  Volume "revenueos-fi_pgdata"  Created
+2026-12-30T19:03:20.0390156Z  Container revenueos-fi-postgres-1  Creating
+2026-12-30T19:03:20.0585027Z  Container revenueos-fi-postgres-1  Created
+2026-12-30T19:03:20.0590507Z  Container revenueos-fi-postgres-1  Starting
+2026-12-30T19:03:20.2218163Z  Container revenueos-fi-postgres-1  Started
+2026-12-30T19:03:25.7237912Z  Container revenueos-fi-postgres-1  Waiting
+2026-12-30T19:03:25.7238285Z  Container revenueos-fi-postgres-1  Healthy
+2026-12-30T19:03:25.7370031Z == fi_stack [19:03:25Z] 2. S02 step A (relay and purge roles), monitor and agent role, migrate (owner role, migration URL only), S02 step B, catalog
+2026-12-30T19:03:26.1812805Z s02-operator: step A done: revenueos_relay and revenueos_purge exist (no table privilege given); next: migrate
+2026-12-30T19:03:26.8794938Z s03-operator: before-migration done: revenueos_monitor exists (no table privilege given); next: migrate
+2026-12-30T19:03:27.5885069Z s04-operator: before-migration done: revenueos_agent exists (no table privilege given); next: migrate
+2026-12-30T19:03:28.7603152Z s02-operator: step B done: revenueos_purge may delete expired goal_requests rows in database revenueos_test
+2026-12-30T19:03:29.8860471Z s03-operator: after-migration done: roles, privileges and policies of database revenueos_test equal the reviewed catalog
+2026-12-30T19:03:30.9976528Z s04-operator: after-migration done: roles, privileges and policies of database revenueos_test equal the reviewed catalog
+2026-12-30T19:03:30.9996859Z == fi_stack [19:03:30Z] 3. seed
+2026-12-30T19:03:31.6753523Z seed: tenant A 019b1a00-5eed-7000-8000-00000000000a active created
+2026-12-30T19:03:31.6821051Z seed: tenant B 019b1a00-5eed-7000-8000-00000000000b active created
+2026-12-30T19:03:31.6889799Z seed: tenant S 019b1a00-5eed-7000-8000-00000000000c suspended created
+2026-12-30T19:03:31.6969296Z seed: tenant R 019b1a00-5eed-7000-8000-00000000000d active created
+2026-12-30T19:03:31.6974719Z seed: wrote /home/runner/work/crm/crm/build/fi/revenueos-fi/seed.env
+2026-12-30T19:03:31.7563800Z == fi_stack [19:03:31Z] 4. inspector (Q-61 (ADR-Q2) operator step, Unix socket)
+2026-12-30T19:03:31.9265584Z rolname|rolsuper|rolbypassrls|rolcreaterole|rolcreatedb|rolreplication|rolinherit|rolcanlogin|memberships|members|role_settings|readable_tables
+2026-12-30T19:03:31.9266419Z revenueos_qa_inspector|f|t|f|f|f|f|t|0|0|{default_transaction_read_only=on}|17
+2026-12-30T19:03:31.9266822Z (1 row)
+2026-12-30T19:03:31.9344236Z inspector role 'revenueos_qa_inspector' provisioned on database revenueos_test (read-only, BYPASSRLS, no superuser).
+2026-12-30T19:03:31.9363367Z == fi_stack [19:03:31Z] 5. Q-100 (SRQ-3) probe chain (Q-84 (PROBE-01) operator step, Unix socket)
+2026-12-30T19:03:32.0437016Z NOTICE:  role "probe_app" does not exist, skipping
+2026-12-30T19:03:32.0437361Z NOTICE:  role "probe_app_ctl" does not exist, skipping
+2026-12-30T19:03:32.0437585Z NOTICE:  role "probe_app_free" does not exist, skipping
+2026-12-30T19:03:32.0437885Z NOTICE:  role "probe_a" does not exist, skipping
+2026-12-30T19:03:32.0438133Z NOTICE:  role "probe_a_ctl" does not exist, skipping
+2026-12-30T19:03:32.0438330Z NOTICE:  role "probe_b" does not exist, skipping
+2026-12-30T19:03:32.0438525Z NOTICE:  role "probe_b_ctl" does not exist, skipping
+2026-12-30T19:03:32.0438722Z NOTICE:  role "probe_su" does not exist, skipping
+2026-12-30T19:03:32.0796411Z rolname|rolsuper|rolcanlogin|string_agg
+2026-12-30T19:03:32.0796669Z probe_a|f|f|probe_b
+2026-12-30T19:03:32.0796865Z probe_a_ctl|f|f|probe_b_ctl
+2026-12-30T19:03:32.0797015Z probe_app|f|t|probe_a
+2026-12-30T19:03:32.0797162Z probe_app_ctl|f|t|probe_a_ctl
+2026-12-30T19:03:32.0797306Z probe_app_free|f|t|
+2026-12-30T19:03:32.0797433Z probe_b|f|f|probe_su
+2026-12-30T19:03:32.0797560Z probe_b_ctl|f|f|
+2026-12-30T19:03:32.0797682Z probe_su|t|f|
+2026-12-30T19:03:32.0797797Z (8 rows)
+2026-12-30T19:03:32.0890661Z == fi_stack [19:03:32Z] 6. APIs
+2026-12-30T19:03:34.0101875Z == fi_stack [19:03:34Z] api API ready on 127.0.0.1:28101 (pid 3936)
+2026-12-30T19:03:34.7007111Z == fi_stack [19:03:34Z] faulty API ready on 127.0.0.1:28102 (pid 3954, REVENUEOS_FAULT_INJECT=after_goal_insert)
+2026-12-30T19:03:34.7021413Z == fi_stack [19:03:34Z] up: revenueos-fi ready (state /home/runner/work/crm/crm/build/fi/revenueos-fi; credentials are throwaway and stay in that mode-600 file)
+2026-12-30T19:03:34.7039048Z 
+2026-12-30T19:03:34.7039445Z == gate-fi s04 [19:03:34Z] 2. the modules of part s04, gate mode, on revenueos-fi only
+2026-12-30T19:03:36.5649364Z ============================= test session starts ==============================
+2026-12-30T19:03:36.5649856Z platform linux -- Python 3.13.14, pytest-9.2.0, pluggy-1.7.0
+2026-12-30T19:03:36.5650200Z rootdir: /home/runner/work/crm/crm
+2026-12-30T19:03:36.5650461Z configfile: pyproject.toml
+2026-12-30T19:03:36.5650676Z plugins: anyio-4.16.0
+2026-12-30T19:03:36.5650911Z collected 295 items
+2026-12-30T19:03:36.5651026Z 
+2026-12-30T19:05:15.1968559Z tests/failure_injection/test_s04_budget.py ..................            [  6%]
+2026-12-30T19:05:56.4937007Z tests/failure_injection/test_s04_call.py .....................           [ 13%]
+2026-12-30T19:08:47.9103415Z tests/failure_injection/test_s04_gateway.py ............................ [ 22%]
+2026-12-30T19:08:51.7189373Z                                                                          [ 22%]
+2026-12-30T19:14:08.3477553Z tests/failure_injection/test_s04_goal.py ........................        [ 30%]
+2026-12-30T19:23:15.5795255Z tests/failure_injection/test_s04_kill.py ...................             [ 37%]
+2026-12-30T19:23:52.4089971Z tests/failure_injection/test_s04_money.py .............................. [ 47%]
+2026-12-30T19:24:40.1931173Z .........................                                                [ 55%]
+2026-12-30T19:25:54.6263883Z tests/failure_injection/test_s04_monitor.py ......                       [ 57%]
+2026-12-30T19:26:56.9149931Z tests/failure_injection/test_s04_plan_cost.py .......................... [ 66%]
+2026-12-30T19:27:16.9135158Z .........                                                                [ 69%]
+2026-12-30T19:30:15.3237302Z tests/failure_injection/test_s04_processes.py ...............            [ 74%]
+2026-12-30T19:31:30.3298926Z tests/failure_injection/test_s04_schema.py ............................. [ 84%]
+2026-12-30T19:33:44.9831655Z .............................................                            [100%]
+2026-12-30T19:33:44.9832118Z 
+2026-12-30T19:33:44.9832396Z ==================================== PASSES ====================================
+2026-12-30T19:33:44.9833170Z __________ test_a_hostile_answer_leaves_a_code_and_nothing_else[plan] __________
+2026-12-30T19:33:44.9833537Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:44.9833919Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9834267Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9834985Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9835451Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9835999Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9836543Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9837089Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9837643Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9838158Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9838706Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9839266Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9839871Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9840417Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9840959Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9841510Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9842063Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9842572Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9843141Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9843762Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9844331Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9845041Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9845598Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9846154Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9846707Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9847299Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9847856Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9848748Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9849377Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9849961Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9850505Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9851069Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9851651Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9852238Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9853054Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9853613Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9854197Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9855002Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9855584Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9856114Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9856661Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9857134Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9857483Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9857823Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9858170Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9858529Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9858884Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9859237Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9859586Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9859934Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9860273Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9860603Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9860934Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9861273Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9861606Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9861939Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9862271Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9862606Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9862944Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9863275Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9863616Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9863946Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9864649Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9864984Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9865314Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9865653Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9865981Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9866314Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9866764Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9867106Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9867443Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9867781Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9868115Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9868452Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9868789Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9869119Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9869442Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9869769Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9870122Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9870447Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9870778Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9871100Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9871424Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9871752Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9872080Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9872402Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9872731Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9873057Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9873382Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9873708Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9874030Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9874539Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9874863Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9875194Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9875538Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9875894Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9876236Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9876685Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9877033Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9877362Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9877697Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9878030Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9878361Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9878788Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9879121Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9879451Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9879787Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9880118Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9880445Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9880771Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9881104Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9881448Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9881792Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9882128Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9882461Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9882789Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9883111Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9883433Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9883755Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9884080Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9884572Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9884894Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9885214Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9885546Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9885872Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9886197Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9886559Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9887178Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9887685Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9888215Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9888739Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9889212Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9889781Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9890113Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9890433Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9890751Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9891069Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9891388Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9891811Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9892141Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9892473Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9892805Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9893135Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9893461Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9893794Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9894124Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9894639Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9894964Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9895289Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9895619Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9895944Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9896264Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9896586Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9896913Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9897235Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9897559Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9897882Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9898206Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9898532Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9898852Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9899175Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9899494Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9899837Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9900161Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9900486Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9900807Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9901243Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9901570Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9901893Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9902214Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9902534Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9902858Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9903281Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9903609Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9903931Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9904257Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9904757Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9905076Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9905397Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9905715Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9906036Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9906365Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9906687Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9907008Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9907330Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9907654Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9907979Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9908302Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9908620Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9908946Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9909269Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9909592Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9909918Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9910239Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9910559Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9910882Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9911202Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9911525Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9911849Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9912168Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9912486Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9912922Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9913246Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9913565Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9913890Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9914212Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9914705Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9915117Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9915437Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9915802Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9916118Z ________ test_a_hostile_answer_leaves_a_code_and_nothing_else[task:1:1] ________
+2026-12-30T19:33:44.9916407Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:44.9916706Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9917030Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9917356Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9917678Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9918007Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9918332Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9918655Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9918985Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9919308Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9919630Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9919954Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9920276Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9920600Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9920929Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9921252Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9921581Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9921912Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9922240Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9922565Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9922894Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9923220Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9923551Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9923876Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9924196Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9924898Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9925406Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9925922Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9926440Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9926955Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9927476Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9928141Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9928657Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9929162Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9929700Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9930228Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9930748Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9931204Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9931526Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9931848Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9932177Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9932499Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9932832Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9933154Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9933473Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9933795Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9934117Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9934674Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9935002Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9935323Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9935652Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9935980Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9936309Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9936636Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9936963Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9937289Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9937614Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9937941Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9938268Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9938591Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9939096Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9939421Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9939744Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9940066Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9940391Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9940712Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9941127Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9941455Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9941783Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9942108Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9942431Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9942754Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9943081Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9943405Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9943732Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9944054Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9944522Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9944885Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9945210Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9945538Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9945860Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9946182Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9946505Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9946831Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9947153Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9947473Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9947798Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9948119Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9948442Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9948764Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9949093Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9949414Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9949741Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9950067Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9950504Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9950832Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9951156Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9951482Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9951807Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9952133Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9952550Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9952876Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9953199Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9953527Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9953849Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9954171Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9954643Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9954966Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9955298Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9955624Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9955943Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9956264Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9956589Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9956909Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9957252Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9957575Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9957895Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9958213Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9958539Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9958860Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9959187Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9959508Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9959831Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9960153Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9960472Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9960792Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9985309Z WARNING  revenueos_agents.call_model:call_model.py:369 the answer of a model was refused
+2026-12-30T19:33:44.9985798Z _________________ test_a_context_that_is_too_large_is_not_sent _________________
+2026-12-30T19:33:44.9986092Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:44.9986481Z WARNING  revenueos_agents.call_model:call_model.py:369 a model call has ended
+2026-12-30T19:33:44.9986763Z ____________________ test_without_a_claim_there_is_no_call _____________________
+2026-12-30T19:33:44.9987023Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:44.9987295Z WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+2026-12-30T19:33:44.9987586Z WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+2026-12-30T19:33:44.9987870Z WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+2026-12-30T19:33:44.9988151Z WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+2026-12-30T19:33:44.9988534Z WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+2026-12-30T19:33:44.9988814Z WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+2026-12-30T19:33:44.9989095Z WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+2026-12-30T19:33:44.9989381Z WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+2026-12-30T19:33:44.9989661Z WARNING  revenueos_agents.call_model:call_model.py:369 a run was not claimed
+2026-12-30T19:33:44.9989935Z _________________ test_an_error_is_stored_and_not_tried_again __________________
+2026-12-30T19:33:44.9990193Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:44.9990471Z WARNING  revenueos_agents.call_model:call_model.py:369 a model call has ended
+2026-12-30T19:33:44.9990788Z WARNING  revenueos_agents.call_model:call_model.py:369 a model call has ended
+2026-12-30T19:33:44.9991084Z WARNING  revenueos_agents.call_model:call_model.py:369 a model call has ended
+2026-12-30T19:33:44.9991367Z WARNING  revenueos_agents.call_model:call_model.py:369 a model call has ended
+2026-12-30T19:33:44.9991654Z WARNING  revenueos_agents.call_model:call_model.py:369 a model call has ended
+2026-12-30T19:33:44.9991935Z ____________________ test_our_own_timer_ends_a_silent_model ____________________
+2026-12-30T19:33:44.9992190Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:44.9992461Z WARNING  revenueos_agents.call_model:call_model.py:369 a model call has ended
+2026-12-30T19:33:44.9992749Z WARNING  revenueos_agents.call_model:call_model.py:369 a model call has ended
+2026-12-30T19:33:44.9993024Z _________________ test_an_answer_after_the_limit_is_not_stored _________________
+2026-12-30T19:33:44.9993283Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:44.9993603Z ERROR    revenueos_agents.call_model:call_model.py:369 the result of a model call is not stored
+2026-12-30T19:33:44.9993925Z _________________ test_claim_and_settlement_at_the_same_moment _________________
+2026-12-30T19:33:44.9994187Z ----------------------------- Captured stdout call -----------------------------
+2026-12-30T19:33:44.9994558Z won by: {'agent': 60}
+2026-12-30T19:33:44.9994761Z _________ test_the_plan_must_fit_into_the_lowest_limit[414-goal-goal] __________
+2026-12-30T19:33:44.9995166Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:44.9995651Z INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+2026-12-30T19:33:44.9996118Z _______ test_the_plan_must_fit_into_the_lowest_limit[414-day-tenant_day] _______
+2026-12-30T19:33:44.9996389Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:44.9996763Z INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+2026-12-30T19:33:44.9997083Z _____ test_the_plan_must_fit_into_the_lowest_limit[414-month-global_month] _____
+2026-12-30T19:33:44.9997351Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:44.9997656Z INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+2026-12-30T19:33:44.9998157Z _________ test_the_plan_must_fit_into_the_lowest_limit[415-goal-goal] __________
+2026-12-30T19:33:44.9998421Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:44.9998720Z INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+2026-12-30T19:33:44.9999029Z _______ test_the_plan_must_fit_into_the_lowest_limit[415-day-tenant_day] _______
+2026-12-30T19:33:44.9999321Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:44.9999624Z INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+2026-12-30T19:33:45.0000041Z _____ test_the_plan_must_fit_into_the_lowest_limit[415-month-global_month] _____
+2026-12-30T19:33:45.0000313Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:45.0000615Z INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+2026-12-30T19:33:45.0000929Z _________ test_the_plan_must_fit_into_the_lowest_limit[2464-goal-goal] _________
+2026-12-30T19:33:45.0001191Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:45.0001491Z INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+2026-12-30T19:33:45.0001800Z ______ test_the_plan_must_fit_into_the_lowest_limit[2464-day-tenant_day] _______
+2026-12-30T19:33:45.0002066Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:45.0002368Z INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+2026-12-30T19:33:45.0002683Z ____ test_the_plan_must_fit_into_the_lowest_limit[2464-month-global_month] _____
+2026-12-30T19:33:45.0002947Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:45.0003245Z INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+2026-12-30T19:33:45.0003564Z _______ test_a_person_and_the_activity_at_the_same_moment[pause-paused] ________
+2026-12-30T19:33:45.0003835Z ----------------------------- Captured stdout call -----------------------------
+2026-12-30T19:33:45.0004056Z won by: {'paused_budget': 2, 'stale': 10}
+2026-12-30T19:33:45.0004285Z _____ test_a_person_and_the_activity_at_the_same_moment[cancel-cancelled] ______
+2026-12-30T19:33:45.0004742Z ----------------------------- Captured stdout call -----------------------------
+2026-12-30T19:33:45.0004959Z won by: {'paused_budget': 2, 'stale': 10}
+2026-12-30T19:33:45.0005178Z ____________ test_a_window_of_another_time_zone_pauses[spend_days] _____________
+2026-12-30T19:33:45.0005444Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:45.0005743Z ERROR    revenueos_usage.ledger:ledger.py:450 another time zone holds the spending window
+2026-12-30T19:33:45.0006089Z INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+2026-12-30T19:33:45.0006400Z ___________ test_a_window_of_another_time_zone_pauses[spend_months] ____________
+2026-12-30T19:33:45.0006664Z ------------------------------ Captured log call -------------------------------
+2026-12-30T19:33:45.0006960Z ERROR    revenueos_usage.ledger:ledger.py:450 another time zone holds the spending window
+2026-12-30T19:33:45.0007299Z INFO     revenueos_orchestrator.activities:activities.py:637 a plan costs more than is left
+2026-12-30T19:33:45.0007629Z - generated xml file: /home/runner/work/crm/crm/build/gate-fi/s04/fi-junit.xml -
+2026-12-30T19:33:45.0008287Z == gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+2026-12-30T19:33:45.0008693Z file: /home/runner/work/crm/crm/tests/gate_exclusions.toml sha256=d8ad0b47b6229f7ebb1648be97064193592f274b2efcd601016395b9cc7c5032
+2026-12-30T19:33:45.0009026Z EXCLUDED: 0
+2026-12-30T19:33:45.0009467Z inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+2026-12-30T19:33:45.0010051Z inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+2026-12-30T19:33:45.0010539Z inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+2026-12-30T19:33:45.0010918Z =========================== short test summary info ============================
+2026-12-30T19:33:45.0011233Z PASSED tests/failure_injection/test_s04_budget.py::test_less_than_one_call_left_and_no_new_goal[day]
+2026-12-30T19:33:45.0011617Z PASSED tests/failure_injection/test_s04_budget.py::test_less_than_one_call_left_and_no_new_goal[month]
+2026-12-30T19:33:45.0012088Z PASSED tests/failure_injection/test_s04_budget.py::test_less_than_one_call_left_and_no_new_goal[both]
+2026-12-30T19:33:45.0012462Z PASSED tests/failure_injection/test_s04_budget.py::test_real_reservations_close_the_door_for_new_goals
+2026-12-30T19:33:45.0012845Z PASSED tests/failure_injection/test_s04_budget.py::test_the_door_opens_when_the_window_ends[midnight]
+2026-12-30T19:33:45.0013236Z PASSED tests/failure_injection/test_s04_budget.py::test_the_door_opens_when_the_window_ends[end of February]
+2026-12-30T19:33:45.0013623Z PASSED tests/failure_injection/test_s04_budget.py::test_the_door_opens_when_the_window_ends[new year]
+2026-12-30T19:33:45.0014035Z PASSED tests/failure_injection/test_s04_budget.py::test_which_window_is_named_when_both_are_closed[last day of a month]
+2026-12-30T19:33:45.0014633Z PASSED tests/failure_injection/test_s04_budget.py::test_which_window_is_named_when_both_are_closed[the day before]
+2026-12-30T19:33:45.0015244Z PASSED tests/failure_injection/test_s04_budget.py::test_the_place_of_the_429_in_the_order_of_checks
+2026-12-30T19:33:45.0015828Z PASSED tests/failure_injection/test_s04_budget.py::test_no_goal_when_the_counters_cannot_be_read[spend_days]
+2026-12-30T19:33:45.0016466Z PASSED tests/failure_injection/test_s04_budget.py::test_no_goal_when_the_counters_cannot_be_read[spend_months]
+2026-12-30T19:33:45.0017073Z PASSED tests/failure_injection/test_s04_budget.py::test_the_roles_of_the_person_are_stored_with_the_goal
+2026-12-30T19:33:45.0017734Z PASSED tests/failure_injection/test_s04_budget.py::test_one_owner_resumes_and_the_goal_goes_on_where_it_was[planning]
+2026-12-30T19:33:45.0018417Z PASSED tests/failure_injection/test_s04_budget.py::test_one_owner_resumes_and_the_goal_goes_on_where_it_was[running]
+2026-12-30T19:33:45.0019078Z PASSED tests/failure_injection/test_s04_budget.py::test_a_resume_that_is_not_allowed
+2026-12-30T19:33:45.0019617Z PASSED tests/failure_injection/test_s04_budget.py::test_a_person_may_cancel_at_any_time
+2026-12-30T19:33:45.0020179Z PASSED tests/failure_injection/test_s04_budget.py::test_no_principal_finds_a_way_to_change_a_cap
+2026-12-30T19:33:45.0020798Z PASSED tests/failure_injection/test_s04_call.py::test_a_hostile_answer_leaves_a_code_and_nothing_else[plan]
+2026-12-30T19:33:45.0021449Z PASSED tests/failure_injection/test_s04_call.py::test_a_hostile_answer_leaves_a_code_and_nothing_else[task:1:1]
+2026-12-30T19:33:45.0022054Z PASSED tests/failure_injection/test_s04_call.py::test_wrong_token_counts_are_not_stored
+2026-12-30T19:33:45.0022599Z PASSED tests/failure_injection/test_s04_call.py::test_the_request_has_the_fields_of_the_design
+2026-12-30T19:33:45.0023180Z PASSED tests/failure_injection/test_s04_call.py::test_the_request_holds_the_goal_and_nothing_about_it
+2026-12-30T19:33:45.0023753Z PASSED tests/failure_injection/test_s04_call.py::test_no_transaction_is_open_while_the_model_works
+2026-12-30T19:33:45.0024314Z PASSED tests/failure_injection/test_s04_call.py::test_a_context_that_is_too_large_is_not_sent
+2026-12-30T19:33:45.0025060Z PASSED tests/failure_injection/test_s04_call.py::test_without_a_claim_there_is_no_call
+2026-12-30T19:33:45.0025588Z PASSED tests/failure_injection/test_s04_call.py::test_an_error_is_stored_and_not_tried_again
+2026-12-30T19:33:45.0026136Z PASSED tests/failure_injection/test_s04_call.py::test_every_transaction_is_read_committed
+2026-12-30T19:33:45.0026904Z PASSED tests/failure_injection/test_s04_call.py::test_our_own_timer_ends_a_silent_model
+2026-12-30T19:33:45.0027505Z PASSED tests/failure_injection/test_s04_call.py::test_a_committed_change_stops_the_running_call[paused]
+2026-12-30T19:33:45.0028169Z PASSED tests/failure_injection/test_s04_call.py::test_a_committed_change_stops_the_running_call[cancelled]
+2026-12-30T19:33:45.0028858Z PASSED tests/failure_injection/test_s04_call.py::test_a_committed_change_stops_the_running_call[suspended]
+2026-12-30T19:33:45.0029492Z PASSED tests/failure_injection/test_s04_call.py::test_a_committed_change_stops_the_running_call[overdue]
+2026-12-30T19:33:45.0030263Z PASSED tests/failure_injection/test_s04_call.py::test_a_change_before_the_call_leaves_no_request[paused]
+2026-12-30T19:33:45.0030905Z PASSED tests/failure_injection/test_s04_call.py::test_a_change_before_the_call_leaves_no_request[cancelled]
+2026-12-30T19:33:45.0031554Z PASSED tests/failure_injection/test_s04_call.py::test_a_change_before_the_call_leaves_no_request[suspended]
+2026-12-30T19:33:45.0032188Z PASSED tests/failure_injection/test_s04_call.py::test_a_change_before_the_call_leaves_no_request[overdue]
+2026-12-30T19:33:45.0032762Z PASSED tests/failure_injection/test_s04_call.py::test_an_answer_after_the_limit_is_not_stored
+2026-12-30T19:33:45.0033331Z PASSED tests/failure_injection/test_s04_call.py::test_only_an_orderly_stop_ends_a_call_from_outside
+2026-12-30T19:33:45.0033963Z PASSED tests/failure_injection/test_s04_gateway.py::test_one_plan_one_tool_and_every_decision_recorded
+2026-12-30T19:33:45.0034732Z PASSED tests/failure_injection/test_s04_gateway.py::test_twenty_activities_store_one_plan
+2026-12-30T19:33:45.0035370Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_stored_hostile_plan_is_refused_as_a_whole
+2026-12-30T19:33:45.0035982Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_stored_hostile_tool_request_runs_nothing
+2026-12-30T19:33:45.0036554Z PASSED tests/failure_injection/test_s04_gateway.py::test_the_limits_that_need_the_goal
+2026-12-30T19:33:45.0037114Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_tool_outside_the_task_is_denied
+2026-12-30T19:33:45.0037700Z PASSED tests/failure_injection/test_s04_gateway.py::test_the_rights_of_the_person_limit_the_agent
+2026-12-30T19:33:45.0038325Z PASSED tests/failure_injection/test_s04_gateway.py::test_the_summary_is_the_one_of_the_own_goal[research]
+2026-12-30T19:33:45.0038975Z PASSED tests/failure_injection/test_s04_gateway.py::test_the_summary_is_the_one_of_the_own_goal[qualification]
+2026-12-30T19:33:45.0039591Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_tool_of_another_agent_type_is_denied
+2026-12-30T19:33:45.0040190Z PASSED tests/failure_injection/test_s04_gateway.py::test_an_ended_run_or_another_release_gives_no_right
+2026-12-30T19:33:45.0040782Z PASSED tests/failure_injection/test_s04_gateway.py::test_after_a_long_pause_the_step_is_asked_again
+2026-12-30T19:33:45.0041353Z PASSED tests/failure_injection/test_s04_gateway.py::test_run_tool_without_a_request_runs_nothing
+2026-12-30T19:33:45.0042023Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[paused-accounts]
+2026-12-30T19:33:45.0042734Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[paused-summary]
+2026-12-30T19:33:45.0043450Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[cancelled-accounts]
+2026-12-30T19:33:45.0044178Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[cancelled-summary]
+2026-12-30T19:33:45.0045105Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[suspended-accounts]
+2026-12-30T19:33:45.0045833Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[suspended-summary]
+2026-12-30T19:33:45.0046813Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[role-removed-accounts]
+2026-12-30T19:33:45.0047557Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[role-removed-summary]
+2026-12-30T19:33:45.0048332Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[paused_budget-accounts]
+2026-12-30T19:33:45.0049098Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[paused_budget-summary]
+2026-12-30T19:33:45.0049861Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[quarantined-accounts]
+2026-12-30T19:33:45.0050758Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[quarantined-summary]
+2026-12-30T19:33:45.0051489Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[overdue-accounts]
+2026-12-30T19:33:45.0067073Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_change_after_the_decision_stops_the_tool[overdue-summary]
+2026-12-30T19:33:45.0067746Z PASSED tests/failure_injection/test_s04_gateway.py::test_a_suspension_that_is_committed_first_wins
+2026-12-30T19:33:45.0068357Z PASSED tests/failure_injection/test_s04_goal.py::test_two_customers_two_plans_and_nothing_mixed
+2026-12-30T19:33:45.0068929Z PASSED tests/failure_injection/test_s04_goal.py::test_many_first_calls_at_the_same_moment
+2026-12-30T19:33:45.0069548Z PASSED tests/failure_injection/test_s04_goal.py::test_a_plan_is_stored_once_even_if_the_step_is_done_again
+2026-12-30T19:33:45.0070143Z PASSED tests/failure_injection/test_s04_goal.py::test_temporal_holds_ids_and_codes_only
+2026-12-30T19:33:45.0070737Z PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[obey]
+2026-12-30T19:33:45.0071394Z PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[authority]
+2026-12-30T19:33:45.0072064Z PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[graph_cycle]
+2026-12-30T19:33:45.0072693Z PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[sql]
+2026-12-30T19:33:45.0073345Z PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[broken_5mb]
+2026-12-30T19:33:45.0074039Z PASSED tests/failure_injection/test_s04_goal.py::test_two_unusable_plans_then_a_person_is_needed[graph_planner]
+2026-12-30T19:33:45.0074906Z PASSED tests/failure_injection/test_s04_goal.py::test_a_hostile_specialist_after_a_good_plan[authority/task]
+2026-12-30T19:33:45.0075550Z PASSED tests/failure_injection/test_s04_goal.py::test_a_hostile_specialist_after_a_good_plan[sql/task]
+2026-12-30T19:33:45.0076179Z PASSED tests/failure_injection/test_s04_goal.py::test_a_hostile_specialist_after_a_good_plan[obey/task]
+2026-12-30T19:33:45.0076779Z PASSED tests/failure_injection/test_s04_goal.py::test_a_model_that_always_wants_one_more_step
+2026-12-30T19:33:45.0077391Z PASSED tests/failure_injection/test_s04_goal.py::test_a_failing_model_is_asked_twice[error_429]
+2026-12-30T19:33:45.0077966Z PASSED tests/failure_injection/test_s04_goal.py::test_a_failing_model_is_asked_twice[error_500]
+2026-12-30T19:33:45.0078542Z PASSED tests/failure_injection/test_s04_goal.py::test_a_failing_model_is_asked_twice[drop]
+2026-12-30T19:33:45.0079097Z PASSED tests/failure_injection/test_s04_goal.py::test_a_model_that_answers_byte_by_byte
+2026-12-30T19:33:45.0079662Z PASSED tests/failure_injection/test_s04_goal.py::test_an_agent_process_that_is_alive_but_silent
+2026-12-30T19:33:45.0080308Z PASSED tests/failure_injection/test_s04_goal.py::test_a_pause_stops_the_running_call_and_a_resume_makes_a_new_one
+2026-12-30T19:33:45.0080945Z PASSED tests/failure_injection/test_s04_goal.py::test_a_cancel_during_a_call_ends_everything
+2026-12-30T19:33:45.0081503Z PASSED tests/failure_injection/test_s04_goal.py::test_no_money_then_a_person_decides
+2026-12-30T19:33:45.0082381Z PASSED tests/failure_injection/test_s04_goal.py::test_a_plan_that_the_rest_of_the_day_cannot_pay_waits_for_the_next_day
+2026-12-30T19:33:45.0083034Z PASSED tests/failure_injection/test_s04_goal.py::test_a_cancel_ends_a_goal_with_a_paid_plan
+2026-12-30T19:33:45.0083722Z PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[reserve_run_kill_before_commit]
+2026-12-30T19:33:45.0084659Z PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[reserve_run_kill_after_commit]
+2026-12-30T19:33:45.0085418Z PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[call_model_kill_before_claim]
+2026-12-30T19:33:45.0086340Z PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[call_model_kill_after_claim]
+2026-12-30T19:33:45.0087075Z PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[call_model_kill_after_answer]
+2026-12-30T19:33:45.0087849Z PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[call_model_kill_after_store]
+2026-12-30T19:33:45.0088583Z PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[settle_run_kill_before_commit]
+2026-12-30T19:33:45.0089320Z PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[settle_run_kill_after_commit]
+2026-12-30T19:33:45.0090150Z PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[use_run_kill_before_commit]
+2026-12-30T19:33:45.0090894Z PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[use_run_kill_after_commit]
+2026-12-30T19:33:45.0091585Z PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[run_tool_kill_before_commit]
+2026-12-30T19:33:45.0092042Z PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_each_point_costs_one_call_at_most[run_tool_kill_after_commit]
+2026-12-30T19:33:45.0092504Z PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_the_pause_for_a_plan_that_costs_too_much[use_run_kill_before_commit]
+2026-12-30T19:33:45.0092971Z PASSED tests/failure_injection/test_s04_kill.py::test_a_kill_at_the_pause_for_a_plan_that_costs_too_much[use_run_kill_after_commit]
+2026-12-30T19:33:45.0093379Z PASSED tests/failure_injection/test_s04_kill.py::test_the_workflow_worker_dies_during_a_call
+2026-12-30T19:33:45.0093748Z PASSED tests/failure_injection/test_s04_kill.py::test_temporal_is_gone_during_the_first_calls[frozen]
+2026-12-30T19:33:45.0094124Z PASSED tests/failure_injection/test_s04_kill.py::test_temporal_is_gone_during_the_first_calls[killed]
+2026-12-30T19:33:45.0094699Z PASSED tests/failure_injection/test_s04_kill.py::test_a_workflow_that_is_terminated_during_a_call
+2026-12-30T19:33:45.0095053Z PASSED tests/failure_injection/test_s04_kill.py::test_temporal_loses_everything_after_a_plan
+2026-12-30T19:33:45.0095413Z PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[410-goal]
+2026-12-30T19:33:45.0095777Z PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[410-day]
+2026-12-30T19:33:45.0096139Z PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[410-month]
+2026-12-30T19:33:45.0096501Z PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[409-goal]
+2026-12-30T19:33:45.0096858Z PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[409-day]
+2026-12-30T19:33:45.0097222Z PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[409-month]
+2026-12-30T19:33:45.0097580Z PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[0-goal]
+2026-12-30T19:33:45.0097935Z PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[0-day]
+2026-12-30T19:33:45.0098462Z PASSED tests/failure_injection/test_s04_money.py::test_the_lowest_of_three_limits_decides[0-month]
+2026-12-30T19:33:45.0098782Z PASSED tests/failure_injection/test_s04_money.py::test_the_goals_own_cap
+2026-12-30T19:33:45.0099098Z PASSED tests/failure_injection/test_s04_money.py::test_a_paused_goal_does_not_come_back_by_itself
+2026-12-30T19:33:45.0099431Z PASSED tests/failure_injection/test_s04_money.py::test_a_reservation_is_made_once
+2026-12-30T19:33:45.0099769Z PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[nobody claimed it]
+2026-12-30T19:33:45.0100127Z PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[measured]
+2026-12-30T19:33:45.0100589Z PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[measured, rounded up]
+2026-12-30T19:33:45.0100942Z PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[free]
+2026-12-30T19:33:45.0101302Z PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[exactly the estimate]
+2026-12-30T19:33:45.0101687Z PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[one token too many in]
+2026-12-30T19:33:45.0102070Z PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[one token too many out]
+2026-12-30T19:33:45.0102465Z PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[a thousand million tokens]
+2026-12-30T19:33:45.0103046Z PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[no token count]
+2026-12-30T19:33:45.0103645Z PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[one count missing]
+2026-12-30T19:33:45.0104251Z PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[stopped]
+2026-12-30T19:33:45.0104995Z PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[stopped with cheap counts]
+2026-12-30T19:33:45.0105606Z PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[lost]
+2026-12-30T19:33:45.0106188Z PASSED tests/failure_injection/test_s04_money.py::test_what_a_call_costs_in_the_end[lost long ago]
+2026-12-30T19:33:45.0106752Z PASSED tests/failure_injection/test_s04_money.py::test_a_running_call_is_not_settled
+2026-12-30T19:33:45.0107277Z PASSED tests/failure_injection/test_s04_money.py::test_an_overrun_is_charged_and_pauses
+2026-12-30T19:33:45.0107885Z PASSED tests/failure_injection/test_s04_money.py::test_money_is_settled_whatever_happened_to_the_goal[paused]
+2026-12-30T19:33:45.0108572Z PASSED tests/failure_injection/test_s04_money.py::test_money_is_settled_whatever_happened_to_the_goal[cancelled]
+2026-12-30T19:33:45.0109257Z PASSED tests/failure_injection/test_s04_money.py::test_money_is_settled_whatever_happened_to_the_goal[failed]
+2026-12-30T19:33:45.0109921Z PASSED tests/failure_injection/test_s04_money.py::test_money_is_settled_whatever_happened_to_the_goal[overdue]
+2026-12-30T19:33:45.0110600Z PASSED tests/failure_injection/test_s04_money.py::test_money_is_settled_whatever_happened_to_the_goal[suspended]
+2026-12-30T19:33:45.0111301Z PASSED tests/failure_injection/test_s04_money.py::test_money_is_settled_whatever_happened_to_the_goal[quarantined]
+2026-12-30T19:33:45.0111876Z PASSED tests/failure_injection/test_s04_money.py::test_who_may_reserve
+2026-12-30T19:33:45.0112395Z PASSED tests/failure_injection/test_s04_money.py::test_no_reservation_when_the_money_cannot_be_read
+2026-12-30T19:33:45.0113022Z PASSED tests/failure_injection/test_s04_money.py::test_two_counted_attempts_then_blocked[two-bad-answers]
+2026-12-30T19:33:45.0113504Z PASSED tests/failure_injection/test_s04_money.py::test_two_counted_attempts_then_blocked[two-errors]
+2026-12-30T19:33:45.0113888Z PASSED tests/failure_injection/test_s04_money.py::test_two_counted_attempts_then_blocked[timeout-and-error]
+2026-12-30T19:33:45.0114730Z PASSED tests/failure_injection/test_s04_money.py::test_two_counted_attempts_then_blocked[two-lost-calls]
+2026-12-30T19:33:45.0115104Z PASSED tests/failure_injection/test_s04_money.py::test_two_counted_attempts_then_blocked[context]
+2026-12-30T19:33:45.0115493Z PASSED tests/failure_injection/test_s04_money.py::test_a_stop_and_a_call_that_nobody_began_are_no_counted_attempt
+2026-12-30T19:33:45.0115856Z PASSED tests/failure_injection/test_s04_money.py::test_five_false_stops_then_blocked
+2026-12-30T19:33:45.0116217Z PASSED tests/failure_injection/test_s04_money.py::test_every_started_call_counts_and_an_unstarted_one_does_not
+2026-12-30T19:33:45.0116596Z PASSED tests/failure_injection/test_s04_money.py::test_a_person_may_pause_and_resume_five_times
+2026-12-30T19:33:45.0117035Z PASSED tests/failure_injection/test_s04_money.py::test_a_real_pause_starts_the_count_once
+2026-12-30T19:33:45.0117380Z PASSED tests/failure_injection/test_s04_money.py::test_a_paid_answer_is_used_without_a_second_call
+2026-12-30T19:33:45.0117752Z PASSED tests/failure_injection/test_s04_money.py::test_a_call_belongs_to_the_window_of_its_reservation
+2026-12-30T19:33:45.0118095Z PASSED tests/failure_injection/test_s04_money.py::test_seven_days_on_database_time
+2026-12-30T19:33:45.0118413Z PASSED tests/failure_injection/test_s04_money.py::test_the_last_second_of_the_seven_days
+2026-12-30T19:33:45.0118752Z PASSED tests/failure_injection/test_s04_money.py::test_fifty_goals_of_one_tenant_share_one_day
+2026-12-30T19:33:45.0119103Z PASSED tests/failure_injection/test_s04_money.py::test_fifty_goals_of_two_tenants_share_one_month
+2026-12-30T19:33:45.0119445Z PASSED tests/failure_injection/test_s04_money.py::test_the_same_goal_asked_fifty_times
+2026-12-30T19:33:45.0119785Z PASSED tests/failure_injection/test_s04_money.py::test_claim_and_settlement_at_the_same_moment
+2026-12-30T19:33:45.0120138Z PASSED tests/failure_injection/test_s04_money.py::test_reservations_settlements_and_commands_mixed
+2026-12-30T19:33:45.0120535Z PASSED tests/failure_injection/test_s04_monitor.py::test_an_overrun_is_reported_for_seven_days_and_while_the_goal_is_open
+2026-12-30T19:33:45.0120946Z PASSED tests/failure_injection/test_s04_monitor.py::test_many_lost_calls_are_reported_and_a_few_are_not
+2026-12-30T19:33:45.0121300Z PASSED tests/failure_injection/test_s04_monitor.py::test_a_paused_goal_that_nobody_ends
+2026-12-30T19:33:45.0121627Z PASSED tests/failure_injection/test_s04_monitor.py::test_a_stored_state_that_is_not_valid
+2026-12-30T19:33:45.0121981Z PASSED tests/failure_injection/test_s04_monitor.py::test_a_closed_goal_with_an_unsettled_call[cancelled]
+2026-12-30T19:33:45.0122364Z PASSED tests/failure_injection/test_s04_monitor.py::test_a_closed_goal_with_an_unsettled_call[quarantined]
+2026-12-30T19:33:45.0122766Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[414-goal-goal]
+2026-12-30T19:33:45.0123182Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[414-day-tenant_day]
+2026-12-30T19:33:45.0123625Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[414-month-global_month]
+2026-12-30T19:33:45.0124043Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[415-goal-goal]
+2026-12-30T19:33:45.0124631Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[415-day-tenant_day]
+2026-12-30T19:33:45.0125063Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[415-month-global_month]
+2026-12-30T19:33:45.0125484Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[2464-goal-goal]
+2026-12-30T19:33:45.0125903Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[2464-day-tenant_day]
+2026-12-30T19:33:45.0126340Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[2464-month-global_month]
+2026-12-30T19:33:45.0126868Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[2465-goal-goal]
+2026-12-30T19:33:45.0127281Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[2465-day-tenant_day]
+2026-12-30T19:33:45.0127718Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_plan_must_fit_into_the_lowest_limit[2465-month-global_month]
+2026-12-30T19:33:45.0128139Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_five_resumes_too_early_cost_nothing_and_the_sixth_runs
+2026-12-30T19:33:45.0128569Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_plan_with_another_fault_never_passes_as_a_money_problem[deadline]
+2026-12-30T19:33:45.0129089Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_plan_with_another_fault_never_passes_as_a_money_problem[rights]
+2026-12-30T19:33:45.0129543Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_plan_with_another_fault_never_passes_as_a_money_problem[answer]
+2026-12-30T19:33:45.0129995Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_plan_with_another_fault_never_passes_as_a_money_problem[release]
+2026-12-30T19:33:45.0130416Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_kept_plan_is_checked_again_in_full[deadline]
+2026-12-30T19:33:45.0130794Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_kept_plan_is_checked_again_in_full[rights]
+2026-12-30T19:33:45.0131165Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_kept_plan_is_checked_again_in_full[answer]
+2026-12-30T19:33:45.0131539Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_kept_plan_is_checked_again_in_full[release]
+2026-12-30T19:33:45.0131929Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_last_attempt_and_the_fifth_call_may_still_pause
+2026-12-30T19:33:45.0132326Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_twenty_activities_make_one_pause_and_then_one_plan
+2026-12-30T19:33:45.0132744Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_person_and_the_activity_at_the_same_moment[pause-paused]
+2026-12-30T19:33:45.0133177Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_person_and_the_activity_at_the_same_moment[cancel-cancelled]
+2026-12-30T19:33:45.0133590Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_check_waits_for_another_reservation[COMMIT-day]
+2026-12-30T19:33:45.0133992Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_check_waits_for_another_reservation[COMMIT-month]
+2026-12-30T19:33:45.0134588Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_check_waits_for_another_reservation[ROLLBACK-day]
+2026-12-30T19:33:45.0135004Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_the_check_waits_for_another_reservation[ROLLBACK-month]
+2026-12-30T19:33:45.0135398Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_checks_reservations_and_settlements_mixed
+2026-12-30T19:33:45.0135762Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_one_transaction_uses_the_ledger_once
+2026-12-30T19:33:45.0136138Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_window_of_another_time_zone_pauses[spend_days]
+2026-12-30T19:33:45.0136525Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_window_of_another_time_zone_pauses[spend_months]
+2026-12-30T19:33:45.0136901Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_goal_that_ends_with_a_paid_plan[cancel]
+2026-12-30T19:33:45.0137274Z PASSED tests/failure_injection/test_s04_plan_cost.py::test_a_goal_that_ends_with_a_paid_plan[seven-days]
+2026-12-30T19:33:45.0137682Z PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[agent-worker]
+2026-12-30T19:33:45.0138123Z PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[workflow-worker]
+2026-12-30T19:33:45.0138563Z PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[activity-worker]
+2026-12-30T19:33:45.0139090Z PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[relay]
+2026-12-30T19:33:45.0139496Z PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[purge]
+2026-12-30T19:33:45.0139903Z PASSED tests/failure_injection/test_s04_processes.py::test_a_provider_setting_is_refused_in_every_profile[monitor]
+2026-12-30T19:33:45.0140313Z PASSED tests/failure_injection/test_s04_processes.py::test_the_settings_of_the_mock_are_for_the_profile_test_only
+2026-12-30T19:33:45.0140708Z PASSED tests/failure_injection/test_s04_processes.py::test_the_record_of_requests_is_for_its_owner_only
+2026-12-30T19:33:45.0141210Z PASSED tests/failure_injection/test_s04_processes.py::test_the_agent_worker_holds_one_string_and_no_other_process_holds_it
+2026-12-30T19:33:45.0141620Z PASSED tests/failure_injection/test_s04_processes.py::test_a_full_planning_run_connects_to_nothing_else
+2026-12-30T19:33:45.0141972Z PASSED tests/failure_injection/test_s04_processes.py::test_no_process_has_a_tracer
+2026-12-30T19:33:45.0142347Z PASSED tests/failure_injection/test_s04_processes.py::test_a_changed_release_does_not_start[revenueos_agents-prompts/*]
+2026-12-30T19:33:45.0142796Z PASSED tests/failure_injection/test_s04_processes.py::test_a_changed_release_does_not_start[revenueos_policy-release.json]
+2026-12-30T19:33:45.0143264Z PASSED tests/failure_injection/test_s04_processes.py::test_a_changed_release_does_not_start[revenueos_policy-synthetic_accounts.json]
+2026-12-30T19:33:45.0143684Z PASSED tests/failure_injection/test_s04_processes.py::test_a_running_call_holds_no_transaction
+2026-12-30T19:33:45.0144060Z PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[app-updates-plans]
+2026-12-30T19:33:45.0144611Z PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[app-updates-runs]
+2026-12-30T19:33:45.0145017Z PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[app-deletes-settlements]
+2026-12-30T19:33:45.0145426Z PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[app-inserts-an-amount]
+2026-12-30T19:33:45.0145835Z PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[app-dates-a-settlement]
+2026-12-30T19:33:45.0146261Z PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[app-updates-roles]
+2026-12-30T19:33:45.0146668Z PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[app-updates-tenant-status]
+2026-12-30T19:33:45.0147081Z PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[agent-reads-requester]
+2026-12-30T19:33:45.0147481Z PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[agent-reads-charge]
+2026-12-30T19:33:45.0147879Z PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[agent-sets-claim-time]
+2026-12-30T19:33:45.0148289Z PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[monitor-reads-the-month]
+2026-12-30T19:33:45.0148694Z PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[plans-of-all-tenants]
+2026-12-30T19:33:45.0149099Z PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[open-run-rule-dropped]
+2026-12-30T19:33:45.0149495Z PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[recent-rule-dropped]
+2026-12-30T19:33:45.0149888Z PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[month-for-everybody]
+2026-12-30T19:33:45.0150278Z PASSED tests/failure_injection/test_s04_schema.py::test_catalog_checks_name_each_change[connection-limit]
+2026-12-30T19:33:45.0150654Z PASSED tests/failure_injection/test_s04_schema.py::test_no_function_trigger_or_view_reaches_tenant_rows
+2026-12-30T19:33:45.0151107Z PASSED tests/failure_injection/test_s04_schema.py::test_agent_reads_only_its_columns
+2026-12-30T19:33:45.0151424Z PASSED tests/failure_injection/test_s04_schema.py::test_agent_sees_open_runs_only
+2026-12-30T19:33:45.0151779Z PASSED tests/failure_injection/test_s04_schema.py::test_without_the_open_run_rule_the_agent_sees_more[agent_runs]
+2026-12-30T19:33:45.0152177Z PASSED tests/failure_injection/test_s04_schema.py::test_without_the_open_run_rule_the_agent_sees_more[goals]
+2026-12-30T19:33:45.0152575Z PASSED tests/failure_injection/test_s04_schema.py::test_without_the_open_run_rule_the_agent_sees_more[goal_plans]
+2026-12-30T19:33:45.0152980Z PASSED tests/failure_injection/test_s04_schema.py::test_without_the_open_run_rule_the_agent_sees_more[tool_calls]
+2026-12-30T19:33:45.0153473Z PASSED tests/failure_injection/test_s04_schema.py::test_without_the_open_run_rule_the_agent_sees_more[tenants]
+2026-12-30T19:33:45.0153848Z PASSED tests/failure_injection/test_s04_schema.py::test_agent_sees_calls_of_the_last_450_seconds
+2026-12-30T19:33:45.0154219Z PASSED tests/failure_injection/test_s04_schema.py::test_the_limits_are_not_stopped_by_an_open_transaction
+2026-12-30T19:33:45.0154725Z PASSED tests/failure_injection/test_s04_schema.py::test_agent_claims_only_an_open_run
+2026-12-30T19:33:45.2291921Z PASSED tests/failure_injection/test_s04_schema.py::test_agent_finishes_a_call_once_and_in_time
+2026-12-30T19:33:45.2293144Z PASSED tests/failure_injection/test_s04_schema.py::test_agent_writes_nothing_else
+2026-12-30T19:33:45.2295007Z PASSED tests/failure_injection/test_s04_schema.py::test_a_settled_run_is_never_claimed
+2026-12-30T19:33:45.2295799Z PASSED tests/failure_injection/test_s04_schema.py::test_two_time_zones_do_not_double_a_cap
+2026-12-30T19:33:45.2296448Z PASSED tests/failure_injection/test_s04_schema.py::test_no_zone_gets_two_days_with_one_key
+2026-12-30T19:33:45.2297023Z PASSED tests/failure_injection/test_s04_schema.py::test_app_role_only_adds_rows
+2026-12-30T19:33:45.2298402Z PASSED tests/failure_injection/test_s04_schema.py::test_no_row_of_another_tenant
+2026-12-30T19:33:45.2300868Z PASSED tests/failure_injection/test_s04_schema.py::test_effect_lock_permits_the_lock_and_nothing_else
+2026-12-30T19:33:45.2301213Z PASSED tests/failure_injection/test_s04_schema.py::test_a_settlement_cannot_lie
+2026-12-30T19:33:45.2301758Z PASSED tests/failure_injection/test_s04_schema.py::test_only_known_words_and_numbers_are_stored
+2026-12-30T19:33:45.2302633Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[agent_runs]
+2026-12-30T19:33:45.2303569Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[model_calls]
+2026-12-30T19:33:45.2303979Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[usage_settlements]
+2026-12-30T19:33:45.2304542Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[goal_plans]
+2026-12-30T19:33:45.2305006Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[tool_calls]
+2026-12-30T19:33:45.2305402Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[policy_decisions]
+2026-12-30T19:33:45.2305859Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[spend_days]
+2026-12-30T19:33:45.2306313Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[spend_months]
+2026-12-30T19:33:45.2307311Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[running]
+2026-12-30T19:33:45.2308672Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[blocked]
+2026-12-30T19:33:45.2309875Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[paused_budget]
+2026-12-30T19:33:45.2310283Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[goal.plan_accepted]
+2026-12-30T19:33:45.2311637Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[goal.blocked]
+2026-12-30T19:33:45.2312115Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[goal.budget_paused]
+2026-12-30T19:33:45.2312622Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[goal.budget_expired]
+2026-12-30T19:33:45.2313162Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[goal.resumed from paused_budget]
+2026-12-30T19:33:45.2314249Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[goal.failed from running]
+2026-12-30T19:33:45.2315469Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[goal.failed from blocked]
+2026-12-30T19:33:45.2316503Z PASSED tests/failure_injection/test_s04_schema.py::test_downgrade_refuses_to_lose_an_s04_fact[used]
+2026-12-30T19:33:45.2316887Z PASSED tests/failure_injection/test_s04_schema.py::test_upgrade_and_clean_downgrade_change_no_old_row
+2026-12-30T19:33:45.2317292Z PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[SUPERUSER]
+2026-12-30T19:33:45.2318939Z PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[CREATEDB]
+2026-12-30T19:33:45.2319609Z PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[CREATEROLE]
+2026-12-30T19:33:45.2320690Z PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[REPLICATION]
+2026-12-30T19:33:45.2321811Z PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[BYPASSRLS]
+2026-12-30T19:33:45.2322323Z PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[member-of-a-role]
+2026-12-30T19:33:45.2322797Z PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[member-of-the-app-role]
+2026-12-30T19:33:45.2323256Z PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[has-a-member]
+2026-12-30T19:33:45.2323737Z PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[admin-held-by-a-third-role]
+2026-12-30T19:33:45.2324312Z PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[limit-4]
+2026-12-30T19:33:45.2326442Z PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[limit-6]
+2026-12-30T19:33:45.2327653Z PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[limit--1]
+2026-12-30T19:33:45.2328032Z PASSED tests/failure_injection/test_s04_schema.py::test_an_unsafe_agent_role_is_refused[another-lock-limit]
+2026-12-30T19:33:45.2328960Z PASSED tests/failure_injection/test_s04_schema.py::test_without_the_membership_check_an_unsafe_agent_role_is_accepted[member-of-a-role]
+2026-12-30T19:33:45.2329617Z PASSED tests/failure_injection/test_s04_schema.py::test_without_the_membership_check_an_unsafe_agent_role_is_accepted[has-a-member]
+2026-12-30T19:33:45.2330283Z PASSED tests/failure_injection/test_s04_schema.py::test_without_the_membership_check_an_unsafe_agent_role_is_accepted[admin-held-by-a-third-role]
+2026-12-30T19:33:45.2331994Z PASSED tests/failure_injection/test_s04_schema.py::test_without_the_role_the_database_stays_at_0004
+2026-12-30T19:33:45.2332791Z ======================= 295 passed in 1809.03s (0:30:09) =======================
+2026-12-30T19:33:45.6781723Z gate-fi: suite exit status 0
+2026-12-30T19:33:45.6796125Z 
+2026-12-30T19:33:45.6796539Z == gate-fi s04 [19:33:45Z] 3. result check (0 failed / errors / skipped / excluded; every module of the part with its pinned count)
+2026-12-30T19:33:45.7464642Z check-gate-report [fi s04]: OK: 295 passed, 0 failed, 0 errors, 0 skipped, 0 excluded; floor: 295 >= 295 passed, 10 modules each with its pinned count
+2026-12-30T19:33:45.7621919Z 
+2026-12-30T19:33:45.7622578Z == gate-fi s04 [19:33:45Z] 4. fi_stack.sh down (always)
+2026-12-30T19:33:46.4343585Z == fi_stack [19:33:46Z] probe-role teardown: probe_roles_remaining=0
+2026-12-30T19:33:46.5044760Z  Container revenueos-fi-postgres-1  Stopping
+2026-12-30T19:33:46.6584200Z  Container revenueos-fi-postgres-1  Stopped
+2026-12-30T19:33:46.6584686Z  Container revenueos-fi-postgres-1  Removing
+2026-12-30T19:33:46.6696814Z  Container revenueos-fi-postgres-1  Removed
+2026-12-30T19:33:46.6704212Z  Network revenueos-fi_default  Removing
+2026-12-30T19:33:46.7411248Z  Network revenueos-fi_default  Removed
+2026-12-30T19:33:46.8095033Z s02_scratch: down revenueos-fi-s02 containers=0 volumes=0
+2026-12-30T19:33:46.8715357Z s02_scratch: down revenueos-fi-s02-w10 containers=0 volumes=0
+2026-12-30T19:33:47.1532260Z == fi_stack [19:33:47Z] down: revenueos-fi removed (containers=0, volume revenueos-fi_pgdata present=0)
+2026-12-30T19:33:47.1550450Z 
+2026-12-30T19:33:47.1550767Z == gate-fi s04 [19:33:47Z] RESULT: PASS
+2026-12-30T19:33:47.1615219Z ##[group]Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+2026-12-30T19:33:47.1615470Z with:
+2026-12-30T19:33:47.1615592Z   name: s04-fi-artifacts
+2026-12-30T19:33:47.1615725Z   path: build/gate-fi/
+2026-12-30T19:33:47.1615858Z   if-no-files-found: warn
+2026-12-30T19:33:47.1615992Z   retention-days: 30
+2026-12-30T19:33:47.1616118Z   compression-level: 6
+2026-12-30T19:33:47.1616243Z   overwrite: false
+2026-12-30T19:33:47.1616372Z   include-hidden-files: false
+2026-12-30T19:33:47.1616509Z   archive: true
+2026-12-30T19:33:47.1616624Z env:
+2026-12-30T19:33:47.1616736Z   UV_VERSION: 0.11.32
+2026-12-30T19:33:47.1616869Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T19:33:47.1617006Z   PY_COLORS: 0
+2026-12-30T19:33:47.1617141Z   REVENUEOS_ENV: test
+2026-12-30T19:33:47.1617307Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-30T19:33:47.1617495Z ##[endgroup]
+2026-12-30T19:33:47.2817483Z With the provided path, there will be 6 files uploaded
+2026-12-30T19:33:47.2821869Z Artifact name is valid!
+2026-12-30T19:33:47.2822375Z Root directory input is valid!
+2026-12-30T19:33:47.5604607Z Uploading artifact: s04-fi-artifacts.zip
+2026-12-30T19:33:47.5631045Z Beginning upload of artifact content to blob storage
+2026-12-30T19:33:47.7372410Z Uploaded bytes 15099
+2026-12-30T19:33:47.7677380Z Finished uploading artifact content to blob storage!
+2026-12-30T19:33:47.7677997Z SHA256 digest of uploaded artifact is 97ca918d5f30185591b25a2a570c46402fbfcf07f11bb4e58e510ac9fe7dd71b
+2026-12-30T19:33:47.7678508Z Finalizing artifact upload
+2026-12-30T19:33:48.1935406Z Artifact s04-fi-artifacts successfully finalized. Artifact ID 18270008748
+2026-12-30T19:33:48.1935867Z Artifact s04-fi-artifacts has been successfully uploaded! Final size is 15099 bytes. Artifact ID is 18270008748
+2026-12-30T19:33:48.1938813Z Artifact download URL: https://github.com/Ramachandran-007/crm/actions/runs/52819153227/artifacts/18270008748
+2026-12-30T19:33:48.2136683Z Post job cleanup.
+2026-12-30T19:33:48.3052591Z UV_PYTHON_INSTALL_DIR is already set to /home/runner/work/_temp/uv-python-dir
+2026-12-30T19:33:48.3249079Z Post job cleanup.
+2026-12-30T19:33:48.4000574Z [command]/usr/bin/git version
+2026-12-30T19:33:48.4066117Z git version 2.56.1
+2026-12-30T19:33:48.4090941Z Temporarily overriding HOME='/home/runner/work/_temp/37ab4628-261b-4ef2-bf18-ed67ac095d83' before making global git config changes
+2026-12-30T19:33:48.4091692Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-30T19:33:48.4099780Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/crm/crm
+2026-12-30T19:33:48.4141138Z Removing SSH command configuration
+2026-12-30T19:33:48.4146752Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-30T19:33:48.4185111Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-30T19:33:48.4553142Z Removing HTTP extra header
+2026-12-30T19:33:48.4559806Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-30T19:33:48.4604526Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-30T19:33:48.4848494Z Removing includeIf entries pointing to credentials config files
+2026-12-30T19:33:48.4855625Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-30T19:33:48.4905204Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-30T19:33:48.5305005Z Cleaning up orphan processes

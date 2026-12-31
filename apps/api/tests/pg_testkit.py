@@ -6,7 +6,7 @@ owner INSIDE the tenant's context (FORCE RLS binds the owner too): the app role 
 ``audit_log``.
 
 Needs ``REVENUEOS_APP_DATABASE_URL`` and ``REVENUEOS_MIGRATION_DATABASE_URL`` for a database named
-``revenueos_test`` at schema 0004. **Use a throwaway database:** these tests leave audit rows and
+``revenueos_test`` at schema 0005. **Use a throwaway database:** these tests leave audit rows and
 moved goals, and a downgrade refuses while they exist (S02_DB_RELAY_DESIGN.md §2.7).
 """
 
@@ -44,7 +44,7 @@ def missing_database() -> str | None:
     """Why the integration tests cannot run, or ``None``."""
     missing = [v for v in (APP_ENV, OWNER_ENV) if not os.environ.get(v)]
     if missing:
-        return f"BLOCKED: {', '.join(missing)} not set; needs a throwaway {TEST_DB} at schema 0004"
+        return f"BLOCKED: {', '.join(missing)} not set; needs a throwaway {TEST_DB} at schema 0005"
     return None
 
 
@@ -158,17 +158,18 @@ class Database:
         self.run(tenant, "UPDATE tenants SET status = :s, updated_at = now() WHERE id = :t", s=status, t=tenant)
 
     def fixture_goal(self, tenant: uuid.UUID, status: str, *, interrupted: str | None = None, version: int = 5,
-                     entered: str = "1 day") -> uuid.UUID:
-        """A goal in a state the API alone cannot reach. It has no events."""
+                     entered: str = "1 day", limit: int = 1) -> uuid.UUID:
+        """A goal in a state the API alone cannot reach. It has no events. ``limit``: its own spend limit;
+        the default is too little for one model call."""
         gid = new_id()
         self.run(
             tenant,
             "INSERT INTO goals (id, tenant_id, status, goal_type, industry_pack, requested_by, original_intent,"
             " goal_spec, max_model_spend_minor, currency, deadline, policy_version, row_version,"
             " interrupted_status, status_entered_at) VALUES (:id, :t, :s, 'research_accounts',"
-            " 'b2b_technology_services@0.1.0', 'synthetic-fixture', 'synthetic fixture goal', '{}', 1, 'INR',"
+            " 'b2b_technology_services@0.1.0', 'synthetic-fixture', 'synthetic fixture goal', '{}', :l, 'INR',"
             " now() + interval '30 days', 'policy@0.0.0-s01', :v, :i, now() - CAST(:e AS interval))",
-            id=gid, t=tenant, s=status, v=version, i=interrupted, e=entered,
+            id=gid, t=tenant, s=status, v=version, i=interrupted, e=entered, l=limit,
         )
         return gid
 

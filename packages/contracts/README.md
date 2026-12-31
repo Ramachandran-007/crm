@@ -7,6 +7,12 @@ FastAPI, SQLAlchemy, Temporal, OpenAI or any I/O library (enforced by a test).
 Human-facing documentation, the contract index and versioning rules live in
 [`docs/contracts/README.md`](../../docs/contracts/README.md).
 
+Version 0.6.0 applies the S04 rulings (`docs/decisions/S04-ratified.md`): the answers a model may give
+and their readers (`agent_answers`), bounds (`agent_limits`), runs and activity types (`agent_runs`), prices
+(`prices`), four system events, `goal.failed` from `running` and `blocked` (D-65), and resume from
+`paused_budget` when budget is available (D-63). Changelog:
+[`docs/contracts/README.md` §7](../../docs/contracts/README.md).
+
 Version 0.5.0 applies the S03 rulings (`docs/decisions/S03-ratified.md`): the system events
 `goal.planning_started` and `goal.failed`, resume of a goal that was paused in `accepted` (D-55), and the
 ID functions, payload types and names of the goal workflow (`workflow`; no Temporal import). Changelog:

@@ -11,6 +11,12 @@ S01 answers do not change, except that a token with `agent` and a human role now
 `revenueos_persistence.goal_writes`, readiness (§1, §5) and the monitor string (§5 check 2a). Source:
 `S03_WORKFLOW_DESIGN.md`.
 
+**S04 (work package A7, 2026-12-27): implemented, unreviewed, not merged.** Now contracts 0.6.0 and schema
+0005. New: 429 `spend_cap_reached` for new goals while a spend window is closed (§3 step 5, §3.5), resume from
+`paused_budget` (§4.1), the roles of the person stored with the goal (§4), the new system events in the event
+list (§3.2), the agent's string in start-up check 2a (§5). The windows and sums come from `revenueos_usage`; the API
+reads the counters and never writes one. Source: `S04_PLANNER_DESIGN.md` §7.3, §10 to §12; D-61, D-63, D-64, D-68.
+
 The status of the S01 part, as written in S01:
 
 Status: **implemented, unreviewed** (Backend Agent, S01 step 3 of `docs/decisions/S01-ratified.md`
@@ -32,11 +38,11 @@ adjacent pairs, R1/R2 routing steps), `packages/contracts` v0.3.2, `packages/per
 | Route | Purpose |
 |---|---|
 | `POST /v1/goals` | Accept a `GoalCreateV1` and answer `202 GoalAcceptedV1`. One transaction writes `goal_requests`, `goals`, `domain_events` and `outbox_events` (D-51). |
-| `POST /v1/goals/{goal_id}/commands` | S02. Pause, resume or cancel: `200 GoalCommandResultV1`. From S03 a goal that was paused in `accepted` or `planning` can be resumed to that state (D-55; it replaces the limit of D-45). Who may resume does not change (D-35). |
+| `POST /v1/goals/{goal_id}/commands` | S02. Pause, resume or cancel: `200 GoalCommandResultV1`. From S03 a goal that was paused in `accepted` or `planning` can be resumed to that state (D-55; it replaces the limit of D-45). Who may resume does not change (D-35). From S04 also from `paused_budget`, if the budget allows it (D-63). |
 | `GET /v1/goals/{goal_id}/events` | S02. `200 GoalEventPageV1`: the goal's events, oldest first, from `domain_events`. |
 | `GET /v1/goals/{goal_id}` | `200 GoalReadV1`, scoped to the caller's tenant. |
 | `GET /health/live` | `{"status":"live"}`. The process is up; no DB access. |
-| `GET /health/ready` | `{"status":"ready"}` if PostgreSQL answers and `alembic_version` holds one revision that the code supports (`0004` in S03); `503 dependency_unavailable` + `Retry-After` otherwise. Temporal is not part of it. |
+| `GET /health/ready` | `{"status":"ready"}` if PostgreSQL answers and `alembic_version` holds one revision that the code supports (`0005` in S04); `503 dependency_unavailable` + `Retry-After` otherwise. Temporal is not part of it. |
 
 Any other path returns 404 `not_found` as an ErrorV1, for **every** method (never 405). A known
 path with a method it does not serve returns **405 `method_not_allowed`** (contracts 0.3.1, Q-66 (ADR-Q7)
@@ -83,7 +89,7 @@ walk-through and §2.5 is the adjacent-pair matrix (rows R-a…R-d for routing).
 | 2 | content_type | 415 `unsupported_media_type` | Exactly one `Content-Type`, equal to `application/json` with at most `charset=utf-8`. Any `Content-Encoding` other than `identity` is refused. |
 | 3 | authn | 401 `unauthenticated` + `WWW-Authenticate: Bearer realm="revenueos"` | Exactly one `Authorization: Bearer <jws>` header. EdDSA only, pinned `kid`/`iss`/`aud`, strict header `{alg,typ,kid}`, signature checked before claims are parsed. Skew ≤ 60 s, lifetime ≤ 900 s (D-11). An **unknown tenant** (tenant status lookup returns no row) gets the same 401 body and headers as a bad signature; the reason (`auth_reason`) goes only to the log. The last check of the token, on every route (D-47): `agent` together with a human role is the same 401, `auth_reason` `agent_with_human_role`, before any database read. |
 | 4 | tenant_status_and_capability | 403 `forbidden` | The tenant status is read from the DB **on every request**, with no cache (H-SEC-4, Q-69 (ADR-Q10)). Anything other than `active` → 403. Then `goal.create` (`business_owner`, `enterprise_supervisor`). This runs before any idempotency lookup, so a suspended tenant can never replay a cached 202 (the D-04 property, S01-SEC-37). |
-| 5 | rate_and_spend | 429 `rate_limited` / `spend_cap_reached` + `Retry-After` | Reserved. S01 has no limiter and no spend enforcement (Q-70 (Q-8) ships in S04). In the test profile only, `REVENUEOS_FAULT_INJECT=rate_limited` / `spend_cap_reached` forces this step (§7.1, Q-90 (BE-Q1), approved with conditions). |
+| 5 | rate_and_spend | 429 `rate_limited` / `spend_cap_reached` + `Retry-After` | `spend_cap_reached`: §3.5 (S04). There is no rate limiter yet. In the test profile only, `REVENUEOS_FAULT_INJECT=rate_limited` / `spend_cap_reached` forces this step (§7.1, Q-90 (BE-Q1), approved with conditions). |
 | 6 | parse_canonical | 422 `validation_failed` | `parse_json_strict`: UTF-8, no BOM, no duplicate keys, an object at the top level. Number rule (§8.2): integers only, within ±(2^53−1); `.`, `e`, `E` and `-0` are refused. Then `Idempotency-Key`: exactly one header, contract syntax. |
 | 7 | idempotency | 409 `idempotency_key_conflict` | Read-only `SELECT` on `(tenant_id, idempotency_key)`, with nothing written. Same principal **and** same fingerprint → the stored 202 is returned byte-for-byte. A different principal **or** a different fingerprint → one identical 409 (D-01). Fingerprint = `request_fingerprint("POST", "/v1/goals", body)` over the JCS form (RFC 8785). |
 | 8 | validation | 422 `validation_failed` / `unsupported_goal_type` | `GoalCreateV1` plus `check_deadline_window`. All errors are reported through `safe_validation_details` (values never echoed), and the code comes from `error_code_for_validation`. `outbound_enabled: true` → 422. |
@@ -123,6 +129,20 @@ access log shows them. If the decision carries an alert (corrupt stored status),
 position is after the goal's last event; the same body as any other bad cursor) → 200. The 404 comes
 before the last 422, so a forged position says nothing about another tenant's goal.
 
+From S04 the list also shows these system events, with both states and the reason, as for every other change. No cap,
+amount, plan or text of a model.
+
+| Event | Change | Reasons |
+|---|---|---|
+| `goal.plan_accepted` | `planning` → `running` | `plan_accepted` |
+| `goal.blocked` | `planning` or `running` → `blocked` | `clarification_needed`, `plan_not_usable`, `model_not_available`, `context_too_large`, `task_not_done` |
+| `goal.budget_paused` | `planning` or `running` → `paused_budget` | `budget_not_available`, `cost_overrun` |
+| `goal.budget_expired` | `paused_budget` → `cancelled` | `budget_pause_expired` |
+
+`budget_not_available` means "used up, or not known at the moment" (SR-146) and does not say which limit it was. It is not
+the error code `spend_cap_reached`, which stays the 429 for a new goal. This list is also how an owner learns of a budget
+pause: no message is sent.
+
 ### 3.3 Reading stored events
 
 `read_events` is a consumer (D-29): it reads rows through `parse_event_for_consumer`. An unknown payload
@@ -140,6 +160,33 @@ The error log line (`event: request_exception`) carries only `exc_type` (the cla
 `error_code: internal_error`, `reason: unhandled_exception` and `exc_type`. The exception message
 is never logged (it could hold SQL parameters). Q-99 (SRQ-2) forces this path in the test profile (§7.1).
 
+### 3.5 A closed spend window (S04; D-64, S04_PLANNER_DESIGN.md §10)
+
+`POST /v1/goals` only, after 403 and before the body is parsed. `GoalStore.closed_spend_window` reads the tenant's day row
+and the month row in one read-only tenant transaction, through `revenueos_usage.window_closed`.
+
+| Situation | Answer |
+|---|---|
+| At least 410 paise (one model call) left in both windows | Go on. Nothing is reserved here |
+| Less in one of them | 429 `spend_cap_reached`, `details: null`, `Retry-After` = whole seconds, rounded up, until that window ends on database time |
+| Less in both | The same, with the later end |
+| The counters cannot be read, for any reason | 503 `dependency_unavailable`, `Retry-After: 2`. No goal is accepted without the check |
+| A process with another time zone holds the day or the month (SR-146) | The same 503, whatever its row says: how much is used is then not known. Log: `reason: spend_check_failed`, `exc_type: SpendWindowConflictError` |
+
+* The replay of an accepted goal gets the 429 too, because the key is looked up later. When the window is open again, it
+  gets its stored answer.
+* The answer does not say which window it was. Only the log line does: `reason: spend_cap_reached` and `limit_kind`
+  (`tenant_day` or `global_month`), never an amount. A client can still guess the month from a long `Retry-After`.
+* It is a check, not a reservation: several goals can be accepted on the last 410 paise. `reserve` decides for each call,
+  and a goal without budget then goes to `paused_budget`.
+* **The API and the activity worker must have the same `REVENUEOS_SPEND_WINDOW_TZ`.** Nothing compares the
+  two settings at start-up, but the first zone that books in a day or a month holds it (unique indexes of migration 0005).
+  The API then answers 503 to new goals and to a resume from `paused_budget` until that window ends or the setting is
+  corrected. At the start of a month two zones can still count apart for up to 26 hours (S04_PLANNER_DESIGN.md §16).
+* No route changes a cap (D-68). `test_spend_unit.py` holds the exact list of routes, so a new one fails until someone has
+  looked at it.
+* Commands and reads are never stopped by a closed window.
+
 ## 4. Transaction (D-09, ROS-006/007)
 
 Everything runs inside `revenueos_persistence.tenant_transaction(engine, principal.tenant_id)`,
@@ -153,7 +200,7 @@ BEGIN; set_config('app.tenant_id', …, true)
   INSERT INTO goal_requests (…) VALUES (…)
     ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING id
   if no row:  SELECT winner → same principal+fingerprint ? winner's 202 : 409   (race loser)
-  else:       INSERT INTO goals (…)                          -- goal_spec without intent
+  else:       INSERT INTO goals (…)                          -- goal_spec without intent; requested_roles (S04)
               [test only: fault point after_goal_insert → simulated DB fault → rollback → 503]
               INSERT INTO domain_events (…)                  -- goal.created EventEnvelopeV1 (S02, D-51)
               INSERT INTO outbox_events (…)                  -- the same values (FK to the ledger row)
@@ -168,6 +215,10 @@ COMMIT                                                       -- deferred FK goal
 * `goal_requests` stores `principal_id`, `request_fingerprint`, `response_status` (202) and
   `response_summary` (the `GoalAcceptedV1` ids). It never stores the request body.
   `expires_at = created_at + 7 days` comes from the column defaults and the CHECK (D-23).
+* `requested_roles` (S04) holds the known role names of the token, sorted; unknown names are dropped. It is always an array:
+  NULL means a goal from before S04. The database also accepts an empty array. It means "no role, nothing allowed", and
+  the policy package reads it so. The API cannot write one today, because `goal.create` needs a known role.
+  The app role may insert the column and has no right to update it. A replay does not change it.
 * The outbox payload is `GoalCreatedPayloadV1`, without `intent` or target details. The envelope
   has `actor_type=human` and `trace_id = request_id`.
 * `policy_version` is the constant `policy@0.0.0-s01` (Q-24).
@@ -200,7 +251,9 @@ One tenant transaction, READ COMMITTED (`GoalStore.execute_command`):
 BEGIN; set_config('app.tenant_id', …, true)
   SELECT status FROM tenants                                  -- suspended since step 4 → 403
   SELECT status, row_version, interrupted_status, status_entered_at, now() FROM goals
+                                                              -- resume only: FOR UPDATE (S04)
   SELECT … FROM goal_requests WHERE key                       -- found: replay or 409
+  resume from paused_budget only: usage.remaining(…)          -- S04; cannot be read → 503
   no goal → 404;  decide_goal_command(…) → refused: roll back, then §4.2
   INSERT INTO goal_requests (… 200 …) ON CONFLICT DO NOTHING RETURNING id
     if no row: SELECT winner → replay or 409
@@ -216,6 +269,14 @@ COMMIT
   and then reads the goal as changed by its own duplicate would get `version_conflict` instead of the
   stored answer. With this order, whoever sees the change also sees the key. If both reads are early,
   the insert of the key blocks and finds the winner. Test: NEG-14, 25 rounds of 20 equal requests.
+* **Resume from `paused_budget` (S04, D-63).** One person with the role `business_owner` is enough; the supervisor and an
+  agent get 403 as before. At least 410 paise must be left in the goal's own limit, the tenant's day and the month. The
+  goal goes to its stored state, `planning` or `running`. Every refusal is 409 `invalid_transition`; the audit record holds
+  the first reason that applies: `version_conflict` (which has its own code), `invalid_previous_state`, `auto_cancel_due`
+  (7 × 24 h), `budget_not_available`. Cancel does not read the counters, so it works when they are used up or cannot be
+  read. If they cannot be read, or another time zone holds a window (§3.5), the resume is 503 and nothing changes. Nothing
+  resumes by itself.
+* The counters are read without a lock. `reserve` checks again before each call.
 * The refusals of steps 7 to 11 roll the transaction back. A refused command never reserves its key.
 * `audit_log` is written without `RETURNING`: the app role may insert there and may not read.
 * 503 mapping is the one of §4.
@@ -238,7 +299,7 @@ password, key material or a configured token identifier.
 |---|---|---|---|
 | 1 | `unknown_profile` | `REVENUEOS_ENV` is not exactly `local`, `test`, `staging`, `pilot` or `production`. Unset or empty means `production`. Case and whitespace are not normalised. | all |
 | 2 | `inspector_url` | `REVENUEOS_INSPECTOR_DATABASE_URL` is present (even empty). Only its presence is checked; the API never connects with it. | outside local/test |
-| 2a | `relay_or_purge_url` (S02) | `REVENUEOS_RELAY_DATABASE_URL`, `REVENUEOS_PURGE_DATABASE_URL` or (S03) `REVENUEOS_MONITOR_DATABASE_URL` is present (even empty): no process gets a connection string it does not need (S02_DB_RELAY_DESIGN.md §1.6). Only presence is checked. | **all** |
+| 2a | `relay_or_purge_url` (S02) | `REVENUEOS_RELAY_DATABASE_URL`, `REVENUEOS_PURGE_DATABASE_URL`, (S03) `REVENUEOS_MONITOR_DATABASE_URL` or (S04) `REVENUEOS_AGENT_DATABASE_URL` is present (even empty): no process gets a connection string it does not need (S02_DB_RELAY_DESIGN.md §1.6). Only presence is checked. | **all** |
 | 3 | `fault_inject` | `REVENUEOS_FAULT_INJECT` is present (even empty) and the profile is not `test`; or, in `test`, it names an unsupported point. Covers every point of §7.1, so the Q-90 (BE-Q1) forced-429 hook and the Q-99 (SRQ-2) 500 hook are refused outside `test`. | all |
 | 4 | `synthetic_key` | The loaded verification key's fingerprint equals the committed synthetic key, whatever the file encoding. | outside local/test |
 | 5 | `token_config` (SR-08) | `REVENUEOS_TOKEN_ISSUER`, `REVENUEOS_TOKEN_AUDIENCE` or `REVENUEOS_TOKEN_KID` is unset, empty or blank; or, in comparison form (see below), **equals** any synthetic identifier (the synthetic issuer, audience or kid, in any of the three variables) or the synthetic key fingerprint; or **contains** the synthetic issuer, kid or fingerprint (derived dev values). The audience word `revenueos-api` is refused only as an exact value. | outside local/test |
@@ -259,7 +320,7 @@ after check 4, so a synthetic key is still reported as `synthetic_key`, and befo
 so a missing token setting is reported before a bad zone, any DSN problem and any connection.
 Check 6 runs before check 7, so a bad zone is reported before any DSN problem and nothing is
 connected; the zone is loaded once, by the guard (`Settings` only carries the configured name, and
-the `startup` log line reports it as `spend_window_tz`). Spend-cap enforcement itself is S04.
+the `startup` log line reports it as `spend_window_tz`). From S04 the store uses it (§3.5).
 
 Check 7 has two parts:
 
@@ -314,7 +375,7 @@ Other refusals:
 | `REVENUEOS_APP_DATABASE_URL` | required | The user must be `revenueos_app` (§5 check 7). `postgresql://example-app-user:example-password@127.0.0.1:55432/example_db`. The **only** DSN the API connects with. |
 | `REVENUEOS_MIGRATION_DATABASE_URL` | unset | Never connected. If set, only its user is compared (check 7). |
 | `REVENUEOS_INSPECTOR_DATABASE_URL` | unset | Never connected. Presence outside local/test → refusal. Its user is compared (check 7). |
-| `REVENUEOS_RELAY_DATABASE_URL`, `REVENUEOS_PURGE_DATABASE_URL`, `REVENUEOS_MONITOR_DATABASE_URL` | must be absent | S02; the monitor string S03. Present in any profile, even empty → `profile_safety_refused:relay_or_purge_url` (§5 check 2a). |
+| `REVENUEOS_RELAY_DATABASE_URL`, `REVENUEOS_PURGE_DATABASE_URL`, `REVENUEOS_MONITOR_DATABASE_URL`, `REVENUEOS_AGENT_DATABASE_URL` | must be absent | S02; the monitor string S03, the agent's S04. Present in any profile, even empty → `profile_safety_refused:relay_or_purge_url` (§5 check 2a). |
 | `REVENUEOS_MIGRATION_DB_ROLE` | unset | Name of the migration role (not a secret). Compared in check 7. |
 | `REVENUEOS_API_HOST` / `REVENUEOS_API_PORT` | `127.0.0.1` / `8000` | H-SEC-1. |
 | `REVENUEOS_DB_POOL_SIZE` | `5` (1..100) | `max_overflow=0`. H-SEC-5 (the A-07 gate sets 1). |
@@ -325,7 +386,7 @@ Other refusals:
 | `REVENUEOS_TOKEN_SKEW_SECONDS` | `30` (max 60) | D-11. |
 | `REVENUEOS_TOKEN_MAX_LIFETIME_SECONDS` | `900` (max 900) | D-11. |
 | `REVENUEOS_LOG_LEVEL` | `INFO` | `DEBUG` \| `INFO` \| `WARNING` \| `ERROR`. |
-| `REVENUEOS_SPEND_WINDOW_TZ` | `Asia/Kolkata` (`revenueos_contracts.SPEND_WINDOW_TZ`) | Q-87 (Q-13) spend-window zone, set per deployment. Every profile: must load as a fixed IANA zone or boot is refused with `spend_window_tz` (§5 check 6). Present but empty is refused (it is not "unset"). Used exactly: no trimming or case folding. |
+| `REVENUEOS_SPEND_WINDOW_TZ` | `Asia/Kolkata` (`revenueos_contracts.SPEND_WINDOW_TZ`) | Q-87 (Q-13) spend-window zone, set per deployment, the same for the API and the activity worker (§3.5). Every profile: must load as a fixed IANA zone or boot is refused with `spend_window_tz` (§5 check 6). Present but empty is refused (it is not "unset"). Used exactly: no trimming or case folding. |
 | `REVENUEOS_FAULT_INJECT` | unset | Test profile only: one value of §7.1. S02 added four values and no variable. Present in any other profile, even empty → `profile_safety_refused:fault_inject`. |
 
 ## 7. Hooks for QA and Security (S01_SECURITY_TEST_LIST §3.5)
@@ -393,7 +454,7 @@ Conditions from the Q-90 (BE-Q1) ruling (Security Reviewer, approved with condit
 2. **Never** have a forced or faulty instance up while S01-SEC-08 (pool interleaving) runs: every
    instance uses `application_name=revenueos-api`, and SEC-08 counts all of them.
 3. A row exercised through this hook is reported as **"forced by test hook"**. It is never
-   evidence of a rate limiter or of spend-cap enforcement (S04).
+   evidence of a rate limiter or of spend-cap enforcement (that is §3.5).
 
 Example (test DB, healthy instance on 8000, forced instance on 8001):
 
@@ -411,8 +472,8 @@ make bootstrap                       # or: uv sync --locked --all-packages --ext
 # Unit tests (in-process; NOT e2e evidence)
 apps/api/.venv/bin/pytest -q apps/api/tests      # or: make test
 
-# PostgreSQL integration tests of S02 (test_commands_db.py, test_events_db.py). They need both the app
-# and the migration DSN of a THROWAWAY revenueos_test at schema 0004: they leave audit rows and moved
+# PostgreSQL integration tests of S02 (test_commands_db.py, test_events_db.py, test_spend_db.py). They need both the app
+# and the migration DSN of a THROWAWAY revenueos_test at schema 0005: they leave audit rows and moved
 # goals, and the 0004 and 0003 downgrades can refuse while those exist. They create their own tenants (no seed).
 make test STACK=gate                 # disposable stack: they run
 make test                            # local stack: skipped with a BLOCKED reason; a skip is not a pass

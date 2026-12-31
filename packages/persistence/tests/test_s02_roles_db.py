@@ -41,6 +41,7 @@ from stack_testkit import (
 from revenueos_persistence import assert_db_role_safe, rls_catalog_problems, tenant_transaction
 from revenueos_persistence.held_events import held_events
 from revenueos_persistence.role_catalog import (
+    AGENT_ROLE,
     MONITOR_ROLE,
     PURGE_ROLE,
     RECEIPT_CONSTRAINTS,
@@ -52,7 +53,7 @@ from revenueos_persistence.role_catalog import (
 
 @pytest.fixture(scope="module")
 def bare_stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
-    """A cluster without the relay, purge and monitor roles."""
+    """A cluster without the relay, purge, monitor and agent roles."""
     yield from new_stack(tmp_path_factory.mktemp("s02stack", numbered=True))
 
 
@@ -100,6 +101,9 @@ def test_order_of_the_steps_on_a_blank_cluster(bare_stack: Stack) -> None:
     r = s.migrate("upgrade", "head")
     assert r.returncode == 2 and "'revenueos_monitor' refused: target_role_missing" in r.stderr
     assert s.s03("before-migration").returncode == 0
+    r = s.migrate("upgrade", "head")
+    assert r.returncode == 2 and "'revenueos_agent' refused: target_role_missing" in r.stderr
+    assert s.s04("before-migration").returncode == 0
     assert s.operator("after-migration").returncode == 1  # blank database
     s.reset(S01_HEAD)
     early = s.operator("after-migration")
@@ -177,7 +181,7 @@ def at_0002(with_middle_roles: Stack) -> Stack:
     return with_middle_roles
 
 
-@pytest.mark.parametrize("role", ["app", "relay", "purge", "monitor"])
+@pytest.mark.parametrize("role", ["app", "relay", "purge", "monitor", "agent"])
 @pytest.mark.parametrize("case", MEMBERSHIPS)
 def test_migration_refuses_a_target_role_with_a_membership(at_0002: Stack, role: str, case: str) -> None:
     target, steps, options, reasons = MEMBERSHIPS[case]
@@ -207,7 +211,7 @@ TARGET_FAULTS = {
 }
 
 
-@pytest.mark.parametrize("role", ["app", "relay", "purge", "monitor"])
+@pytest.mark.parametrize("role", ["app", "relay", "purge", "monitor", "agent"])
 @pytest.mark.parametrize("fault", TARGET_FAULTS)
 def test_migration_refuses_what_the_start_check_refuses(at_0002: Stack, role: str, fault: str) -> None:
     give, take, reasons = TARGET_FAULTS[fault]
@@ -483,7 +487,7 @@ def test_downgrade_takes_the_purge_right_away_first(ready: Stack) -> None:
     with ready.engines["owner"].connect() as c:
         grants = text(
             "SELECT count(*) FROM pg_class c CROSS JOIN LATERAL aclexplode(c.relacl) x JOIN pg_roles r ON r.oid = x.grantee"
-            " WHERE r.rolname IN ('revenueos_relay', 'revenueos_purge', 'revenueos_monitor')"
+            " WHERE r.rolname IN ('revenueos_relay', 'revenueos_purge', 'revenueos_monitor', 'revenueos_agent')"
         )
         assert c.execute(grants).scalar() == 0
         assert rls_catalog_problems(c) == []
@@ -543,13 +547,13 @@ def test_step_b_refuses_a_changed_policy(ready: Stack) -> None:
 # ---- the roles, as themselves -----------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["app", "relay", "purge", "monitor"])
+@pytest.mark.parametrize("name", ["app", "relay", "purge", "monitor", "agent"])
 def test_each_role_can_check_itself(ready: Stack, name: str) -> None:
     with ready.engines[name].connect() as c:
         assert_db_role_safe(c, migration_role="revenueos_owner")
         assert role_differences(c, ROLES[name]) == []
     with ready.engines["owner"].begin() as c:
-        c.execute(text(f"GRANT SELECT ON tenants TO {RELAY_ROLE}, {PURGE_ROLE}, {MONITOR_ROLE}"))
+        c.execute(text(f"GRANT SELECT ON tenants TO {RELAY_ROLE}, {PURGE_ROLE}, {MONITOR_ROLE}, {AGENT_ROLE}"))
         c.execute(text("GRANT UPDATE ON tenants TO revenueos_app"))
         c.execute(text(_RECEIPT_FK))
     with ready.engines[name].connect() as c:

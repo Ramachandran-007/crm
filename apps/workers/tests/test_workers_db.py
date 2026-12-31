@@ -274,7 +274,8 @@ def test_n57_four_relays_with_a_short_lease_while_events_arrive(stack: Stack) ->
             tenant = tenants[i % 3]
             goal = stack.goal(tenant)
             goals.append([stack.event(tenant, goal, v) for v in (1, 2, 3)])
-        wait_until(lambda: not stack.rows("SELECT 1 FROM outbox_events WHERE published_at IS NULL"), 60)
+        # 180 s is only the longest wait: 60 s were once too short in a run of the whole suite on a very busy machine (load 17).
+        wait_until(lambda: not stack.rows("SELECT 1 FROM outbox_events WHERE published_at IS NULL"), 180)
     finally:
         for p in relays:
             p.send_signal(signal.SIGTERM)

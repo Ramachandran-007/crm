@@ -16,7 +16,10 @@ failing step wins and the response carries one code (docs/contracts/HTTP_ERRORS.
   3 authn          401  EdDSA token (D-11); unknown tenant, or ``agent`` with a human role
                         (D-47, every route) -> the same 401 (reason in logs only)
   4 tenant/capab.  403  tenant status read from the DB on every request, then goal.create
-  5 rate_and_spend 429  reserved (no limiter / spend enforcement in S01; test-only forcing)
+  5 rate_and_spend 429  no rate limiter yet (test-only forcing). ``spend_cap_reached`` while less than one
+                        model call is left in the tenant's day or in the month (S04), with the exact
+                        seconds until that window ends; a replay of an accepted goal gets it too. If
+                        the counters cannot be read: 503
   6 parse_canonical 422 parse_json_strict (number rule), then Idempotency-Key syntax
   7 idempotency    409  read-only lookup; same principal + fingerprint -> replay stored 202
   8 validation     422  GoalCreateV1 + deadline window; all field errors listed
@@ -74,6 +77,7 @@ from revenueos_contracts import (
     build_goal_event_page,
     request_fingerprint,
 )
+from revenueos_usage import WindowClosed
 
 from . import metrics
 from .audit import CommandAttempt, Refusal
@@ -132,6 +136,7 @@ error_log = logging.getLogger("revenueos_api.error")
 class Store(Protocol):
     def ping(self) -> None: ...
     def tenant_status(self, tenant_id: uuid.UUID) -> str | None: ...
+    def closed_spend_window(self, tenant_id: uuid.UUID) -> WindowClosed | None: ...
     def lookup_request(self, *, tenant_id: uuid.UUID, idempotency_key: str) -> StoredRequest | None: ...
     def read_goal(self, *, tenant_id: uuid.UUID, goal_id: uuid.UUID) -> GoalReadV1 | None: ...
     def create_goal(
@@ -204,6 +209,7 @@ def _error_response(scope: Scope, err: ApiError) -> Response:
 _ACCESS_FIELDS = (
     "error_code",
     "reason",
+    "limit_kind",
     "auth_reason",
     "tenant_id",
     "principal_sub",
@@ -369,15 +375,30 @@ def create_app(runtime: Runtime) -> FastAPI:
             raise ApiError(ErrorCode.FORBIDDEN, reason=f"capability_missing:{capability}")
 
     def _rate_and_spend(*, new_goal: bool) -> None:
-        """Step 5 (reserved). S01 has no rate limiter and no spend enforcement (Q-70 (Q-8): S04).
-
-        Only the test-profile fault hook can force it, so QA can exercise the 429 rows.
-        """
+        """Step 5, forced by the test-profile fault hook only, so QA can exercise the 429 rows. There
+        is no rate limiter yet; the real spend check is ``_spend_window_open``."""
         forced = runtime.limit_hook.forced_limit() if runtime.limit_hook is not None else None
         if forced == "rate_limited":
             raise ApiError(ErrorCode.RATE_LIMITED, reason="forced_rate_limited")
         if forced == "spend_cap_reached" and new_goal:
             raise ApiError(ErrorCode.SPEND_CAP_REACHED, reason="forced_spend_cap_reached")
+
+    async def _spend_window_open(request: Request, principal: Principal) -> None:
+        """Step 5, new goals only (S04_PLANNER_DESIGN.md §10). Which window is closed goes to the log alone."""
+        log = _state_log(request)
+        try:
+            closed = await run_in_threadpool(store.closed_spend_window, principal.tenant_id)
+        except DependencyUnavailable as exc:
+            if exc.__cause__ is not None:
+                log["exc_type"] = type(exc.__cause__).__name__
+            raise ApiError(ErrorCode.DEPENDENCY_UNAVAILABLE, reason=exc.reason) from None
+        if closed is not None:
+            log["limit_kind"] = closed.limit_kind
+            raise ApiError(
+                ErrorCode.SPEND_CAP_REACHED,
+                reason="spend_cap_reached",
+                headers={"Retry-After": str(closed.retry_after_seconds)},
+            )
 
     def _accepted(log: dict[str, Any], outcome: Created | Replayed, label: str) -> Response:
         log["outcome"] = label
@@ -455,8 +476,9 @@ def create_app(runtime: Runtime) -> FastAPI:
         # 3 authn (401) and 4 tenant status, then capability (403)
         principal = _authenticate(request)
         await _tenant_then_capability(request, principal, GOAL_CREATE)
-        # 5 rate_and_spend (429, reserved)
+        # 5 rate_and_spend (429)
         _rate_and_spend(new_goal=True)
+        await _spend_window_open(request, principal)
         # 6 parse_canonical (422): strict I-JSON + number rule, then the Idempotency-Key syntax
         body = parse_body(raw)
         key = idempotency_key_from(headers.getlist("idempotency-key"))

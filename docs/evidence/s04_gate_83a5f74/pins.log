@@ -1,0 +1,9 @@
+ok: <work>/ad24/final/cand5-light, gate stack revenueos-gate
+0 584 tests collected in 2.11s
+base 197 {'tests/throwaway/test_srq3_indirect_superuser.py': (0, 16)} 197
+s03 102 equal 102
+s04 301 equal 301
+FI modules not pinned: set()
+0 3642 tests collected in 3.30s
+S01 collected 3642 in 69 modules; floor 3639
+ok: <work>/ad24/final/cand5-light, gate stack revenueos-gate

@@ -1,9 +1,12 @@
-"""``revenueos-monitor [--once]``: finds held events, goals without a workflow, workflows without a goal and workflows
-that stand still.
+"""``revenueos-monitor [--once]``: finds held events, goals without a workflow, workflows without a goal, workflows
+that stand still, and what went wrong with the money of model calls.
 
-S03 design, section 8. It holds the monitor string only, reads fixed columns and writes nothing to the database.
-Of Temporal it uses list, describe and start. It starts a missing workflow, but never for a goal with a
-quarantined event (D-59), and it never ends, signals or resets one. Nobody watches the monitor itself (S10).
+S03 design, section 8; S04 design, section 11.1. It holds the monitor string only, reads fixed columns and writes nothing
+to the database. Of Temporal it uses list, describe and start. It starts a missing workflow, for a closed goal only if the
+money of a call is still to be recorded, but never for a goal with a quarantined event (D-59), and it never ends, signals
+or resets one. Nobody watches the monitor itself (S10).
+
+Every finding is calculated from the database in each round, so a restart or a lost log hides none (SR-135).
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ from temporalio.common import WorkflowIDReusePolicy
 from temporalio.exceptions import WorkflowAlreadyStartedError
 from temporalio.service import RetryConfig, RPCError, RPCStatusCode
 
-from revenueos_contracts import TERMINAL_GOAL_STATUSES
+from revenueos_contracts import PAUSED_BUDGET_AUTO_CANCEL_AFTER, SETTLEMENT_MISSING_AFTER_SECONDS, TERMINAL_GOAL_STATUSES
 from revenueos_contracts.workflow import (
     GOAL_TASK_QUEUE,
     GOAL_WORKFLOW_TYPE,
@@ -63,6 +66,10 @@ FINDINGS: Final = 4  # 2, 3 and 7 are refusals to start (process.py)
 
 FAILING_ATTEMPT: Final = 3  # of one workflow task (SR-129)
 CALL_SECONDS: Final = 10  # for one call to Temporal, with everything the SDK does around it
+# Settlements ``unknown`` within ``Limits.lost_calls``: the call was lost, or its token counts were impossible, and the full
+# estimate is charged. One is no finding: a crash of the agent worker loses the calls that were running, at most 4.
+LOST_CALLS_OF_A_TENANT: Final = 10
+LOST_CALLS_IN_ALL: Final = 20
 
 
 @dataclass(frozen=True)
@@ -74,10 +81,17 @@ class Limits:
     ended_goal: float = 7_200
     overdue: float = 900
     accepted: float = 3_600
+    unsettled: float = SETTLEMENT_MISSING_AFTER_SECONDS
+    overrun: float = 7 * 86_400  # for so long, also after the goal has ended
+    # The workflow asks once per hour, so the automatic cancel can come that late.
+    budget_pause: float = PAUSED_BUDGET_AUTO_CANCEL_AFTER.total_seconds() + 7_200
+    lost_calls: float = 86_400
     between_rounds: float = 60
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Limits:
+        if TEST_MONITOR_LIMIT_ENV not in env:
+            return cls()
         most = shortened_ms(env, TEST_MONITOR_LIMIT_ENV, int(cls.ended_goal * 1000)) / 1000
         return cls(**{name: min(most, getattr(cls, name)) for name in cls.__dataclass_fields__})
 
@@ -87,31 +101,66 @@ class Goal:
     tenant_id: UUID
     goal_id: UUID
     ended: bool
-    startable: bool  # old enough, and no event that waits or is quarantined
+    startable: bool  # needs a workflow, is old enough, and has no event that waits or is quarantined
     overdue: bool
     accepted_too_long: bool
+    unsettled: bool  # a model call whose money should have been recorded long ago
+    pause_overdue: bool
+    pause_invalid: bool
 
 
-# Open goals, and those that ended a short time ago: their workflow may still be open.
+# Open goals, and those whose workflow may still be open: the goal ended, or a call was settled, a short time ago. And
+# ended goals with an unsettled call. The deadline does not end a goal in ``paused_budget`` (S04 design, section 11).
 # Only a goal in ``accepted`` can lack ``status_entered_at``: one from before S02 that nobody has touched.
 _GOALS: Final = """
 SELECT g.tenant_id, g.id AS goal_id, g.status = ANY(:terminal) AS ended,
-       g.status <> ALL(:terminal)
-         AND g.created_at < now() - make_interval(secs => :missing_workflow)
+       CASE WHEN g.status = ANY(:terminal) THEN c.unsettled
+            ELSE g.created_at < now() - make_interval(secs => :missing_workflow) END
          AND NOT EXISTS (SELECT 1 FROM outbox_events o
                           WHERE o.tenant_id = g.tenant_id AND o.aggregate_id = g.id
                             AND (o.published_at IS NULL OR o.quarantined_at IS NOT NULL)) AS startable,
-       g.status <> ALL(:terminal) AND t.status = 'active'
+       g.status <> ALL(:terminal) AND g.status <> 'paused_budget' AND t.status = 'active'
          AND g.deadline < now() - make_interval(secs => :overdue) AS overdue,
        g.status = 'accepted' AND t.status = 'active'
-         AND COALESCE(g.status_entered_at, g.created_at) < now() - make_interval(secs => :accepted) AS accepted_too_long
+         AND COALESCE(g.status_entered_at, g.created_at) < now() - make_interval(secs => :accepted) AS accepted_too_long,
+       c.unsettled,
+       g.status = 'paused_budget' AND t.status = 'active'
+         AND g.status_entered_at < now() - make_interval(secs => :budget_pause) AS pause_overdue,
+       g.status = 'paused_budget'
+         AND COALESCE(g.interrupted_status, '') NOT IN ('planning', 'running') AS pause_invalid
   FROM goals g JOIN tenants t ON t.id = g.tenant_id
- WHERE (g.status <> ALL(:terminal) OR g.status_entered_at >= now() - make_interval(secs => :ended_goal))
+ CROSS JOIN LATERAL (
+       SELECT EXISTS (SELECT 1 FROM agent_runs r
+                       WHERE r.tenant_id = g.tenant_id AND r.goal_id = g.id
+                         AND r.expires_at < now() - make_interval(secs => :unsettled)
+                         AND NOT EXISTS (SELECT 1 FROM usage_settlements s
+                                          WHERE (s.tenant_id, s.goal_id, s.phase, s.run_no)
+                                              = (r.tenant_id, r.goal_id, r.phase, r.run_no))) AS unsettled,
+              EXISTS (SELECT 1 FROM usage_settlements s
+                       WHERE s.tenant_id = g.tenant_id AND s.goal_id = g.id
+                         AND s.created_at >= now() - make_interval(secs => :ended_goal)) AS settled_lately) c
+ WHERE (g.status <> ALL(:terminal) OR g.status_entered_at >= now() - make_interval(secs => :ended_goal)
+        OR c.unsettled OR c.settled_lately)
    AND (CAST(:goal_id AS uuid) IS NULL OR g.id = :goal_id)
  ORDER BY g.id
 """
 # held_events.sql, which the operator script uses too, names no goal. An operator can pause or cancel only a goal.
 _GOALS_OF_EVENTS: Final = text("SELECT id, aggregate_id FROM outbox_events WHERE id = ANY(:events)")
+_OVERRUNS: Final = text(
+    """
+    SELECT DISTINCT s.tenant_id, s.goal_id FROM usage_settlements s JOIN goals g ON (g.tenant_id, g.id) = (s.tenant_id, s.goal_id)
+     WHERE s.outcome = 'overrun'
+       AND (g.status <> ALL(:terminal) OR s.created_at >= now() - make_interval(secs => :overrun))
+     ORDER BY s.goal_id
+    """
+)
+_LOST_CALLS: Final = text(
+    """
+    SELECT tenant_id, count(*) AS calls FROM usage_settlements
+     WHERE outcome = 'unknown' AND created_at >= now() - make_interval(secs => :lost_calls)
+     GROUP BY tenant_id ORDER BY tenant_id
+    """
+)
 _ONE_VIEW: Final = text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
 _NOT_PLAIN: Final = re.compile(r"[^A-Za-z0-9_./:-]")
 
@@ -186,7 +235,8 @@ class Monitor:
 
     # -- the database ------------------------------------------------------------------------------
     def _goals(self, conn: Connection, goal_id: UUID | None = None) -> list[Goal]:
-        values = {name: getattr(self._limits, name) for name in ("missing_workflow", "ended_goal", "overdue", "accepted")}
+        names = ("missing_workflow", "ended_goal", "overdue", "accepted", "unsettled", "budget_pause")
+        values: dict[str, Any] = {name: getattr(self._limits, name) for name in names}
         values |= {"terminal": sorted(TERMINAL_GOAL_STATUSES), "goal_id": goal_id}
         return [Goal(**row) for row in conn.execute(text(_GOALS), values).mappings()]
 
@@ -267,6 +317,9 @@ class Monitor:
             held = held_events(conn, limit_seconds=max(1, round(self._limits.waiting_event)))
             of_event = {e.id: e.aggregate_id for e in conn.execute(_GOALS_OF_EVENTS, {"events": [h.event_id for h in held]})}
             goals = {goal_workflow_id(g.tenant_id, g.goal_id): g for g in self._goals(conn)}
+            terminal = sorted(TERMINAL_GOAL_STATUSES)
+            overruns = conn.execute(_OVERRUNS, {"terminal": terminal, "overrun": self._limits.overrun}).all()
+            lost = conn.execute(_LOST_CALLS, {"lost_calls": self._limits.lost_calls}).all()
         for h in held:
             self._report(h.finding, event_id=h.event_id, tenant_id=h.tenant_id, goal_id=of_event[h.event_id])
         for g in goals.values():
@@ -274,6 +327,19 @@ class Monitor:
                 self._report("deadline_overdue", **_of_goal(g))
             if g.accepted_too_long:
                 self._report("accepted_too_long", **_of_goal(g))
+            if g.unsettled:
+                self._report("settlement_missing", **_of_goal(g))
+            if g.pause_overdue:
+                self._report("budget_pause_overdue", **_of_goal(g))
+            if g.pause_invalid:
+                self._report("budget_pause_state_invalid", **_of_goal(g))
+        for row in overruns:
+            self._report("cost_overrun", tenant_id=row.tenant_id, goal_id=row.goal_id)
+        for row in lost:
+            if row.calls >= LOST_CALLS_OF_A_TENANT:
+                self._report("model_calls_lost", tenant_id=row.tenant_id, count=row.calls)
+        if (total := sum(row.calls for row in lost)) >= LOST_CALLS_IN_ALL:
+            self._report("model_calls_lost", count=total)
         if away is not None:
             raise away
         for workflow_id, execution in list(listed.items()):
@@ -373,7 +439,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def _monitor(env: Mapping[str, str], *, once: bool) -> int:
     stop = StopFlag()
-    stop.install()
+    stop.install(MONITOR.name)
     profile = check_environment(env, MONITOR)
     limits = Limits.from_env(env)
     address = temporal_address(env)

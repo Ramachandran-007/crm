@@ -1,8 +1,8 @@
 """The S02 demo script when things go wrong around it (SR-114): kill -9, a stack left behind, Docker not usable.
 
 The real ``infra/local/demo-s02.sh`` runs from a temporary folder with a stand-in ``docker`` that only keeps notes. No
-container is started here, and the repository's own ``build/demo-s02`` is not touched. ``test_demo_s03.py`` runs the same cases
-on the S03 demo.
+container is started here, and the repository's own ``build/demo-s02`` is not touched. ``test_demo_s03.py`` and ``test_demo_s04.py`` run
+the same cases on the demos of S03 and S04.
 """
 
 from __future__ import annotations
@@ -10,8 +10,8 @@ from __future__ import annotations
 import os
 import shutil
 import signal
-import socket
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -20,12 +20,15 @@ import pytest
 pytestmark = [pytest.mark.ci_check, pytest.mark.security]
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.append(str(REPO / "infra" / "local"))
+from free_test_port import free_test_ports  # noqa: E402  (shared with the scripts; path set just above)
+
 NEEDED = (
     *(f".venv/bin/{n}" for n in (
         "python", "revenueos-migrate", "revenueos-seed", "revenueos-api", "revenueos-dev-token", "revenueos-relay",
-        "revenueos-workflow-worker", "revenueos-activity-worker", "revenueos-monitor")),
+        "revenueos-workflow-worker", "revenueos-activity-worker", "revenueos-agent-worker", "revenueos-monitor")),
     "tests/fixtures/create_inspector_role.sh", "tests/fixtures/qa_gate_env.sh", "infra/local/s02-operator.sh",
-    "infra/local/s03-operator.sh",
+    "infra/local/s03-operator.sh", "infra/local/s04-operator.sh",
 )
 # state/: containers and networks (the ids that exist), inspect.ID (folder|address:port|), info-error, log, and
 # hangs-at (the service whose start never ends; a service before it starts, all others fail)
@@ -45,6 +48,10 @@ case "$*" in
   compose*" down "*) : >containers; : >networks ;;
 esac
 """
+# The hour in India is noon unless a test says otherwise: the demo of S04 does not start shortly before midnight there.
+FAKE_DATE = """#!/usr/bin/env bash
+if [[ "$*" == +%H%M && "$TZ" == Asia/Kolkata ]]; then echo "${QA_INDIA:-1200}"; else exec /usr/bin/date "$@"; fi
+"""
 
 
 @pytest.fixture
@@ -54,11 +61,12 @@ def demo() -> str:
 
 @pytest.fixture
 def folder(tmp_path: Path, demo: str) -> Path:
-    for name, body in {**dict.fromkeys(NEEDED, "#!/bin/sh\nexit 1\n"), "bin/docker": FAKE_DOCKER}.items():
+    for name, body in {**dict.fromkeys(NEEDED, "#!/bin/sh\nexit 1\n"), "bin/docker": FAKE_DOCKER, "bin/date": FAKE_DATE}.items():
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(body, encoding="utf-8")
         (tmp_path / name).chmod(0o755)
-    shutil.copy(REPO / "infra/local" / f"{demo}.sh", tmp_path / "infra/local")
+    for name in (f"{demo}.sh", "test-ports.sh", "free_test_port.py"):
+        shutil.copy(REPO / "infra/local" / name, tmp_path / "infra/local")
     (tmp_path / "state").mkdir()
     for name in ("containers", "networks", "log"):
         (tmp_path / "state" / name).touch()
@@ -84,10 +92,8 @@ def _run(folder: Path, **env: str) -> tuple[int, str]:
 
 
 def _free_ports() -> tuple[str, str]:
-    with socket.socket() as a, socket.socket() as b:
-        a.bind(("127.0.0.1", 0))
-        b.bind(("127.0.0.1", 0))
-        return str(a.getsockname()[1]), str(b.getsockname()[1])
+    first, second = free_test_ports(2)
+    return str(first), str(second)
 
 
 def _leave_behind(folder: Path, *, inspect: str = "", note: str = "1-1.0 {port} 1", container: bool = True, temporal: str = "") -> None:

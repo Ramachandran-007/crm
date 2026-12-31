@@ -9,10 +9,13 @@ resolution-markers = [
 
 [manifest]
 members = [
+    "revenueos-agents",
     "revenueos-api",
     "revenueos-contracts",
     "revenueos-orchestrator",
     "revenueos-persistence",
+    "revenueos-policy",
+    "revenueos-usage",
     "revenueos-workers",
 ]
 
@@ -1389,6 +1392,34 @@ wheels = [
 ]
 
 [[package]]
+name = "revenueos-agents"
+version = "0.1.0"
+source = { editable = "packages/agents" }
+dependencies = [
+    { name = "psycopg", extra = ["binary"] },
+    { name = "revenueos-contracts" },
+    { name = "revenueos-persistence" },
+    { name = "sqlalchemy" },
+    { name = "temporalio" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "psycopg", extras = ["binary"], specifier = "==3.3.10" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },
+    { name = "revenueos-contracts", editable = "packages/contracts" },
+    { name = "revenueos-persistence", editable = "packages/persistence" },
+    { name = "sqlalchemy", specifier = "==2.1.10" },
+    { name = "temporalio", specifier = "==1.38.0" },
+]
+provides-extras = ["dev"]
+
+[[package]]
 name = "revenueos-api"
 version = "0.1.0"
 source = { editable = "apps/api" }
@@ -1400,6 +1431,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "revenueos-contracts" },
     { name = "revenueos-persistence" },
+    { name = "revenueos-usage" },
     { name = "sqlalchemy" },
     { name = "starlette" },
     { name = "uvicorn" },
@@ -1422,6 +1454,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },
     { name = "revenueos-contracts", editable = "packages/contracts" },
     { name = "revenueos-persistence", editable = "packages/persistence" },
+    { name = "revenueos-usage", editable = "packages/usage" },
     { name = "sqlalchemy", specifier = "==2.1.10" },
     { name = "starlette", specifier = "==1.10.0" },
     { name = "uvicorn", specifier = "==0.56.0" },
@@ -1430,7 +1463,7 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "revenueos-contracts"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "packages/contracts" }
 dependencies = [
     { name = "pydantic" },
@@ -1458,6 +1491,8 @@ dependencies = [
     { name = "psycopg", extra = ["binary"] },
     { name = "revenueos-contracts" },
     { name = "revenueos-persistence" },
+    { name = "revenueos-policy" },
+    { name = "revenueos-usage" },
     { name = "sqlalchemy" },
     { name = "temporalio" },
 ]
@@ -1473,6 +1508,8 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },
     { name = "revenueos-contracts", editable = "packages/contracts" },
     { name = "revenueos-persistence", editable = "packages/persistence" },
+    { name = "revenueos-policy", editable = "packages/policy" },
+    { name = "revenueos-usage", editable = "packages/usage" },
     { name = "sqlalchemy", specifier = "==2.1.10" },
     { name = "temporalio", specifier = "==1.38.0" },
 ]
@@ -1505,14 +1542,68 @@ requires-dist = [
 provides-extras = ["dev"]
 
 [[package]]
+name = "revenueos-policy"
+version = "0.1.0"
+source = { editable = "packages/policy" }
+dependencies = [
+    { name = "psycopg", extra = ["binary"] },
+    { name = "revenueos-contracts" },
+    { name = "revenueos-persistence" },
+    { name = "sqlalchemy" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "psycopg", extras = ["binary"], specifier = "==3.3.10" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },
+    { name = "revenueos-contracts", editable = "packages/contracts" },
+    { name = "revenueos-persistence", editable = "packages/persistence" },
+    { name = "sqlalchemy", specifier = "==2.1.10" },
+]
+provides-extras = ["dev"]
+
+[[package]]
+name = "revenueos-usage"
+version = "0.1.0"
+source = { editable = "packages/usage" }
+dependencies = [
+    { name = "psycopg", extra = ["binary"] },
+    { name = "revenueos-contracts" },
+    { name = "revenueos-persistence" },
+    { name = "sqlalchemy" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "psycopg", extras = ["binary"], specifier = "==3.3.10" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },
+    { name = "revenueos-contracts", editable = "packages/contracts" },
+    { name = "revenueos-persistence", editable = "packages/persistence" },
+    { name = "sqlalchemy", specifier = "==2.1.10" },
+]
+provides-extras = ["dev"]
+
+[[package]]
 name = "revenueos-workers"
 version = "0.1.0"
 source = { editable = "apps/workers" }
 dependencies = [
     { name = "psycopg", extra = ["binary"] },
+    { name = "revenueos-agents" },
     { name = "revenueos-contracts" },
     { name = "revenueos-orchestrator" },
     { name = "revenueos-persistence" },
+    { name = "revenueos-policy" },
     { name = "sqlalchemy" },
     { name = "temporalio" },
 ]
@@ -1526,9 +1617,11 @@ dev = [
 requires-dist = [
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.10" },
     { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },
+    { name = "revenueos-agents", editable = "packages/agents" },
     { name = "revenueos-contracts", editable = "packages/contracts" },
     { name = "revenueos-orchestrator", editable = "packages/orchestrator" },
     { name = "revenueos-persistence", editable = "packages/persistence" },
+    { name = "revenueos-policy", editable = "packages/policy" },
     { name = "sqlalchemy", specifier = "==2.1.10" },
     { name = "temporalio", specifier = "==1.38.0" },
 ]

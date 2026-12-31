@@ -1,0 +1,24 @@
+19f681b6c3e058b1ce0cc02f068b078fa0625187d054414b4596ac747d8e6622  tests/failure_injection/test_s04_goal.py
+7e757e12907480a649a8ee489ca4b9602cbe004e5d5fdae85c23b58ea970a9d3  tests/failure_injection/test_s04_call.py
+8643e8175263cac6280dea48023d953d9eedee4e80bd712e6b96039cfad1e21a  tests/failure_injection/test_s04_processes.py
+goal rc=1 =================== 1 failed, 24 passed in 425.75s (0:07:05) =================== sha256 af256529aa18e6a9510c0dfb8a5c6ec7c2fea37967fb14a0320fbccf8d1f9d09
+FAILED tests/failure_injection/test_s04_goal.py::test_a_living_agent_may_work_longer_than_the_heartbeat_limit
+call rc=0 ======================== 21 passed in 61.66s (0:01:01) ========================= sha256 3de1d5792db741f6660741b8cc83623a8b5bd630177e21f9037ee274f509c678
+ERROR    revenueos_agents.call_model:call_model.py:369 the result of a model call is not stored
+processes rc=0 ======================== 15 passed in 229.66s (0:03:49) ======================== sha256 fb1c60c799fc67404b65350e115b3d110f459f46972edcdb261659de8cc69bb0
+RED   10b next: no heartbeat timeout in the workflow | 1 failed, 24 deselected in 83.89s (0:01:23) | loaded by ['revenueos-workflow-worke'] | ['        AssertionError: not within 60 s: Temporal gives the call up']
+RED   10b next: no periodic heartbeat, whole | 1 failed, 24 deselected in 51.73s | loaded by ['-c', 'revenueos-activity-worke'] | ['        AssertionError: not within 30 s: the model works']
+RED   10b next: no periodic heartbeat, call | 1 failed, 20 deselected in 19.86s | loaded by ['__main__.py'] | ['        AssertionError: cancel: heartbeats while the model worked: [1, 1, 1]', '        assert False']
+RED   next: the record may lie anywhere | 1 failed, 14 deselected in 29.37s | loaded by ['revenueos-agent-worker'] | ["    AssertionError: ('agent-worker', ['REVENUEOS_MOCK_REQUEST_LOG'], 7)", '    assert (7 in (2, 3))']
+DONE
+nothing left in /var/tmp
+19f681b6c3e058b1ce0cc02f068b078fa0625187d054414b4596ac747d8e6622  tests/failure_injection/test_s04_goal.py
+7e757e12907480a649a8ee489ca4b9602cbe004e5d5fdae85c23b58ea970a9d3  tests/failure_injection/test_s04_call.py
+8643e8175263cac6280dea48023d953d9eedee4e80bd712e6b96039cfad1e21a  tests/failure_injection/test_s04_processes.py
+ M tests/ci/check_gate_report.py
+ M tests/ci/test_gate_report.py
+ M tests/failure_injection/test_s04_call.py
+ M tests/failure_injection/test_s04_goal.py
+ M tests/failure_injection/test_s04_processes.py
+END
+stack removed

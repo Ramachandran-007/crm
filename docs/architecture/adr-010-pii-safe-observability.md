@@ -1,6 +1,6 @@
 # ADR-010: PII-safe observability (logs, metrics, traces, error reports)
 
-- **Status:** Proposed (written 2026-12-24 under D-24; awaiting owner acceptance)
+- **Status:** Accepted (D-66, `docs/decisions/S04-ratified.md`, 2026-12-27). Written 2026-12-24 under D-24
 - **Date:** 2026-12-24
 - **Deciders:** Owner (approver, pending), Architecture Agent (author), Security reviewer, SRE (from S10)
 - **Blueprint cross-reference:** §5 ADR-014 (enterprise observability with PII-safe traces; "no sensitive raw prompts by default"), §3.4 TB-09, §4 (tracing/metrics and error-reporting rows), §6.3 step 10, §9.3 (`trace_id`), §11.2 items 10, 11 and 13, §13.1, §13.4, §16.3 day 11

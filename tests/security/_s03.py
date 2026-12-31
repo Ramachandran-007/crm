@@ -39,10 +39,17 @@ FAULT, SUBJECT = "REVENUEOS_FAULT_INJECT", "REVENUEOS_FAULT_EVENT_ID"
 READ_INTERVAL, PARK = "REVENUEOS_WORKFLOW_TEST_READ_INTERVAL_MS", "REVENUEOS_WORKFLOW_TEST_PARK_MS"
 REFUSAL_WAIT, MONITOR_LIMIT = "REVENUEOS_RELAY_TEST_REFUSAL_WAIT_MS", "REVENUEOS_MONITOR_TEST_LIMIT_MS"
 CLEAN, FINDINGS, UNCHECKED = 0, 4, 1  # exit codes of ``revenueos-monitor --once`` (design section 8)
-OPEN = ("accepted", "planning", "paused")
-STEPS = ("step:1", "step:2", "step:3")
+OPEN = ("accepted", "planning", "paused", "running", "paused_budget", "blocked")  # the last three since S04
+# What the work on a goal leaves with the default script of the mock, after ``planning:<version>``: the plan, and each answer that ended
+# something. The two answers between them ask for a tool, and their record is in ``tool_calls``. (The three steps of S03 are gone.)
+USED = ("used:plan:1", "used:task:1:2:1", "used:task:2:2:1")
 TC = uuid.UUID("5ec02000-0000-4000-8000-00000000000d")  # a third active tenant
-_OPEN_SQL = "('accepted', 'planning', 'paused')"
+_OPEN_SQL = f"({', '.join(map(repr, OPEN))})"
+# event of the workflow -> the first part of its operation key; ``goal.cancelled`` is one of them only after 7 days in ``paused_budget``
+_KEYS = {"goal.planning_started": "planning", "goal.plan_accepted": "plan_accepted", "goal.blocked": "blocked",
+         "goal.budget_paused": "budget_paused", "goal.failed": "failed"}
+_BY_SYSTEM = f"d.event_type IN ({', '.join(map(repr, _KEYS))}) OR (d.event_type = 'goal.cancelled' AND d.actor_type = 'system')"
+_KEY_OF_EVENT = f"CASE d.event_type {' '.join(f'WHEN {e!r} THEN {k!r}' for e, k in _KEYS.items())} ELSE 'budget_expired' END"
 
 # Everything that a finished run may leave in the database (design sections 4.2 to 5). Each query names what is wrong.
 _PROBLEMS = {
@@ -54,29 +61,35 @@ _PROBLEMS = {
     "ledger and outbox differ": """
         SELECT coalesce(d.id, o.id) FROM domain_events d FULL JOIN outbox_events o ON o.id = d.id
          WHERE d.id IS NULL OR o.id IS NULL""",
-    "a transition without its key, or a key without its transition": """
+    "a transition without its key, or a key without its transition": f"""
         SELECT coalesce(k.goal_id, d.aggregate_id), k.operation_key, d.event_type, d.aggregate_version
-          FROM (SELECT * FROM goal_operations WHERE operation_key !~ '^step:') k
-          FULL JOIN (SELECT * FROM domain_events WHERE event_type IN ('goal.planning_started', 'goal.failed')) d
+          FROM (SELECT * FROM goal_operations WHERE operation_key !~ '^(step|used):') k
+          FULL JOIN (SELECT * FROM domain_events d WHERE {_BY_SYSTEM}) d
             ON d.aggregate_id = k.goal_id AND d.tenant_id = k.tenant_id
-           AND k.operation_key = CASE d.event_type WHEN 'goal.failed' THEN 'failed:' ELSE 'planning:' END || (d.aggregate_version - 1)
+           AND k.operation_key = {_KEY_OF_EVENT} || ':' || (d.aggregate_version - 1)
          WHERE k.goal_id IS NULL OR d.id IS NULL""",
-    "a system event with wrong fields": """
+    "a system event with wrong fields": f"""
         SELECT d.id, d.event_type, d.actor_type, d.actor_id FROM domain_events d
           LEFT JOIN domain_events b ON b.aggregate_id = d.aggregate_id AND b.tenant_id = d.tenant_id
            AND b.aggregate_version = d.aggregate_version - 1
-         WHERE d.event_type IN ('goal.planning_started', 'goal.failed') AND (d.actor_type <> 'system' OR d.actor_id <> 'goal-workflow'
+         WHERE ({_BY_SYSTEM}) AND (d.actor_type <> 'system' OR d.actor_id <> 'goal-workflow'
             OR d.causation_id IS DISTINCT FROM b.id OR d.correlation_id IS DISTINCT FROM b.correlation_id
             OR d.occurred_at NOT BETWEEN b.occurred_at AND now())""",
-    "a system actor outside the two system events": """
-        SELECT id, event_type FROM domain_events
-         WHERE (actor_type = 'system') <> (event_type IN ('goal.planning_started', 'goal.failed'))""",
+    "a system actor outside the system events": f"""
+        SELECT id, event_type FROM domain_events d WHERE (actor_type = 'system') <> ({_BY_SYSTEM})
+            OR (actor_type = 'system' AND event_type = 'goal.cancelled' AND payload ->> 'from_status' <> 'paused_budget')""",
     "an audit row for a system transition": "SELECT id FROM audit_log WHERE actor_type = 'system' OR actor_id = 'goal-workflow'",
-    "a state that S03 does not write":
-        "SELECT id, status FROM goals WHERE status NOT IN ('accepted', 'planning', 'paused', 'cancelled', 'failed')",
-    "an event into a state that S03 does not write": """
+    "a state that no stage up to S04 writes": f"SELECT id, status FROM goals WHERE status NOT IN ('cancelled', 'failed') AND status NOT IN {_OPEN_SQL}",
+    "an event into a state that no stage up to S04 writes": f"""
         SELECT id, payload ->> 'to_status' FROM domain_events
-         WHERE payload ->> 'to_status' NOT IN ('accepted', 'planning', 'paused', 'cancelled', 'failed')""",
+         WHERE payload ->> 'to_status' NOT IN ('cancelled', 'failed') AND payload ->> 'to_status' NOT IN {_OPEN_SQL}""",
+    "a used answer without its paid call, or an answer of a task without a plan": """
+        SELECT o.goal_id, o.operation_key FROM goal_operations o
+          LEFT JOIN usage_settlements s ON (s.tenant_id, s.goal_id) = (o.tenant_id, o.goal_id) AND o.operation_key = 'used:' || s.phase || ':' || s.run_no
+          LEFT JOIN goal_plans p ON (p.tenant_id, p.goal_id) = (o.tenant_id, o.goal_id)
+         WHERE o.operation_key ~ '^used:' AND (s.outcome IS NULL OR s.outcome NOT IN ('measured', 'overrun')
+            OR (o.operation_key ~ '^used:task:' AND p.goal_id IS NULL))""",
+    # Only the workflow of S03 writes these keys: the goals that it had begun before the upgrade (test_s03_kill.py), and a request by hand.
     "a step out of order": """
         SELECT goal_id, string_agg(operation_key, ',' ORDER BY operation_key) FROM goal_operations WHERE operation_key ~ '^step:'
          GROUP BY goal_id HAVING max(right(operation_key, 1)::int) <> count(*)""",
@@ -230,11 +243,49 @@ class Stage(Bench):
         assert self.image() == before
 
     def planned(self, goal: str) -> bool:
-        """Where a goal stays in S03 (D-57): in planning, with its three steps."""
-        return self.state(goal)[0] == "planning" and set(STEPS) <= set(self.ops(goal))
+        """Where a goal comes to rest that nobody touches: in running, and the answers that ended its plan and its two tasks are used.
+        A lost call has another number of the run, so the last part of the keys is not compared."""
+        phases = {k.rsplit(":", 1)[0] for k in self.ops(goal)}
+        return self.state(goal)[0] == "running" and {k.rsplit(":", 1)[0] for k in USED} <= phases
 
     def wait_planned(self, *goals: str, timeout: float = 60) -> None:
-        until(lambda: all(self.planned(g) for g in goals), timeout, "every goal in planning with three steps")
+        try:
+            until(lambda: all(self.planned(g) for g in goals), timeout, "every goal in running, with its plan and its two tasks done")
+        except AssertionError as exc:
+            raise AssertionError(f"{exc}\n{self.why_not_planned(*goals)}") from None
+
+    def why_not_planned(self, *goals: str) -> str:
+        """For a failure message: IDs, states, times and exit codes, never content. Each fact is read for itself, so that one that
+        cannot be read does not hide the others."""
+        def pending(goal: str) -> Any:
+            async def read(c: Any) -> Any:
+                d = (await c.get_workflow_handle(self.workflow(goal)).describe()).raw_description
+                task = d.pending_workflow_task
+                return ([(a.activity_type.name, a.state, a.attempt) for a in d.pending_activities],
+                        (task.state, task.attempt) if d.HasField("pending_workflow_task") else None)
+            return self.temporal.call(read, 10)
+
+        def end(process: Process) -> Any:
+            lines = process.read("out").splitlines()
+            return process.popen.poll(), lines[-2:], process.read("err")[-200:]
+
+        facts: list[tuple[str, Any]] = [(f"{n} (exit code, None = running; last lines)", lambda p=p: end(p)) for n, p in self.running]
+        for g in goals:
+            facts += [(f"goal {g}", lambda g=g: (self.state(g), self.ops(g))), (f"its open activities and workflow task {g}", lambda g=g: pending(g))]
+        facts += [("outbox: goal, version, attempts, lease, next attempt, published", lambda: self.db.sql(
+                      "SELECT aggregate_id, aggregate_version, attempts, claimed_until, next_attempt_at, published_at FROM outbox_events ORDER BY occurred_at")),
+                  ("pollers", lambda: self.temporal.cli("task-queue", "describe", "--task-queue", "goal_control")),
+                  ("now", lambda: self.db.one("SELECT now()"))]
+        out = []
+        for what, read in facts:
+            try:
+                out.append(f"{what}: {read()}")
+            except Exception as exc:  # noqa: BLE001 (this only explains a failure)
+                out.append(f"{what}: not readable ({type(exc).__name__})")
+        text = "\n".join(out)
+        for secret in (*self.secrets, MARKER):
+            text = text.replace(secret, "***")
+        return text
 
     def delivered(self) -> bool:
         return self.db.one("SELECT count(*) FROM outbox_events WHERE published_at IS NULL") == "0"
@@ -256,6 +307,11 @@ class Stage(Bench):
         """One receipt of the live consumer for each published event, and no other."""
         published = Counter((e.tenant, CONSUMER, e.id) for e in self.queue().values() if e.published)
         assert published and self.inbox() == published
+
+
+def work(version: int = 1) -> list[str]:
+    """``ops`` of a goal that was accepted with this version, once nothing is left to do: every key exactly once, in this order."""
+    return [f"planning:{version}", f"plan_accepted:{version + 1}", *USED]
 
 
 def findings(run: Run) -> Counter:

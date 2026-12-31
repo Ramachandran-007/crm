@@ -6,17 +6,17 @@
 #
 # Steps
 #   1  fresh gate PostgreSQL: compose project `revenueos-gate`, tmpfs data (docker-compose.gate.yml),
-#      port REVENUEOS_GATE_PG_PORT (55433), connection logging on. `down` first, so the cluster is
+#      port REVENUEOS_GATE_PG_PORT (25433), connection logging on. `down` first, so the cluster is
 #      initialised from blank every run. Never touches the developer stack or its volume.
 #   2  S01-SEC-16 (1)(2): no inspector and no non-superuser BYPASSRLS role before migrations
-#   3  S02 operator step A (relay and purge roles; superuser over the container Unix socket only), migrate
-#      from blank (revenueos-migrate downgrade base; upgrade head) as the owner, S02 operator step B
+#   3  before-migration of s02-, s03- and s04-operator.sh (superuser over the container Unix socket only), migrate
+#      from blank (revenueos-migrate downgrade base; upgrade head) as the owner, after-migration of the same three
 #   4  S01-SEC-16 (1)(2) again, after migrations
 #   5  seed synthetic tenants (revenueos-seed) as the owner -> infra/local/.state/gate-seed.env
 #   6  provision the inspector: tests/fixtures/create_inspector_role.sh (Q-61 (ADR-Q2) operator step,
 #      superuser over the container Unix socket only, AFTER the last migration)
 #   7  S01-SEC-16 (3): exactly revenueos_qa_inspector has BYPASSRLS
-#   8  S01-SEC-16 (4): no inspector provisioning in migrations, db/init, apps/api, apps/workers/src, packages/orchestrator/src or Dockerfiles
+#   8  S01-SEC-16 (4): no inspector provisioning in migrations, db/init, apps/api, apps/workers/src, packages/{orchestrator,usage,policy,agents}/src or Dockerfiles
 #   9  API (if runnable): synthetic tokens; start `revenueos-api` (its console script, H-SEC-1) with
 #      ONLY the app URL, REVENUEOS_DB_POOL_SIZE=1; preload one accepted POST per tenant
 #  10  tests/security/test_rls.py -m a07_gate (S01-SEC-01..08); gate mode when the API runs
@@ -41,7 +41,8 @@ cd "$ROOT"
 RUN="infra/local/run-with-env.sh --stack gate --db test --profile test"
 ART=build/gate-a07
 STATE=infra/local/.state
-API_PORT="${REVENUEOS_GATE_API_PORT:-58000}"
+. infra/local/test-ports.sh
+API_PORT="${REVENUEOS_GATE_API_PORT:-$GATE_API_PORT}"
 API_URL="http://127.0.0.1:${API_PORT}"
 mkdir -p "$ART" "$STATE"
 chmod 700 "$STATE"
@@ -103,7 +104,7 @@ roles_check() { # $1 expected inspector count, $2 expected non-superuser BYPASSR
 step "2. S01-SEC-16 (1)(2): roles on a blank cluster, before migrations"
 roles_check 0 "" "blank cluster"
 
-# An operator step with its SR-12 window (container clock). $1 = label, $2 = script (s02-operator, s03-operator), $3 = step.
+# An operator step with its SR-12 window (container clock). $1 = label, $2 = script (s02-, s03- or s04-operator), $3 = step.
 operator() {
   local t0; t0="$(container_now)"
   $RUN --dsns "$2" "infra/local/$2.sh" "$3"
@@ -111,14 +112,16 @@ operator() {
 }
 
 # ---- 3. migrate from blank (owner) --------------------------------------------------------------
-step "3. S02 and S03 roles, migrate from blank as the owner (H-SEC-2 REVENUEOS_MIGRATE_CMD), purge grant, role catalog"
+step "3. S02, S03 and S04 roles, migrate from blank as the owner (H-SEC-2 REVENUEOS_MIGRATE_CMD), purge grant, role catalog"
 operator s02-step-a s02-operator before-migration
 operator s03-before s03-operator before-migration
+operator s04-before s04-operator before-migration
 $RUN --dsns migration .venv/bin/revenueos-migrate downgrade base
 $RUN --dsns migration .venv/bin/revenueos-migrate upgrade head
 $RUN --dsns migration .venv/bin/revenueos-migrate current
 operator s02-step-b s02-operator after-migration
 operator s03-after s03-operator after-migration
+operator s04-after s04-operator after-migration
 
 step "4. S01-SEC-16 (1)(2): migrations created no inspector and no BYPASSRLS role"
 roles_check 0 "" "after migrations"
@@ -141,12 +144,14 @@ echo "SR-12 operator window recorded (container clock): $(tail -n 1 "$OPWIN")"
 step "7. S01-SEC-16 (3): exactly the inspector has BYPASSRLS"
 roles_check 1 "revenueos_qa_inspector" "after inspector provisioning"
 
-step "8. S01-SEC-16 (4): no inspector provisioning in migrations, db/init, apps/api, apps/workers/src, packages/orchestrator/src or a Dockerfile"
+step "8. S01-SEC-16 (4): no inspector provisioning in migrations, db/init, apps/api, apps/workers/src, packages/{orchestrator,usage,policy,agents}/src or a Dockerfile"
 scan_paths=(packages/persistence/src/revenueos_persistence/migrations infra/local/db/init)
 [[ -d apps/api ]] && scan_paths+=(apps/api)
 # Since S02. Source only: the workers' test kit reads results as the inspector on its own throwaway stack.
 [[ -d apps/workers/src ]] && scan_paths+=(apps/workers/src)
-[[ -d packages/orchestrator/src ]] && scan_paths+=(packages/orchestrator/src)
+for package in orchestrator usage policy agents; do
+  [[ -d packages/$package/src ]] && scan_paths+=("packages/$package/src")
+done
 mapfile -t dockerfiles < <(git ls-files --cached --others --exclude-standard -- ':(glob)**/Dockerfile*')
 hits="$(grep -rniE --exclude-dir=__pycache__ --exclude-dir=.pytest_cache 'provision_inspector|revenueos_qa_inspector' \
   "${scan_paths[@]}" "${dockerfiles[@]}" 2>/dev/null || true)"

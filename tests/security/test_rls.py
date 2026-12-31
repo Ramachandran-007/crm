@@ -79,8 +79,8 @@ def _assert_insert_denied(outcome, table: str, *, allow_22p02: bool = False) -> 
 
 
 def _assert_update_changes_nothing(outcome, table: str) -> str:
-    """Exactly one closed mode per table: rowcount 0 where the app role may update the column (``goals``: the
-    POLICY hides the row, Q-73), 42501 everywhere else (no UPDATE grant). Returns the mode."""
+    """Exactly one closed mode per table: rowcount 0 where the app role may update the column (``goals``, and
+    since S04 ``spend_days`` and ``tenants``: the POLICY hides the row, Q-73), 42501 everywhere else (no UPDATE grant). Returns the mode."""
     mode = _update_mode(outcome, table)
     expected = "rowcount=0" if table in APP_UPDATE_COLUMN else "42501"
     assert mode == expected, f"{table}: UPDATE was stopped by {mode}, expected {expected}"
@@ -317,7 +317,8 @@ def test_insert_denial_is_rls_not_a_broken_factory(app_conn, inspector, tenant_t
                 q, p = insert_sql(parent, prow)
                 out = run(conn, q, p)
                 assert out.ok, f"{parent} parent insert under context T_A failed: {out.sqlstate} {out.message!r}"
-                parents[parent] = prow["id"]
+                if "id" in prow:  # the tables of S04 have the key of their run and no id
+                    parents[parent] = prow["id"]
             q, p = insert_sql(t.name, build_row(t.name, tenants.a, parents))
             out = run(conn, q, p)
             assert out.ok, f"{t.name}: factory row rejected UNDER CONTEXT T_A: {out.sqlstate} {out.message!r}"

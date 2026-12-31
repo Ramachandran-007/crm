@@ -6,14 +6,18 @@ repository is public.
 
 Every file in the working tree:
   * has a path of that form, is a regular file, and is JSON with a non-empty list ``events``;
-  * holds only identities from ``IDENTITIES``; the name of a sticky task queue starts with such an identity too;
+  * holds only identities from ``IDENTITIES``; the name of a sticky task queue starts with one of them too, but never with that
+    of the agent worker, which runs no workflow;
   * holds no ``<process id>@<host name>`` (the SDK's default identity) and no path of a home folder, which names a person
     (the SDK writes such paths into ``stackTrace``);
   * holds no URL with ``user:password@``: failure messages repeat connection errors;
   * has an empty ``memo``, ``searchAttributes`` and ``header`` (SR-120): we set none, and a header can carry context from
     outside. One exception: ``workflow.patched`` writes the search attribute ``TemporalChangeVersion``. It is allowed with
     nothing beside it, and only with names like ``short_name_of_the_change`` that are written in a ``workflow.patched("…")``
-    of the orchestrator's code (section 16 of the S03 security review).
+    of the orchestrator's code (section 16 of the S03 security review), or with ``s04-plan-<number of the turn>`` of at most four
+    digits, if that code has the call that puts it together, ``workflow.patched(f"{PATCH}{…}")`` with ``PATCH = "s04-plan-"``
+    (section 1.2, ruling 3, of the S04 security review);
+  * holds no marker except the one that ``workflow.patched`` writes, with a name that is allowed there (same ruling).
 Payloads are decoded before these checks.
 Compared with the base, the merge base of HEAD and ``--base-ref`` (default ``origin/main``): every file that is there is
 still here, unchanged.
@@ -43,14 +47,20 @@ REPO = Path(__file__).resolve().parents[2]
 HISTORIES = "packages/orchestrator/tests/histories"
 SOURCE = "packages/orchestrator/src"
 SHAPE = re.compile(r"\d+\.\d+\.\d+/[a-z0-9][a-z0-9_-]*\.json")
-IDENTITIES = ("revenueos-relay", "revenueos-workflow-worker", "revenueos-activity-worker", "revenueos-monitor")
-STICKY = re.compile(rf"(?:{'|'.join(IDENTITIES)})-[0-9a-f]{{32}}")
+AGENT_WORKER = "revenueos-agent-worker"
+IDENTITIES = ("revenueos-relay", "revenueos-workflow-worker", "revenueos-activity-worker", "revenueos-monitor", AGENT_WORKER)
+STICKY = re.compile(rf"(?:{'|'.join(i for i in IDENTITIES if i != AGENT_WORKER)})-[0-9a-f]{{32}}")
 PID_AT_HOST = re.compile(r"\b\d+@[A-Za-z0-9]")
 HOME = re.compile(r"/home/|/Users/|/root/|[A-Za-z]:\\+Users\\", re.I)
 CREDENTIALS = re.compile(r"://[^\s\"'<>@]*:[^\s\"'<>]*@")
 CONTEXT = {"memo", "upsertedmemo", "searchattributes", "header"}
 NO_CONTEXT: tuple[Any, ...] = (None, {}, {"fields": {}}, {"indexedFields": {}})
 PATCH_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}")
+S04_PATCH = re.compile(r"s04-plan-[0-9]{1,4}")
+S04_TURNS = "s04-plan-<turn>"  # stands for all names of this form; no name of a patch can look like it
+MARKER = {"markername", "markerrecordedeventattributes"}
+MARKER_EVENT = ("EVENT_TYPE_MARKER_RECORDED", "MarkerRecorded")
+JSON_PLAIN = {"encoding": "anNvbi9wbGFpbg=="}
 PATCH_METADATA = {"type": "S2V5d29yZExpc3Q=", "encoding": "anNvbi9wbGFpbg=="}  # KeywordList, json/plain
 WORKFLOW_CODE = re.compile(r"^\s*(?:from\s+temporalio\s+import\s.*\bworkflow\b|(?:from|import)\s+temporalio\.workflow\b)", re.M)
 
@@ -75,16 +85,58 @@ def values(node: Any, where: str = "", key: str = "") -> Iterator[tuple[str, str
 
 
 def patches_in_the_code(root: Path) -> set[str]:
+    """Each name that stands in a ``workflow.patched("…")``, and ``S04_TURNS`` if one puts the names of the turns together."""
     found = set()
     for path in (root / SOURCE).rglob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), str(path))):
+        tree = ast.parse(path.read_text(encoding="utf-8"), str(path))
+        fixed = [n for n in tree.body if isinstance(n, ast.Assign | ast.AnnAssign) and isinstance(n.value, ast.Constant)]
+        texts = {t.id: n.value.value for n in fixed for t in (n.targets if isinstance(n, ast.Assign) else [n.target])
+                 if isinstance(t, ast.Name)}  # fmt: skip
+        for node in ast.walk(tree):
             if (
-                isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant)
+                isinstance(node, ast.Call) and node.args
                 and isinstance(node.func, ast.Attribute) and node.func.attr == "patched"
                 and isinstance(node.func.value, ast.Name) and node.func.value.id == "workflow"
             ):  # fmt: skip
-                found.add(node.args[0].value)
+                match node.args[0]:
+                    case ast.Constant(value=name):
+                        found.add(name)
+                    case ast.JoinedStr(values=[ast.Constant(value="s04-plan-"), ast.FormattedValue()]):
+                        found.add(S04_TURNS)
+                    case ast.JoinedStr(values=[ast.FormattedValue(value=ast.Name(id=prefix)), ast.FormattedValue()]):
+                        if texts.get(prefix) == "s04-plan-":
+                            found.add(S04_TURNS)
     return found
+
+
+def is_patch_name(name: Any, patches: set[str]) -> bool:
+    if not isinstance(name, str):
+        return False
+    if S04_PATCH.fullmatch(name):
+        return S04_TURNS in patches
+    return bool(PATCH_NAME.fullmatch(name)) and name in patches
+
+
+def only_patch_marker(value: Any, patches: set[str]) -> bool:
+    """Exactly what the SDK records for ``workflow.patched``, and nothing else in the object."""
+    match value:
+        case {
+            "markerName": "core_patch",
+            "details": {"patch-data": {"payloads": [{"metadata": metadata, "data": str(data), **rest4}], **rest3}, **rest2},
+            "workflowTaskCompletedEventId": str(event),
+            **rest1,
+        }:
+            if rest1 or rest2 or rest3 or rest4 or metadata != JSON_PLAIN or not re.fullmatch(r"[0-9]{1,19}", event):
+                return False
+        case _:
+            return False
+    try:
+        raw = base64.b64decode(data, validate=True).decode("utf-8")
+        name = json.loads(raw)["id"]
+    except (ValueError, KeyError, TypeError):
+        return False
+    # The text itself is compared: JSON with a key twice would show only the second value.
+    return is_patch_name(name, patches) and raw == f'{{"id":"{name}","deprecated":false}}'
 
 
 def only_patch_names(value: Any, patches: set[str]) -> bool:
@@ -99,9 +151,7 @@ def only_patch_names(value: Any, patches: set[str]) -> bool:
         names = json.loads(base64.b64decode(data, validate=True))
     except ValueError:
         return False
-    return isinstance(names, list) and bool(names) and all(
-        isinstance(n, str) and PATCH_NAME.fullmatch(n) and n in patches for n in names
-    )
+    return isinstance(names, list) and bool(names) and all(is_patch_name(n, patches) for n in names)
 
 
 def context(node: Any, patches: set[str], where: str = "") -> Iterator[str]:
@@ -112,6 +162,18 @@ def context(node: Any, patches: set[str], where: str = "") -> Iterator[str]:
             if name != "searchAttributes" or not only_patch_names(value, patches):
                 yield place
         yield from context(value, patches, place)
+
+
+def markers(node: Any, patches: set[str], where: str = "") -> Iterator[str]:
+    """The place of every marker that is not the one of a patch of ours."""
+    for name, value in node.items() if isinstance(node, dict) else (("", v) for v in node) if isinstance(node, list) else ():
+        place = f"{where}.{name}" if name else where
+        if name == "markerRecordedEventAttributes" and only_patch_marker(value, patches):
+            continue
+        attributes = node.get("markerRecordedEventAttributes") if isinstance(node, dict) else None
+        if name.replace("_", "").lower() in MARKER or (value in MARKER_EVENT and not only_patch_marker(attributes, patches)):
+            yield place
+        yield from markers(value, patches, place)
 
 
 def readings(value: str) -> Iterator[str]:
@@ -143,6 +205,8 @@ def content_findings(raw: bytes, patches: set[str]) -> Iterator[str]:
         return
     for place in context(doc, patches):
         yield f"{place}: must be empty, or hold only the names of our patches (SR-120)"
+    for place in markers(doc, patches):
+        yield f"{place}: a marker that is not the one of a patch of ours (S04 review, section 1.2)"
     for place, key, value, holder in values(doc):
         if key.lower().endswith("identity") and value not in IDENTITIES:
             yield f"{place}: an identity that is not on the fixed list (SR-119)"

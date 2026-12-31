@@ -1,4 +1,5 @@
-"""Fixtures of the modules that run the real processes: S02 (``security/_relay.py``) and S03 (``security/_s03.py``)."""
+"""Fixtures of the modules that run the real processes: S02 (``security/_relay.py``), S03 (``security/_s03.py``)
+and S04 (``security/_s04_stage.py``)."""
 
 from __future__ import annotations
 
@@ -7,7 +8,7 @@ from collections.abc import Iterator
 import pytest
 
 from security._relay import Bench
-from security._s03 import Stage
+from security._s04_stage import AgentStage
 from security._scratch import Scratch, scratch_cluster
 from security._temporal import Temporal
 
@@ -37,9 +38,9 @@ def bench(relay_cluster, relay_template, temporal) -> Bench:
 
 
 @pytest.fixture
-def stage(relay_cluster, relay_template, temporal) -> Iterator[Stage]:
-    """As ``bench``, with the S03 processes. The end of the test stops them, then scans every history and every output."""
-    s = Stage(relay_cluster, relay_template, temporal)
+def stage(relay_cluster, relay_template, temporal) -> Iterator[AgentStage]:
+    """As ``bench``, with the processes of S03 and the agent worker. The end of the test stops them, then scans every history and every output."""
+    s = AgentStage(relay_cluster, relay_template, temporal)
     try:
         yield s
     finally:

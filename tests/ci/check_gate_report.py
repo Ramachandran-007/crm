@@ -33,13 +33,13 @@ BLOCKED reason, and the set of such ids equals the file's ids exactly.
     All of this is defined in ONE block below, with the derivation of the minimum.
   * Writes ``--report`` (human-readable list: id, row, ruling, compensating control, expiry, JUnit
     message) and prints it, so the EXCLUDED list is in the CI log and in the artifacts.
-``fi`` mode (``make gate-fi``, in two parts: ``--part base`` and ``--part s03``): 0 failures, errors and skipped,
+``fi`` mode (``make gate-fi``, in three parts: ``--part base``, ``s03`` and ``s04``): 0 failures, errors and skipped,
   nothing EXCLUDED; the summary line is exactly ``<passed> passed in ...``.
   Completeness floor (SR-105): passed >= the reviewed count of the part, every module of the part (FI_PARTS) has
   exactly its pinned number of PASSED testcases, no other module is in the run, and no testcase id appears
   twice. Every test module on disk under tests/failure_injection and tests/throwaway belongs to a part, so a
-  new module cannot be left out of both. Defined in ONE block below, with the derivation.
-``fi-modules`` prints the modules of a part. ``infra/local/gate-fi.sh`` gives exactly these to pytest.
+  new module cannot be left out of all. A part that names no module is never clean. Defined in ONE block below, with the derivation.
+``fi-modules`` prints the modules of a part (exit 1 if there is none). ``infra/local/gate-fi.sh`` gives exactly these to pytest.
 Both modes: tests written before their product code are files ``tests/**/pending_sNN_*.py``, which pytest does not
   collect. They are printed as NOT RUN, and none may be left once docs/evidence has the gate record of that stage.
 
@@ -113,6 +113,31 @@ EXCLUDED_ID_RE = re.compile(r"^EXCLUDED (tests/\S+)$")
 #    Temporal), ``test_gate_report.py`` 73 -> 90 (pending tests, the two parts of gate-fi), ``test_db_roles.py``
 #    12 -> 14, ``test_s02_app_role.py`` 44 -> 45, ``test_check_migrations_reviewed.py`` 36 -> 55.
 #    Counted by collection (2364 - 3 exclusions).
+#    Then from 2361 to 2457 (SR-131 and the parts of the hosted job): new modules ``test_check_ports.py`` 70 and
+#    ``test_ci_test_parts.py`` 24; ``test_s03_source_checks.py`` 441 -> 443. Counted by collection (2460 - 3 exclusions).
+#    S04: from 2457 to 2572 (skeleton, S04-A1): new module ``test_s04_source_checks.py`` 108; ``test_ci_test_parts.py`` 24 -> 28
+#    and ``test_s03_source_checks.py`` 443 -> 446 (three more packages). Counted by collection (2575 - 3 exclusions).
+#    Then from 2572 to 3139 (S04-A10, SR-141, and the first tests of QA and of the contract): ``test_check_ports.py``
+#    70 -> 154, ``test_s04_source_checks.py`` 108 -> 150, ``test_gate_report.py`` 90 -> 93, ``test_gate_exclusions.py``
+#    134 -> 154 (D-67); new modules ``test_s04_answers.py`` 395 and ``test_contracts_s04.py`` 23. Counted by collection
+#    (3142 - 3 exclusions).
+#    Then from 3139 to 3297 (S04-A11): new module ``test_s04_policy.py`` 151; ``test_s04_answers.py`` 395 -> 399 (SR-143),
+#    ``test_db_roles.py`` 14 -> 16 (the agent role), ``test_s04_source_checks.py`` 150 -> 151 (the second pin of the release).
+#    Counted by collection (3300 - 3 exclusions).
+#    Then from 3297 to 3329: ``test_s03_source_checks.py`` 446 -> 464 (operator steps of the agent role), ``test_s04_source_checks.py``
+#    151 -> 164 (SR-144), ``test_gate_report.py`` 93 -> 94 (the pending files of the tree).
+#    Then from 3329 to 3364: ``test_s03_source_checks.py`` 464 -> 499 (the one-writer check). Counted by collection (3367 - 3 exclusions).
+#    Then from 3364 to 3448: ``test_s03_source_checks.py`` 499 -> 571 (the histories and names of S04, the agent role before ``make worker``), ``test_s03_histscan.py`` 12 -> 24
+#    (the patch names of S04). Counted by collection (3451 - 3 exclusions).
+#    Then from 3448 to 3477: new module ``test_demo_s04.py`` 29. Counted by collection (3480 - 3 exclusions).
+#    Then from 3477 to 3488: ``test_s03_source_checks.py`` 571 -> 582 (who may run a step on the local stack, 11 negative cases).
+#    Then from 3488 to 3598: new module ``test_local_stack_guard.py`` 108; ``test_s03_source_checks.py`` 582 -> 584 (``make worker`` on the stack of
+#    another folder, and the stand-in for run-with-env.sh ends when it does not know a command).
+#    Then from 3598 to 3623: new module ``test_upgrade_local.py`` 25. Counted by collection (3626 - 3 exclusions).
+#    Then from 3623 to 3636: ``test_ci_test_parts.py`` 28 -> 36, ``test_check_migrations_reviewed.py`` 55 -> 58 (0005), ``test_s03_source_checks.py``
+#    584 -> 585 and ``test_s04_source_checks.py`` 164 -> 165 (no library for tracing). Counted by collection (3639 - 3 exclusions).
+#    Then from 3636 to 3639: new module ``test_scratch_identity.py`` 3 (two threads that open checked connections). Counted by collection
+#    (3642 - 3 exclusions).
 # 3. Compensating testcases: S01_COMPENSATING_CASES pins, per test reference, the exact number of PASSED
 #    testcases the Q-98 (SRQ-1) compensating control (S01-SEC-79) must have in the run (SR-36). The
 #    references parsed from every exclusion's ``compensating_control`` must EQUAL the map's keys (an
@@ -131,19 +156,26 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/acceptance/test_s02_error_precedence.py",
     "tests/acceptance/test_validation.py",
     "tests/ci/test_check_migrations_reviewed.py",
+    "tests/ci/test_check_ports.py",
     "tests/ci/test_ci_checks.py",
+    "tests/ci/test_ci_test_parts.py",
     "tests/ci/test_demo_s02.py",
     "tests/ci/test_demo_s03.py",
+    "tests/ci/test_demo_s04.py",
     "tests/ci/test_fi_stack_refusals.py",
     "tests/ci/test_gate_exclusions.py",
     "tests/ci/test_gate_report.py",
+    "tests/ci/test_local_stack_guard.py",
     "tests/ci/test_p18_ci_profile.py",
     "tests/ci/test_records_guard.py",
     "tests/ci/test_s03_replay.py",
     "tests/ci/test_s03_source_checks.py",
+    "tests/ci/test_s04_source_checks.py",
+    "tests/ci/test_upgrade_local.py",
     "tests/contract/test_contracts_s01.py",
     "tests/contract/test_contracts_s02.py",
     "tests/contract/test_contracts_s03.py",
+    "tests/contract/test_contracts_s04.py",
     "tests/security/test_authn.py",
     "tests/security/test_authz.py",
     "tests/security/test_db_roles.py",
@@ -179,9 +211,12 @@ S01_REQUIRED_MODULES: tuple[str, ...] = (
     "tests/security/test_validation_rules.py",
     "tests/security/unit/test_s02_units.py",
     "tests/security/unit/test_s03_histscan.py",
+    "tests/security/unit/test_s04_answers.py",
+    "tests/security/unit/test_s04_policy.py",
+    "tests/security/unit/test_scratch_identity.py",
     "tests/security/unit/test_token_clock.py",
 )
-S01_MIN_PASSED = 2361
+S01_MIN_PASSED = 3639
 _EP = "tests/acceptance/test_error_precedence.py"
 S01_COMPENSATING_CASES: dict[str, int] = {
     "tests/security/test_input_limits.py::test_limit_counts_bytes_read": 1,
@@ -210,11 +245,24 @@ S01_COMPENSATING_CASES: dict[str, int] = {
 # S02-T14 closes the gaps of the row map with 24 more: processes 29 -> 33, relay_delivery 15 -> 18,
 # scratch_cluster 48 -> 65, so 5 + 16 + 132 = 153 (collected; the run on the commit is in the S02 gate record).
 # S03: the new module test_s03_schema.py with 39 and one kill point more in relay_crash (16 -> 17): 153 + 40 = 193.
-# Then the five modules of the real S03 processes: 12 + 27 + 8 + 16 + 30 = 93, so 193 + 93 = 286.
+# Then the five modules of the real S03 processes: 12 + 29 + 8 + 16 + 30 = 95, so 193 + 95 = 288.
+# S04: test_s03_schema.py 39 -> 43 (two more tables of the monitor, the agent role, the comparison of 0004 and 0005), so base is 197. The S03 modules run with a planner and an
+# agent worker: test_s03_kill.py 29 -> 35 (three goals begun under S03, one late attempt and two outages while the agent worker starts), so s03 is 101. The part s04:
+# test_s04_budget.py 16, test_s04_call.py 20, test_s04_gateway.py 21, test_s04_goal.py 20, test_s04_money.py 54,
+# test_s04_plan_cost.py 35 and test_s04_schema.py 74, so 240; together 538.
+# Then the three files that waited for the processes of S04: test_s04_kill.py 19, test_s04_monitor.py 6 and test_s04_processes.py 15; and the
+# gaps of the row map: test_s04_budget.py 16 -> 18 (which window is named), test_s04_call.py 20 -> 21 (the isolation of each transaction),
+# test_s04_goal.py 20 -> 24 (a slow drip, a silent process, the first rows of a day and a month, a plan step done again),
+# test_s04_money.py 54 -> 55 (the last second of the seven days) and test_s04_gateway.py 21 -> 28 (a change after the decision, for both
+# tools). So s04 is 295; together 593 (collected).
+# Then test_s04_goal.py 24 -> 28 (a call that takes longer than the heartbeat limit, and three with the log records at every level),
+# test_s04_call.py 21 -> 22 (the same for one call) and test_s04_plan_cost.py 35 -> 36 (a plan that is looked at again), so s04 is 301; together 599 (collected).
+# Then test_s03_kill.py 35 -> 36 (the server loses everything while an event of one goal still waits), so s03 is 102; together 600 (collected).
 #
 # Not detected: one testcase replaced by another in the same module. That stays with the review (as SR-40).
-# The gate runs in two parts, each on a throwaway stack of its own and as a hosted job of its own: ``base`` and ``s03``
-# (the real S03 processes, killed and stopped). A module belongs to exactly one part.
+# The gate runs in three parts, each on a throwaway stack of its own and as a hosted job of its own: ``base``, ``s03``
+# (the real S03 processes, killed and stopped) and ``s04`` (the model call). A part without a module is red. A module belongs to
+# exactly one part.
 FI_PARTS: dict[str, dict[str, int]] = {
     "base": {
         "tests/failure_injection/test_atomic_rollback.py": 3,
@@ -224,18 +272,30 @@ FI_PARTS: dict[str, dict[str, int]] = {
         "tests/failure_injection/test_s02_relay_crash.py": 17,
         "tests/failure_injection/test_s02_relay_delivery.py": 18,
         "tests/failure_injection/test_s02_scratch_cluster.py": 65,
-        "tests/failure_injection/test_s03_schema.py": 39,
+        "tests/failure_injection/test_s03_schema.py": 43,
         "tests/throwaway/test_srq3_indirect_superuser.py": 16,
     },
     "s03": {
         "tests/failure_injection/test_s03_activities.py": 12,
-        "tests/failure_injection/test_s03_kill.py": 27,
+        "tests/failure_injection/test_s03_kill.py": 36,
         "tests/failure_injection/test_s03_monitor.py": 8,
         "tests/failure_injection/test_s03_processes.py": 16,
         "tests/failure_injection/test_s03_relay.py": 30,
     },
+    "s04": {
+        "tests/failure_injection/test_s04_budget.py": 18,
+        "tests/failure_injection/test_s04_call.py": 22,
+        "tests/failure_injection/test_s04_gateway.py": 28,
+        "tests/failure_injection/test_s04_goal.py": 28,
+        "tests/failure_injection/test_s04_kill.py": 19,
+        "tests/failure_injection/test_s04_money.py": 55,
+        "tests/failure_injection/test_s04_monitor.py": 6,
+        "tests/failure_injection/test_s04_plan_cost.py": 36,
+        "tests/failure_injection/test_s04_processes.py": 15,
+        "tests/failure_injection/test_s04_schema.py": 74,
+    },
 }
-FI_MIN_PASSED: dict[str, int] = {"base": 193, "s03": 93}  # together 286
+FI_MIN_PASSED: dict[str, int] = {"base": 197, "s03": 102, "s04": 301}  # together 600
 
 # A test node named in an exclusion's ``compensating_control`` (SR-30): ``tests/<path>.py::name`` (a class
 # path ``::Class::name`` and a ``[param]`` suffix are allowed), a bare module ``tests/<path>.py`` (all of
@@ -482,6 +542,8 @@ def _check_floor(res: Result, cases: list[Case]) -> None:
 def _check_fi_floor(res: Result, cases: list[Case], part: str) -> None:
     """SR-105 completeness floor (FI_PARTS / FI_MIN_PASSED, defined once at the top)."""
     pinned, floor = FI_PARTS[part], FI_MIN_PASSED[part]
+    if not pinned:
+        res.fail(f"floor: part {part} of FI_PARTS names no module, so nothing was tested")
     ids = Counter(c.nodeid for c in cases)
     for nid, n in ids.items():
         if n > 1:
@@ -594,6 +656,9 @@ def main(argv: list[str] | None = None) -> int:
     if (args.mode == "s01") != (args.part is None):
         ap.error("--part belongs to fi and fi-modules, and they need it")
     if args.mode == "fi-modules":
+        if not FI_PARTS[args.part]:
+            print(f"check-gate-report: FAIL: part {args.part} of FI_PARTS names no module, so nothing would be tested", file=sys.stderr)
+            return 1
         print("\n".join(FI_PARTS[args.part]))
         return 0
     if args.junit is None or args.log is None:

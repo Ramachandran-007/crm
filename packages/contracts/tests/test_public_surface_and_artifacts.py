@@ -6,6 +6,7 @@ import ast
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,8 @@ from pydantic import BaseModel, ValidationError
 
 import revenueos_contracts
 from revenueos_contracts import (
+    AnswerRefusalCode,
+    AnswerRefused,
     ApprovalDecisionV1,
     ApprovalRequestV1,
     AuditRecordV1,
@@ -29,9 +32,13 @@ from revenueos_contracts import (
     GoalReadV1,
     GoalRef,
     IndustryPackManifestV1,
+    ModelCallInput,
+    RunAnswer,
     Snapshot,
     error_code_for_validation,
     parse_json_strict,
+    read_plan_answer,
+    read_step_answer,
 )
 
 from .conftest import EXAMPLES_DIR
@@ -105,6 +112,8 @@ EXAMPLE_MODELS: dict[str, type[BaseModel]] = {
     "event": EventEnvelopeV1,
     "goal_ref": GoalRef,
     "goal_snapshot": Snapshot,
+    "model_call_input": ModelCallInput,
+    "run_answer": RunAnswer,
     "error": ErrorV1,
     "approval_request": ApprovalRequestV1,
     "approval_decision": ApprovalDecisionV1,
@@ -115,7 +124,32 @@ examples_present = pytest.mark.skipif(not EXAMPLES_DIR.is_dir(), reason="docs/co
 
 
 def _all_examples() -> list[Path]:
-    return sorted(EXAMPLES_DIR.glob("*.json")) if EXAMPLES_DIR.is_dir() else []
+    found = sorted(EXAMPLES_DIR.glob("*.json")) if EXAMPLES_DIR.is_dir() else []
+    return [p for p in found if p.name.split(".")[0] not in ANSWER_READERS]
+
+
+# Answers of a model are read by their own readers, which give a code and never raise (0.6.0).
+ANSWER_READERS: dict[str, Callable[[bytes], object]] = {"plan_answer": read_plan_answer, "step_answer": read_step_answer}
+
+
+@pytest.mark.skipif(not EXAMPLES_DIR.is_dir(), reason="docs/contracts/examples not present")
+def test_answer_examples() -> None:
+    """``<reader>.invalid.<code>.json`` is refused with that code; every other one is accepted."""
+    seen = set()
+    for path in sorted(EXAMPLES_DIR.glob("*_answer.*json")):
+        prefix, *middle = path.name.removesuffix(".json").split(".")
+        if prefix not in ANSWER_READERS:
+            continue
+        answer = ANSWER_READERS[prefix](path.read_bytes())
+        seen.add((prefix, *middle))
+        if middle[0] == "invalid":
+            assert answer == AnswerRefused(AnswerRefusalCode(middle[1])), path.name
+        else:
+            assert not isinstance(answer, AnswerRefused), path.name
+    assert seen == {
+        ("plan_answer", "plan"), ("plan_answer", "needs_clarification"), ("plan_answer", "cannot_plan"),
+        ("plan_answer", "invalid", "schema"), ("plan_answer", "invalid", "dependency_order"), ("plan_answer", "invalid", "tool_not_allowed"),
+        ("step_answer", "tool_request"), ("step_answer", "finish"), ("step_answer", "invalid", "schema")}
 
 
 # Number-rule examples fail at parse time (step parse_canonical), with this reason.
@@ -183,6 +217,9 @@ def test_examples_cover_required_cases() -> None:
                      "event.goal_paused.json", "event.goal_resumed.json", "event.goal_cancelled.json",
                      "goal_command_result.resumed_to_accepted.json", "goal_ref.json", "goal_snapshot.json",
                      "event.goal_planning_started.json", "event.goal_failed.json",
+                     "event.goal_plan_accepted.json", "event.goal_blocked.json", "event.goal_budget_paused.json",
+                     "event.goal_budget_expired.json", "event.goal_resumed_from_budget_pause.json",
+                     "model_call_input.json", "run_answer.reserved.json", "run_answer.not_yet.json",
                      "goal_event_page.json", "audit_record.applied.json", "audit_record.refused.json"):
         assert required in names
     for code in ErrorCode:
@@ -220,7 +257,7 @@ def test_committed_schemas_up_to_date() -> None:
 def test_export_writes_valid_json(tmp_path: Path) -> None:
     subprocess.run([sys.executable, str(SCRIPT), "--out", str(tmp_path)], check=True, capture_output=True)
     files = sorted(tmp_path.glob("*.json"))
-    assert len(files) == 23  # 9 in S01, 7 added by 0.4.0, 7 by 0.5.0
+    assert len(files) == 31  # 9 in S01, 7 added by 0.4.0, 7 by 0.5.0, 8 by 0.6.0
     goal = json.loads((tmp_path / "goal_create.v1.json").read_text(encoding="utf-8"))
     assert goal["additionalProperties"] is False
     assert "tenant_id" not in goal["properties"]

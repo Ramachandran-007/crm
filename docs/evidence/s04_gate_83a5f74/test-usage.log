@@ -1,0 +1,173 @@
+ok: <work>/ad24/final/early2-gates, gate stack revenueos-gate, name free
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+case "" in
+"") services=(postgres) ;;
+workflow) services=(postgres temporal) ;;
+workflow-ui) test "gate" = local || { echo "make: the Temporal UI runs in the local stack only" >&2; exit 2; }
+services=(postgres temporal-ui) ;;
+*) echo "make: PROFILE must be workflow or workflow-ui" >&2; exit 2 ;;
+esac
+infra/local/run-with-env.sh --stack gate compose up -d --wait --wait-timeout 180 "${services[@]}"
+infra/local/run-with-env.sh --stack gate compose ps
+opwin_cid="$(infra/local/run-with-env.sh --stack gate compose ps -q postgres)"
+[[ "$opwin_cid" =~ ^[0-9a-f]{12,64}$ ]] || { echo "make: cannot identify the gate postgres container" >&2; exit 2; }
+mkdir -p build/test
+if [[ "$(head -n 1 build/test/operator-windows-gate.txt 2>/dev/null || true)" != "# container $opwin_cid" ]]; then
+printf '# container %s\n' "$opwin_cid" > build/test/operator-windows-gate.txt
+echo "operator windows: build/test/operator-windows-gate.txt started fresh for container ${opwin_cid:0:12} (SR-22)"
+fi
+ Network revenueos-gate_default Creating 
+ Network revenueos-gate_default Created 
+ Container revenueos-gate-postgres-1 Creating 
+ Container revenueos-gate-postgres-1 Created 
+ Container revenueos-gate-postgres-1 Starting 
+ Container revenueos-gate-postgres-1 Started 
+ Container revenueos-gate-postgres-1 Waiting 
+ Container revenueos-gate-postgres-1 Healthy 
+NAME                        IMAGE                                                                                                                   COMMAND                  SERVICE    CREATED         STATUS                   PORTS
+revenueos-gate-postgres-1   mirror.gcr.io/library/postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7   "docker-entrypoint.s…"   postgres   6 seconds ago   Up 5 seconds (healthy)   127.0.0.1:25433->5432/tcp
+operator windows: build/test/operator-windows-gate.txt started fresh for container 333facf32dc9 (SR-22)
+revenueos-gate-postgres-1 <work>/ad24/final/early2-gates/infra/local
+suites=" usage "
+wanted() { [[ "$suites" == *" $1 "* ]]; }
+[[ "$suites" =~ [a-z] ]] || { echo "make: SUITES names no suite; known: contracts persistence api workers orchestrator usage policy agents qa" >&2; exit 2; }
+for suite in $suites; do
+case " contracts persistence api workers orchestrator usage policy agents qa " in *" $suite "*) ;; *) echo "make: unknown suite '$suite' in SUITES; known: contracts persistence api workers orchestrator usage policy agents qa" >&2; exit 2 ;; esac
+done
+test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+test -x tests/.venv/bin/pytest || { echo "make: tests/.venv missing; run 'make bootstrap'" >&2; exit 2; }
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+
+infra/local/run-with-env.sh --stack gate compose ps --status running --services 2>/dev/null | grep -qx postgres || { echo "make: PostgreSQL (gate stack) is not running; run 'make up STACK=gate'" >&2; exit 2; }
+# The persistence suite migrates the test DB. Without it the API's database tests need one that is already migrated.
+if [[ gate = gate ]] && wanted api && ! wanted persistence; then
+at="$(infra/local/run-with-env.sh --stack gate --db test --profile test --dsns migration .venv/bin/revenueos-migrate current 2>/dev/null)" || at=""
+[[ "$at" == *"(head)"* ]] || { echo "make test: STOPPED, nothing was run: the test database of the gate stack is not at the newest migration. First run 'make migrate STACK=gate DB=test', or add persistence to SUITES" >&2; exit 2; }
+fi
+mkdir -p build/test
+opwin_cid="$(infra/local/run-with-env.sh --stack gate compose ps -q postgres)"
+[[ "$opwin_cid" =~ ^[0-9a-f]{12,64}$ ]] || { echo "make: cannot identify the gate postgres container" >&2; exit 2; }
+mkdir -p build/test
+if [[ "$(head -n 1 build/test/operator-windows-gate.txt 2>/dev/null || true)" != "# container $opwin_cid" ]]; then
+printf '# container %s\n' "$opwin_cid" > build/test/operator-windows-gate.txt
+echo "operator windows: build/test/operator-windows-gate.txt started fresh for container ${opwin_cid:0:12} (SR-22)"
+fi
+# The migrations need the relay, purge, monitor and agent roles before they run; the persistence suite migrates the test DB.
+if wanted persistence || wanted api; then
+
+op_from="$(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
+op_rc=0
+infra/local/run-with-env.sh --stack gate --db test --dsns s02-operator infra/local/s02-operator.sh before-migration || op_rc=$?
+echo "s02-step-a $op_from $(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> build/test/operator-windows-gate.txt
+if [[ $op_rc != 0 ]]; then exit $op_rc; fi
+op_from="$(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
+op_rc=0
+infra/local/run-with-env.sh --stack gate --db test --dsns s03-operator infra/local/s03-operator.sh before-migration || op_rc=$?
+echo "s03-before $op_from $(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> build/test/operator-windows-gate.txt
+if [[ $op_rc != 0 ]]; then exit $op_rc; fi
+op_from="$(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
+op_rc=0
+infra/local/run-with-env.sh --stack gate --db test --dsns s04-operator infra/local/s04-operator.sh before-migration || op_rc=$?
+echo "s04-before $op_from $(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> build/test/operator-windows-gate.txt
+if [[ $op_rc != 0 ]]; then exit $op_rc; fi
+fi
+# Every suite runs even if an earlier one fails; the target fails if ANY suite failed.
+rm -f build/test/{contracts,persistence,api,workers,orchestrator,usage,policy,agents,s01}-junit.xml  # so that a suite that did not run leaves no file of an earlier run
+failed=()
+if wanted contracts; then
+echo "== test: packages/contracts"
+.venv/bin/pytest -c packages/contracts/pyproject.toml packages/contracts/tests -q -p no:cacheprovider --junitxml=build/test/contracts-junit.xml || failed+=(contracts)
+fi
+if wanted persistence; then
+echo "== test: packages/persistence (revenueos_test on the gate stack; downgrades/upgrades it)"
+infra/local/run-with-env.sh --stack gate --db test --profile test --dsns app,migration \
+  .venv/bin/pytest -c packages/persistence/pyproject.toml packages/persistence/tests -q -p no:cacheprovider --junitxml=build/test/persistence-junit.xml \
+  || failed+=(persistence)
+# The suite downgrades and upgrades, which takes the purge grant away (SR-77): give it again (step B).
+op_from="$(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
+op_rc=0
+infra/local/run-with-env.sh --stack gate --db test --dsns s02-operator infra/local/s02-operator.sh after-migration || op_rc=$?
+echo "s02-step-b $op_from $(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> build/test/operator-windows-gate.txt
+if [[ $op_rc != 0 ]]; then exit $op_rc; fi
+op_from="$(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
+op_rc=0
+infra/local/run-with-env.sh --stack gate --db test --dsns s03-operator infra/local/s03-operator.sh after-migration || op_rc=$?
+echo "s03-after $op_from $(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> build/test/operator-windows-gate.txt
+if [[ $op_rc != 0 ]]; then exit $op_rc; fi
+op_from="$(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"
+op_rc=0
+infra/local/run-with-env.sh --stack gate --db test --dsns s04-operator infra/local/s04-operator.sh after-migration || op_rc=$?
+echo "s04-after $op_from $(infra/local/run-with-env.sh --stack gate compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" >> build/test/operator-windows-gate.txt
+if [[ $op_rc != 0 ]]; then exit $op_rc; fi
+fi
+if ! wanted api; then :
+elif compgen -G 'apps/api/tests/test_*.py' >/dev/null; then
+# The API's database tests leave audit rows, which make a later 0003 downgrade refuse. So they get
+# the owner URL only on the disposable gate stack (CI); on the local stack they skip and say why.
+echo "== test: apps/api (with database tests)"
+infra/local/run-with-env.sh --stack gate --db test --profile test --dsns app,migration .venv/bin/pytest -c apps/api/pyproject.toml apps/api/tests -q -p no:cacheprovider --junitxml=build/test/api-junit.xml \
+    || failed+=(api)
+else
+echo "== test: apps/api: no tests present (apps/api/tests/test_*.py) - nothing run"
+fi
+# The workers' tests start their own throwaway PostgreSQL, so they get no URL of this stack.
+if wanted workers; then
+echo "== test: apps/workers"
+infra/local/run-with-env.sh --stack gate --profile test --dsns none .venv/bin/pytest -c apps/workers/pyproject.toml apps/workers/tests -q -p no:cacheprovider --junitxml=build/test/workers-junit.xml \
+    || failed+=(workers)
+fi
+if ! wanted orchestrator; then :
+elif compgen -G 'packages/orchestrator/tests/test_*.py' >/dev/null; then
+echo "== test: packages/orchestrator"
+infra/local/run-with-env.sh --stack gate --profile test --dsns none .venv/bin/pytest -c packages/orchestrator/pyproject.toml packages/orchestrator/tests -q -p no:cacheprovider --junitxml=build/test/orchestrator-junit.xml \
+    || failed+=(orchestrator)
+else
+echo "== test: packages/orchestrator: no tests present (packages/orchestrator/tests/test_*.py) - nothing run"
+fi
+# S04. Like the workers' and the orchestrator's: a test that needs PostgreSQL starts a throwaway one. No test at all is red.
+for suite in usage policy agents; do
+if wanted $suite; then
+echo "== test: packages/$suite"
+infra/local/run-with-env.sh --stack gate --profile test --dsns none .venv/bin/pytest -c packages/$suite/pyproject.toml packages/$suite/tests -q -p no:cacheprovider --junitxml=build/test/$suite-junit.xml \
+      || failed+=($suite)
+fi
+done
+# QA suite. Dev mode: no DB URLs, so the DB-level rows skip with their documented reason (the
+# persistence suite above re-creates the tables, which drops the inspector's grants; the A-07 rows
+# run in `make gate-a07`). GATE=1: app + inspector URLs, every missing precondition is an error.
+if wanted qa; then
+echo "== test: QA suite tests/ (dev mode: unavailable implementation is skipped)"
+infra/local/run-with-env.sh --stack gate --db test --profile test --dsns none env  \
+  tests/.venv/bin/pytest tests -v -rA -p no:cacheprovider --junitxml=build/test/s01-junit.xml 2>&1 \
+  | tee build/test/s01-pytest.log || failed+=(qa)
+fi
+# Only persistence and api use the gate stack. Without them, one connection as the app role shows that its log, which
+# `make audit-superuser` reads, was really on until the end; the audit refuses a log without one.
+if [[ gate = gate ]] && ! wanted persistence && ! wanted api; then
+infra/local/run-with-env.sh --stack gate --db test --profile test --dsns app .venv/bin/python -I -c 'import os, psycopg; psycopg.connect(os.environ["REVENUEOS_APP_DATABASE_URL"], connect_timeout=10).close()' \
+    || failed+=(app-role-connection)
+fi
+if (( ${#failed[@]} )); then echo "make test: FAILED suites: ${failed[*]}" >&2; exit 1; fi
+if [[ "$suites" == " contracts persistence api workers orchestrator usage policy agents qa " ]]; then echo "make test: all suites passed"; else echo "make test: passed:$suites"; fi
+== test: packages/usage
+........................................................................ [ 30%]
+........................................................................ [ 61%]
+........................................................................ [ 91%]
+....................                                                     [100%]
+236 passed in 371.49s (0:06:11)
+make test: passed: usage 
+command -v docker >/dev/null || { echo "make: prerequisite missing: docker (Engine + Compose v2)" >&2; exit 2; }
+docker compose version >/dev/null || { echo "make: prerequisite missing: docker compose v2 plugin" >&2; exit 2; }
+test -f infra/local/.env || { echo "make: missing infra/local/.env; run: cp infra/local/.env.example infra/local/.env" >&2; exit 2; }
+infra/local/run-with-env.sh --stack gate compose --profile workflow down
+ Container revenueos-gate-postgres-1 Stopping 
+ Container revenueos-gate-postgres-1 Stopped 
+ Container revenueos-gate-postgres-1 Removing 
+ Container revenueos-gate-postgres-1 Removed 
+ Network revenueos-gate_default Removing 
+ Network revenueos-gate_default Removed 
+ok: <work>/ad24/final/early2-gates, gate stack revenueos-gate, name free

@@ -2,13 +2,15 @@
   "$id": "urn:revenueos:contracts:event_payload.goal_failed.v1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Payload of ``goal.failed``. Only a deadline fails a goal, never technical trouble (D-56).",
+  "description": "Payload of ``goal.failed``. Only a deadline fails a goal, never technical trouble (D-56).\nFrom ``running`` and ``blocked`` since 0.6.0 (D-65); never from ``paused_budget``.",
   "properties": {
     "from_status": {
       "enum": [
         "accepted",
         "planning",
-        "paused"
+        "running",
+        "paused",
+        "blocked"
       ],
       "title": "From Status",
       "type": "string"
@@ -37,5 +39,5 @@
   ],
   "title": "GoalFailedPayloadV1",
   "type": "object",
-  "x-revenueos-contracts-version": "0.5.0"
+  "x-revenueos-contracts-version": "0.6.0"
 }

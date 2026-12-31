@@ -55,7 +55,8 @@
         "invalid_previous_state",
         "paused_budget_pause_refused",
         "auto_cancel_due",
-        "paused_budget_resume_unavailable"
+        "paused_budget_resume_unavailable",
+        "budget_not_available"
       ],
       "title": "CommandRefusalReason",
       "type": "string"
@@ -330,5 +331,5 @@
   ],
   "title": "AuditRecordV1",
   "type": "object",
-  "x-revenueos-contracts-version": "0.5.0"
+  "x-revenueos-contracts-version": "0.6.0"
 }

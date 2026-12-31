@@ -1,4 +1,4 @@
-"""The two Temporal worker processes with a real PostgreSQL and a real Temporal dev server (S03 design, section 9).
+"""The Temporal worker processes with a real PostgreSQL and a real Temporal dev server (S03 design, section 9).
 
 What the workflow and the activities do is tested in packages/orchestrator. Here: what each process holds, how it
 starts and stops, and that nothing of this computer reaches Temporal or the log. No gate evidence (D-41).
@@ -28,7 +28,7 @@ from revenueos_contracts.workflow import GOAL_TASK_QUEUE, GOAL_WORKFLOW_TYPE, Go
 from revenueos_workers.config import ACTIVITY_WORKER
 from revenueos_workers.temporal_client import connect
 
-COMMANDS = ("workflow_worker", "activity_worker")
+COMMANDS = ("workflow_worker", "activity_worker", "agent_worker")
 
 
 def env(stack: Stack, command: str, **overrides: str | None) -> dict[str, str]:
@@ -40,11 +40,13 @@ def env(stack: Stack, command: str, **overrides: str | None) -> dict[str, str]:
     }
     if command == "activity_worker":
         values["REVENUEOS_APP_DATABASE_URL"] = stack.dsn("app")
+    if command == "agent_worker":
+        values["REVENUEOS_AGENT_DATABASE_URL"] = stack.dsn("agent")
     return clean_env() | {k: v for k, v in (values | overrides).items() if v is not None}
 
 
-def start(stack: Stack, command: str, *args: str, **overrides: str | None) -> subprocess.Popen[str]:
-    code = f"from revenueos_workers.commands import {command}; raise SystemExit({command}())"
+def start(stack: Stack, command: str, *args: str, before: str = "", **overrides: str | None) -> subprocess.Popen[str]:
+    code = f"{before}\nfrom revenueos_workers.commands import {command}; raise SystemExit({command}())"
     return subprocess.Popen(
         [sys.executable, "-c", code, *args],
         env=env(stack, command, **overrides), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -99,7 +101,8 @@ def operations(stack: Stack, goal: uuid.UUID) -> list[str]:
     return [r.operation_key for r in stack.rows("SELECT operation_key FROM goal_operations WHERE goal_id = :g ORDER BY 1", g=goal)]
 
 
-ALL_DONE = ["planning:1", "step:1", "step:2", "step:3"]
+# What each use of a run leaves behind; ``used`` is written in the transaction of its effect.
+ALL_DONE = ["plan_accepted:2", "planning:1", "used:plan:1", "used:task:1:2:1", "used:task:2:2:1"]
 
 
 def sockets(pid: int) -> list[tuple[str, int, str]]:
@@ -128,15 +131,15 @@ def sockets(pid: int) -> list[tuple[str, int, str]]:
     [
         *[
             ("workflow_worker", {f"REVENUEOS_{r}_DATABASE_URL": "x"}, 3, "profile_safety_refused:other_role_url")
-            for r in ("APP", "RELAY", "MONITOR", "PURGE", "MIGRATION")
+            for r in ("APP", "RELAY", "MONITOR", "PURGE", "AGENT", "MIGRATION")
         ],
         *[
             ("activity_worker", {f"REVENUEOS_{r}_DATABASE_URL": "x"}, 3, "profile_safety_refused:other_role_url")
-            for r in ("RELAY", "MONITOR", "PURGE", "MIGRATION")
+            for r in ("RELAY", "MONITOR", "PURGE", "AGENT", "MIGRATION")
         ],
         ("activity_worker", {"REVENUEOS_APP_DATABASE_URL": None}, 2, "startup_refused:config:REVENUEOS_APP_DATABASE_URL"),
         ("workflow_worker", {"REVENUEOS_WORKFLOW_TEST_PARK_MS": "9"}, 2, "startup_refused:config:REVENUEOS_WORKFLOW_TEST_PARK_MS"),
-        ("workflow_worker", {"REVENUEOS_FAULT_INJECT": "synthetic_step_slow"}, 3, "profile_safety_refused:fault_inject"),
+        ("workflow_worker", {"REVENUEOS_FAULT_INJECT": "reserve_run_slow"}, 3, "profile_safety_refused:fault_inject"),
         ("activity_worker", {"REVENUEOS_FAULT_INJECT": "monitor_kill_before_start"}, 3, "profile_safety_refused:fault_inject"),
         *[
             (c, change, code, line)
@@ -174,7 +177,7 @@ def test_it_refuses_arguments(stack: Stack, command: str) -> None:
     assert (run.code, run.err, run.records) == (2, "startup_refused:usage\n", [])
 
 
-# -- the two processes together --------------------------------------------------------------------------
+# -- the processes together --------------------------------------------------------------------------
 def test_together_they_run_a_goal_and_show_nothing_of_this_computer(quiet: Stack) -> None:
     with running(quiet, *COMMANDS) as processes:
         tenant, goal = new_goal(quiet)
@@ -192,11 +195,11 @@ def test_together_they_run_a_goal_and_show_nothing_of_this_computer(quiet: Stack
         assert [r["event"] for r in run.records if r["event"] in ("startup", "stop")] == ["startup", "stop"]
         assert {r["component"] for r in run.of("startup")} == {f"revenueos-{c.replace('_', '-')}"}
     (row,) = quiet.rows("SELECT status, row_version FROM goals WHERE id = :g", g=goal)
-    assert (row.status, row.row_version) == ("planning", 2)
+    assert (row.status, row.row_version) == ("running", 3)
     events = quiet.history(tenant, goal)
     said = "".join(str(e) for e in events)
-    assert "MARKER" not in said and socket.gethostname() not in said and "/home/" not in said
-    assert identities(events) <= {"revenueos-workflow-worker", "revenueos-activity-worker"}
+    assert "MARKER intent" not in said and socket.gethostname() not in said and "/home/" not in said
+    assert identities(events) <= {f"revenueos-{c.replace('_', '-')}" for c in COMMANDS}
 
 
 def command_line_is_clean(pid: int, stack: Stack) -> bool:
@@ -224,7 +227,7 @@ def test_the_test_only_timer_reaches_the_workflow(quiet: Stack) -> None:
 
 @pytest.mark.parametrize("command", COMMANDS)
 def test_it_waits_for_a_temporal_that_is_away_and_then_works(quiet: Stack, command: str) -> None:
-    other = next(c for c in COMMANDS if c != command)
+    others = [c for c in COMMANDS if c != command]
     quiet.compose("stop", "temporal")
     try:
         process = start(quiet, command)
@@ -233,7 +236,7 @@ def test_it_waits_for_a_temporal_that_is_away_and_then_works(quiet: Stack, comma
     finally:
         quiet.compose("start", "temporal")
         wait_until(lambda: answers(quiet), 60)
-    with running(quiet, other):
+    with running(quiet, *others):
         _, goal = new_goal(quiet)
         wait_until(lambda: operations(quiet, goal) == ALL_DONE, 60)
     run = stop(quiet, process)
@@ -252,6 +255,37 @@ def test_it_stops_at_once_while_it_waits_for_temporal(stack: Stack, command: str
     assert run.records[-1]["event"] == "stop"
 
 
+# A worker's first question to the server is held for 3 s, so that the server can go away before it.
+HELD = "import time, temporalio.worker as w; make = w.Worker.__init__; w.Worker.__init__ = lambda *a, **k: (make(*a, **k), print('{}', flush=True), time.sleep(3))[0]"
+OTHER_NAMESPACE = "import revenueos_workers.temporal_client as t; t.NAMESPACE = 'nobody'"
+
+
+@pytest.mark.parametrize("command", COMMANDS)
+def test_it_stops_at_once_while_its_first_question_has_no_answer(quiet: Stack, command: str) -> None:
+    process = start(quiet, command, before=HELD)
+    assert process.stdout is not None
+    while process.stdout.readline() != "{}\n":
+        assert process.poll() is None
+    quiet.compose("pause", "temporal")
+    try:
+        time.sleep(5)
+        assert process.poll() is None
+        since = time.monotonic()
+        run = stop(quiet, process)
+        took = time.monotonic() - since
+    finally:
+        quiet.compose("unpause", "temporal")
+    assert (run.code, run.err) == (0, "") and took < 5, took
+    assert [r["event"] for r in run.records] == ["stop"]  # never "connected"
+
+
+@pytest.mark.parametrize("command", COMMANDS)
+def test_a_first_question_that_is_refused_ends_the_process(quiet: Stack, command: str) -> None:
+    run = quiet.finish(start(quiet, command, before=OTHER_NAMESPACE))
+    assert (run.code, run.err) == (1, "") and not run.of("temporal")
+    assert (run.records[-1]["event"], run.records[-1]["exc_type"]) == ("stop", "RuntimeError")
+
+
 def answers(stack: Stack) -> bool:
     async def count(c: Client) -> int:
         return (await c.count_workflows()).count
@@ -263,42 +297,49 @@ def answers(stack: Stack) -> bool:
 
 
 # -- the activity worker and its transactions --------------------------------------------------------------
-def open_transactions(stack: Stack) -> int:
-    sql = "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'revenueos-activity-worker' AND state = 'idle in transaction'"
+def effects_open(stack: Stack) -> int:
+    """Transactions that a fault holds open for 2 s. Without the last condition this would also count the short reads between two
+    effects."""
+    sql = """
+        SELECT count(*) FROM pg_stat_activity
+         WHERE application_name = 'revenueos-activity-worker' AND state = 'idle in transaction'
+           AND clock_timestamp() - state_change > interval '1 second'
+    """
     with stack.engines["app"].connect() as c:  # a role sees the state of its own sessions
         return int(c.execute(text(sql)).scalar_one())
 
 
 def test_a_stop_lets_the_running_transaction_end(quiet: Stack) -> None:
-    with running(quiet, "workflow_worker"):
-        slow = start(quiet, "activity_worker", REVENUEOS_FAULT_INJECT="synthetic_step_slow")
+    with running(quiet, "workflow_worker", "agent_worker"):
+        slow = start(quiet, "activity_worker", REVENUEOS_FAULT_INJECT="use_run_slow")
         _, goal = new_goal(quiet)
         wait_until(lambda: operations(quiet, goal) == ["planning:1"], 40)
-        wait_until(lambda: open_transactions(quiet) == 1)  # step 1 holds it open for 2 s
+        wait_until(lambda: effects_open(quiet) == 1)  # the use of the plan holds it open for 2 s
         run = stop(quiet, slow)
-        assert (run.code, run.err) == (0, "") and operations(quiet, goal) == ["planning:1", "step:1"]
+        assert (run.code, run.err) == (0, "")
+        assert operations(quiet, goal) == ["plan_accepted:2", "planning:1", "used:plan:1"]
 
 
 def test_a_killed_activity_worker_repeats_no_effect(quiet: Stack) -> None:
-    with running(quiet, "workflow_worker"):
+    with running(quiet, "workflow_worker", "agent_worker"):
         tenant, goal = new_goal(quiet)
         killed = quiet.finish(start(quiet, "activity_worker", REVENUEOS_FAULT_INJECT="start_planning_kill_after_commit"))
         assert killed.code == KILLED and operations(quiet, goal) == ["planning:1"]
         with running(quiet, "activity_worker"):
             wait_until(lambda: operations(quiet, goal) == ALL_DONE, 60)
-    assert [r.n for r in quiet.rows("SELECT count(*) AS n FROM domain_events WHERE aggregate_id = :g", g=goal)] == [2]
+    assert [r.n for r in quiet.rows("SELECT count(*) AS n FROM domain_events WHERE aggregate_id = :g", g=goal)] == [3]
     status = quiet.of_goal(tenant, goal, lambda h: h.describe()).status
     assert status is WorkflowExecutionStatus.RUNNING
 
 
 def test_the_activity_worker_uses_at_most_five_connections(quiet: Stack) -> None:
     with running(quiet, "workflow_worker"):
-        worker = start(quiet, "activity_worker", REVENUEOS_FAULT_INJECT="synthetic_step_slow")
+        worker = start(quiet, "activity_worker", REVENUEOS_FAULT_INJECT="start_planning_slow")
         try:
             goals = [new_goal(quiet)[1] for _ in range(8)]
             most, end = 0, time.monotonic() + 60
             sql = "SELECT count(*) AS n FROM pg_stat_activity WHERE application_name = 'revenueos-activity-worker'"
-            while not all(operations(quiet, g) == ALL_DONE for g in goals):
+            while not all(operations(quiet, g) for g in goals):
                 assert time.monotonic() < end
                 most = max(most, quiet.rows(sql)[0].n)
             assert most == 5

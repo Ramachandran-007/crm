@@ -27,7 +27,6 @@ import multiprocessing as mp
 import os
 import shutil
 import signal
-import socket
 import statistics
 import subprocess
 import sys
@@ -37,18 +36,11 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parents[2] / "infra" / "local"))
+from free_test_port import free_test_ports  # noqa: E402  (shared with the scripts; path set just above)
+
 PROJECT = "revenueos-fi-perf"
 FOREIGN = ("pytest", "gate-s01.sh", "gate-fi.sh", "gate-a07.sh", "fi_stack.sh", "uv sync")
-
-
-def free_ports(n: int) -> list[int]:
-    socks = [socket.socket() for _ in range(n)]
-    for s in socks:
-        s.bind(("127.0.0.1", 0))
-    ports = [s.getsockname()[1] for s in socks]
-    for s in socks:
-        s.close()
-    return ports
 
 
 def percentile(values: list[float], q: float) -> float:
@@ -91,7 +83,7 @@ class Stack:
     def __init__(self, tree: Path) -> None:
         self.tree = tree
         self.state = tree / "build" / "fi" / PROJECT
-        pg, api, faulty = free_ports(3)
+        pg, api, faulty = free_test_ports(3)
         self.pg = pg
         self.base = [str(tree / "tests/fixtures/fi_stack.sh"), "--project", PROJECT, "--pg-port", str(pg), "--api-port", str(api),
                      "--faulty-port", str(faulty)]
@@ -135,7 +127,7 @@ class Stack:
         return {"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", "/root"), "LANG": "C.UTF-8", "REVENUEOS_ENV": "test", **extra}
 
     def start_api(self) -> tuple[subprocess.Popen, int]:
-        port = free_ports(1)[0]
+        port = free_test_ports(1)[0]
         env = self.environment(REVENUEOS_APP_DATABASE_URL=self.url("revenueos_app", self.cfg("REVENUEOS_APP_PASSWORD")),
                                REVENUEOS_MIGRATION_DB_ROLE=self.cfg("REVENUEOS_OWNER_USER"), REVENUEOS_API_HOST="127.0.0.1",
                                REVENUEOS_API_PORT=str(port))

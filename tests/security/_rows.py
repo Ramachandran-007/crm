@@ -16,7 +16,8 @@ Rules (S01_SECURITY_TEST_LIST §4.1, S01-SEC-04):
 
 Column knowledge comes from packages/persistence migration 0001_a07
 (tenants, goals, goal_requests, outbox_events) and 0003_s02_events (domain_events,
-consumer_inbox, audit_log) and 0004 (goal_operations; an outbox row needs its ledger row with the same id).
+consumer_inbox, audit_log), 0004 (goal_operations; an outbox row needs its ledger row with the same id) and 0005
+(the seven of S04; the run is always task 1, attempt 1, run 1, so a goal has at most one of these rows).
 """
 
 from __future__ import annotations
@@ -140,6 +141,49 @@ def _goal_operations(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker
     return {"tenant_id": tenant_id, "goal_id": parents.get("goals", uuid.uuid4()), "operation_key": "planning:999999999"}
 
 
+def _run_key(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID]) -> dict[str, Any]:
+    return {"tenant_id": tenant_id, "goal_id": parents.get("goals", uuid.uuid4()), "phase": "task:1:1", "run_no": 1}
+
+
+def _agent_runs(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str) -> dict[str, Any]:
+    """Without the two times: they come from the defaults, and the app role may not write them."""
+    now = datetime.now(UTC)
+    day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return _run_key(tenant_id, parents) | {
+        "agent": "research", "agent_version": "research@0.1.0", "model_id": "mock-1", "prompt_revision": "research.v1",
+        "release_hash": secrets.token_hex(32), "rights": ["goal.read", "evidence.read"], "estimate_minor": 410,
+        "day_start": day, "month_start": day.replace(day=1),
+    }
+
+
+def _model_calls(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str) -> dict[str, Any]:
+    return _run_key(tenant_id, parents) | {"claimed_by": "settlement"}
+
+
+def _usage_settlements(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str) -> dict[str, Any]:
+    return _run_key(tenant_id, parents) | {"outcome": "not_started", "reserved_minor": 410, "charged_minor": 0}
+
+
+def _goal_plans(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str) -> dict[str, Any]:
+    return {"tenant_id": tenant_id, "goal_id": parents.get("goals", uuid.uuid4()), "plan_no": 1, "plan": _jsonb({"probe": marker})}
+
+
+def _tool_calls(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str) -> dict[str, Any]:
+    return _run_key(tenant_id, parents) | {"tool": "read_goal_summary", "arguments": _jsonb({}), "result": _jsonb({"probe": marker})}
+
+
+def _policy_decisions(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str) -> dict[str, Any]:
+    return _run_key(tenant_id, parents) | {
+        "decision_phase": "request", "decision": "deny", "reason": "unknown_tool", "actor_id": "research",
+        "on_behalf_of": "sec-probe-principal", "policy_version": "policy@0.1.0",
+    }
+
+
+def _spend_days(tenant_id: uuid.UUID, parents: dict[str, uuid.UUID], marker: str) -> dict[str, Any]:
+    """A day of long ago, so the row never counts against a cap and never meets a real one."""
+    return {"tenant_id": tenant_id, "window_start": datetime(2001, 1, 1, tzinfo=UTC) + timedelta(days=secrets.randbelow(3000))}
+
+
 FACTORIES: dict[str, Factory] = {
     "tenants": _tenants,
     "goals": _goals,
@@ -149,6 +193,13 @@ FACTORIES: dict[str, Factory] = {
     "consumer_inbox": _consumer_inbox,
     "audit_log": _audit_log,
     "goal_operations": _goal_operations,
+    "agent_runs": _agent_runs,
+    "model_calls": _model_calls,
+    "usage_settlements": _usage_settlements,
+    "goal_plans": _goal_plans,
+    "tool_calls": _tool_calls,
+    "policy_decisions": _policy_decisions,
+    "spend_days": _spend_days,
 }
 
 # Parents a positive-control row needs inserted first, in this order, in the same transaction.
@@ -161,6 +212,13 @@ PARENTS: dict[str, tuple[str, ...]] = {
     "consumer_inbox": ("goals", "domain_events"),
     "audit_log": (),
     "goal_operations": ("goals",),
+    "agent_runs": ("goals",),
+    "model_calls": ("goals", "agent_runs"),
+    "usage_settlements": ("goals", "agent_runs", "model_calls"),
+    "goal_plans": ("goals",),
+    "tool_calls": ("goals", "agent_runs"),
+    "policy_decisions": ("goals", "agent_runs"),
+    "spend_days": (),
 }
 
 

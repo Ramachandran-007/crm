@@ -1,8 +1,9 @@
 """Shared helpers of the S02 security rows (docs/security/S02_SECURITY_TEST_LIST.md). QA-owned.
 
 Imports no implementation code. ``PINNED`` is written by hand from S02_DB_RELAY_DESIGN.md sections 1.1, 1.2,
-1.4 and 2.2, and for schema 0004 from S03-ratified section 2 (D-53) and S03_WORKFLOW_DESIGN.md sections 4.3, 8 and 11.
-``S02_GRANTS`` and ``S02_ROLE_POLICIES`` are the part of schema 0003. It is deliberately NOT read from ``revenueos_persistence.role_catalog``: a mistake there, or a
+1.4 and 2.2, and for schema 0004 from S03-ratified section 2 (D-53) and S03_WORKFLOW_DESIGN.md sections 4.3, 8 and 11,
+and for schema 0005 from S04-ratified section 2 (D-61) and S04_PLANNER_DESIGN.md sections 9.3, 14 and 16.
+``S02_*`` is the part of schema 0003, ``S03_*`` that of 0004. It is deliberately NOT read from ``revenueos_persistence.role_catalog``: a mistake there, or a
 change made to both the migration and that file, must still turn S02-SEC-01 red. Change it only after the
 security reviewer has approved a change of the design text.
 
@@ -28,6 +29,7 @@ import httpx
 from revenueos_testlib import Api, ConnectionRoleError, Db, checked_connect, dsn_user, new_key, valid_goal_body
 
 APP, RELAY, PURGE, MONITOR = "revenueos_app", "revenueos_relay", "revenueos_purge", "revenueos_monitor"
+AGENT = "revenueos_agent"
 RELAY_DSN_ENV = "REVENUEOS_RELAY_DATABASE_URL"
 PURGE_DSN_ENV = "REVENUEOS_PURGE_DATABASE_URL"
 
@@ -41,11 +43,39 @@ RELAY_WRITE = (
 )
 RELAY_READ = ("id", "tenant_id", "aggregate_type", "aggregate_id", "aggregate_version", "occurred_at", *RELAY_WRITE)
 GOAL_TRANSITION = ("status", "row_version", "updated_at", "status_entered_at", "interrupted_status")
-MONITOR_READ = {  # D-53, S03-ratified section 2: these columns and no other
+S03_MONITOR_READ = {  # D-53, S03-ratified section 2: these columns and no other
     "outbox_events": ("id", "tenant_id", "aggregate_id", "occurred_at", "published_at", "delivered_by", "quarantined_at"),
     "consumer_inbox": ("tenant_id", "consumer", "event_id"),
     "goals": ("id", "tenant_id", "status", "deadline", "created_at", "status_entered_at"),
     "tenants": ("id", "status"),
+}
+RUN_KEY = ("tenant_id", "goal_id", "phase", "run_no")
+MONITOR_READ = S03_MONITOR_READ | {  # S04-ratified section 2.2: three additions
+    "goals": (*S03_MONITOR_READ["goals"], "interrupted_status"),
+    "usage_settlements": (*RUN_KEY, "outcome", "created_at"),
+    "agent_runs": (*RUN_KEY, "expires_at"),
+}
+AGENT_READ = {  # D-61, S04-ratified section 2.1: these columns and no other
+    "agent_runs": (*RUN_KEY, "agent", "agent_version", "model_id", "prompt_revision", "release_hash", "expires_at"),
+    "goals": ("id", "tenant_id", "status", "deadline", "goal_type", "goal_spec", "original_intent"),
+    "tenants": ("id", "status"),
+    "goal_plans": ("tenant_id", "goal_id", "plan_no", "plan"),
+    "tool_calls": (*RUN_KEY, "tool", "arguments", "result"),
+    "model_calls": (*RUN_KEY, "claimed_by", "started_at", "finished_at"),
+}
+AGENT_CLAIM = (*RUN_KEY, "claimed_by")
+AGENT_FINISH = ("finished_at", "outcome", "refusal_code", "tokens_in", "tokens_out", "answer")
+S04_TABLES = ("agent_runs", "model_calls", "usage_settlements", "goal_plans", "tool_calls", "policy_decisions", "spend_days", "spend_months")
+# What the app role writes of a run: everything but its two times. They are the base of every limit of the agent role.
+APP_RUN = (*RUN_KEY, "agent", "agent_version", "model_id", "prompt_revision", "release_hash", "rights", "estimate_minor", "day_start",
+           "month_start")
+# The other tables that only grow: everything but ``created_at``, by the design's table of rights (section 14, SR-145).
+APP_APPENDS = {
+    "usage_settlements": (*RUN_KEY, "outcome", "reserved_minor", "charged_minor"),
+    "goal_plans": ("tenant_id", "goal_id", "plan_no", "plan"),
+    "tool_calls": (*RUN_KEY, "tool", "arguments", "result"),
+    "policy_decisions": (*RUN_KEY, "decision_phase", "decision", "reason", "tool", "tier", "actor_type", "actor_id", "on_behalf_of",
+                         "policy_version", "arguments_hash"),
 }
 
 # ---------------------------------------------------------------------------
@@ -62,8 +92,16 @@ S02_GRANTS: frozenset[tuple[str, str, str, str]] = frozenset(
     + [(RELAY, "outbox_events", c, "UPDATE") for c in RELAY_WRITE]
     + [(PURGE, "goal_requests", "*", "DELETE")]
 )
-PINNED_GRANTS = S02_GRANTS | {(APP, "goal_operations", "*", "SELECT"), (APP, "goal_operations", "*", "INSERT")} | {
-    (MONITOR, table, column, "SELECT") for table, columns in MONITOR_READ.items() for column in columns}
+S03_GRANTS = S02_GRANTS | {(APP, "goal_operations", "*", "SELECT"), (APP, "goal_operations", "*", "INSERT")} | {
+    (MONITOR, table, column, "SELECT") for table, columns in S03_MONITOR_READ.items() for column in columns}
+PINNED_GRANTS = S03_GRANTS | {(APP, t, "*", "SELECT") for t in S04_TABLES} | {
+    (APP, table, column, "INSERT") for table, columns in APP_APPENDS.items() for column in columns
+} | {(APP, "agent_runs", c, "INSERT") for c in APP_RUN} | {(APP, "model_calls", c, "INSERT") for c in AGENT_CLAIM} | {
+    (APP, "spend_days", "tenant_id", "INSERT"), (APP, "spend_days", "window_start", "INSERT"), (APP, "spend_days", "used_minor", "UPDATE"),
+    (APP, "spend_months", "window_start", "INSERT"), (APP, "spend_months", "used_minor", "UPDATE"), (APP, "tenants", "effect_lock", "UPDATE"),
+} | {(MONITOR, table, column, "SELECT") for table, columns in MONITOR_READ.items() for column in columns} | {
+    (AGENT, table, column, "SELECT") for table, columns in AGENT_READ.items() for column in columns
+} | {(AGENT, "model_calls", c, "INSERT") for c in AGENT_CLAIM} | {(AGENT, "model_calls", c, "UPDATE") for c in AGENT_FINISH}
 
 _UNPUBLISHED = "((published_at IS NULL) OR (published_at = now()))"
 _BOUNDED = (
@@ -80,13 +118,48 @@ S02_ROLE_POLICIES: frozenset[tuple] = frozenset({
     ("goal_requests", "goal_requests_purge", "PERMISSIVE", PURGE, "DELETE", _EXPIRED, None),
     ("goal_requests", "goal_requests_purge_limit", "RESTRICTIVE", PURGE, "DELETE", _EXPIRED, None),
 })
-PINNED_ROLE_POLICIES = S02_ROLE_POLICIES | {policy for t in MONITOR_READ for policy in (
-    (t, f"{t}_monitor", "PERMISSIVE", MONITOR, "SELECT", "true", None),
-    (t, f"{t}_monitor_limit", "RESTRICTIVE", MONITOR, "ALL", "true", "false"),
-    (t, f"{t}_monitor_no_delete", "RESTRICTIVE", MONITOR, "DELETE", "false", None),
-)}
+
+
+def _monitor_policies(tables) -> set[tuple]:
+    return {policy for t in tables for policy in (
+        (t, f"{t}_monitor", "PERMISSIVE", MONITOR, "SELECT", "true", None),
+        (t, f"{t}_monitor_limit", "RESTRICTIVE", MONITOR, "ALL", "true", "false"),
+        (t, f"{t}_monitor_no_delete", "RESTRICTIVE", MONITOR, "DELETE", "false", None),
+    )}
+
+
+def _own(table: str, run: str, *columns: str) -> str:
+    """``run.x = table.x`` for each column, as PostgreSQL deparses it (``goal_id`` of a run is ``id`` of a goal)."""
+    return " AND ".join(f"({run}.{'goal_id' if (table, c) == ('goals', 'id') else c} = {table}.{c})" for c in columns)
+
+
+def _run_seen(condition: str) -> str:
+    return f"(EXISTS ( SELECT 1\n   FROM agent_runs r\n  WHERE {condition}))"
+
+
+# S04-ratified section 2: open = end time ahead, and no call that is finished, written by a settlement or older than 150 s.
+_OPEN = (
+    "((expires_at > clock_timestamp()) AND (NOT (EXISTS ( SELECT 1\n   FROM model_calls c\n  WHERE ("
+    + _own("agent_runs", "c", *RUN_KEY)
+    + " AND ((c.finished_at IS NOT NULL) OR (c.claimed_by <> 'agent'::text) OR "
+    "(c.started_at <= (clock_timestamp() - '00:02:30'::interval))))))))"
+)
+S03_ROLE_POLICIES = S02_ROLE_POLICIES | _monitor_policies(S03_MONITOR_READ)
+PINNED_ROLE_POLICIES = S03_ROLE_POLICIES | _monitor_policies(MONITOR_READ) | {
+    ("spend_months", "spend_months_app", "PERMISSIVE", APP, "ALL", "true", "true"),
+    ("agent_runs", "agent_runs_agent_open", "RESTRICTIVE", AGENT, "ALL", _OPEN, None),
+    ("tenants", "tenants_agent_open", "RESTRICTIVE", AGENT, "ALL", _run_seen("(r.tenant_id = tenants.id)"), None),
+    *((t, f"{t}_agent_open", "RESTRICTIVE", AGENT, "ALL", _run_seen(f"({_own(t, 'r', 'tenant_id', key)})"), None)
+      for t, key in (("goals", "id"), ("goal_plans", "goal_id"), ("tool_calls", "goal_id"))),
+    ("model_calls", "model_calls_agent_recent", "RESTRICTIVE", AGENT, "SELECT", "(started_at > (clock_timestamp() - '00:07:30'::interval))", None),
+    ("model_calls", "model_calls_agent_claim", "RESTRICTIVE", AGENT, "INSERT", None, "((claimed_by = 'agent'::text) AND " + _run_seen(
+        f"({_own('model_calls', 'r', *RUN_KEY)} AND (r.expires_at >= (clock_timestamp() + '00:02:30'::interval)))") + ")"),
+    ("model_calls", "model_calls_agent_once", "RESTRICTIVE", AGENT, "UPDATE",
+     "((finished_at IS NULL) AND (claimed_by = 'agent'::text) AND (started_at > (clock_timestamp() - '00:02:30'::interval)))",
+     "((finished_at IS NOT NULL) AND ((finished_at >= started_at) AND (finished_at <= clock_timestamp())) AND (outcome IS NOT NULL))"),
+}
 _TENANT = "(NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid"
-PINNED_TENANT_POLICIES: frozenset[tuple] = frozenset(
+S03_TENANT_POLICIES: frozenset[tuple] = frozenset(
     (t, f"{t}_tenant_isolation", "PERMISSIVE", "public", "ALL", f"({k} = {_TENANT})", f"({k} = {_TENANT})")
     for t, k in (
         ("tenants", "id"), ("goals", "tenant_id"), ("goal_requests", "tenant_id"), ("outbox_events", "tenant_id"),
@@ -94,6 +167,10 @@ PINNED_TENANT_POLICIES: frozenset[tuple] = frozenset(
         ("goal_operations", "tenant_id"),
     )
 )
+PINNED_TENANT_POLICIES = S03_TENANT_POLICIES | {
+    (t, f"{t}_tenant_isolation", "PERMISSIVE", "public", "ALL", f"(tenant_id = {_TENANT})", f"(tenant_id = {_TENANT})")
+    for t in S04_TABLES if t != "spend_months"
+}
 PINNED_CONSTRAINTS = {
     "outbox_events_published_needs_receipt": "CHECK (((published_at IS NULL) = (delivered_by IS NULL)))",
     "outbox_events_receipt_fk": (
@@ -106,6 +183,7 @@ PINNED_ATTRIBUTES = {
     RELAY: (True, False, False, False, False, False, False, 5),
     PURGE: (True, False, False, False, False, False, False, 1),
     MONITOR: (True, False, False, False, False, False, False, 2),
+    AGENT: (True, False, False, False, False, False, False, 5),
 }
 
 _POLICY_SQL = (

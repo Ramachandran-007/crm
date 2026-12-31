@@ -1,0 +1,35 @@
+ok: <work>/ad24/final/cand5-light, gate stack revenueos-gate
+test -x .venv/bin/python || { echo "make: root .venv missing; run 'make bootstrap'" >&2; exit 2; }
+echo "== scan-pins: pin-check self-test, then repository"
+python3 -I .github/scripts/check_pins.py --self-test
+python3 -I .github/scripts/check_pins.py
+echo "== scan-pins: superuser-use audit tool self-test (S01-SEC-19)"
+.venv/bin/python -I infra/local/audit_pg_connections.py --self-test
+== scan-pins: pin-check self-test, then repository
+FINDING infra/ci/docker-compose.override.yml:3: image-digest: redis:7
+FINDING infra/local/docker-compose.yml:5: image-digest: postgres:17.12-bookworm
+FINDING .github/workflows/bad.yml:4: image-digest: node:22
+FINDING .github/workflows/bad.yml:6: action-sha: actions/checkout@v4
+FINDING .github/workflows/bad.yml:7: action-sha: actions/setup-python@main
+FINDING Dockerfile:1: image-digest: FROM python:3.13-slim
+FINDING Makefile:2: volume-delete: compose down with -v/--volumes
+FINDING infra/local/wipe.sh:1: volume-delete: compose down with -v/--volumes
+pin-check: 6 file(s) scanned, 8 finding(s)
+pin-check self-test: ok (expected 8 findings, got 8)
+pin-check: 19 file(s) scanned, 0 finding(s)
+== scan-pins: superuser-use audit tool self-test (S01-SEC-19)
+self-test ok   clean: app over TCP, superuser only over [local] during init: exit 0 (want 0)
+self-test ok   superuser session over TCP: exit 1 (want 1)
+self-test ok   failed superuser attempt over TCP: exit 1 (want 1)
+self-test ok   'postgres' user over TCP: exit 1 (want 1)
+self-test ok   positive control: no app TCP session: exit 2 (want 2)
+self-test ok   positive control: logging off (no lines): exit 2 (want 2)
+self-test ok   SR-12: [local] superuser after init, no operator window: exit 1 (want 1)
+self-test ok   SR-12: [local] superuser inside the inspector window (psql): exit 0 (want 0)
+self-test ok   SR-12: [local] superuser outside the window: exit 1 (want 1)
+self-test ok   SR-12: inside the window, other application_name: exit 1 (want 1)
+self-test ok   SR-12: inside the window, no application_name: exit 1 (want 1)
+self-test ok   SR-12: [local] superuser, no init marker in the log: exit 1 (want 1)
+self-test ok   SR-12: non-UTC timestamp after init: exit 1 (want 1)
+superuser-use-audit self-test: 13/13 ok
+ok: <work>/ad24/final/cand5-light, gate stack revenueos-gate

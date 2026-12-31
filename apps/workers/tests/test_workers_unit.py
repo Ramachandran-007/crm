@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
+from importlib.metadata import version
 from typing import Any
 
 import pytest
@@ -27,6 +28,7 @@ from revenueos_workers.dispatcher import DispatcherUnavailable
 from revenueos_workers.process import StopFlag
 from revenueos_workers.relay import Relay
 from revenueos_workers.safety import SafetyError, check_consumers, check_environment
+from revenueos_workers.temporal_client import away_at_first_check
 
 PKG = SRC / "revenueos_workers"
 NOWHERE = "127.0.0.1:1/revenueos_test"  # nothing listens there: a refusal must come before a connection
@@ -57,8 +59,8 @@ def run(command: str, env: dict[str, str | None], *args: str) -> tuple[int, str]
 
 
 ADDRESS = "REVENUEOS_TEMPORAL_ADDRESS"
-WITH_TEMPORAL = [config.RELAY, config.WORKFLOW_WORKER, config.ACTIVITY_WORKER, config.MONITOR]
-EVERY_DSN = {f"REVENUEOS_{n}_DATABASE_URL" for n in ("APP", "RELAY", "PURGE", "MONITOR", "MIGRATION", "INSPECTOR", "NEW")}
+WITH_TEMPORAL = [config.RELAY, config.WORKFLOW_WORKER, config.ACTIVITY_WORKER, config.AGENT_WORKER, config.MONITOR]
+EVERY_DSN = {f"REVENUEOS_{n}_DATABASE_URL" for n in ("APP", "RELAY", "PURGE", "MONITOR", "AGENT", "MIGRATION", "INSPECTOR", "NEW")}
 
 
 def by_name(process: config.Process) -> str:
@@ -294,6 +296,10 @@ def test_n63_no_network_model_or_api_import() -> None:
         "monitor.py": {"temporalio", "asyncio"},
         "workflow_worker.py": {"temporalio", "revenueos_orchestrator"},
         "activity_worker.py": {"temporalio", "revenueos_orchestrator", "concurrent"},
+        # S04: the agent package (with the mock, D-62) in the agent worker, and the release where it is checked.
+        "agent_worker.py": {"temporalio", "revenueos_orchestrator", "revenueos_agents"},
+        "release.py": {"revenueos_agents", "revenueos_policy"},
+        "process.py": {"threading"},  # SR-149: the end of a process whose main thread waits for a frozen server
     }
     for path in PKG.glob("*.py"):
         allowed = general | temporal.get(path.name, set())
@@ -387,6 +393,36 @@ def test_sec47_the_start_call_holds_ids_and_the_version_only(starter: Any) -> No
     assert kwargs["id"] == f"goal/{EVENT.tenant_id}/{EVENT.aggregate_id}"
     assert (kwargs["task_queue"], kwargs["start_signal"], kwargs["start_signal_args"]) == ("goal_control", "goal_changed", [1])
     assert kwargs["id_reuse_policy"].name == "REJECT_DUPLICATE"
+
+
+# -- S03: Temporal goes away while a worker starts ------------------------------------------------------
+CHECK = "Worker validation failed: Namespace default was not found or otherwise could not be described: "
+
+
+@pytest.mark.parametrize(
+    ("text", "away"),
+    [
+        # the first two as seen with temporalio 1.38.0 and a server that was frozen, or killed, at that moment
+        (CHECK + 'Status { code: Cancelled, message: "Timeout expired", source: None }', True),
+        (CHECK + 'Status { code: Unavailable, message: "tcp connect error", source: None }', True),
+        (CHECK + 'Status { code: DeadlineExceeded, message: "", source: None }', True),
+        (CHECK + 'Status { code: ResourceExhausted, message: "", source: None }', True),
+        (CHECK + 'Status { code: Unknown, message: "transport error", source: None }', True),
+        (CHECK + 'Status { code: Unknown, message: "other", source: None }', False),
+        (CHECK + 'Status { code: NotFound, message: "Namespace default is not found.", source: None }', False),
+        (CHECK + 'Status { code: PermissionDenied, message: "", source: None }', False),
+        ('Poll failure: Status { code: Unavailable, message: "tcp connect error", source: None }', False),
+        ("Already started", False),
+    ],
+)
+def test_only_an_outage_at_the_first_check_of_a_worker_is_waited_out(text: str, away: bool) -> None:
+    assert away_at_first_check(RuntimeError(text)) is away
+
+
+def test_the_texts_of_the_first_check_were_seen_with_this_sdk() -> None:
+    """``away_at_first_check`` reads the SDK's text. With another version: freeze and kill a server while a worker starts
+    (test_w9_an_outage_while_a_worker_starts), compare the texts above, then change the number."""
+    assert version("temporalio") == "1.38.0"
 
 
 # -- S03: the pause while a service is away (SR-103) ---------------------------------------------------

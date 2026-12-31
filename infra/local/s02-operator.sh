@@ -68,6 +68,14 @@ need_operator_db() {
   [[ "${REVENUEOS_OPERATOR_DB:-}" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || refuse "REVENUEOS_OPERATOR_DB is not set or not a safe name"
 }
 
+# The local stack of another copy of this repository is left alone, by the same check as in run-with-env.sh (SR-150). Both steps that
+# change something ask first; check-events only reads.
+own_stack_only() {
+  [[ "$COMPOSE_PROJECT_NAME" == revenueos-local ]] || return 0
+  . "$ROOT/infra/local/stack-folder.sh"
+  refuse_the_stack_of_another_folder "$ME" "$COMPOSE_PROJECT_NAME" "$ROOT/infra/local"
+}
+
 # The SCRAM-SHA-256 verifier of the password in variable $1, computed by the rotation script's own function.
 scram_verifier() {
   local verifier
@@ -92,6 +100,7 @@ before_migration() {
     [[ "$db" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || refuse "REVENUEOS_DB and REVENUEOS_TEST_DB must be set to safe names"
   done
 
+  own_stack_only
   # Only SCRAM verifiers are sent (SR-95): a failing statement would be written to the server log.
   local S02_RELAY_VERIFIER S02_PURGE_VERIFIER
   S02_RELAY_VERIFIER="$(scram_verifier REVENUEOS_RELAY_PASSWORD)" || refuse "cannot compute the relay verifier"
@@ -178,6 +187,7 @@ SQL
 # ---- step B ---------------------------------------------------------------------------------------
 after_migration() {
   need_operator_db
+  own_stack_only
   psql_socket "$REVENUEOS_OPERATOR_DB" <<'SQL' || fail "step B: nothing was given"
 DO $$ BEGIN
   IF to_regclass('public.goal_requests') IS NULL

@@ -439,7 +439,7 @@ def test_suppressed_event_is_impossible_then_found(scratch, head) -> None:
     assert (p.returncode, held) == (3, [["published_without_inbox_row", f"event_id={event}", f"tenant_id={TA}"]])
 
 
-@pytest.mark.parametrize("port", ["55432", "55433", "8000", "8001", "58000", "80", "70000", "", "x"])
+@pytest.mark.parametrize("port", ["55432", "25433", "8000", "8001", "28100", "80", "70000", "", "x"])
 def test_scratch_script_refuses_reserved_ports(port) -> None:
     """S02_SECURITY_REVIEW section 15.2: refused with exit 2. The command given does not exist, so
     a missing refusal would end in "unknown command" and never start a cluster."""
@@ -520,7 +520,7 @@ def test_scratch_script_refuses_the_state_of_another_script(fake_docker, foreign
     parent, env_file = foreign_state
     for header in (f"# Throwaway credentials for the disposable {parent}-s02 stack (tests/fixtures/fi_stack.sh). Never commit.",
                    "# Throwaway credentials of revenueos-fi-s02 (tests/fixtures/s02_scratch.sh). Never commit.", ""):
-        content = f"{header}\nPOSTGRES_HOST_PORT=56999\n"
+        content = f"{header}\nPOSTGRES_HOST_PORT=26999\n"
         env_file.write_text(content, encoding="utf-8")
         for command in ("pg-kill", "pg-start", "sql s02_t1", "drop-s02-roles", "new s02_t1", "step-a s02_t1", "inspector s02_t1",
                         "drop-monitor-role", "monitor-before s02_t1", "temporal-up", "temporal-kill", "temporal-down",

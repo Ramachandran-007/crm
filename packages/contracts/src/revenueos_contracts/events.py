@@ -39,7 +39,7 @@ from pydantic import (
 from ._base import ContractModel, IntegerOnlyJsonObject, OpaqueId, PackRef, UtcDatetime
 from .commands import CommandReasonCode
 from .goals import OUTBOUND_DISABLED_MESSAGE, GoalType
-from .lifecycle import GoalStatus
+from .lifecycle import GoalStatus, can_transition
 
 __all__ = [
     "EVENT_AGGREGATE_TYPES",
@@ -53,10 +53,14 @@ __all__ = [
     "SYSTEM_EVENT_TYPES",
     "ActorType",
     "EventEnvelopeV1",
+    "GoalBlockedPayloadV1",
+    "GoalBudgetExpiredPayloadV1",
+    "GoalBudgetPausedPayloadV1",
     "GoalCancelledPayloadV1",
     "GoalCreatedPayloadV1",
     "GoalFailedPayloadV1",
     "GoalPausedPayloadV1",
+    "GoalPlanAcceptedPayloadV1",
     "GoalPlanningStartedPayloadV1",
     "GoalResumedPayloadV1",
     "SystemReasonCode",
@@ -118,12 +122,18 @@ class GoalPausedPayloadV1(ContractModel):
 
 
 class GoalResumedPayloadV1(ContractModel):
-    """Payload of ``goal.resumed``."""
+    """Payload of ``goal.resumed``. Always a person's command, also from ``paused_budget`` (0.6.0, D-63)."""
 
     goal_id: UUID
-    from_status: Literal[_S.PAUSED]
+    from_status: Literal[_S.PAUSED, _S.PAUSED_BUDGET]
     to_status: Literal[_S.ACCEPTED, _S.PLANNING, _S.RUNNING]  # accepted: D-55 (0.5.0)
     reason_code: Literal[_RC.OPERATOR_REQUEST, _RC.REVIEW_COMPLETED]
+
+    @model_validator(mode="after")
+    def _allowed_transition(self) -> GoalResumedPayloadV1:
+        if not can_transition(self.from_status, self.to_status):
+            raise ValueError("a goal in paused_budget goes back to planning or running")
+        return self
 
 
 class GoalCancelledPayloadV1(ContractModel):
@@ -145,8 +155,9 @@ class GoalCancelledPayloadV1(ContractModel):
     ]
 
 
-# Payloads of the two transitions the goal workflow makes by itself (0.5.0;
-# S03_WORKFLOW_DESIGN.md §5). No person asked for them, so they have reasons of their own.
+# Payloads of the transitions the goal workflow makes by itself (0.5.0, S03_WORKFLOW_DESIGN.md §5;
+# 0.6.0, S04_PLANNER_DESIGN.md §12). No person asked for them, so they have reasons of their own.
+# They name both states and the reason: never a plan, an amount, a cap or a word of a model.
 
 
 class SystemReasonCode(StrEnum):
@@ -154,6 +165,19 @@ class SystemReasonCode(StrEnum):
 
     WORKFLOW_STARTED = "workflow_started"
     DEADLINE_PASSED = "deadline_passed"
+    # 0.6.0
+    PLAN_ACCEPTED = "plan_accepted"
+    CLARIFICATION_NEEDED = "clarification_needed"
+    PLAN_NOT_USABLE = "plan_not_usable"
+    MODEL_NOT_AVAILABLE = "model_not_available"
+    CONTEXT_TOO_LARGE = "context_too_large"
+    TASK_NOT_DONE = "task_not_done"
+    BUDGET_NOT_AVAILABLE = "budget_not_available"  # used up, or not known at the moment
+    COST_OVERRUN = "cost_overrun"
+    BUDGET_PAUSE_EXPIRED = "budget_pause_expired"
+
+
+_SR = SystemReasonCode
 
 
 class GoalPlanningStartedPayloadV1(ContractModel):
@@ -166,12 +190,56 @@ class GoalPlanningStartedPayloadV1(ContractModel):
 
 
 class GoalFailedPayloadV1(ContractModel):
-    """Payload of ``goal.failed``. Only a deadline fails a goal, never technical trouble (D-56)."""
+    """Payload of ``goal.failed``. Only a deadline fails a goal, never technical trouble (D-56).
+    From ``running`` and ``blocked`` since 0.6.0 (D-65); never from ``paused_budget``."""
 
     goal_id: UUID
-    from_status: Literal[_S.ACCEPTED, _S.PLANNING, _S.PAUSED]
+    from_status: Literal[_S.ACCEPTED, _S.PLANNING, _S.RUNNING, _S.PAUSED, _S.BLOCKED]
     to_status: Literal[_S.FAILED]
     reason_code: Literal[SystemReasonCode.DEADLINE_PASSED]
+
+
+class GoalPlanAcceptedPayloadV1(ContractModel):
+    """Payload of ``goal.plan_accepted``."""
+
+    goal_id: UUID
+    from_status: Literal[_S.PLANNING]
+    to_status: Literal[_S.RUNNING]
+    reason_code: Literal[_SR.PLAN_ACCEPTED]
+
+
+class GoalBlockedPayloadV1(ContractModel):
+    """Payload of ``goal.blocked``: the goal needs a person."""
+
+    goal_id: UUID
+    from_status: Literal[_S.PLANNING, _S.RUNNING]
+    to_status: Literal[_S.BLOCKED]
+    reason_code: Literal[
+        _SR.CLARIFICATION_NEEDED,
+        _SR.PLAN_NOT_USABLE,
+        _SR.MODEL_NOT_AVAILABLE,
+        _SR.CONTEXT_TOO_LARGE,
+        _SR.TASK_NOT_DONE,
+    ]
+
+
+class GoalBudgetPausedPayloadV1(ContractModel):
+    """Payload of ``goal.budget_paused``. It does not say which cap was reached (§6)."""
+
+    goal_id: UUID
+    from_status: Literal[_S.PLANNING, _S.RUNNING]
+    to_status: Literal[_S.PAUSED_BUDGET]
+    reason_code: Literal[_SR.BUDGET_NOT_AVAILABLE, _SR.COST_OVERRUN]
+
+
+class GoalBudgetExpiredPayloadV1(ContractModel):
+    """Payload of ``goal.budget_expired``: 7 x 24 h in ``paused_budget``. An event of its own, so that
+    the system never writes ``goal.cancelled``."""
+
+    goal_id: UUID
+    from_status: Literal[_S.PAUSED_BUDGET]
+    to_status: Literal[_S.CANCELLED]
+    reason_code: Literal[_SR.BUDGET_PAUSE_EXPIRED]
 
 
 GoalEventPayload = (
@@ -181,6 +249,10 @@ GoalEventPayload = (
     | GoalCancelledPayloadV1
     | GoalPlanningStartedPayloadV1
     | GoalFailedPayloadV1
+    | GoalPlanAcceptedPayloadV1
+    | GoalBlockedPayloadV1
+    | GoalBudgetPausedPayloadV1
+    | GoalBudgetExpiredPayloadV1
 )
 
 EVENT_PAYLOADS: Mapping[str, type[GoalEventPayload]] = MappingProxyType(
@@ -191,12 +263,25 @@ EVENT_PAYLOADS: Mapping[str, type[GoalEventPayload]] = MappingProxyType(
         "goal.cancelled": GoalCancelledPayloadV1,
         "goal.planning_started": GoalPlanningStartedPayloadV1,
         "goal.failed": GoalFailedPayloadV1,
+        "goal.plan_accepted": GoalPlanAcceptedPayloadV1,
+        "goal.blocked": GoalBlockedPayloadV1,
+        "goal.budget_paused": GoalBudgetPausedPayloadV1,
+        "goal.budget_expired": GoalBudgetExpiredPayloadV1,
     }
 )
 # Written by the goal workflow only, and nothing else is written by the system (OD-5): ``actor_type``
 # is ``system``, ``actor_id`` is the one below, and ``causation_id`` names the goal event the
 # decision was based on.
-SYSTEM_EVENT_TYPES: frozenset[str] = frozenset({"goal.planning_started", "goal.failed"})
+SYSTEM_EVENT_TYPES: frozenset[str] = frozenset(
+    {
+        "goal.planning_started",
+        "goal.failed",
+        "goal.plan_accepted",
+        "goal.blocked",
+        "goal.budget_paused",
+        "goal.budget_expired",
+    }
+)
 GOAL_WORKFLOW_ACTOR_ID: Final = "goal-workflow"
 
 

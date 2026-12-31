@@ -1,0 +1,42 @@
+﻿2026-12-30T23:44:18.0670411Z Current runner version: '2.338.2'
+2026-12-30T23:44:18.0698023Z ##[group]Runner Image Provisioner
+2026-12-30T23:44:18.0698954Z Hosted Compute Agent
+2026-12-30T23:44:18.0699582Z Version: 20261111.635
+2026-12-30T23:44:18.0700323Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-30T23:44:18.0701480Z Build Date: 2026-11-11T01:49:01Z
+2026-12-30T23:44:18.0702328Z Worker ID: {744d1db4-ddf5-4e43-bc76-bccf4dfe0417}
+2026-12-30T23:44:18.0703083Z Region: eastus
+2026-12-30T23:44:18.0703637Z Cloud: Azure
+2026-12-30T23:44:18.0704234Z ##[endgroup]
+2026-12-30T23:44:18.0705856Z ##[group]Operating System
+2026-12-30T23:44:18.0706547Z Ubuntu
+2026-12-30T23:44:18.0707178Z 24.04.5
+2026-12-30T23:44:18.0707755Z LTS
+2026-12-30T23:44:18.0708394Z ##[endgroup]
+2026-12-30T23:44:18.0709020Z ##[group]Runner Image
+2026-12-30T23:44:18.0709702Z Image: ubuntu-24.04
+2026-12-30T23:44:18.0710300Z Version: 20261129.29.1
+2026-12-30T23:44:18.0711953Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-30T23:44:18.0713544Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-30T23:44:18.0714584Z ##[endgroup]
+2026-12-30T23:44:18.0715751Z ##[group]GITHUB_TOKEN Permissions
+2026-12-30T23:44:18.0717840Z Contents: read
+2026-12-30T23:44:18.0718488Z Metadata: read
+2026-12-30T23:44:18.0719101Z ##[endgroup]
+2026-12-30T23:44:18.0721491Z Secret source: Actions
+2026-12-30T23:44:18.0722498Z Cache mode: write
+2026-12-30T23:44:18.0723989Z Prepare workflow directory
+2026-12-30T23:44:18.1149936Z Prepare all required actions
+2026-12-30T23:44:18.1215249Z Complete job name: all suites on the digest-pinned PostgreSQL + superuser-use audit
+2026-12-30T23:44:18.2307258Z ##[group]Run echo "result of the parts: $PARTS"
+2026-12-30T23:44:18.2308172Z [36;1mecho "result of the parts: $PARTS"[0m
+2026-12-30T23:44:18.2308897Z [36;1mtest "$PARTS" = success[0m
+2026-12-30T23:44:18.3240932Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-30T23:44:18.3242314Z env:
+2026-12-30T23:44:18.3242973Z   UV_VERSION: 0.11.32
+2026-12-30T23:44:18.3243622Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-30T23:44:18.3244268Z   PY_COLORS: 0
+2026-12-30T23:44:18.3244886Z   PARTS: success
+2026-12-30T23:44:18.3245463Z ##[endgroup]
+2026-12-30T23:44:18.3453157Z result of the parts: success
+2026-12-30T23:44:18.3631354Z Cleaning up orphan processes

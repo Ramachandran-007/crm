@@ -37,11 +37,12 @@ APP_DSN_ENV = "REVENUEOS_APP_DATABASE_URL"
 CONSUMER = "workflow_starter"  # S03 design section 2.2; it replaced the delivery_probe of S02
 TEMPORAL_ENV = "REVENUEOS_TEMPORAL_ADDRESS"
 MARKER = "sec-s02-marker-7f3a"
-# S02 design section 10.6 and S03 design section 9, copied by hand
+# S02 design section 10.6, S03 design section 9 and S04 design section 18 (log keys of the activities), copied by hand
 LOG_KEYS = frozenset(
     "ts level logger msg event outcome event_id tenant_id attempts error_code alert check mode profile count total exc_type "
     "sqlstate fault_inject batch per_tenant lease_ms max_attempts "
-    "component goal_id workflow_id activity finding wait_ms".split()
+    "component goal_id workflow_id activity finding wait_ms "
+    "phase run_no reason_code limit_kind charged_minor".split()
 )
 OUTCOMES = {"acknowledged", "failed", "quarantined_attempts_exhausted", "quarantined_rejected", "sweep_quarantined",
             "lease_lost", "receipt_missing", "released", "refused"}
@@ -81,7 +82,7 @@ class Run:
             assert secret not in blob, "an output holds a password, a connection string, a token or the marker"
         self.records = [json.loads(line) for line in self.stdout.splitlines()]
         for r in self.records:
-            assert isinstance(r, dict) and set(r) <= LOG_KEYS, f"log keys outside design 10.6: {sorted(set(r) - LOG_KEYS)}"
+            assert isinstance(r, dict) and set(r) <= LOG_KEYS, f"log keys outside the designs: {sorted(set(r) - LOG_KEYS)}"
         assert {r["outcome"] for r in self.of("delivery")} <= OUTCOMES, self.outcomes()
 
     def of(self, event: str) -> list[dict]:

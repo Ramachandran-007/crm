@@ -21,5 +21,5 @@
   ],
   "title": "GoalRef",
   "type": "object",
-  "x-revenueos-contracts-version": "0.5.0"
+  "x-revenueos-contracts-version": "0.6.0"
 }

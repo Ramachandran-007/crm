@@ -26,7 +26,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def _work(env: Mapping[str, str]) -> int:
     stop = StopFlag()
-    stop.install()
+    stop.install(WORKFLOW_WORKER.name)
     profile = check_environment(env, WORKFLOW_WORKER)
     timers = WorkflowTimers.from_env(env)
     set_timers(GoalTimers(read_interval_ms=timers.read_interval_ms, park_ms=timers.park_ms))

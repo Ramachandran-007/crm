@@ -18,8 +18,8 @@
 #     blank gate DB, migrate, seed, inspector, API, the FULL QA suite in gate mode, superuser-use audit)
 #     with the SAME Q-98 (SRQ-1) exclusion file as the local gate: S01-SEC-80 is reported EXCLUDED (never
 #     passed, never failed), and the job fails unless exactly the ids in tests/gate_exclusions.toml are
-#     EXCLUDED. `gate-fi` and `gate-fi-s03` run the two parts of `make gate-fi` (local G4: failure injection
-#     5/5 + Q-100 (SRQ-3), S02; the S03 kill tests), each on a throwaway stack; tests/fixtures/fi_stack.sh
+#     EXCLUDED. `gate-fi`, `gate-fi-s03` and `gate-fi-s04` run the three parts of `make gate-fi` (local G4:
+#     failure injection 5/5 + Q-100 (SRQ-3), S02; the S03 kill tests; the S04 crash tests), each on a throwaway stack; tests/fixtures/fi_stack.sh
 #     accepts CI only on a GitHub-hosted runner (RUNNER_ENVIRONMENT=github-hosted) with REVENUEOS_FI_ALLOW_CI=1 and its default project.
 #   * Q-88 (BE-Q3): no `ci` profile. Every job that starts the QA suite runs it with REVENUEOS_ENV=test
 #     (the make targets pass `--profile test`; the `static` job, which calls pytest directly, sets it).
@@ -86,7 +86,7 @@ jobs:
         run: |
           tests/.venv/bin/python -I tests/ci/check_frozen_records.py --require-base
           tests/.venv/bin/python -I tests/ci/check_question_ids.py
-      - name: S03 source rules (imports, recorded histories against origin/main, published ports)
+      - name: S03 source rules (imports, recorded histories against origin/main, published and fixed ports)
         run: make scan-source REQUIRE_BASE=1
       - name: One writer of goal state and events (S03-SEC-19)
         run: make scan-one-writer
@@ -136,10 +136,26 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  db-tests:
-    name: all suites on the digest-pinned PostgreSQL + superuser-use audit
+  # `make test` in four parts beside each other, each on a machine and a gate stack of its own, with its own audit of that
+  # stack's whole connection log. tests/ci/test_ci_test_parts.py: every suite of the Makefile is in exactly one part.
+  # Measured on hosted machines (0cc604e, 1e0df8d): workers 1613 s, orchestrator 1482 s, persistence 772 s, agents 185 s,
+  # qa 169 s, usage 142 s, api 72 s, policy 26 s, contracts 7 s. So the two longest have a part each.
+  db-tests-part:
+    name: suites (${{ matrix.part }}) + superuser-use audit
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60   # run 52756205013: workers and orchestrator were cut off at 20 minutes, after 30 % and 62 %
+    strategy:
+      fail-fast: false   # one red part must not hide the result of another
+      matrix:
+        include:
+          - part: database
+            suites: contracts persistence api
+          - part: workers
+            suites: workers
+          - part: orchestrator
+            suites: orchestrator
+          - part: agents
+            suites: usage policy agents qa
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -154,8 +170,8 @@ jobs:
         run: make bootstrap
       - name: Start PostgreSQL (digest-pinned image, connection logging on, blank tmpfs data)
         run: make up STACK=gate
-      - name: Unit + integration (contracts, persistence incl. throwaway role DB, api, QA suite in dev mode)
-        run: make test STACK=gate
+      - name: Unit + integration (the suites of this part; persistence incl. throwaway role DB, QA suite in dev mode)
+        run: make test STACK=gate SUITES="${{ matrix.suites }}"
       - name: Superuser-use audit of the connection log (S01-SEC-19, A-13)
         if: ${{ !cancelled() }}
         run: make audit-superuser STACK=gate
@@ -163,10 +179,26 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: db-tests-artifacts
+          name: db-tests-artifacts-${{ matrix.part }}
           path: build/test/
           if-no-files-found: warn
           retention-days: 14
+
+  # The one result of all parts, under the name the job had before it was split. It always runs: GitHub counts a skipped
+  # job as passed, so it must look at the parts itself and be red for a failed, cancelled or skipped one.
+  db-tests:
+    name: all suites on the digest-pinned PostgreSQL + superuser-use audit
+    needs: [db-tests-part]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          PARTS: ${{ needs.db-tests-part.result }}
+        run: |
+          echo "result of the parts: $PARTS"
+          test "$PARTS" = success
 
   a07-gate:
     name: A-07 gate (blank DB, migrate, seed, inspector, API, S01-SEC-01..08, audit)
@@ -272,7 +304,7 @@ jobs:
   gate-fi-s03:
     name: S03 gate (kill tests W1-W12, outage and monitor rows on the throwaway stack)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       REVENUEOS_ENV: test
     steps:
@@ -299,6 +331,41 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: s03-fi-artifacts
+          path: build/gate-fi/
+          if-no-files-found: warn
+          retention-days: 30
+
+  # The third part of `make gate-fi`. The ruleset of `main` will know this name (S04-ratified D-68): do not change it.
+  gate-fi-s04:
+    name: S04 gate (crash and race tests of the model call on the throwaway stack)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60   # S04 design section 17.3 says 20; run 52756205013 took 17, before the kill tests came in
+    env:
+      REVENUEOS_ENV: test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - name: Local placeholder env (example-* values only)
+        run: cp infra/local/.env.example infra/local/.env
+      - name: Bootstrap (pinned, from uv.lock)
+        run: make bootstrap
+      # fi_stack.sh refuses every CI run except this one: GITHUB_ACTIONS=true, RUNNER_ENVIRONMENT=github-hosted
+      # (ephemeral VM), this explicit opt-in, and the default project revenueos-fi. The stack is always
+      # torn down by the target (never `down -v`; only revenueos-fi_pgdata is removed).
+      - name: The model call on the throwaway stack (make gate-fi-s04; up, run, down)
+        env:
+          REVENUEOS_FI_ALLOW_CI: "1"
+        run: make gate-fi-s04
+      - name: Upload FI artifacts (up/run/down logs, JUnit, API logs)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: s04-fi-artifacts
           path: build/gate-fi/
           if-no-files-found: warn
           retention-days: 30

@@ -11,7 +11,7 @@
 #          synthetic tenants.
 #          All passwords are generated for this run. infra/local/.env is not needed; if it is there, only its
 #          port numbers are read, to stay away from them. A running local stack and its volume are not touched.
-# Setup    blank PostgreSQL and Temporal -> operator steps (relay, purge and monitor roles) -> migrate -> operator steps ->
+# Setup    blank PostgreSQL and Temporal -> operator steps (relay, purge, monitor and agent roles) -> migrate -> operator steps ->
 #          seed -> read-only inspector -> API (`revenueos-api`, app role only).
 # Steps    1-9, the Python part below. Commands go through the real API over HTTP. Events are delivered by the
 #          real `revenueos-relay --once`. Rows are read as the read-only inspector. No step is the superuser.
@@ -122,19 +122,12 @@ stack_is_ours() {
 container_now() { compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ; }
 port_free() { python3 -I -c "import socket,sys; s=socket.socket(); sys.exit(0 if s.connect_ex(('127.0.0.1',$1)) else 1)"; }
 # The ports of the local, gate and fi stacks and of the APIs, also when those are stopped.
-reserved=(55432 55433 55441 57233 57234 58233 8000 8001 58000 58101 58102)
+. infra/local/test-ports.sh
+reserved=("${SHARED_STACK_PORTS[@]}" "${FI_STACK_PORTS[@]}")
 if [[ -f infra/local/.env ]]; then   # the port numbers only, never a password
   while IFS='=' read -r _ port; do [[ "$port" =~ ^[0-9]+$ ]] && reserved+=("$port"); done \
     < <(grep -E '^[A-Z_]*PORT=' infra/local/.env || true)
 fi
-pick_port() {   # a free loopback port outside the reserved ones
-  local port
-  for _ in $(seq 1 50); do
-    port="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')" || return 1
-    [[ " ${reserved[*]} " == *" $port "* ]] || { echo "$port"; return 0; }
-  done
-  return 1
-}
 # Become one command that has only the credentials it needs: $1 = comma list of app, migration, inspector,
 # relay, operator. They travel in the environment, never in an argument list.
 become() {
@@ -150,7 +143,7 @@ become() {
     export COMPOSE_PROJECT_NAME="$PROJECT" REVENUEOS_COMPOSE_FILE="$BASE" REVENUEOS_COMPOSE_ENV_FILE="$STACK_ENV" \
       REVENUEOS_DB=revenueos REVENUEOS_TEST_DB=revenueos_test REVENUEOS_OPERATOR_DB=revenueos_test \
       REVENUEOS_RELAY_PASSWORD="$relay_pw" REVENUEOS_PURGE_PASSWORD="$purge_pw" REVENUEOS_INSPECTOR_PASSWORD="$inspector_pw" \
-      REVENUEOS_MONITOR_PASSWORD="$monitor_pw"
+      REVENUEOS_MONITOR_PASSWORD="$monitor_pw" REVENUEOS_AGENT_PASSWORD="$agent_pw"
   fi
   exec "$@" 4>&- 9>&-   # the lock stays with this script
 }
@@ -259,7 +252,7 @@ docker_error="$(docker info 2>&1 >/dev/null)" || docker_unusable "$docker_error"
 for f in python revenueos-migrate revenueos-seed revenueos-api revenueos-dev-token revenueos-relay; do
   [[ -x ".venv/bin/$f" ]] || need ".venv/bin/$f is missing: run 'make bootstrap'"
 done
-for f in tests/fixtures/create_inspector_role.sh tests/fixtures/qa_gate_env.sh infra/local/s02-operator.sh infra/local/s03-operator.sh; do
+for f in tests/fixtures/create_inspector_role.sh tests/fixtures/qa_gate_env.sh infra/local/s02-operator.sh infra/local/s03-operator.sh infra/local/s04-operator.sh; do
   [[ -x "$f" ]] || need "$f missing or not executable"
 done
 existing="$(project_left)" || need "docker cannot list containers and networks"
@@ -270,7 +263,8 @@ if [[ -n "$existing" ]]; then
   echo "An earlier demo from this folder was cut off. Removing what it left: project $PROJECT, 127.0.0.1:$old_port."
   remove_stack "$old_port" "$old_temporal_port" || need "the project $PROJECT could not be removed. Remove it with: docker compose -p $PROJECT down   then run 'make demo-s02' again"
 fi
-pg_port="$(pick_port)" && temporal_port="$(pick_port)" && api_port="$(pick_port)" \
+pg_port="$(free_test_port "${reserved[@]}")" && temporal_port="$(free_test_port "$pg_port" "${reserved[@]}")" \
+  && api_port="$(free_test_port "$pg_port" "$temporal_port" "${reserved[@]}")" \
   && [[ "$pg_port" != "$temporal_port" && "$pg_port" != "$api_port" && "$temporal_port" != "$api_port" ]] \
   || need "no three free ports on 127.0.0.1; try again"
 API_URL="http://127.0.0.1:$api_port"
@@ -606,8 +600,8 @@ echo "Setup (details in $ART/setup.log)"
 echo "$RUN $pg_port $$ $temporal_port" >"$STARTED"
 new_password() { python3 -I -c 'import secrets; print("demo-" + secrets.token_hex(20))'; }
 superuser_pw="$(new_password)" owner_pw="$(new_password)" app_pw="$(new_password)"
-relay_pw="$(new_password)" purge_pw="$(new_password)" inspector_pw="$(new_password)" monitor_pw="$(new_password)"
-for value in "$superuser_pw" "$owner_pw" "$app_pw" "$relay_pw" "$purge_pw" "$inspector_pw" "$monitor_pw"; do
+relay_pw="$(new_password)" purge_pw="$(new_password)" inspector_pw="$(new_password)" monitor_pw="$(new_password)" agent_pw="$(new_password)"
+for value in "$superuser_pw" "$owner_pw" "$app_pw" "$relay_pw" "$purge_pw" "$inspector_pw" "$monitor_pw" "$agent_pw"; do
   [[ "$value" =~ ^demo-[0-9a-f]{40}$ ]] || { echo "  [FAILED] python3 could not generate the passwords" >&2; exit 1; }
 done
 ( umask 077; cat >"$STACK_ENV" <<ENV
@@ -629,11 +623,15 @@ setup "relay and purge roles created (operator step, before the migration)" \
   operator s02-step-a as operator infra/local/s02-operator.sh before-migration
 setup "monitor role created (operator step, before the migration)" \
   operator s03-before as operator infra/local/s03-operator.sh before-migration
+setup "agent role created (operator step, before the migration)" \
+  operator s04-before as operator infra/local/s04-operator.sh before-migration
 setup "schema migrated from blank (owner role)" as migration .venv/bin/revenueos-migrate upgrade head
 setup "purge role may delete expired keys (operator step, after the migration)" \
   operator s02-step-b as operator infra/local/s02-operator.sh after-migration
-setup "roles and privileges equal the reviewed catalog (operator step, after the migration)" \
+setup "roles and privileges equal the reviewed catalog (S03 operator step, after the migration)" \
   operator s03-after as operator infra/local/s03-operator.sh after-migration
+setup "roles and privileges equal the reviewed catalog (S04 operator step, after the migration)" \
+  operator s04-after as operator infra/local/s04-operator.sh after-migration
 setup "synthetic tenants seeded" as migration .venv/bin/revenueos-seed --env-file "$SEED_ENV"
 setup "read-only inspector role provisioned (used to count the rows)" \
   operator inspector as operator tests/fixtures/create_inspector_role.sh

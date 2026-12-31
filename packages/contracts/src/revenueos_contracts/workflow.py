@@ -1,6 +1,7 @@
-"""Names and payload types of the durable goal workflow (contract 0.5.0).
+"""Names and payload types of the durable goal workflow (contract 0.5.0, extended in 0.6.0).
 
-Design: ``docs/architecture/S03_WORKFLOW_DESIGN.md`` §2.1, §3, §4.1 and §9. Pure data:
+Design: ``docs/architecture/S03_WORKFLOW_DESIGN.md`` §2.1, §3, §4.1 and §9;
+``S04_PLANNER_DESIGN.md`` §2 and §12. The types around a model call are in ``agent_runs``. Pure data:
 this module does not import the Temporal SDK. The workflow, the activities, the relay
 and the monitor use these names and types, so that each of them exists once.
 
@@ -62,6 +63,13 @@ class GoalActivity(StrEnum):
     START_PLANNING = "start_planning"
     SYNTHETIC_STEP = "synthetic_step"
     FAIL_GOAL = "fail_goal"
+    # 0.6.0 (S04). Input and answer: see ``agent_runs``; ``expire_budget_pause`` as ``fail_goal``.
+    RESERVE_RUN = "reserve_run"
+    CALL_MODEL = "call_model"  # the only one on the queue ``agent_model``
+    SETTLE_RUN = "settle_run"
+    USE_RUN = "use_run"
+    RUN_TOOL = "run_tool"
+    EXPIRE_BUDGET_PAUSE = "expire_budget_pause"
 
 
 # ---- inputs ------------------------------------------------------------------------
@@ -78,7 +86,7 @@ class GoalRef(ContractModel):
 
 
 class GoalTransitionInput(GoalRef):
-    """Input of ``start_planning`` and ``fail_goal``."""
+    """Input of ``start_planning``, ``fail_goal`` and ``expire_budget_pause``."""
 
     row_version: Annotated[_RowVersion, Field(description="The version the decision is based on")]
 
@@ -97,12 +105,13 @@ class SnapshotOutcome(StrEnum):
     APPLIED = "applied"
     REPEATED = "repeated"  # the operation key was there: nothing changed now
     STALE = "stale"  # status, version or deadline does not allow the operation: nothing changed
+    HELD = "held"  # an event of the goal is quarantined (D-59): nothing changed (0.6.0)
     TENANT_NOT_ACTIVE = "tenant_not_active"
     GOAL_NOT_FOUND = "goal_not_found"
 
 
 class Snapshot(ContractModel):
-    """Answer of every activity: what happened, and the goal as it is now.
+    """Answer of an activity that reads or changes the goal: what happened, and the goal as it is now.
 
     ``seconds_left`` is the time to the deadline on database time, **rounded up**, so
     that zero or less means that the deadline has passed and never that it is close.

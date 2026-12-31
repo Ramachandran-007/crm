@@ -46,9 +46,12 @@ class StubDatabase:
     """One goal row, no stored key, and every written row by table. A rolled-back write is dropped."""
 
     def __init__(self, status: str, stored: str | None, age: timedelta) -> None:
-        self.goal = SimpleNamespace(status=status, row_version=5, interrupted_status=stored,
+        self.goal = SimpleNamespace(tenant_id=TENANT_A, goal_id=GOAL, max_model_spend_minor=20_000, status=status, row_version=5, interrupted_status=stored,
                                     status_entered_at=DB_NOW - age, db_now=DB_NOW)
         self.rows: dict[str, list[dict[str, Any]]] = {}
+        self.budget: Any = 20_000  # what the goal may still spend, or the error of reading it
+        self.budget_reads = 0
+        self.locked = False
 
     @contextmanager
     def transaction(self, _engine: Any, tenant_id: uuid.UUID) -> Iterator[Any]:
@@ -62,7 +65,8 @@ class StubDatabase:
             if statement in tables:
                 written.append((tables[statement], params))
                 return _Result(uuid.uuid4())
-            if statement is store_mod._COMMAND_GOAL_SQL:
+            if statement in (store_mod._COMMAND_GOAL_SQL, store_mod._RESUME_GOAL_SQL):
+                self.locked = "FOR UPDATE" in str(statement)
                 return _Result(self.goal)
             if statement is store_mod._SELECT_REQUEST_SQL:
                 return _Result(None)
@@ -76,12 +80,22 @@ class StubDatabase:
             self.rows.setdefault(table, []).append(row)
 
 
+    def remaining(self, _conn: Any, goal: Any, tz: str) -> int:
+        assert (goal.tenant_id, goal.goal_id, goal.max_model_spend_minor, tz) == (TENANT_A, GOAL, 20_000, "Asia/Kolkata")
+        assert self.locked  # what it says must stay true until the goal is changed (S04 §11)
+        self.budget_reads += 1
+        if isinstance(self.budget, Exception):
+            raise self.budget
+        return int(self.budget)
+
+
 @pytest.fixture(params=[timedelta(days=30), timedelta(days=-30)], ids=["host+30d", "host-30d"])
 def send(request: Any, monkeypatch: pytest.MonkeyPatch, sign: Any, verifier: Any, caplog: Any) -> Any:
     host_now = DB_NOW + request.param
 
     def _send(db: StubDatabase, command: str, version: int = 5) -> tuple[Any, list[dict[str, Any]]]:
         monkeypatch.setattr(store_mod, "tenant_transaction", db.transaction)
+        monkeypatch.setattr(store_mod.usage, "remaining", db.remaining)
         store = store_mod.GoalStore(engine=object(), clock=lambda: host_now)  # type: ignore[arg-type]
         app = create_app(Runtime(store=store, verifier=verifier, clock=host_now.timestamp))
         token = sign(claims(int(host_now.timestamp()), roles=["business_owner"]))
@@ -149,12 +163,13 @@ def test_sr91_a_stale_version_on_a_corrupt_goal_still_raises_the_alert(send: Any
 
 
 @pytest.mark.parametrize(("age", "reason"), [
-    (timedelta(days=1), "paused_budget_resume_unavailable"),
+    (timedelta(days=1), "budget_not_available"),
     (timedelta(days=7), "auto_cancel_due"),
 ])
 def test_neg21_the_seven_days_are_counted_on_database_time(send: Any, age: timedelta, reason: str) -> None:
     """Judged by a host 30 days off, the first case would be due and the second would not."""
     db = StubDatabase("paused_budget", "running", age)
+    db.budget = 409
     response, alerts = send(db, "resume")
     assert response.status_code == 409
     audit = database_time_only(db)
@@ -167,3 +182,48 @@ def test_a_pause_event_and_its_audit_record_carry_the_database_time(send: Any) -
     assert response.status_code == 200, response.text
     assert database_time_only(db)["alert"] is None and alerts == []
     assert len(db.rows["domain_events"]) == 1 and db.rows["goals"][0]["interrupted_status"] == "running"
+
+
+# -- S04: the budget part of a resume (D-63; S04_PLANNER_DESIGN.md §11) ------------------------------
+@pytest.mark.parametrize("left", [0, 409])
+def test_no_budget_refuses_the_resume_and_changes_nothing(send: Any, left: int) -> None:
+    db = StubDatabase("paused_budget", "running", timedelta(days=1))
+    db.budget = left
+    response, alerts = send(db, "resume")
+    assert (response.status_code, response.json()["code"], response.json()["details"]) == (409, "invalid_transition", None)
+    assert "budget" not in response.text and str(left) not in response.json()["message"]
+    audit = database_time_only(db)
+    assert (audit["outcome"], audit["refusal_reason"]) == ("refused", "budget_not_available") and alerts == []
+    assert set(db.rows) == {"audit_log"}
+
+
+@pytest.mark.parametrize("stored", ["planning", "running"])
+def test_budget_for_one_call_resumes_to_the_stored_state(send: Any, stored: str) -> None:
+    db = StubDatabase("paused_budget", stored, timedelta(days=7) - timedelta(microseconds=1))
+    db.budget = 410
+    response, _ = send(db, "resume")
+    assert response.status_code == 200 and response.json()["status"] == stored, response.text
+    assert database_time_only(db)["outcome"] == "applied"
+    (event,) = db.rows["domain_events"]
+    assert event["event_type"] == "goal.resumed" and event["actor_type"] == "human"
+    assert db.rows["goals"][0]["interrupted_status"] is None and db.budget_reads == 1
+
+
+@pytest.mark.parametrize("error", [RuntimeError("secret 1234"), ValueError("spent_minor"), KeyError("x")])
+def test_an_unreadable_budget_is_503_and_changes_nothing(send: Any, error: Exception) -> None:
+    db = StubDatabase("paused_budget", "running", timedelta(days=1))
+    db.budget = error
+    response, _ = send(db, "resume")
+    assert (response.status_code, response.json()["code"]) == (503, "dependency_unavailable")
+    assert db.rows == {} and "secret" not in response.text
+
+
+@pytest.mark.parametrize(("status", "command"), [("paused_budget", "cancel"), ("paused_budget", "pause"),
+                                                 ("paused", "resume"), ("paused", "cancel"), ("running", "resume")])
+def test_nothing_else_asks_for_the_budget(send: Any, status: str, command: str) -> None:
+    """Cancel must work whatever the counters say, and a pause by a person is not a matter of money."""
+    db = StubDatabase(status, None if status == "running" else "running", timedelta(days=1))
+    db.budget = RuntimeError("not to be read")
+    response, _ = send(db, command)
+    assert response.status_code in (200, 409) and db.budget_reads == 0
+    assert db.locked is (command == "resume")

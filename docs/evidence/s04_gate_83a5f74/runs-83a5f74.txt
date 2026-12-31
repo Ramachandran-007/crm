@@ -1,0 +1,16 @@
+22:56:29 lint exit 0 (0 s), files and free name after it: 0; 
+22:56:29 typecheck exit 0 (10 s), files and free name after it: 0; 
+22:56:39 scan-source exit 0 (4 s), files and free name after it: 0; 
+22:56:43 scan-one-writer exit 0 (1 s), files and free name after it: 0; 
+22:56:44 scan-pins exit 0 (0 s), files and free name after it: 0; 
+22:56:44 scan-secrets exit 0 (20 s), files and free name after it: 0; 
+22:57:04 scan-deps exit 0 (4 s), files and free name after it: 0; 
+22:57:08 check_frozen_records exit 0 (1 s), files and free name after it: 0; 
+22:57:09 check_question_ids exit 0 (2 s), files and free name after it: 0; 
+22:57:11 check_history_files exit 0 (1 s), files and free name after it: 0; 
+22:57:12 pins exit 0 (10 s), files and free name after it: 0; 
+22:57:22 tests-ci exit 0 (251 s), files and free name after it: 0; 1803 passed in 249.96s (0:04:09)
+22:56:29 gate-fi-s03 exit 2 (338 s), files and free name after it: 0; 12 passed < FI_MIN_PASSED 102 (tests disappeared since the reviewed run; lower the floor only in review)
+== gate-fi s03 [23:02:07Z] RESULT: FAIL (see build/gate-fi/s03/)
+note: the first gate-fi-s03 was stopped by me at 23:02 (load 24, the reviewer's stack goes first); not a result
+note: FI s03 whole left out by the coordinator's decision (23:02)

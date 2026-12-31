@@ -83,7 +83,7 @@ def build_runtime(env: Mapping[str, str]) -> tuple[Settings, Runtime]:
         fault_hook = fault_inject.build_fault_hook(env[FAULT_INJECT_ENV])
 
     runtime = Runtime(
-        store=GoalStore(engine, fault_hook=fault_hook),
+        store=GoalStore(engine, fault_hook=fault_hook, spend_window_tz=settings.spend_window_tz),
         verifier=TokenVerifierConfig.from_settings(settings, key),
         limit_hook=fault_hook,
         request_hook=fault_hook,

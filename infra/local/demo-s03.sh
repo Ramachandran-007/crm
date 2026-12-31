@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Revenue OS - S03 one-command demo for the owner: a goal is worked on by itself, and a crash, a pause and a deadline do
-# what they should. Same frame as demo-s02.sh, on a THROWAWAY stack of its own, because step 2 is a crash test: those
-# never run on the shared local, gate or fi stacks.
+# Revenue OS - S03 one-command demo for the owner: a goal is worked on by itself, and a crash, an outage, a pause and a
+# deadline do what they should. Same frame as demo-s02.sh, on a THROWAWAY stack of its own, because steps 2 and 3 are
+# crash tests: those never run on the shared local, gate or fi stacks.
+# Since S04 a goal does real steps (a plan and its tasks, from a mock model) in place of the three placeholders of S03.
+# What this demo shows is the same. What is new in S04 is in demo-s04.sh.
 #
 #   make demo-s03                     # == infra/local/demo-s03.sh
 #
@@ -10,14 +12,15 @@
 #          stack uses, synthetic tenants.
 #          All passwords are generated for this run. infra/local/.env is not needed; if it is there, only its
 #          port numbers are read, to stay away from them. A running local stack and its volumes are not touched.
-# Setup    blank PostgreSQL and Temporal -> operator steps (relay, purge and monitor roles) -> migrate -> operator steps ->
+# Setup    blank PostgreSQL and Temporal -> operator steps (relay, purge, monitor and agent roles) -> migrate -> operator steps ->
 #          seed -> read-only inspector -> API (`revenueos-api`, app role only).
-# Steps    1-6, the Python part below. It starts the real relay, workflow worker, activity worker and monitor, each with
-#          its own credentials only, and stops them at the end. Goals and commands go through the real API over HTTP.
-#          Rows are read as the read-only inspector. No step is the superuser.
-#          Test-profile-only fault points, each limited to one goal: `synthetic_step_kill_after_commit` (step 2) and
-#          `synthetic_step_slow` (step 3: 2 s per step, so that there is time to pause).
-#          Step 5 moves the deadline of one goal as the owner role, because the API accepts none under 5 minutes. That is
+# Steps    1-7, the Python part below. It starts the real relay, workflow worker, activity worker, agent worker and monitor,
+#          each with its own credentials only, and stops them at the end. Goals and commands go through the real API over
+#          HTTP. Rows are read as the read-only inspector. No step is the superuser.
+#          Test-profile-only fault points, each limited to one goal: `run_tool_kill_after_commit` (step 2) and
+#          `run_tool_slow` (steps 4 and 6: 2 s per lookup, so that there is time to pause or to move the deadline).
+#          Step 3 freezes the container of this demo's own Temporal for some seconds (`docker pause`).
+#          Step 6 moves the deadline of one goal as the owner role, because the API accepts none under 5 minutes. That is
 #          the only row this demo writes by itself.
 # After    the operator check `s02-operator.sh check-events` (an operator step over the container socket, with
 #          its SR-12 window), then the S01-SEC-19 superuser audit, then ALWAYS the clean-up (also after a
@@ -54,7 +57,7 @@ STACK_ENV="$ART/stack.env"
 SEED_ENV="$ART/seed.env"
 STARTED="$ART/started"   # written by the body when it starts the stack: the run, the PostgreSQL port, the body's process id, the Temporal port
 OPWIN="$ART/operator-windows.txt"
-ALL_CHECKS="27 as expected, 0 different from expected"   # a check that did not run is a FAIL too
+ALL_CHECKS="31 as expected, 0 different from expected"   # a check that did not run is a FAIL too
 
 if [[ "$MODE" == demo ]]; then
   # A program started in the background by a script begins with Ctrl-C ignored, and bash cannot trap a signal that
@@ -124,21 +127,14 @@ stack_is_ours() {
 container_now() { compose exec -T postgres date -u +%Y-%m-%dT%H:%M:%S.%3NZ; }
 port_free() { python3 -I -c "import socket,sys; s=socket.socket(); sys.exit(0 if s.connect_ex(('127.0.0.1',$1)) else 1)"; }
 # The ports of the local, gate and fi stacks and of the APIs, also when those are stopped.
-reserved=(55432 55433 55441 57233 57234 58233 8000 8001 58000 58101 58102)
+. infra/local/test-ports.sh
+reserved=("${SHARED_STACK_PORTS[@]}" "${FI_STACK_PORTS[@]}")
 if [[ -f infra/local/.env ]]; then   # the port numbers only, never a password
   while IFS='=' read -r _ port; do [[ "$port" =~ ^[0-9]+$ ]] && reserved+=("$port"); done \
     < <(grep -E '^[A-Z_]*PORT=' infra/local/.env || true)
 fi
-pick_port() {   # a free loopback port outside the reserved ones
-  local port
-  for _ in $(seq 1 50); do
-    port="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')" || return 1
-    [[ " ${reserved[*]} " == *" $port "* ]] || { echo "$port"; return 0; }
-  done
-  return 1
-}
 # Become one command that has only the credentials it needs: $1 = comma list of app, migration, inspector,
-# relay, monitor, operator. They travel in the environment, never in an argument list.
+# relay, monitor, agent, operator. They travel in the environment, never in an argument list.
 become() {
   local creds=",$1,"; shift
   db() { printf 'postgresql://%s:%s@127.0.0.1:%s/revenueos_test' "$1" "$2" "$pg_port"; }
@@ -148,12 +144,13 @@ become() {
   [[ "$creds" != *,relay,* ]] || export REVENUEOS_RELAY_DATABASE_URL="$(db revenueos_relay "$relay_pw")" \
     REVENUEOS_TEMPORAL_ADDRESS="127.0.0.1:$temporal_port"
   [[ "$creds" != *,monitor,* ]] || export REVENUEOS_MONITOR_DATABASE_URL="$(db revenueos_monitor "$monitor_pw")"
+  [[ "$creds" != *,agent,* ]] || export REVENUEOS_AGENT_DATABASE_URL="$(db revenueos_agent "$agent_pw")"
   [[ "$creds" != *,inspector,* ]] || export REVENUEOS_INSPECTOR_DATABASE_URL="$(db revenueos_qa_inspector "$inspector_pw")"
   if [[ "$creds" == *,operator,* ]]; then
     export COMPOSE_PROJECT_NAME="$PROJECT" REVENUEOS_COMPOSE_FILE="$BASE" REVENUEOS_COMPOSE_ENV_FILE="$STACK_ENV" \
       REVENUEOS_DB=revenueos REVENUEOS_TEST_DB=revenueos_test REVENUEOS_OPERATOR_DB=revenueos_test \
       REVENUEOS_RELAY_PASSWORD="$relay_pw" REVENUEOS_PURGE_PASSWORD="$purge_pw" REVENUEOS_INSPECTOR_PASSWORD="$inspector_pw" \
-      REVENUEOS_MONITOR_PASSWORD="$monitor_pw"
+      REVENUEOS_MONITOR_PASSWORD="$monitor_pw" REVENUEOS_AGENT_PASSWORD="$agent_pw"
   fi
   exec "$@" 4>&- 9>&-   # the lock stays with this script
 }
@@ -260,10 +257,10 @@ rc=0
 command -v docker >/dev/null || need "docker (Engine + Compose v2)"
 docker_error="$(docker info 2>&1 >/dev/null)" || docker_unusable "$docker_error"
 for f in python revenueos-migrate revenueos-seed revenueos-api revenueos-dev-token revenueos-relay revenueos-workflow-worker \
-  revenueos-activity-worker revenueos-monitor; do
+  revenueos-activity-worker revenueos-agent-worker revenueos-monitor; do
   [[ -x ".venv/bin/$f" ]] || need ".venv/bin/$f is missing: run 'make bootstrap'"
 done
-for f in tests/fixtures/create_inspector_role.sh tests/fixtures/qa_gate_env.sh infra/local/s02-operator.sh infra/local/s03-operator.sh; do
+for f in tests/fixtures/create_inspector_role.sh tests/fixtures/qa_gate_env.sh infra/local/s02-operator.sh infra/local/s03-operator.sh infra/local/s04-operator.sh; do
   [[ -x "$f" ]] || need "$f missing or not executable"
 done
 existing="$(project_left)" || need "docker cannot list containers and networks"
@@ -274,7 +271,8 @@ if [[ -n "$existing" ]]; then
   echo "An earlier demo from this folder was cut off. Removing what it left: project $PROJECT, 127.0.0.1:$old_port."
   remove_stack "$old_port" "$old_temporal_port" || need "the project $PROJECT could not be removed. Remove it with: docker compose -p $PROJECT down   then run 'make demo-s03' again"
 fi
-pg_port="$(pick_port)" && temporal_port="$(pick_port)" && api_port="$(pick_port)" \
+pg_port="$(free_test_port "${reserved[@]}")" && temporal_port="$(free_test_port "$pg_port" "${reserved[@]}")" \
+  && api_port="$(free_test_port "$pg_port" "$temporal_port" "${reserved[@]}")" \
   && [[ "$pg_port" != "$temporal_port" && "$pg_port" != "$api_port" && "$temporal_port" != "$api_port" ]] \
   || need "no three free ports on 127.0.0.1; try again"
 API_URL="http://127.0.0.1:$api_port"
@@ -309,9 +307,9 @@ start_api() {
 
 # ---- the demo steps -----------------------------------------------------------------------------
 steps() {
-  # The migration (owner) string is for the one row of step 5; none of the programs gets it.
-  as inspector,relay,app,monitor,migration setpriv --pdeathsig KILL tests/fixtures/qa_gate_env.sh --seed-env "$SEED_ENV" --api-url "$API_URL" \
-    --api-log "$ART/api.log" --api-pid "$api_pid" --no-seed-cmd -- .venv/bin/python -I - "$ART" <<'PY'
+  # The migration (owner) string is for the one row of step 6; none of the programs gets it.
+  as inspector,relay,app,monitor,agent,migration setpriv --pdeathsig KILL tests/fixtures/qa_gate_env.sh --seed-env "$SEED_ENV" --api-url "$API_URL" \
+    --api-log "$ART/api.log" --api-pid "$api_pid" --no-seed-cmd -- .venv/bin/python -I - "$ART" "$PROJECT" <<'PY'
 from __future__ import annotations
 
 import asyncio
@@ -336,12 +334,13 @@ from revenueos_contracts.workflow import GOAL_STATE_QUERY, goal_workflow_id
 from revenueos_persistence import tenant_transaction
 from revenueos_persistence.dsn import to_sqlalchemy_url
 
-ART = Path(sys.argv[1])
+ART, PROJECT = Path(sys.argv[1]), sys.argv[2]
 URL = os.environ["REVENUEOS_API_URL"]
 TOKEN = os.environ["REVENUEOS_TOKEN_TENANT_A"]
 TENANT = uuid.UUID(os.environ["REVENUEOS_TENANT_A_ID"])
 TEMPORAL = os.environ["REVENUEOS_TEMPORAL_ADDRESS"]
-ALL_STEPS = "saved steps: 1, 2, 3"
+# The work of every goal here. The mock model always gives this plan: two tasks, and each looks something up and then ends.
+ALL_STEPS = "saved: plan, lookup 1, task 1, lookup 2, task 2"
 passed = failed = 0
 
 
@@ -384,8 +383,9 @@ def soon(expected: str, look: Callable[[], str], seconds: float = 30) -> str:
     return actual
 
 
-# ---- the four programs that work on goals, each with only the settings it needs
-NEEDS = {"relay": ("RELAY", "APP"), "workflow-worker": (), "activity-worker": ("APP",), "monitor": ("MONITOR",)}
+# ---- the five programs that work on goals, each with only the settings it needs
+NEEDS = {"relay": ("RELAY", "APP"), "workflow-worker": (), "activity-worker": ("APP",), "agent-worker": ("AGENT",),
+         "monitor": ("MONITOR",)}
 running: dict[str, subprocess.Popen[bytes]] = {}
 
 
@@ -489,9 +489,17 @@ def rows(sql: str, **params: object) -> list[tuple]:
 
 
 def steps_of(goal: str) -> str:
-    keys = [k for (k,) in rows("SELECT operation_key FROM goal_operations WHERE goal_id = CAST(:goal AS uuid)"
-                               " AND operation_key LIKE 'step:%' ORDER BY operation_key", goal=goal)]
-    return "saved steps: " + (", ".join(k.removeprefix("step:") for k in keys) or "none")
+    """What is saved of the work. Something saved twice would be listed twice."""
+    found = rows("""
+        SELECT 0, 0, 'plan' FROM goal_plans WHERE goal_id = CAST(:goal AS uuid)
+        UNION ALL
+        SELECT CAST(split_part(phase, ':', 2) AS integer), 0, 'lookup ' || split_part(phase, ':', 2) FROM tool_calls
+         WHERE goal_id = CAST(:goal AS uuid)
+        UNION ALL
+        SELECT CAST(split_part(operation_key, ':', 3) AS integer), 1, 'task ' || split_part(operation_key, ':', 3) FROM goal_operations
+         WHERE goal_id = CAST(:goal AS uuid) AND operation_key LIKE 'used:task:%'
+         ORDER BY 1, 2""", goal=goal)
+    return "saved: " + (", ".join(name for _, _, name in found) or "nothing")
 
 
 def state(goal: str) -> str:
@@ -499,6 +507,14 @@ def state(goal: str) -> str:
     if status != 200:
         return f"no goal (HTTP {status})"
     return f'"{answer.get("status")}", {steps_of(goal)}'
+
+
+def lookup_begins(goal: str) -> None:
+    """Wait until lookup 1 of a goal is running. The permission for it is recorded just before."""
+    allowed = "SELECT count(*) FROM policy_decisions WHERE goal_id = CAST(:goal AS uuid) AND phase = 'task:1:1' AND decision = 'allow'"
+    if soon("1", lambda: str(rows(allowed, goal=goal)[0][0])) != "1":
+        raise Fatal("a goal did not come to its first lookup")
+    time.sleep(0.7)
 
 
 def move_deadline(goal: str, seconds: int) -> None:
@@ -519,18 +535,18 @@ def temporal(work: Callable) -> object:
 
 
 def attempts(goal: str) -> str:
-    """How often step 1 was handed to a worker, from Temporal's own record, beside what PostgreSQL holds."""
+    """How often lookup 1 was handed to a worker, from Temporal's own record, beside what PostgreSQL holds."""
 
     async def work(client: Client) -> int:
         history = await client.get_workflow_handle(goal_workflow_id(TENANT, uuid.UUID(goal))).fetch_history()
         first = next(e.event_id for e in history.events if e.event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED
-                     and e.activity_task_scheduled_event_attributes.activity_type.name == "synthetic_step")
+                     and e.activity_task_scheduled_event_attributes.activity_type.name == "run_tool")
         started = (e.activity_task_started_event_attributes for e in history.events
                    if e.event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_STARTED)
         return next(a.attempt for a in started if a.scheduled_event_id == first)
 
-    saved = rows("SELECT count(*) FROM goal_operations WHERE goal_id = CAST(:g AS uuid) AND operation_key = 'step:1'", g=goal)[0][0]
-    return f"step 1 was started {temporal(work)} times and is saved {saved} time" + ("" if saved == 1 else "s")
+    saved = rows("SELECT count(*) FROM tool_calls WHERE goal_id = CAST(:g AS uuid) AND phase LIKE 'task:1:%'", g=goal)[0][0]
+    return f"lookup 1 was started {temporal(work)} times and is saved {saved} time" + ("" if saved == 1 else "s")
 
 
 def seen_by_the_workflow(goal: str) -> str:
@@ -555,6 +571,15 @@ def workflows() -> list[str]:
     return temporal(work)  # type: ignore[return-value]
 
 
+def freeze_temporal(command: str) -> None:
+    """``pause`` or ``unpause`` the container of this demo's own Temporal. Frozen, it answers nobody and forgets nothing."""
+    mine = [f"label=com.docker.compose.project={PROJECT}", "label=com.docker.compose.service=temporal"]
+    found = subprocess.run(["docker", "ps", "-q", "--filter", mine[0], "--filter", mine[1]], capture_output=True, text=True, timeout=30, check=False)
+    ids = found.stdout.split()
+    if len(ids) != 1 or subprocess.run(["docker", command, ids[0]], capture_output=True, timeout=30, check=False).returncode:
+        raise Fatal(f"docker {command} did not work on this demo's Temporal")
+
+
 def workflows_of(goal: str) -> int:
     return workflows().count(goal_workflow_id(TENANT, uuid.UUID(goal)))
 
@@ -564,128 +589,143 @@ def records(name: str, event: str) -> list[dict]:
     return [r for r in (json.loads(line) for line in lines if line.startswith("{")) if r.get("event") == event]
 
 
-# ---- the six steps
+# ---- the seven steps
 def main() -> None:
     for name in NEEDS:
         start(name)
+    finished = f'"running", {ALL_STEPS}'
 
     step(1, "A goal is worked on by itself",
          "Shown:   somebody creates a goal, and the programs in the background do the rest.",
          "Matters: nobody has to start or watch the work.")
     goal1, answer = create(1)
     check("1.1", "create goal 1", 'yes (HTTP 202), the goal is now "accepted"', answer)
-    expected = f'"planning", {ALL_STEPS}'
-    check("1.2", "wait, and do nothing", expected, soon(expected, lambda: state(goal1)),
-          "the three steps are placeholders: each only saves that it ran. Real work comes with S04")
-    check("1.3", "read its event list, the history that everybody can look up later", "goal.created, goal.planning_started", events(goal1))
+    check("1.2", "wait, and do nothing", finished, soon(finished, lambda: state(goal1)),
+          "a mock model makes the plan: two tasks, and each looks something up in made-up data and then ends")
+    check("1.3", "read its event list, the history that everybody can look up later",
+          "goal.created, goal.planning_started, goal.plan_accepted", events(goal1))
 
     step(2, "The program that does the work is killed in the middle",
-         "Shown:   it dies right after step 1 was saved, before it could say so. A new one goes on where it stopped.",
+         "Shown:   it dies right after lookup 1 was saved, before it could say so. A new one goes on where it stopped.",
          "Matters: a crash loses nothing, and nothing is done twice.")
     stop("activity-worker")
     goal2, _ = create(2)
-    start_activity_worker("synthetic_step_kill_after_commit", goal2)
+    start_activity_worker("run_tool_kill_after_commit", goal2)
     victim = running.pop("activity-worker")
     try:
         end = "was killed" if victim.wait(40) == -9 else f"ended with exit code {victim.returncode}"
     except subprocess.TimeoutExpired:
         victim.kill()
         end = "is still running"
-    check("2.1", "create goal 2; its worker is killed after it saved step 1", 'the worker was killed; goal 2 is "planning", saved steps: 1',
-          f"the worker {end}; goal 2 is {state(goal2)}")
+    check("2.1", "create goal 2; its worker is killed after it saved lookup 1",
+          'the worker was killed; goal 2 is "running", saved: plan, lookup 1', f"the worker {end}; goal 2 is {state(goal2)}")
     time.sleep(3)
-    check("2.2", "wait 3 seconds: without a worker the goal stands still, and nothing is lost", '"planning", saved steps: 1', state(goal2))
+    check("2.2", "wait 3 seconds: without a worker the goal stands still, and nothing is lost", '"running", saved: plan, lookup 1', state(goal2))
     print("       (now a new worker starts; the workflow service first waits until 10 seconds have passed without an answer)", flush=True)
     start_activity_worker()
-    expected = f'"planning", {ALL_STEPS}'
-    check("2.3", "start a new worker: steps 2 and 3 follow by themselves", expected, soon(expected, lambda: state(goal2), 45))
-    check("2.4", "count how often step 1 was started, and how often it is saved", "step 1 was started 2 times and is saved 1 time",
-          attempts(goal2), "the second time the worker saw in the database that step 1 was done, and left it alone")
-    started = events(goal2).split(", ").count("goal.planning_started")
-    check("2.5", "count everything else of goal 2", ['"planning started" events: 1', "workflows: 1"],
-          [f'"planning started" events: {started}', f"workflows: {workflows_of(goal2)}"])
+    check("2.3", "start a new worker: the rest follows by itself", finished, soon(finished, lambda: state(goal2), 45))
+    check("2.4", "count how often lookup 1 was started, and how often it is saved", "lookup 1 was started 2 times and is saved 1 time",
+          attempts(goal2), "the second time the worker saw in the database that lookup 1 was done, and left it alone")
+    history = events(goal2).split(", ")
+    check("2.5", "count everything else of goal 2", ['"planning started" events: 1', '"plan accepted" events: 1', "workflows: 1"],
+          [f'"planning started" events: {history.count("goal.planning_started")}',
+           f'"plan accepted" events: {history.count("goal.plan_accepted")}', f"workflows: {workflows_of(goal2)}"])
 
-    step(3, "A goal is paused in the middle of its work",
-         "Shown:   after the pause nothing more is saved. After the resume only the missing step follows.",
+    step(3, "The workflow service goes away and comes back",
+         "Shown:   while it is away, a new goal is accepted and waits. When it is back, the work is done.",
+         "Matters: an outage loses no goal, nobody has to start anything again, and nothing is done twice.")
+    print("  Please note: the demo freezes its own throwaway copy of the service (Temporal), so that it answers nobody.", flush=True)
+    freeze_temporal("pause")
+    try:
+        goal3, answer = create(3)
+        check("3.1", "freeze the workflow service, and create goal 3", 'yes (HTTP 202), the goal is now "accepted"', answer)
+        time.sleep(5)
+        check("3.2", "wait 5 seconds: nothing can begin, and the goal is safe in the database", '"accepted", saved: nothing', state(goal3))
+    finally:
+        freeze_temporal("unpause")
+    check("3.3", "let the service go on: the work begins by itself", finished, soon(finished, lambda: state(goal3), 90))
+    check("3.4", "count what goal 3 has", ["its events: goal.created, goal.planning_started, goal.plan_accepted", "workflows: 1"],
+          [f"its events: {events(goal3)}", f"workflows: {workflows_of(goal3)}"])
+
+    step(4, "A goal is paused in the middle of its work",
+         "Shown:   after the pause nothing more is saved. After the resume only the missing work follows.",
          "Matters: you can stop the work at any moment, and later go on without starting again.")
     stop("activity-worker")
-    goal3, _ = create(3)
-    start_activity_worker("synthetic_step_slow", goal3)  # each step of goal 3 takes 2 seconds
-    if soon("saved steps: 1", lambda: steps_of(goal3)) != "saved steps: 1":
-        raise Fatal("goal 3 did not come to its first step")
-    time.sleep(0.7)  # step 2 is running now
-    check("3.1", "create goal 3 (its steps are slow, 2 seconds each) and pause it while step 2 is running",
-          'yes (HTTP 200), the goal is now "paused"', command(goal3, "pause", 2))
-    check("3.2", "look at once: the step that was running was allowed to end", '"paused", saved steps: 1, 2', state(goal3))
+    goal4, _ = create(4)
+    start_activity_worker("run_tool_slow", goal4)  # each lookup of goal 4 takes 2 seconds
+    lookup_begins(goal4)
+    check("4.1", "create goal 4 (its lookups are slow, 2 seconds each) and pause it while lookup 1 is running",
+          'yes (HTTP 200), the goal is now "paused"', command(goal4, "pause", 3))
+    check("4.2", "look at once: the lookup that was running was allowed to end", '"paused", saved: plan, lookup 1', state(goal4))
     time.sleep(4)
-    check("3.3", "wait 4 seconds, twice as long as a step takes: nothing was added", '"paused", saved steps: 1, 2', state(goal3))
-    check("3.4", "resume goal 3", 'yes (HTTP 200), the goal is now "planning"', command(goal3, "resume", 3))
-    expected = f'"planning", {ALL_STEPS}'
-    check("3.5", "wait: only step 3 was missing, and only step 3 follows", expected, soon(expected, lambda: state(goal3)))
-    check("3.6", "read its event list", "goal.created, goal.planning_started, goal.paused, goal.resumed", events(goal3))
+    check("4.3", "wait 4 seconds, twice as long as a lookup takes: nothing was added", '"paused", saved: plan, lookup 1', state(goal4))
+    check("4.4", "resume goal 4", 'yes (HTTP 200), the goal is now "running"', command(goal4, "resume", 4))
+    check("4.5", "wait: only the missing work follows, and lookup 1 is not done again", finished, soon(finished, lambda: state(goal4)))
+    check("4.6", "read its event list", "goal.created, goal.planning_started, goal.plan_accepted, goal.paused, goal.resumed", events(goal4))
 
-    step(4, "A goal is paused before its work has begun",
+    step(5, "A goal is paused before its work has begun",
          "Shown:   it waits, although all programs are running. After the resume it starts from the beginning.",
          "Matters: a pause holds from the first moment, and it is never a dead end.")
     stop("activity-worker")  # so that the work cannot begin before the pause
-    goal4, _ = create(4)
-    check("4.1", "create goal 4 and pause it before a worker can take it", 'yes (HTTP 200), the goal is now "paused"', command(goal4, "pause", 1))
+    goal5, _ = create(5)
+    check("5.1", "create goal 5 and pause it before a worker can take it", 'yes (HTTP 200), the goal is now "paused"', command(goal5, "pause", 1))
     start_activity_worker()
     expected = "the work was about to begin and saw: paused"
-    seen = soon(expected, lambda: seen_by_the_workflow(goal4))
+    seen = soon(expected, lambda: seen_by_the_workflow(goal5))
     time.sleep(3)
-    check("4.2", "start the worker, and wait 3 seconds longer than it needs: nothing begins", [expected, '"paused", saved steps: none'],
-          [seen, state(goal4)])
-    check("4.3", "resume goal 4", 'yes (HTTP 200), the goal is now "accepted"', command(goal4, "resume", 2),
+    check("5.2", "start the worker, and wait 3 seconds longer than it needs: nothing begins", [expected, '"paused", saved: nothing'],
+          [seen, state(goal5)])
+    check("5.3", "resume goal 5", 'yes (HTTP 200), the goal is now "accepted"', command(goal5, "resume", 2),
           "it goes back to the status it had when it was paused (D-55)")
-    expected = f'"planning", {ALL_STEPS}'
-    check("4.4", "wait: now the work is done", expected, soon(expected, lambda: state(goal4)))
-    check("4.5", "read its event list", "goal.created, goal.paused, goal.resumed, goal.planning_started", events(goal4))
+    check("5.4", "wait: now the work is done", finished, soon(finished, lambda: state(goal5)))
+    check("5.5", "read its event list", "goal.created, goal.paused, goal.resumed, goal.planning_started, goal.plan_accepted", events(goal5))
 
-    step(5, "The deadline of a goal passes",
+    step(6, "The deadline of a goal passes",
          "Shown:   the goal is marked as failed by itself, with the reason.",
          "Matters: a late goal is not forgotten, and you can see why it ended.")
     print("  Please note: the API accepts no deadline under 5 minutes. To save you the wait, the demo itself moves the deadline of")
-    print("  goal 5 in its own throwaway database, to 10 seconds from now. Everything after that is the real program.", flush=True)
-    stop("activity-worker")  # so that the first look at goal 5 already sees the new deadline
-    goal5, _ = create(5)
-    move_deadline(goal5, 10)
-    start_activity_worker()
+    print("  goal 6 in its own throwaway database, to 20 seconds from now. Everything after that is the real program.", flush=True)
+    stop("activity-worker")
+    goal6, _ = create(6)
+    start_activity_worker("run_tool_slow", goal6)  # so that the work is not over before the deadline is moved
+    lookup_begins(goal6)
+    move_deadline(goal6, 20)
     expected = f'"failed", {ALL_STEPS}'
-    check("5.1", "create goal 5, move its deadline, and wait until it has passed", expected, soon(expected, lambda: state(goal5)))
-    check("5.2", "read its event list", "goal.created, goal.planning_started, goal.failed", events(goal5))
-    reason = rows("SELECT payload->>'reason_code' FROM domain_events WHERE aggregate_id = CAST(:g AS uuid) AND event_type = 'goal.failed'", g=goal5)
-    check("5.3", "read the reason", "deadline_passed", ", ".join(r for (r,) in reason) or "no reason")
+    check("6.1", "create goal 6, move its deadline while it is at work, and wait until it has passed", expected,
+          soon(expected, lambda: state(goal6), 45))
+    check("6.2", "read its event list", "goal.created, goal.planning_started, goal.plan_accepted, goal.failed", events(goal6))
+    reason = rows("SELECT payload->>'reason_code' FROM domain_events WHERE aggregate_id = CAST(:g AS uuid) AND event_type = 'goal.failed'", g=goal6)
+    check("6.3", "read the reason", "deadline_passed", ", ".join(r for (r,) in reason) or "no reason")
 
-    step(6, "The final count",
-         "Shown:   all five goals together, and what the monitor says about them.",
+    step(7, "The final count",
+         "Shown:   all six goals together, and what the monitor says about them.",
          "Matters: the monitor is the program that looks for goals that were forgotten or stand still. It should find none.")
     found = dict(rows("SELECT status, count(*) FROM goals GROUP BY status"))
-    check("6.1", "count the goals by status", "planning: 4, failed: 1, completed: 0, others: 0",
-          ", ".join(f"{s}: {found.pop(s, 0)}" for s in ("planning", "failed", "completed")) + f", others: {sum(found.values())}",
-          'no goal shows "completed" in S03 (D-57): there is no real work yet that could be completed')
-    expected = "events: 15, delivered exactly once: 15"
-    check("6.2", "count the events of all goals", expected, soon(expected, lambda: "events: {}, delivered exactly once: {}".format(*rows("""
+    check("7.1", "count the goals by status", "running: 5, failed: 1, completed: 0, others: 0",
+          ", ".join(f"{s}: {found.pop(s, 0)}" for s in ("running", "failed", "completed")) + f", others: {sum(found.values())}",
+          'no goal shows "completed" yet (D-57): a goal stays in "running" after its last task, until a person or the deadline ends it')
+    expected = "events: 23, delivered exactly once: 23"
+    check("7.2", "count the events of all goals", expected, soon(expected, lambda: "events: {}, delivered exactly once: {}".format(*rows("""
         SELECT count(*), count(*) FILTER (WHERE o.published_at IS NOT NULL
                  AND (SELECT count(*) FROM consumer_inbox i WHERE i.tenant_id = e.tenant_id AND i.event_id = e.id) = 1)
           FROM domain_events e LEFT JOIN outbox_events o ON o.tenant_id = e.tenant_id AND o.id = e.id""")[0])))
-    mine = [goal_workflow_id(TENANT, uuid.UUID(g)) for g in (goal1, goal2, goal3, goal4, goal5)]
+    mine = [goal_workflow_id(TENANT, uuid.UUID(g)) for g in (goal1, goal2, goal3, goal4, goal5, goal6)]
 
     def one_each() -> str:
         there = workflows()
         return f"workflows: {len(there)}, goals with exactly one: {sum(there.count(w) == 1 for w in mine)}"
 
-    expected = "workflows: 5, goals with exactly one: 5"
-    check("6.3", "count the workflows; each goal has one of its own", expected, soon(expected, one_each))
+    expected = "workflows: 6, goals with exactly one: 6"
+    check("7.3", "count the workflows; each goal has one of its own", expected, soon(expected, one_each))
     done = subprocess.run([".venv/bin/revenueos-monitor", "--once"], env=environment("monitor", {}), stdin=subprocess.DEVNULL,
                           capture_output=True, text=True, timeout=60, check=False)
     (ART / "monitor-once.log").write_text(done.stdout + done.stderr, encoding="utf-8")
     earlier = len(records("monitor", "finding")) + len(records("monitor", "check_failed"))
-    check("6.4", "ask the monitor", "findings now: 0, exit code 0; findings or failed checks since the start of the demo: 0",
+    check("7.4", "ask the monitor", "findings now: 0, exit code 0; findings or failed checks since the start of the demo: 0",
           f"findings now: {len(records('monitor-once', 'finding'))}, exit code {done.returncode}; "
           f"findings or failed checks since the start of the demo: {earlier}")
-    check("6.5", "ask the four programs to stop", "all four stopped normally",
-          "all four stopped normally" if sorted(running) == sorted(NEEDS) and not any([stop(n) for n in list(running)]) else "not all did")
+    check("7.5", "ask the five programs to stop", "all five stopped normally",
+          "all five stopped normally" if sorted(running) == sorted(NEEDS) and not any([stop(n) for n in list(running)]) else "not all did")
 
 
 try:
@@ -707,10 +747,11 @@ sys.exit(1 if failed else 0)
 PY
 }
 
-echo "Revenue OS - S03 demo: goals are worked on by themselves, also after a crash, a pause or a passed deadline"
+echo "Revenue OS - S03 demo: goals are worked on by themselves, also after a crash, an outage, a pause or a passed deadline"
 echo "Made-up customers only, on a throwaway stack of its own ($PROJECT, 127.0.0.1, data in memory):"
 echo "PostgreSQL on port $pg_port and the workflow service Temporal on port $temporal_port."
-echo "Your local database is not touched. Nothing is sent to anyone. It takes 1 to 3 minutes."
+echo "Your local database is not touched. Nothing is sent to anyone. No AI provider is asked: the model is a mock."
+echo "It takes 2 to 4 minutes."
 
 # ---- setup --------------------------------------------------------------------------------------
 echo
@@ -718,8 +759,8 @@ echo "Setup (details in $ART/setup.log)"
 echo "$RUN $pg_port $$ $temporal_port" >"$STARTED"
 new_password() { python3 -I -c 'import secrets; print("demo-" + secrets.token_hex(20))'; }
 superuser_pw="$(new_password)" owner_pw="$(new_password)" app_pw="$(new_password)"
-relay_pw="$(new_password)" purge_pw="$(new_password)" inspector_pw="$(new_password)" monitor_pw="$(new_password)"
-for value in "$superuser_pw" "$owner_pw" "$app_pw" "$relay_pw" "$purge_pw" "$inspector_pw" "$monitor_pw"; do
+relay_pw="$(new_password)" purge_pw="$(new_password)" inspector_pw="$(new_password)" monitor_pw="$(new_password)" agent_pw="$(new_password)"
+for value in "$superuser_pw" "$owner_pw" "$app_pw" "$relay_pw" "$purge_pw" "$inspector_pw" "$monitor_pw" "$agent_pw"; do
   [[ "$value" =~ ^demo-[0-9a-f]{40}$ ]] || { echo "  [FAILED] python3 could not generate the passwords" >&2; exit 1; }
 done
 ( umask 077; cat >"$STACK_ENV" <<ENV
@@ -741,17 +782,21 @@ setup "relay and purge roles created (operator step, before the migration)" \
   operator s02-step-a as operator infra/local/s02-operator.sh before-migration
 setup "monitor role created (operator step, before the migration)" \
   operator s03-before as operator infra/local/s03-operator.sh before-migration
+setup "agent role created (operator step, before the migration)" \
+  operator s04-before as operator infra/local/s04-operator.sh before-migration
 setup "schema migrated from blank (owner role)" as migration .venv/bin/revenueos-migrate upgrade head
 setup "purge role may delete expired keys (operator step, after the migration)" \
   operator s02-step-b as operator infra/local/s02-operator.sh after-migration
-setup "roles and privileges equal the reviewed catalog (operator step, after the migration)" \
+setup "roles and privileges equal the reviewed catalog (S03 operator step, after the migration)" \
   operator s03-after as operator infra/local/s03-operator.sh after-migration
+setup "roles and privileges equal the reviewed catalog (S04 operator step, after the migration)" \
+  operator s04-after as operator infra/local/s04-operator.sh after-migration
 setup "synthetic tenants seeded" as migration .venv/bin/revenueos-seed --env-file "$SEED_ENV"
 setup "read-only inspector role provisioned (used to count the rows)" \
   operator inspector as operator tests/fixtures/create_inspector_role.sh
 setup "API started on $API_URL (app role only)" start_api
 
-# ---- steps 1-6 ----------------------------------------------------------------------------------
+# ---- steps 1-7 ----------------------------------------------------------------------------------
 steps_rc=0
 steps || steps_rc=$?
 ((steps_rc == 0)) || rc=1

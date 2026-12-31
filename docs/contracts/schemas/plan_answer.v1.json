@@ -1,0 +1,193 @@
+{
+  "$defs": {
+    "CannotPlanReason": {
+      "enum": [
+        "outside_scope",
+        "no_suitable_agent"
+      ],
+      "title": "CannotPlanReason",
+      "type": "string"
+    },
+    "CannotPlanV1": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "cannot_plan",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/CannotPlanReason"
+        }
+      },
+      "required": [
+        "kind",
+        "reason"
+      ],
+      "title": "CannotPlanV1",
+      "type": "object"
+    },
+    "ClarificationQuestion": {
+      "enum": [
+        "target_market_unclear",
+        "success_unclear",
+        "deadline_too_short"
+      ],
+      "title": "ClarificationQuestion",
+      "type": "string"
+    },
+    "EvidenceKind": {
+      "enum": [
+        "goal_summary",
+        "synthetic_account"
+      ],
+      "title": "EvidenceKind",
+      "type": "string"
+    },
+    "NeedsClarificationV1": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "needs_clarification",
+          "title": "Kind",
+          "type": "string"
+        },
+        "questions": {
+          "items": {
+            "$ref": "#/$defs/ClarificationQuestion"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Questions",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "kind",
+        "questions"
+      ],
+      "title": "NeedsClarificationV1",
+      "type": "object"
+    },
+    "PlanTaskV1": {
+      "additionalProperties": false,
+      "description": "One task. Owner, budget, timeout, tier and right are added by the server (§3.2).",
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/SpecialistAgent"
+        },
+        "depends_on": {
+          "description": "Smaller task numbers only",
+          "items": {
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 12,
+          "title": "Depends On",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceKind"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "max_calls": {
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Max Calls",
+          "type": "integer"
+        },
+        "no": {
+          "description": "Position in the list, from 1",
+          "maximum": 12,
+          "minimum": 1,
+          "title": "No",
+          "type": "integer"
+        },
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/ToolName"
+          },
+          "maxItems": 3,
+          "title": "Tools",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "no",
+        "agent",
+        "depends_on",
+        "tools",
+        "max_calls",
+        "evidence"
+      ],
+      "title": "PlanTaskV1",
+      "type": "object"
+    },
+    "PlanV1": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "plan",
+          "title": "Kind",
+          "type": "string"
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/PlanTaskV1"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Tasks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "tasks"
+      ],
+      "title": "PlanV1",
+      "type": "object"
+    },
+    "SpecialistAgent": {
+      "enum": [
+        "research",
+        "qualification"
+      ],
+      "title": "SpecialistAgent",
+      "type": "string"
+    },
+    "ToolName": {
+      "description": "The tools of S04. Both only read.",
+      "enum": [
+        "read_goal_summary",
+        "read_synthetic_accounts"
+      ],
+      "title": "ToolName",
+      "type": "string"
+    }
+  },
+  "$id": "urn:revenueos:contracts:plan_answer.v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/PlanV1"
+    },
+    {
+      "$ref": "#/$defs/NeedsClarificationV1"
+    },
+    {
+      "$ref": "#/$defs/CannotPlanV1"
+    }
+  ],
+  "x-revenueos-contracts-version": "0.6.0"
+}

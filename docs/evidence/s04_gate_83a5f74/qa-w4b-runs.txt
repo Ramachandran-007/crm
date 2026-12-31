@@ -1,0 +1,15 @@
+ M tests/failure_injection/test_s03_kill.py
+ M tests/failure_injection/test_s04_kill.py
+461fd89eb1f40938c55d61074b0c51795eafc18c2647336928e77251635b32fd  tests/failure_injection/test_s03_kill.py
+be4b42cdc866326bb805505731d7e44bf6a5287bda6c4c44337810c4976b2ad9  tests/failure_injection/test_s04_kill.py
+mut_no_wait_rule rc=1 76s ============ 1 failed, 1 passed, 34 deselected in 74.91s (0:01:14) ============= sha256 4f45ec972126ef7c8daa7afb1d5e0cb1caab4033da1924e1e36c9fcd4d919591
+FAILED tests/failure_injection/test_s03_kill.py::test_w4b_a_goal_with_a_waiting_event_is_left_to_the_relay
+mut_loses_newest rc=1 84s ================= 2 failed, 34 deselected in 82.74s (0:01:22) ================== sha256 9a226090e0033e24a669fcf41580eb15411daabf1361a9a25d4dbb37b0735038
+FAILED tests/failure_injection/test_s03_kill.py::test_w4b_the_server_loses_everything
+FAILED tests/failure_injection/test_s03_kill.py::test_w4b_a_goal_with_a_waiting_event_is_left_to_the_relay
+sweep_s03 rc=0 2110s ================ 88 passed, 2 deselected in 2107.79s (0:35:07) ================= sha256 60db9aadf441fd4217fc0864ce9584b3063f16048b24f60121d0b33299a3b81a
+sweep_s04 rc=0 1629s ======================= 68 passed in 1628.40s (0:27:08) ======================== sha256 fd611ad3b54d327badfb608735bd35129dfaf7dba7161678abce68d270c33a15
+461fd89eb1f40938c55d61074b0c51795eafc18c2647336928e77251635b32fd  tests/failure_injection/test_s03_kill.py
+be4b42cdc866326bb805505731d7e44bf6a5287bda6c4c44337810c4976b2ad9  tests/failure_injection/test_s04_kill.py
+END
+stack removed

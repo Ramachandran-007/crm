@@ -1,0 +1,61 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: <work>/qa_s04/w4b
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 35 items / 34 deselected / 1 selected
+
+tests/failure_injection/test_s03_kill_old.py F                           [100%]
+
+=================================== FAILURES ===================================
+_____________________ test_w4b_the_server_loses_everything _____________________
+
+stage = <security._s04_stage.AgentStage object at 0x7f7ab344d400>
+
+    @sec(40)
+    def test_w4b_the_server_loses_everything(stage: AgentStage) -> None:
+        """W4b: every open goal gets exactly one workflow from the monitor, and nothing that was done is done again."""
+        goals = stage.goals_of(TA, TB, TA)
+        stage.fleet(RELAY, WORKFLOW, AGENT)
+        stage.start(ACTIVITY, **SLOW)
+        for goal in goals:
+            _first_step(stage, goal)
+        stage.end_all()
+        stage.lose_everything()
+        before = {g: stage.ops(g) for g in goals}
+        assert stage.temporal.open_workflows() == {}
+        assert stage.once(MONITOR, rc=CLEAN).records, "default limits: these goals are younger than 5 minutes"
+        assert stage.temporal.open_workflows() == {}
+        report = stage.once(MONITOR, rc=FINDINGS, **{MONITOR_LIMIT: 10})
+>       assert {(f, i) for f, i in findings(report) if f == "missing_workflow"} == {("missing_workflow", g) for g in goals}
+E       AssertionError: assert {('missing_wo...3171fb67541')} == {('missing_wo...3171fb67541')}
+E         
+E         Extra items in the right set:
+E         ('missing_workflow', '01a2c900-0c04-7649-9a85-33e38bc8b8de')
+E         Use -v to get more diff
+
+tests/failure_injection/test_s03_kill_old.py:152: AssertionError
+----------------------------- Captured stdout call -----------------------------
+-- before the monitor: open workflows []
+   goal 01a2c900-0c04-7649-9a85-33e38bc8b8de running version 3 age 17878 ms
+   goal 01a2c900-0c27-7723-ae1b-846842749123 running version 3 age 17843 ms
+   goal 01a2c900-0c40-7d84-8c77-93171fb67541 running version 3 age 17818 ms
+   event 01a2c900-0c04-7649-9a85-33e38bc8b8de v1 attempts 1 published 2026-12-30 22:09:14.620191+00 claimed until - quarantined - occurred 2026-12-30 22:09:13.225477+00 now 2026-12-30 22:09:31.272931+00
+   event 01a2c900-0c27-7723-ae1b-846842749123 v1 attempts 1 published 2026-12-30 22:09:14.718117+00 claimed until - quarantined - occurred 2026-12-30 22:09:13.258104+00 now 2026-12-30 22:09:31.272931+00
+   event 01a2c900-0c40-7d84-8c77-93171fb67541 v1 attempts 1 published 2026-12-30 22:09:14.784588+00 claimed until - quarantined - occurred 2026-12-30 22:09:13.282729+00 now 2026-12-30 22:09:31.272931+00
+   event 01a2c900-0c04-7649-9a85-33e38bc8b8de v2 attempts 1 published 2026-12-30 22:09:15.123188+00 claimed until - quarantined - occurred 2026-12-30 22:09:15.013446+00 now 2026-12-30 22:09:31.272931+00
+   event 01a2c900-0c40-7d84-8c77-93171fb67541 v2 attempts 1 published 2026-12-30 22:09:15.143412+00 claimed until - quarantined - occurred 2026-12-30 22:09:15.017754+00 now 2026-12-30 22:09:31.272931+00
+   event 01a2c900-0c27-7723-ae1b-846842749123 v2 attempts 1 published 2026-12-30 22:09:15.16599+00 claimed until - quarantined - occurred 2026-12-30 22:09:15.01941+00 now 2026-12-30 22:09:31.272931+00
+   event 01a2c900-0c40-7d84-8c77-93171fb67541 v3 attempts 1 published 2026-12-30 22:09:21.497687+00 claimed until - quarantined - occurred 2026-12-30 22:09:16.451702+00 now 2026-12-30 22:09:31.272931+00
+   event 01a2c900-0c27-7723-ae1b-846842749123 v3 attempts 1 published 2026-12-30 22:09:24.540096+00 claimed until - quarantined - occurred 2026-12-30 22:09:16.503739+00 now 2026-12-30 22:09:31.272931+00
+   event 01a2c900-0c04-7649-9a85-33e38bc8b8de v3 attempts 1 published NOT PUBLISHED claimed until 2026-12-30 22:10:25.564482+00 quarantined - occurred 2026-12-30 22:09:23.528441+00 now 2026-12-30 22:09:31.272931+00
+   monitor rc 4 findings {('waiting_too_long', '01a2c900-3462-7a6b-b955-95c409c93b2e'): 1, ('missing_workflow', '01a2c900-0c27-7723-ae1b-846842749123'): 1, ('missing_workflow', '01a2c900-0c40-7d84-8c77-93171fb67541'): 1} check_failed 0
+== gate exclusions (Q-98 (SRQ-1), S01-ratified §8.5): EXCLUDED, never passed ===
+file: <work>/qa_s04/w4b/tests/gate_exclusions.toml sha256=d8ad0b47b6229f7ebb1648be97064193592f274b2efcd601016395b9cc7c5032
+EXCLUDED: 0
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[content-length]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked]
+inactive (module not part of this run): tests/acceptance/test_error_precedence.py::test_n5_edge_413_is_error_v1[chunked-lying-content-length]
+=========================== short test summary info ============================
+FAILED tests/failure_injection/test_s03_kill_old.py::test_w4b_the_server_loses_everything
+====================== 1 failed, 34 deselected in 38.02s =======================

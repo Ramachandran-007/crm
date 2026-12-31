@@ -20,8 +20,10 @@ Scans EVERY file under each ``migrations`` directory below the given roots (defa
             * every GRANT must give no more than section 1.2 allows; a table-wide right where the
               design has a column list is a finding;
             * the relay and purge policies, and the two delivery receipt constraints, may be named only in
-              0003, and the monitor policies (docs/decisions/S03-ratified.md section 2) only in 0004; each
-              file is known by its path, and drops them only in its downgrade. CASCADE, disabled
+              0003, the monitor policies (docs/decisions/S03-ratified.md section 2) only in 0004 and, for its
+              two new tables, in 0005, and the agent policies and the month policy
+              (docs/decisions/S04-ratified.md section 2) only in 0005; each file is known by its path, and
+              drops them only in its downgrade. CASCADE, disabled
               triggers and session_replication_role are findings, because they remove or skip a
               constraint without naming it.
           A statement that is in the raw file but not in a readable SQL text (a comment, a name
@@ -92,6 +94,8 @@ FILE_0003 = VERSIONS / "0003_s02_events.py"
 # The same for 0004 and the monitor policies. A new text of 0004 needs a new review and a new pin, here
 # and in test_schema_contract.py.
 FILE_0004 = VERSIONS / "0004_s03_operations.py"
+# The same for 0005, the agent role and the month counter.
+FILE_0005 = VERSIONS / "0005_s04_planner.py"
 # 0001 builds its four policies in a loop. The file is frozen, so its loop text is accepted for
 # exactly these bytes and for no other file.
 FROZEN_0001_SHA256 = "ec9997e534f8551d7adea805a5019b42191d850104bed440346bcb89991bbf83"
@@ -102,6 +106,7 @@ REVIEWED_FILES = {
     "0002_goal_status_paused_budget.py": "eb8f7f8a24c7f81b05c9f03ff9ac09f7e0e244bc11dba547f5934ca8b81bb5d2",
     FILE_0003.name: "b6f9972d9df725296e880ccebe0c9c13e19accfa02e53ab171b0991b03df3d81",
     FILE_0004.name: "d913569c526487dd15d6017676ed85c213906cec3fc3633e775300e52e791f3a",
+    FILE_0005.name: "71f35f51a89452a975a19902075cc69a6f6ce5b9b91e38df3917c28dfcdbe0b2",
 }
 _D05 = "nullif(current_setting('app.tenant_id', true), '')::uuid"
 LOOP_POLICY_0001 = (
@@ -136,17 +141,71 @@ ROLE_POLICIES: dict[str, str] = {
 }
 # D-53: all rows of these four tables, for SELECT; the two restrictive policies take every write away.
 MONITOR_TABLES = ("outbox_events", "consumer_inbox", "goals", "tenants")
-MONITOR_POLICIES = {
-    text.format(t=t)
-    for t in MONITOR_TABLES
-    for text in (
-        "create policy {t}_monitor on {t} for select to revenueos_monitor using (true)",
-        "create policy {t}_monitor_limit on {t} as restrictive for all to revenueos_monitor using (true) with check (false)",
-        "create policy {t}_monitor_no_delete on {t} as restrictive for delete to revenueos_monitor using (false)",
-    )
-}
+MONITOR_TABLES_0005 = ("agent_runs", "usage_settlements")
+
+
+def _monitor_policies(tables: tuple[str, ...]) -> set[str]:
+    return {
+        text.format(t=t)
+        for t in tables
+        for text in (
+            "create policy {t}_monitor on {t} for select to revenueos_monitor using (true)",
+            "create policy {t}_monitor_limit on {t} as restrictive for all to revenueos_monitor using (true) with check (false)",
+            "create policy {t}_monitor_no_delete on {t} as restrictive for delete to revenueos_monitor using (false)",
+        )
+    }
+
+
+MONITOR_POLICIES = _monitor_policies(MONITOR_TABLES)
 MONITOR_POLICY_DROP = {
     f"drop policy {t}_{name} on {t}" for t in MONITOR_TABLES for name in ("monitor", "monitor_limit", "monitor_no_delete")
+}
+# SR-133 and SR-142: what limits the agent role besides the tenant policy, table by table.
+_SEES_A_RUN = "using (exists (select 1 from agent_runs r where r.tenant_id = "
+AGENT_POLICIES: dict[str, tuple[str, str]] = {  # name -> (table, the rest of the statement)
+    "agent_runs_agent_open": (
+        "agent_runs",
+        "as restrictive for all to revenueos_agent using (expires_at > clock_timestamp() and not exists ("
+        "select 1 from model_calls c where c.tenant_id = agent_runs.tenant_id and c.goal_id = agent_runs.goal_id "
+        "and c.phase = agent_runs.phase and c.run_no = agent_runs.run_no and (c.finished_at is not null "
+        "or c.claimed_by <> 'agent' or c.started_at <= clock_timestamp() - interval '150 seconds')))",
+    ),
+    "goals_agent_open": (
+        "goals", f"as restrictive for all to revenueos_agent {_SEES_A_RUN}goals.tenant_id and r.goal_id = goals.id))",
+    ),
+    "tenants_agent_open": ("tenants", f"as restrictive for all to revenueos_agent {_SEES_A_RUN}tenants.id))"),
+    "goal_plans_agent_open": (
+        "goal_plans",
+        f"as restrictive for all to revenueos_agent {_SEES_A_RUN}goal_plans.tenant_id and r.goal_id = goal_plans.goal_id))",
+    ),
+    "tool_calls_agent_open": (
+        "tool_calls",
+        f"as restrictive for all to revenueos_agent {_SEES_A_RUN}tool_calls.tenant_id and r.goal_id = tool_calls.goal_id))",
+    ),
+    "model_calls_agent_recent": (
+        "model_calls",
+        "as restrictive for select to revenueos_agent using (started_at > clock_timestamp() - interval '450 seconds')",
+    ),
+    "model_calls_agent_claim": (
+        "model_calls",
+        "as restrictive for insert to revenueos_agent with check (claimed_by = 'agent' and exists ("
+        "select 1 from agent_runs r where r.tenant_id = model_calls.tenant_id and r.goal_id = model_calls.goal_id "
+        "and r.phase = model_calls.phase and r.run_no = model_calls.run_no "
+        "and r.expires_at >= clock_timestamp() + interval '150 seconds'))",
+    ),
+    "model_calls_agent_once": (
+        "model_calls",
+        "as restrictive for update to revenueos_agent using (finished_at is null and claimed_by = 'agent' "
+        "and started_at > clock_timestamp() - interval '150 seconds') with check (finished_at is not null "
+        "and finished_at between started_at and clock_timestamp() and outcome is not null)",
+    ),
+}
+POLICIES_0005 = {
+    "upgrade": _monitor_policies(MONITOR_TABLES_0005)
+    | {f"create policy {name} on {table} {rest}" for name, (table, rest) in AGENT_POLICIES.items()}
+    # The one table without a tenant: for the app role only, so that no other role sees the sum.
+    | {"create policy spend_months_app on spend_months for all to revenueos_app using (true) with check (true)"},
+    "downgrade": {f"drop policy {name} on {table}" for name, (table, _) in AGENT_POLICIES.items()},
 }
 _BACKFILL_TABLES = ("outbox_events", "domain_events")
 BACKFILL_CREATE = {
@@ -170,7 +229,9 @@ _RELAY_READ = _RELAY_WRITE | frozenset(
     "id tenant_id aggregate_type aggregate_id aggregate_version occurred_at".split()
 )
 _GOAL_TRANSITION = frozenset("status row_version updated_at status_entered_at interrupted_status".split())
+_RUN_KEY = frozenset("tenant_id goal_id phase run_no".split())
 _APP, _RELAY, _MONITOR = "revenueos_app", "revenueos_relay", "revenueos_monitor"
+_AGENT = "revenueos_agent"
 # (role, table, privilege) -> None for a table-wide right, else the columns it may name. The purge
 # role is absent on purpose: operator step B gives its one right, never a migration (D-37).
 GRANTABLE: dict[tuple[str, str, str], frozenset[str] | None] = {
@@ -198,8 +259,53 @@ GRANTABLE: dict[tuple[str, str, str], frozenset[str] | None] = {
         "id tenant_id aggregate_id occurred_at published_at delivered_by quarantined_at".split()
     ),
     (_MONITOR, "consumer_inbox", "select"): frozenset("tenant_id consumer event_id".split()),
-    (_MONITOR, "goals", "select"): frozenset("id tenant_id status deadline created_at status_entered_at".split()),
+    (_MONITOR, "goals", "select"): frozenset(
+        "id tenant_id status deadline created_at status_entered_at interrupted_status".split()  # the last one: S04
+    ),
     (_MONITOR, "tenants", "select"): frozenset("id status".split()),
+    # S04-ratified section 2.2, column for column
+    (_MONITOR, "usage_settlements", "select"): _RUN_KEY | {"outcome", "created_at"},
+    (_MONITOR, "agent_runs", "select"): _RUN_KEY | {"expires_at"},
+    # S04: rows are only added. Every time comes from a default (SR-145), and a counter starts at 0.
+    (_APP, "agent_runs", "select"): None,
+    (_APP, "agent_runs", "insert"): _RUN_KEY | frozenset(
+        "agent agent_version model_id prompt_revision release_hash rights estimate_minor day_start month_start".split()
+    ),
+    (_APP, "model_calls", "select"): None,
+    (_APP, "model_calls", "insert"): _RUN_KEY | {"claimed_by"},
+    (_APP, "usage_settlements", "select"): None,
+    (_APP, "usage_settlements", "insert"): _RUN_KEY | {"outcome", "reserved_minor", "charged_minor"},
+    (_APP, "goal_plans", "select"): None,
+    (_APP, "goal_plans", "insert"): frozenset("tenant_id goal_id plan_no plan".split()),
+    (_APP, "tool_calls", "select"): None,
+    (_APP, "tool_calls", "insert"): _RUN_KEY | {"tool", "arguments", "result"},
+    (_APP, "policy_decisions", "select"): None,
+    (_APP, "policy_decisions", "insert"): _RUN_KEY
+    | frozenset(
+        "decision_phase decision reason tool tier actor_type actor_id on_behalf_of policy_version arguments_hash".split()
+    ),
+    (_APP, "spend_days", "select"): None,
+    (_APP, "spend_days", "insert"): frozenset({"tenant_id", "window_start"}),
+    (_APP, "spend_days", "update"): frozenset({"used_minor"}),
+    (_APP, "spend_months", "select"): None,
+    (_APP, "spend_months", "insert"): frozenset({"window_start"}),
+    (_APP, "spend_months", "update"): frozenset({"used_minor"}),
+    (_APP, "tenants", "update"): frozenset({"effect_lock"}),
+    # S04-ratified section 2.1, column for column. Nothing else, on any table.
+    (_AGENT, "agent_runs", "select"): _RUN_KEY | frozenset(
+        "agent agent_version model_id prompt_revision release_hash expires_at".split()
+    ),
+    (_AGENT, "goals", "select"): frozenset(
+        "id tenant_id status deadline goal_type goal_spec original_intent".split()
+    ),
+    (_AGENT, "tenants", "select"): frozenset("id status".split()),
+    (_AGENT, "goal_plans", "select"): frozenset("tenant_id goal_id plan_no plan".split()),
+    (_AGENT, "tool_calls", "select"): _RUN_KEY | {"tool", "arguments", "result"},
+    (_AGENT, "model_calls", "select"): _RUN_KEY | {"claimed_by", "started_at", "finished_at"},
+    (_AGENT, "model_calls", "insert"): _RUN_KEY | {"claimed_by"},
+    (_AGENT, "model_calls", "update"): frozenset(
+        "finished_at outcome refusal_code tokens_in tokens_out answer".split()
+    ),
 }
 # S01 gave the app role a table-wide INSERT here; only 0001 and the 0003 downgrade may write that.
 S01_OUTBOX_INSERT = (_APP, "outbox_events", "insert")
@@ -293,7 +399,7 @@ def _statements(sql: Sql) -> Iterator[str]:
             yield flat
 
 
-def _policy_allowed(statement: str, function: str, is_0003: bool, is_0004: bool, frozen_0001: bool) -> bool:
+def _policy_allowed(statement: str, function: str, path: Path, frozen_0001: bool) -> bool:
     if frozen_0001 and statement == LOOP_POLICY_0001:
         return True
     m = re.match(r"create policy ([a-z0-9_]+)_tenant_isolation on ([a-z0-9_]+) ", statement)
@@ -302,8 +408,11 @@ def _policy_allowed(statement: str, function: str, is_0003: bool, is_0004: bool,
         return statement == (
             f"create policy {m[1]}_tenant_isolation on {m[1]} using ({key} = {_D05}) with check ({key} = {_D05})"
         )
-    if is_0004:
+    is_0003 = path == FILE_0003
+    if path == FILE_0004:
         return statement in {"upgrade": MONITOR_POLICIES, "downgrade": MONITOR_POLICY_DROP}.get(function, set())
+    if path == FILE_0005:
+        return statement in POLICIES_0005.get(function, set())
     if is_0003 and function == "upgrade":
         return statement in BACKFILL_CREATE | BACKFILL_DROP or statement in ROLE_POLICIES.values()
     return is_0003 and function == "downgrade" and statement in ROLE_POLICY_DROP
@@ -340,7 +449,7 @@ def scan_reviewed(path: Path, raw: bytes) -> list[str]:
     text = raw.decode("utf-8", errors="replace")
     digest = hashlib.sha256(raw).hexdigest()
     frozen_0001 = digest == FROZEN_0001_SHA256
-    is_0003, is_0004 = path.resolve() == FILE_0003, path.resolve() == FILE_0004
+    is_0003 = path.resolve() == FILE_0003
     if path.parent.resolve() == VERSIONS and digest != REVIEWED_FILES.get(path.name, digest):
         hits.append(f"{path.name[:4]} IS NOT THE REVIEWED FILE (sha256)")
     if path.suffix == ".py":
@@ -358,7 +467,7 @@ def scan_reviewed(path: Path, raw: bytes) -> list[str]:
         policies_read += len(_POLICY_SQUASHED.findall(_COLLAPSE.sub("", sql.text)))
         for st in _statements(sql):
             if _POLICY.search(st):
-                if not _policy_allowed(st, sql.function, is_0003, is_0004, frozen_0001):
+                if not _policy_allowed(st, sql.function, path.resolve(), frozen_0001):
                     hits.append(f"POLICY NOT REVIEWED: {st[:90]}")
                 elif "m0003_backfill" in st:
                     backfill[st.split()[0]] += 1

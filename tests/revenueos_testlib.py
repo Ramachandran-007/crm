@@ -60,10 +60,13 @@ SCHEMA: dict[str, dict[str, str]] = {
     "consumer_inbox": {"table": "consumer_inbox"},
     "audit_log": {"table": "audit_log"},
     "goal_operations": {"table": "goal_operations"},  # S03 (schema 0004)
+    **{t: {"table": t} for t in ("agent_runs", "model_calls", "usage_settlements", "goal_plans", "tool_calls", "policy_decisions",
+                                 "spend_days", "spend_months")},  # S04 (schema 0005)
 }
 
 # Every table a rejected request could leave a row in.
-WRITE_TABLES = ("goals", "goal_requests", "outbox_events", "domain_events", "consumer_inbox", "audit_log", "goal_operations")
+WRITE_TABLES = ("goals", "goal_requests", "outbox_events", "domain_events", "consumer_inbox", "audit_log", "goal_operations", "agent_runs",
+                "model_calls", "usage_settlements", "goal_plans", "tool_calls", "policy_decisions", "spend_days", "spend_months")
 
 GOAL_CREATED_EVENT_TYPE = "goal.created"
 

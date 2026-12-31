@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 import re
 import typing
-from typing import Any
+from typing import Annotated, Any, get_args, get_origin
 
 import pytest
 from pydantic import BaseModel, Strict, ValidationError, field_validator
@@ -227,7 +227,14 @@ def test_no_field_schema_accepts_both_number_and_string(model: type[BaseModel], 
 
 
 def _is_strict(field: FieldInfo) -> bool:
-    return any(isinstance(m, Strict) and m.strict for m in field.metadata)
+    return any(isinstance(m, Strict) and m.strict for m in field.metadata) or _items_are_strict(field.annotation)
+
+
+def _items_are_strict(annotation: Any) -> bool:
+    """``tuple[Annotated[int, Strict()], ...]``: the items carry the mark, not the field."""
+    return get_origin(annotation) is tuple and all(
+        get_origin(item) is Annotated and any(isinstance(m, Strict) and m.strict for m in item.__metadata__)
+        for item in get_args(annotation) if item is not Ellipsis)
 
 
 @pytest.mark.parametrize("model", MODELS, ids=lambda m: m.__name__)

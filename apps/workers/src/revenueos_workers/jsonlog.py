@@ -14,7 +14,8 @@ from types import TracebackType
 from typing import Any, Final
 
 ROOT_LOGGER: Final = "revenueos_workers"
-OWN_LOGGERS: Final = (ROOT_LOGGER, "revenueos_orchestrator")  # the activities log here
+# The activities log under the names of their packages.
+OWN_LOGGERS: Final = (ROOT_LOGGER, "revenueos_orchestrator", "revenueos_usage", "revenueos_policy", "revenueos_agents")
 
 LOG_FIELDS: Final = frozenset(
     {
@@ -44,6 +45,12 @@ LOG_FIELDS: Final = frozenset(
         "activity",
         "finding",
         "wait_ms",
+        # S04: the key of a model call, codes, and one amount in paise. No key can hold text of a person or a model.
+        "phase",
+        "run_no",
+        "limit_kind",
+        "reason_code",
+        "charged_minor",
     }
 )
 LOG_KEYS: Final = LOG_FIELDS | {"ts", "level", "logger", "msg"}

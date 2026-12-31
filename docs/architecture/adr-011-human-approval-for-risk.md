@@ -1,6 +1,6 @@
 # ADR-011: Human approval for risk, not for routine operation
 
-- **Status:** Proposed (written 2026-12-25 under D-24 and D-39; awaiting owner acceptance)
+- **Status:** Accepted (D-66, `docs/decisions/S04-ratified.md`, 2026-12-27). Written 2026-12-25 under D-24 and D-39
 - **Date:** 2026-12-25
 - **Deciders:** Owner (approver, pending), S02 contract designer (author), Security reviewer
 - **Blueprint cross-reference:** §5 ADR-013 (human-in-the-loop for risk, not manual form operation; reversal trigger: policy version and evidence-based relaxation), §1.1, §6.3 steps 6–8, §9.5, §10.3, §11.2 item 4, §11.3, §22 OPEN-08

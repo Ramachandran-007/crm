@@ -48,7 +48,7 @@ def relay_main(argv: list[str] | None = None) -> int:
 
 def _relay(env: Mapping[str, str], *, once: bool) -> int:
     stop = StopFlag()
-    stop.install()
+    stop.install(RELAY.name)
     profile = check_environment(env, RELAY)
     settings = RelaySettings.from_env(env)
     wait_s = startup_wait_seconds(env, 30)

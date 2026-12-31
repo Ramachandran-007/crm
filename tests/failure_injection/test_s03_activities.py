@@ -1,8 +1,9 @@
-"""The four activities, asked one by one (S03_SECURITY_TEST_LIST.md rows S03-SEC-10 to -12, -14 to -17 and -20).
+"""The four activities of S03, asked one by one (S03_SECURITY_TEST_LIST.md rows S03-SEC-10 to -12, -14 to -17 and -20).
 
 ``Temporal.activity`` starts a workflow of the test under any ID and asks the real activity worker for one activity. That is what
 everybody who reaches Temporal can do, so it is also the test of "the input is not trusted" (design section 4.4). A goal in a state
-that S03 does not write is made with operator SQL in a throwaway database.
+that S03 does not write is made with operator SQL in a throwaway database. ``synthetic_step`` is still there for the workflows of S03 that are
+open at the upgrade; a new workflow never asks for it. The activities of S04 are in the ``test_s04_*`` files.
 """
 
 from __future__ import annotations
@@ -20,15 +21,17 @@ import pytest
 from security._proc import RUN_ENV
 from security._relay import CLOCK
 from security._s02 import applied, command_body
-from security._s03 import ACTIVITY, FAULT, READ_INTERVAL, RELAY, S03_ENV, STEPS, TC, WORKFLOW, Stage, settle
+from security._s03 import ACTIVITY, FAULT, READ_INTERVAL, RELAY, TC, USED, WORKFLOW, settle, work
+from security._s04_stage import AGENT, S04_ENV, AgentStage
 from security._scratch import TA, TB
 from security._temporal import goal_ref, until, workflow_id
 
-pytestmark = [pytest.mark.security, pytest.mark.failure_injection, pytest.mark.requires_env(*S03_ENV, *RUN_ENV)]
+pytestmark = [pytest.mark.security, pytest.mark.failure_injection, pytest.mark.requires_env(*S04_ENV, *RUN_ENV)]
 EFFECTS = {"start_planning": {"row_version": 1}, "synthetic_step": {"step": 1}, "fail_goal": {"row_version": 1}}
 # state -> interrupted_status, which the schema asks for in three of them
 STATES = {"accepted": None, "planning": None, "awaiting_approval": None, "running": None, "completed": None, "failed": None,
           "cancelled": None, "paused": "planning", "paused_budget": "planning", "blocked": "planning"}
+ENDED_BY_DEADLINE = ("accepted", "planning", "paused", "running", "blocked")  # D-56; the last two with D-65 (S04)
 KEEP_REFUSED = """
 import contextlib, revenueos_orchestrator.activities as a
 real = a.tenant_transaction
@@ -50,7 +53,7 @@ def sec(n: int):
     return getattr(pytest.mark, f"S03_SEC_{n:02d}")
 
 
-def _ask(stage: Stage, goal, name: str, *, tenant: uuid.UUID = TA, under: str = "", **more) -> str | dict:
+def _ask(stage: AgentStage, goal, name: str, *, tenant: uuid.UUID = TA, under: str = "", **more) -> str | dict:
     """The answer, or the type of the error. No answer of these tests may need a second attempt."""
     answer, attempts = stage.temporal.activity(under or workflow_id(tenant, goal), name, goal_ref(tenant, goal) | more)
     assert attempts == 1, (name, answer, attempts)
@@ -61,15 +64,16 @@ def _outcome(answer: str | dict) -> str:
     return answer["outcome"] if isinstance(answer, dict) else answer
 
 
-def _in_every_state(stage: Stage) -> dict[str, str]:
+def _in_every_state(stage: AgentStage) -> dict[str, str]:
     goals = dict(zip(STATES, stage.goals_of(*[TA] * len(STATES)), strict=True))
     for status, goal in goals.items():
         stage.set_goal(goal, status=status, interrupted_status=STATES[status])
+    stage.by_the_operator.add("a goal in running without a plan")
     return goals
 
 
 @sec(10)
-def test_a_refused_operation_leaves_no_key(stage: Stage) -> None:
+def test_a_refused_operation_leaves_no_key(stage: AgentStage) -> None:
     stage.tenant(TC)
     fresh, planned, overdue, cancelled, suspended = stage.goals_of(TA, TA, TA, TA, TC)
     stage.set_goal(cancelled, status="cancelled", deadline="-1 minute")
@@ -100,7 +104,7 @@ def test_a_refused_operation_leaves_no_key(stage: Stage) -> None:
 
 
 @sec(9)
-def test_the_key_is_what_makes_a_second_run_harmless(stage: Stage) -> None:
+def test_the_key_is_what_makes_a_second_run_harmless(stage: AgentStage) -> None:
     """MUT of row 09: without ``ON CONFLICT DO NOTHING`` the second run of each activity ends with an error instead of ``repeated``."""
     planned, overdue = stage.goals_of(TA, TA)
     stage.set_goal(overdue, deadline="-1 minute")
@@ -114,7 +118,7 @@ def test_the_key_is_what_makes_a_second_run_harmless(stage: Stage) -> None:
 
 
 @sec(11)
-def test_no_activity_crosses_tenants(stage: Stage) -> None:
+def test_no_activity_crosses_tenants(stage: AgentStage) -> None:
     goal, _ = stage.goals_of(TA, TB)
     stage.start(ACTIVITY)
     with stage.no_effect():
@@ -125,7 +129,7 @@ def test_no_activity_crosses_tenants(stage: Stage) -> None:
 
 
 @sec(12)
-def test_a_workflow_id_that_does_not_match_does_nothing(stage: Stage) -> None:
+def test_a_workflow_id_that_does_not_match_does_nothing(stage: AgentStage) -> None:
     goal, other = stage.goals_of(TA, TA)
     stage.start(ACTIVITY)
     with stage.no_effect():
@@ -135,7 +139,7 @@ def test_a_workflow_id_that_does_not_match_does_nothing(stage: Stage) -> None:
 
 
 @sec(14)
-def test_a_suspended_tenants_goals_do_nothing(stage: Stage) -> None:
+def test_a_suspended_tenants_goals_do_nothing(stage: AgentStage) -> None:
     """D-54: also no ``failed``. The events are still delivered. After activation everything goes on by itself."""
     stage.tenant(TC)
     accepted, planning, overdue = goals = stage.goals_of(TC, TC, TC)
@@ -146,32 +150,36 @@ def test_a_suspended_tenants_goals_do_nothing(stage: Stage) -> None:
     stage.fleet(**{READ_INTERVAL: 1000})
     until(stage.delivered, 30, "the events of the suspended tenant are delivered")
     stage.inbox_is_exact()
-    until(lambda: all(len(stage.temporal.activities(stage.workflow(g))) >= 3 for g in goals), 30, "three reads of each goal")
+    until(lambda: all([n for n, *_ in stage.temporal.activities(stage.workflow(g))].count("read_goal") >= 3 for g in goals), 30, "three reads of each goal")
     assert {g: stage.state(g) for g in goals} == before and not any(stage.ops(g) for g in goals)
-    assert {name for g in goals for name, *_ in stage.temporal.activities(stage.workflow(g))} == {"read_goal"}
+    asked = {(name, answer["outcome"]) for g in goals for name, _, _, answer in stage.temporal.activities(stage.workflow(g)) if answer}
+    # S04: the money of an open call is settled in every state of the tenant, and here is none
+    assert asked == {("read_goal", "tenant_not_active"), ("settle_run", "nothing_open")}
     stage.db.sql(f"UPDATE tenants SET status = 'active' WHERE id = '{TC}';")
     stage.wait_planned(accepted, planning)
     until(lambda: stage.state(overdue) == ("failed", 2), 30, "the overdue goal fails now")
 
 
 @sec(14)
-def test_a_suspension_before_the_transaction_stops_the_effect(stage: Stage) -> None:
-    """The first step is held before its transaction (12 s, beyond start-to-close). The suspension is committed in between."""
+def test_a_suspension_before_the_transaction_stops_the_effect(stage: AgentStage) -> None:
+    """The use of the plan is held before its transaction (12 s, beyond start-to-close). The suspension is committed in between: the paid
+    answer stays unused, and no plan is stored."""
     stage.tenant(TC)
     goal, = stage.goals_of(TC)
-    stage.fleet(RELAY, WORKFLOW)
-    stage.start(ACTIVITY, **{FAULT: "synthetic_step_hold_before_transaction"})
-    until(lambda: stage.temporal.runs(stage.workflow(goal)) and stage.temporal.running(stage.workflow(goal)) == [("synthetic_step", 1)],
-          30, "the held first step")
+    stage.fleet(RELAY, WORKFLOW, AGENT)
+    stage.start(ACTIVITY, **{FAULT: "use_run_hold_before_transaction"})
+    until(lambda: stage.temporal.runs(stage.workflow(goal)) and stage.temporal.running(stage.workflow(goal)) == [("use_run", 1)],
+          30, "the held use of the plan")
     assert stage.state(goal) == ("planning", 2)
     stage.db.sql(f"UPDATE tenants SET status = 'suspended' WHERE id = '{TC}';")
     settle(14)  # the held attempt and the one after it
-    assert stage.ops(goal) == ["planning:1"], stage.ops(goal)
+    assert (stage.ops(goal), stage.state(goal)) == (["planning:1"], ("planning", 2))
+    assert [r[0] for r in stage.calls(goal)] == ["plan"], "another call was reserved"
 
 
 @sec(15)
 @sec(16)
-def test_effects_only_from_their_own_state(stage: Stage) -> None:
+def test_effects_only_from_their_own_state(stage: AgentStage) -> None:
     goals = _in_every_state(stage)
     with stage.api() as cast:
         again = stage.goal(cast)
@@ -196,18 +204,18 @@ def test_effects_only_from_their_own_state(stage: Stage) -> None:
 
 @sec(17)
 @sec(20)
-def test_only_an_open_goal_fails_and_only_by_its_deadline(stage: Stage) -> None:
+def test_only_an_open_goal_fails_and_only_by_its_deadline(stage: AgentStage) -> None:
     goals = _in_every_state(stage)
     stage.start(ACTIVITY)
     with stage.no_effect():
-        for status in ("accepted", "planning", "paused"):
+        for status in ENDED_BY_DEADLINE:
             assert _outcome(_ask(stage, goals[status], "fail_goal", row_version=1)) == "stale", (status, "before its deadline")
     for goal in goals.values():
         stage.set_goal(goal, deadline="-1 second")
     for status, goal in goals.items():
         before = stage.image()
         answer = _outcome(_ask(stage, goal, "fail_goal", row_version=1))
-        if status not in ("accepted", "planning", "paused"):
+        if status not in ENDED_BY_DEADLINE:
             assert (answer, stage.image()) == ("stale", before), status
             continue
         assert (answer, stage.state(goal), stage.ops(goal)) == ("applied", ("failed", 2), ["failed:1"]), status
@@ -219,7 +227,7 @@ def test_only_an_open_goal_fails_and_only_by_its_deadline(stage: Stage) -> None:
         payload = json.loads(stage.db.one(f"SELECT payload FROM domain_events WHERE id = '{failed[0]}'"))
         assert payload == {"goal_id": goal, "from_status": status, "to_status": "failed", "reason_code": "deadline_passed"}
         assert stage.db.one(f"SELECT count(*) FROM audit_log WHERE goal_id = '{goal}' AND actor_type <> 'human'") == "0"
-    stage.consistent("a state that S03 does not write", "a goal's versions have a gap, or do not end at row_version")
+    stage.consistent("a state that no stage up to S04 writes", "a goal's versions have a gap, or do not end at row_version")
 
 
 # The mutation of row 18: a goal that was paused in ``accepted`` goes on in ``planning``, as if a workflow had planned it.
@@ -237,8 +245,8 @@ sys.exit(main())
 
 
 @sec(18)
-def test_a_goal_paused_before_its_plan_is_planned_after_the_resume(stage: Stage, monkeypatch) -> None:
-    """D-55, over the API: no worker runs until the goal is resumed. Then exactly one plan. ``consistent`` checks the states of all
+def test_a_goal_paused_before_its_plan_is_planned_after_the_resume(stage: AgentStage, monkeypatch) -> None:
+    """D-55, over the API: no worker runs until the goal is resumed. Then planning starts exactly once. ``consistent`` checks the states of all
     goals and events; the other states of a pause are in ``test_s02_transitions.py`` (S02-SEC-31, -34)."""
     def resumed() -> str:
         with stage.api() as cast:
@@ -251,8 +259,8 @@ def test_a_goal_paused_before_its_plan_is_planned_after_the_resume(stage: Stage,
     assert (stage.state(goal), stage.ops(goal)) == (("accepted", 3), [])
     stage.fleet()
     stage.wait_planned(goal)
-    assert stage.ops(goal) == ["planning:3", *STEPS] and stage.state(goal) == ("planning", 4)
-    assert stage.events(goal) == ["goal.created", "goal.paused", "goal.resumed", "goal.planning_started"]
+    assert stage.ops(goal) == work(3) and stage.state(goal) == ("running", 5)
+    assert stage.events(goal) == ["goal.created", "goal.paused", "goal.resumed", "goal.planning_started", "goal.plan_accepted"]
     stage.consistent()
     stage.end_all(how="stop")
     monkeypatch.setenv("REVENUEOS_API_RUN_CMD", shlex.join([sys.executable, "-c", _RESUMES_TO_PLANNING]))
@@ -260,7 +268,7 @@ def test_a_goal_paused_before_its_plan_is_planned_after_the_resume(stage: Stage,
 
 
 @sec(17)
-def test_seconds_left_is_rounded_up_on_database_time(stage: Stage) -> None:
+def test_seconds_left_is_rounded_up_on_database_time(stage: AgentStage) -> None:
     """The database is asked for its time before and after. Where both give the same rounded value, the answer must be that one."""
     goal, = stage.goals_of(TA)
     stage.start(ACTIVITY)
@@ -287,31 +295,31 @@ def test_seconds_left_is_rounded_up_on_database_time(stage: Stage) -> None:
 
 
 @sec(17)
-def test_the_worker_hosts_clock_decides_nothing(stage: Stage, tmp_path: Path) -> None:
-    """Both workers one day ahead. A goal due in an hour is planned and stays; when its deadline passes in the database, it fails."""
+def test_the_worker_hosts_clock_decides_nothing(stage: AgentStage, tmp_path: Path) -> None:
+    """All three workers one day ahead. A goal due in an hour is worked on and stays; when its deadline passes in the database, it fails."""
     (tmp_path / "sitecustomize.py").write_text(CLOCK.format(shift=86400), encoding="utf-8")
     goal, = stage.goals_of(TA)
     stage.set_goal(goal, deadline="1 hour")
     stage.start(RELAY)
-    stage.fleet(WORKFLOW, ACTIVITY, PYTHONPATH=tmp_path, **{READ_INTERVAL: 1000})
+    stage.fleet(WORKFLOW, ACTIVITY, AGENT, PYTHONPATH=tmp_path, **{READ_INTERVAL: 1000})
     stage.wait_planned(goal)
     settle(3)
-    assert stage.state(goal) == ("planning", 2)
+    assert stage.state(goal) == ("running", 3)
     stage.set_goal(goal, deadline="2 seconds")
-    until(lambda: stage.state(goal) == ("failed", 3), 30, "failed by the deadline")
-    assert set(STEPS) <= set(stage.ops(goal))
-    stage.consistent()  # row 20: the times of both system events are the database's
+    until(lambda: stage.state(goal) == ("failed", 4), 30, "failed by the deadline")
+    assert set(USED) <= set(stage.ops(goal))
+    stage.consistent()  # row 20: the times of all three system events are the database's
 
 
 @sec(17)
-def test_the_two_mutations_of_the_deadline_rule(stage: Stage) -> None:
+def test_the_two_mutations_of_the_deadline_rule(stage: AgentStage) -> None:
     early, paused = stage.goals_of(TA, TA)
     stage.set_goal(early, deadline="1 hour")
     stage.set_goal(paused, status="paused", interrupted_status="planning", deadline="-1 second")
     # the worker's own clock, here a day ahead, in place of the database's
-    clock = stage.start(ACTIVITY, change="import revenueos_orchestrator.activities as a; from sqlalchemy import text\n"
-                                         "old = str(a._LOCK_SQL.text); new = old.replace('g.deadline - now()', \"g.deadline - (now() + interval '1 day')\")\n"
-                                         "assert new != old; a._LOCK_SQL = text(new)")
+    clock = stage.start(ACTIVITY, change="import revenueos_persistence.effect_guard as g; from sqlalchemy import text\n"
+                                         "old = str(g._AFTER_LOCKS_SQL.text); new = old.replace('clock_timestamp()', \"(clock_timestamp() + interval '1 day')\")\n"
+                                         "assert new != old; g._AFTER_LOCKS_SQL = text(new)")
     assert _outcome(_ask(stage, early, "fail_goal", row_version=1)) == "applied", "the checks above do not see the mutation"
     stage.end(clock, how="stop")
     stage.start(ACTIVITY, change="import revenueos_orchestrator.activities as a; old = a.system_event_allowed_from\n"

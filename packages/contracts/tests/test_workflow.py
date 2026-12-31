@@ -1,10 +1,13 @@
 """Durable workflows (0.5.0): system events, resume to ``accepted`` (D-55), workflow ID and types.
+Extended in 0.6.0: the system events of S04, ``goal.failed`` from ``running`` and ``blocked`` (D-65), ``held``.
 
-Rules: docs/architecture/S03_WORKFLOW_DESIGN.md §2.1, §4, §5, §9; docs/decisions/S03-ratified.md D-53 to D-60.
+Rules: docs/architecture/S03_WORKFLOW_DESIGN.md §2.1, §4, §5, §9; docs/decisions/S03-ratified.md D-53 to D-60;
+docs/architecture/S04_PLANNER_DESIGN.md §12.
 """
 
 from __future__ import annotations
 
+import itertools
 import json
 import subprocess
 import sys
@@ -56,6 +59,16 @@ TENANT = UUID("0b6f5d3c-1111-4aaa-9bbb-000000000001")
 GOAL = UUID("3f1c2a7e-5b8d-4e2f-9a61-0c4d8e7b1a01")
 WORKFLOW_ID = f"goal/{TENANT}/{GOAL}"
 PLANNING, FAILED = "goal.planning_started", "goal.failed"
+# 0.6.0: event -> (from, to, reasons). All of them are written by the system.
+S04_EVENTS: dict[str, tuple[set[str], str, set[str]]] = {
+    "goal.plan_accepted": ({"planning"}, "running", {"plan_accepted"}),
+    "goal.blocked": ({"planning", "running"}, "blocked", {
+        "clarification_needed", "plan_not_usable", "model_not_available", "context_too_large", "task_not_done"}),
+    "goal.budget_paused": ({"planning", "running"}, "paused_budget", {"budget_not_available", "cost_overrun"}),
+    "goal.budget_expired": ({"paused_budget"}, "cancelled", {"budget_pause_expired"}),
+}
+S04_REASONS = set().union(*[reasons for _, _, reasons in S04_EVENTS.values()])
+SYSTEM_EVENTS = [PLANNING, FAILED, *S04_EVENTS]
 
 
 def example(event_type: str) -> dict[str, Any]:
@@ -79,7 +92,8 @@ def dropped(event_type: str, name: str) -> dict[str, Any]:
 
 OTHER_STATUSES = {
     PLANNING: set(GoalStatus) - {GoalStatus.ACCEPTED},
-    FAILED: set(GoalStatus) - {GoalStatus.ACCEPTED, GoalStatus.PLANNING, GoalStatus.PAUSED},
+    FAILED: set(GoalStatus) - {GoalStatus.ACCEPTED, GoalStatus.PLANNING, GoalStatus.PAUSED,
+                               GoalStatus.RUNNING, GoalStatus.BLOCKED},  # the last two: D-65
 }
 BAD_EVENTS = {
     **{f"{t}-from-{s}": changed(t, payload={"from_status": s.value}) for t, bad in OTHER_STATUSES.items() for s in bad},
@@ -119,7 +133,34 @@ def test_a_command_event_cannot_carry_a_system_reason() -> None:
 # ---- system events: accepted ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("event_type", [PLANNING, FAILED])
+@pytest.mark.parametrize("event_type", list(S04_EVENTS))
+def test_s04_events_have_exactly_the_transitions_and_reasons_of_the_design(event_type: str) -> None:
+    """Every status with every status and every reason, the ones of a command included."""
+    sources, target, reasons = S04_EVENTS[event_type]
+    allowed = set()
+    for a, b, r in itertools.product(GoalStatus, GoalStatus, [*SystemReasonCode, *CommandReasonCode]):
+        try:
+            EventEnvelopeV1.model_validate(changed(event_type, payload={"from_status": a, "to_status": b, "reason_code": r}))
+        except ValidationError:
+            continue
+        allowed.add((a.value, b.value, r.value))
+    assert allowed == {(a, target, r) for a in sources for r in reasons}
+    assert all(can_transition(a, b) for a, b, _ in allowed)
+
+
+@pytest.mark.parametrize("event_type", list(S04_EVENTS))
+@pytest.mark.parametrize("change", [
+    {"actor_type": "human"}, {"actor_type": "agent"}, {"actor_id": "agent-worker"}, {"causation_id": None}, {"aggregate_version": 1},
+    {"payload": {"goal_id": str(TENANT)}}, {"payload": {"limit_kind": "global_month"}}, {"payload": {"charged_minor": 410}},
+    {"payload": {"plan": []}}, {"payload": {"detail": "text of a model"}},
+], ids=str)
+def test_s04_events_are_the_systems_and_hold_nothing_else(event_type: str, change: dict[str, Any]) -> None:
+    body = changed(event_type, {k: v for k, v in change.items() if k != "payload"}, change.get("payload"))
+    with pytest.raises(ValidationError):
+        EventEnvelopeV1.model_validate(body)
+
+
+@pytest.mark.parametrize("event_type", SYSTEM_EVENTS)
 def test_example_is_valid_for_producer_consumer_and_page(event_type: str) -> None:
     body = example(event_type)
     event = EventEnvelopeV1.model_validate(body)
@@ -133,21 +174,23 @@ def test_example_is_valid_for_producer_consumer_and_page(event_type: str) -> Non
     assert GOAL_WORKFLOW_ACTOR_ID not in json.dumps(item)
 
 
-def test_failed_is_possible_from_exactly_three_statuses() -> None:
-    for status in ("accepted", "planning", "paused"):  # D-56
+def test_failed_is_possible_from_exactly_five_statuses() -> None:
+    for status in ("accepted", "planning", "paused", "running", "blocked"):  # D-56, D-65
         EventEnvelopeV1.model_validate(changed(FAILED, payload={"from_status": status}))
 
 
 def test_system_reasons_are_closed_and_apart_from_command_reasons() -> None:
-    assert {r.value for r in SystemReasonCode} == {"workflow_started", "deadline_passed"}
+    assert {r.value for r in SystemReasonCode} == {"workflow_started", "deadline_passed"} | S04_REASONS
     assert not {r.value for r in SystemReasonCode} & {r.value for r in CommandReasonCode}
-    assert {PLANNING, FAILED} == SYSTEM_EVENT_TYPES
+    assert set(SYSTEM_EVENTS) == SYSTEM_EVENT_TYPES
 
 
 def test_system_transitions_come_from_the_payloads_and_fit_the_table() -> None:
     sources = {e: {s.value for s in GoalStatus if system_event_allowed_from(e, s)} for e in SYSTEM_EVENT_TYPES}
-    assert sources == {PLANNING: {"accepted"}, FAILED: {"accepted", "planning", "paused"}}
-    for event_type, target in ((PLANNING, "planning"), (FAILED, "failed")):
+    assert sources == {PLANNING: {"accepted"}, FAILED: {"accepted", "planning", "paused", "running", "blocked"},
+                       **{e: froms for e, (froms, _, _) in S04_EVENTS.items()}}
+    targets = {PLANNING: "planning", FAILED: "failed", **{e: to for e, (_, to, _) in S04_EVENTS.items()}}
+    for event_type, target in targets.items():
         assert all(can_transition(source, target) for source in sources[event_type])
     for other in ("goal.cancelled", "goal.created", ""):
         with pytest.raises(ValueError, match="not a system event type"):
@@ -285,9 +328,11 @@ def test_validation_errors_do_not_repeat_values() -> None:
 def test_fixed_names() -> None:
     assert (GOAL_WORKFLOW_TYPE, GOAL_TASK_QUEUE, GOAL_CHANGED_SIGNAL, GOAL_STATE_QUERY) == (
         "GoalWorkflow", "goal_control", "goal_changed", "state")
-    assert {a.value for a in GoalActivity} == {"read_goal", "start_planning", "synthetic_step", "fail_goal"}
+    assert {a.value for a in GoalActivity} == {
+        "read_goal", "start_planning", "synthetic_step", "fail_goal",
+        "reserve_run", "call_model", "settle_run", "use_run", "run_tool", "expire_budget_pause"}  # 0.6.0
     assert {o.value for o in SnapshotOutcome} == {
-        "read", "applied", "repeated", "stale", "tenant_not_active", "goal_not_found"}
+        "read", "applied", "repeated", "stale", "held", "tenant_not_active", "goal_not_found"}
     assert NOT_THIS_GOAL == "not_this_goal" and GOAL_WORKFLOW_ACTOR_ID == "goal-workflow"
 
 
@@ -300,4 +345,4 @@ def test_the_live_consumer_is_not_a_retired_one() -> None:
 def test_the_contracts_do_not_load_the_temporal_package() -> None:
     code = "import sys, revenueos_contracts; print('temporalio' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip() == "False"
-    assert revenueos_contracts.__version__ == "0.5.0"
+    assert revenueos_contracts.__version__ == "0.6.0"

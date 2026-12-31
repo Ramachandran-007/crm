@@ -1,0 +1,27 @@
+7a67140110eb15c676beccfb85b0320c04b29894c65e17ef6cc7bfa477f64485  tests/failure_injection/test_s04_goal.py
+f17a55311301b37735b30d48a0ebeea586ad4b1c63ef141eb3af472976c5a4ec  tests/failure_injection/test_s04_call.py
+bf6ac21ce4cdca4d7605a13841608b049d4c049e0171899ec4e7a4847ce1266c  tests/failure_injection/test_s04_kill.py
+2447298f2e43e5654f7943827a4334d7d4b2b17f869c6a5fc0b6ad2280782b62  tests/failure_injection/test_s04_plan_cost.py
+next4_call.log rc=0 ======================== 22 passed in 64.36s (0:01:04) ========================= sha256 7ed889d1cf1c3658f7ec7d0bb41b9d725aa745cab735b2bda0d1fb498cad85a6
+ERROR    revenueos_agents.call_model:call_model.py:369 the result of a model call is not stored
+ERROR    revenueos_agents.call_model:call_model.py:369 the result of a model call is not stored
+RED   05a: reviewer, call | 1 failed, 21 deselected in 18.14s | loaded by ['__main__.py'] | ["    AssertionError: assert [('revenueos_...el', 'asked')] == []", '      ']
+RED   05a: debug, call | 1 failed, 21 deselected in 17.04s | loaded by ['__main__.py'] | ["    AssertionError: assert [('revenueos_...the work on')] == []", '      ']
+RED   05a: in the message, call | 1 failed, 21 deselected in 17.92s | loaded by ['__main__.py'] | ['    assert [(\'revenueos_..._text":"QA-\')] == []', '      ']
+RED   05a: in an allowed field, call | 1 failed, 21 deselected in 17.90s | loaded by ['__main__.py'] | ["    AssertionError: assert [('revenueos_...el', 'asked')] == []", '      ']
+RED   05a: the text of an error, call | 1 failed, 21 deselected in 17.45s | loaded by ['__main__.py'] | ['    AssertionError: vacuous: not the refusal of the answer', "    assert ('ERROR', '(p...pj)', '23514') == ('ERROR', 'In...ror', '23514')"]
+RED   10b next: no periodic heartbeat, call | 1 failed, 21 deselected in 19.44s | loaded by ['__main__.py'] | ['        AssertionError: cancel: heartbeats while the model worked: [1, 1, 1]', '        assert False']
+DONE
+7a67140110eb15c676beccfb85b0320c04b29894c65e17ef6cc7bfa477f64485  tests/failure_injection/test_s04_goal.py
+f17a55311301b37735b30d48a0ebeea586ad4b1c63ef141eb3af472976c5a4ec  tests/failure_injection/test_s04_call.py
+bf6ac21ce4cdca4d7605a13841608b049d4c049e0171899ec4e7a4847ce1266c  tests/failure_injection/test_s04_kill.py
+2447298f2e43e5654f7943827a4334d7d4b2b17f869c6a5fc0b6ad2280782b62  tests/failure_injection/test_s04_plan_cost.py
+ M tests/ci/check_gate_report.py
+ M tests/ci/test_gate_report.py
+ M tests/failure_injection/test_s04_call.py
+ M tests/failure_injection/test_s04_goal.py
+ M tests/failure_injection/test_s04_kill.py
+ M tests/failure_injection/test_s04_plan_cost.py
+ M tests/failure_injection/test_s04_processes.py
+END
+stack removed

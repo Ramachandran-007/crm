@@ -56,7 +56,7 @@ OTHER_STATES = ("accepted", "planning", "paused", "paused_budget", "blocked", "a
 
 
 @pytest.mark.parametrize("over", [
-    {"tenant_active": False}, {"tenant_active": None}, {"tenant_active": "yes"}, {"held": True}, {"held": None},
+    {"effect_allowed": False}, {"effect_allowed": None}, {"effect_allowed": "yes"}, {"effect_allowed": 1},
     *({"goal_status": s} for s in OTHER_STATES),
     {"seconds_left": 0}, {"seconds_left": -1}, {"seconds_left": None}, {"seconds_left": True}, {"seconds_left": 1.5},
 ], ids=str)

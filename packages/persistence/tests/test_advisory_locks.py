@@ -34,4 +34,10 @@ def test_the_query_for_an_operator_only_reads() -> None:
     sql = advisory_locks.who_holds(advisory_locks.TENANT, -5)
     assert sql.startswith("SELECT ") and sql.count(";") == 1 and sql.endswith(";") and "\n" not in sql
     assert "l.classid = '5002'" in sql and "l.objid = '4294967291'" in sql
-    assert not any(word in sql for word in ("pg_terminate", "pg_cancel", "pg_advisory", "UPDATE", "DELETE"))
+    exact = advisory_locks.who_blocks("revenueos-seed")
+    assert exact.startswith("SELECT ") and exact.count(";") == 1 and exact.endswith(";") and "\n" not in exact
+    for word in ("pg_terminate", "pg_cancel", "pg_advisory", "UPDATE", "DELETE"):
+        assert word not in sql + exact
+    for name in ("", "a' OR 'a", "a;", "a\n"):
+        with pytest.raises(ValueError, match="not the name"):
+            advisory_locks.who_blocks(name)

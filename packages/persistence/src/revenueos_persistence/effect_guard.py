@@ -60,10 +60,23 @@ class LockedGoal:
 
 @dataclass(frozen=True)
 class NotAllowed:
-    """No effect. ``goal`` is ``None`` exactly when the goal was not found, or belongs to another tenant."""
+    """No effect, whatever the reason is, also one that the caller does not know.
+
+    ``goal`` is ``None`` exactly when the goal was not found, or belongs to another tenant.
+    """
 
     reason: NotAllowedReason
     goal: LockedGoal | None
+
+    @property
+    def outcome(self) -> str:
+        """The word for the caller's answer. A reason without a word of its own is ``held``: wait, nothing changed."""
+        return self.reason if self.reason in _WORDS else "held"
+
+
+# The reasons that are an outcome too, in ``RunOutcome`` and in ``SnapshotOutcome``. A new reason gets its own word there by hand,
+# because the same word can mean something else: ``RunOutcome.STOPPED`` is a model call that was stopped.
+_WORDS: Final = frozenset({"goal_not_found", "tenant_not_active", "held"})
 
 
 _LOCK_GOAL_SQL: Final = text(

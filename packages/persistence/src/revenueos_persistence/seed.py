@@ -28,7 +28,7 @@ values are UUIDs or status words). Diagnostics go to stderr. ``--env-file PATH``
 writes the same lines to PATH (mode 0600, atomic replace). Recommended path:
 ``packages/persistence/.state/seed.env`` (git-ignored by ``packages/persistence/.gitignore``).
 On refusal: exit 2 and one stderr line ``seed_refused:<reason> ...`` with no password; for ``busy`` more lines, ``seed: ...``:
-who is in the way (pid, role, since when), and a query for an administrator. Refused means that nothing was stored for the
+who is or may be in the way (pid, role, since when), and a query for an administrator. Refused means that nothing was stored for the
 tenant that the line names. Exit 3 and ``seed_unclear:<reason> ...``: the command ended while the change was being stored, so
 it may be there or not; look at the status.
 """
@@ -53,7 +53,7 @@ from typing import Any, NoReturn
 from sqlalchemy import Connection, Engine, Row, create_engine, pool, text
 from sqlalchemy.exc import DBAPIError, OperationalError
 
-from .advisory_locks import TENANT, hold_tenant_gate, lock_key, who_holds
+from .advisory_locks import TENANT, hold_tenant_gate, lock_key, who_blocks, who_holds
 from .dsn import ForbiddenDatabaseUserError, MissingDatabaseUrlError, require_env_dsn, to_sqlalchemy_url
 from .role_catalog import LOCK_RIGHTS_MISSING, lock_rights_differences
 from .roles import UnsafeDatabaseRoleError, assert_migration_role_safe
@@ -64,6 +64,7 @@ __all__ = ["SEED_TENANTS", "SeedTenant", "main"]
 SEED_PROFILES = frozenset({"local", "test"})
 TENANT_STATUSES = ("active", "suspended")
 OWNER_DSN_ENV = "REVENUEOS_MIGRATION_DATABASE_URL"
+_PROGRAM = "revenueos-seed"  # its name in PostgreSQL
 LOCK_SECONDS = 10  # twice the time limit of an effect's transaction, so running out means that something else holds the lock
 
 
@@ -147,7 +148,7 @@ def _owner_engine() -> Engine:
     except ForbiddenDatabaseUserError as e:
         raise SeedRefused("dsn_user", str(e)) from None
     engine = create_engine(
-        to_sqlalchemy_url(dsn), poolclass=pool.NullPool, connect_args={"application_name": "revenueos-seed"}
+        to_sqlalchemy_url(dsn), poolclass=pool.NullPool, connect_args={"application_name": _PROGRAM}
     )
     with engine.connect() as conn:
         try:
@@ -192,16 +193,20 @@ def _terminated(_signal: int, _frame: FrameType | None) -> NoReturn:
 
 
 def _holders(conn: Connection, tenant: SeedTenant) -> dict[str, Row[Any]]:
-    """The transactions that have the tenant's gate, or a lock on ``tenants`` as one on a row brings it. It only reads."""
+    """The transactions that have the tenant's gate, or a lock on ``tenants`` as one on a row brings it. It only reads.
+
+    One that has both is there with its gate.
+    """
     rows = conn.execute(text(who_holds(TENANT, lock_key(tenant.id)))).all()
-    return {r.virtualtransaction: r for r in rows if r.granted}
+    return {r.virtualtransaction: r for r in sorted(rows, key=lambda r: r.locktype == "advisory") if r.granted}
 
 
 def _in_the_way(engine: Engine, tenant: SeedTenant, earlier: Collection[str], asked: datetime) -> list[str]:
     """After a lock was not free: who has it, as far as this role can see, and how an operator goes on. It ends nothing.
 
-    PostgreSQL does not show this role when another role's transaction began. But one that was there before the command asked
-    and is there now has been in the way all the time.
+    PostgreSQL does not show this role when another role's transaction began. But one that had the gate before the command asked
+    and has it now has been in the way all the time. Who has only a lock on a row may have one that is in nobody's way, as an
+    insert brings it. So such a session is never named for sure, and the query for an administrator asks for the exact answer.
     """
     try:
         with engine.connect() as conn:
@@ -209,7 +214,7 @@ def _in_the_way(engine: Engine, tenant: SeedTenant, earlier: Collection[str], as
     except OperationalError:
         now = {}
     since = f"{asked:%Y-%m-%d %H:%M:%S} UTC"
-    all_the_time = {name: r for name, r in now.items() if name in earlier}
+    all_the_time = {name: r for name, r in now.items() if name in earlier and r.locktype == "advisory"}
     held = [
         f"in the way {'since before ' + since if all_the_time else 'may be'}: pid {r.pid}, role {r.usename}, "
         f"program {r.application_name or '-'}"
@@ -217,7 +222,8 @@ def _in_the_way(engine: Engine, tenant: SeedTenant, earlier: Collection[str], as
     ]
     return [
         *(held or ["nobody has the lock any more"]),
-        f"for more, run this as an administrator in the same database; it only reads: {who_holds(TENANT, lock_key(tenant.id))}",
+        "to be sure, start this command again and, while it waits, run this as an administrator in the same database; it only reads: "
+        + who_blocks(_PROGRAM),
         "this command ends no other session. An administrator can: SELECT pg_terminate_backend(<pid>);",
     ]
 

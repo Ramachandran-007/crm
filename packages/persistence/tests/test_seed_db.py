@@ -25,7 +25,7 @@ from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import OperationalError
 
 from revenueos_persistence import seed, tenant_transaction
-from revenueos_persistence.advisory_locks import TENANT, SharedRow, lock_key, share_row
+from revenueos_persistence.advisory_locks import TENANT, SharedRow, lock_key, share_row, share_tenant
 from revenueos_persistence.seed import SEED_TENANTS
 
 pytestmark = pytest.mark.usefixtures("migrated")
@@ -247,16 +247,17 @@ def test_a_lock_that_is_never_free_ends_the_command(
         start = time.monotonic()
         assert seed.main(args) == 2
         assert 0.9 < time.monotonic() - start < 5
-        # The query that it prints, run as printed, shows the session that is in the way.
         said = capsys.readouterr()
-        [hint] = [text for text in said.err.splitlines() if text.startswith("seed: for more, run this as an administrator")]
+        [hint] = [text for text in said.err.splitlines() if text.startswith("seed: to be sure, start this command again and, while")]
         with owner_engine.connect() as c:
-            rows = c.exec_driver_sql(hint[hint.index("SELECT ") :]).mappings().all()
-        assert [r["pid"] for r in rows if r["granted"]] == [holder]
+            assert c.exec_driver_sql(hint[hint.index("SELECT ") :]).all() == []  # it waits for nobody now
         [named] = [text for text in said.err.splitlines() if text.startswith("seed: in the way ")]
-        found = re.fullmatch(rf"seed: in the way since before (\S+ \S+) UTC: pid {holder}, role revenueos_app, program \S+", named)
-        assert found, named
-        assert 0.9 < (datetime.now(UTC) - datetime.fromisoformat(found[1] + "+00:00")).total_seconds() < 8
+        if held is _in_the_gate:
+            found = re.fullmatch(rf"seed: in the way since before (\S+ \S+) UTC: pid {holder}, role revenueos_app, program \S+", named)
+            assert found, named
+            assert 0.9 < (datetime.now(UTC) - datetime.fromisoformat(found[1] + "+00:00")).total_seconds() < 8
+        else:  # a lock on a row can be one that is in nobody's way
+            assert re.fullmatch(rf"seed: in the way may be: pid {holder}, role revenueos_app, program \S+", named), named
         assert "seed: this command ends no other session." in said.err
         with app_engine.connect() as c:
             assert c.execute(text("SELECT count(*) FROM pg_stat_activity WHERE pid = :p"), {"p": holder}).scalar_one() == 1
@@ -274,6 +275,42 @@ def test_who_came_later_is_not_named_for_sure(app_engine: Engine, owner_engine: 
     assert seed._in_the_way(owner_engine, T_R, (), asked)[0] == "nobody has the lock any more"
     with _in_the_gate(app_engine):
         assert seed._in_the_way(owner_engine, T_R, ("9/9",), asked)[0].startswith("in the way may be: pid ")
+
+
+@pytest.mark.usefixtures("here")
+@pytest.mark.parametrize("held", [_in_the_gate, _on_the_row])
+def test_the_printed_query_names_exactly_who_is_in_the_way(
+    app_engine: Engine, owner_engine: Engine, capsys: pytest.CaptureFixture[str], held: object
+) -> None:
+    """Beside the holder there is a session with a key lock, as every insert that points to the tenant has it. It blocks nobody."""
+    query = seed._in_the_way(owner_engine, T_R, (), datetime.now(UTC))[1]
+    query = query[query.index("SELECT ") :]
+    done: list[int] = []
+    command = threading.Thread(target=lambda: done.append(seed.main(["set-tenant-status", str(T_R.id), "suspended"])), daemon=True)
+    looking = owner_engine.execution_options(isolation_level="AUTOCOMMIT")  # a transaction would see the sessions of its first look
+    with held(app_engine), tenant_transaction(app_engine, T_R.id) as bystander, looking.connect() as c:  # type: ignore[operator]
+        bystander.execute(BOUND)
+        bystander.execute(text("SELECT 1 FROM tenants FOR KEY SHARE"))
+        beside = bystander.execute(text("SELECT pg_backend_pid()")).scalar_one()
+        everybody = {r.pid for r in seed._holders(c, T_R).values()}
+        [holder] = everybody - {beside}
+        command.start()
+        for _ in range(50):
+            if rows := c.exec_driver_sql(query).mappings().all():
+                break
+            time.sleep(0.1)
+        assert beside in everybody and [r["pid"] for r in rows] == [holder] and command.is_alive()
+        said = seed._in_the_way(owner_engine, T_R, seed._holders(c, T_R), datetime.now(UTC))
+        assert not any(f"pid {beside}," in line and "since before" in line for line in said)
+    command.join(10)
+    assert done == [0]
+
+
+@pytest.mark.usefixtures("here")
+def test_a_session_with_gate_and_row_is_there_with_its_gate(app_engine: Engine, owner_engine: Engine) -> None:
+    with tenant_transaction(app_engine, T_R.id) as c, owner_engine.connect() as looking:
+        share_tenant(c, T_R.id)
+        assert [r.locktype for r in seed._holders(looking, T_R).values()] == ["advisory"]
 
 
 @pytest.mark.usefixtures("here")

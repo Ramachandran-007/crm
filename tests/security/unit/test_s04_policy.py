@@ -55,7 +55,7 @@ def _run(phase: str = "task:1:1", agent: str = "research", **changes: Any) -> Ru
 
 def _facts(**changes: Any) -> Facts:
     return dataclasses.replace(
-        Facts(run=_run(), db_now=NOW, tenant_active=True, held=False, goal_status="running", seconds_left=1, requested_roles=["business_owner"],
+        Facts(run=_run(), db_now=NOW, effect_allowed=True, goal_status="running", seconds_left=1, requested_roles=["business_owner"],
               plan=PLAN, tool="read_synthetic_accounts", arguments={"limit": 5}), **changes)
 
 
@@ -89,11 +89,11 @@ DENIED: dict[str, tuple[dict[str, Any], str]] = {
     "a task that the plan does not have": ({"run": _run("task:4:1")}, "run_not_valid"),
     "the agent of another task": ({"run": _run("task:2:1")}, "run_not_valid"),
     "no plan": ({"plan": None}, "run_not_valid"),
-    "tenant not active": ({"tenant_active": False}, "goal_not_active"),
-    "tenant unknown": ({"tenant_active": None}, "goal_not_active"),
-    "tenant a text": ({"tenant_active": "active"}, "goal_not_active"),
-    "held": ({"held": True}, "goal_not_active"),
-    "held unknown": ({"held": None}, "goal_not_active"),
+    "refused": ({"effect_allowed": False}, "goal_not_active"),
+    "refusal unknown": ({"effect_allowed": None}, "goal_not_active"),
+    "refusal a text": ({"effect_allowed": "active"}, "goal_not_active"),
+    "refusal a number": ({"effect_allowed": 1}, "goal_not_active"),
+    "refusal a list": ({"effect_allowed": [True]}, "goal_not_active"),
     "deadline now": ({"seconds_left": 0}, "goal_not_active"),
     "deadline unknown": ({"seconds_left": None}, "goal_not_active"),
     **{f"goal {s!r}": ({"goal_status": s}, "goal_not_active") for s in (

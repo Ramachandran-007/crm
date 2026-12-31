@@ -380,7 +380,8 @@ def test_the_command_gives_up_after_its_own_limit(ledger, held) -> None:
     refusal, *hints = run.stderr.splitlines()
     assert refusal.startswith("seed_refused:busy ") and all(hint.startswith("seed: ") for hint in hints), run.stderr[-900:]
     assert str(R) in refusal and "was not changed" in refusal and f"{OWN_LIMIT} s" in refusal and "postgresql://" not in run.stderr
-    assert re.fullmatch(rf"seed: in the way since before 20[-\d]+ [\d:]+ UTC: pid {holder.pid}, role revenueos_app, program \S+", hints[0]), hints  # N12
+    since = r"since before 20[-\d]+ [\d:]+ UTC" if held == "gate" else "may be"  # a lock on a row can be one that is in nobody's way
+    assert re.fullmatch(rf"seed: in the way {since}: pid {holder.pid}, role revenueos_app, program \S+", hints[0]), hints  # N12
     assert "in the way" not in "".join(hints[1:]), "it names somebody who is not in the way"
     assert OWN_LIMIT <= took < OWN_LIMIT + 10, took
     assert _status(ledger) == "active" and _effect(ledger, R, goal).answer == ALLOWED, "it left something behind"

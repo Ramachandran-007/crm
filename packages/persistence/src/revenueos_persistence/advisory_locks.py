@@ -28,6 +28,7 @@ never with the session.
 from __future__ import annotations
 
 import hashlib
+import re
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -35,7 +36,7 @@ from typing import Any, Final
 
 from sqlalchemy import Connection, Row, TextClause, text
 
-__all__ = ["TENANT", "SharedRow", "hold_gate", "hold_tenant_gate", "lock_key", "share_row", "share_tenant", "who_holds"]
+__all__ = ["TENANT", "SharedRow", "hold_gate", "hold_tenant_gate", "lock_key", "share_row", "share_tenant", "who_blocks", "who_holds"]
 
 
 @dataclass(frozen=True)
@@ -79,7 +80,8 @@ def hold_gate(conn: Connection, kind: SharedRow, key: int) -> None:
 def who_holds(kind: SharedRow, key: int) -> str:
     """A query that only reads: which sessions have the gate, wait for it, or have locked or written a row of the table.
 
-    ``state`` and ``xact_start`` of other roles' sessions are empty unless an administrator asks.
+    ``state`` and ``xact_start`` of other roles' sessions are empty unless an administrator asks. PostgreSQL does not show here how
+    a row is locked, so this also names a session that only inserted a row which points to the table. That one is in nobody's way.
     """
     return (
         "SELECT l.pid, l.virtualtransaction, l.locktype, l.mode, l.granted, "  # noqa: S608 - filled in: constants of this file and a number
@@ -89,6 +91,17 @@ def who_holds(kind: SharedRow, key: int) -> str:
         f"AND ((l.locktype = 'advisory' AND l.objsubid = 2 AND l.classid = '{kind.lock_class}' AND l.objid = '{key % 2**32}') "
         f"OR (l.relation = '{kind.table}'::regclass AND l.mode IN ('RowShareLock', 'RowExclusiveLock'))) "
         "ORDER BY a.xact_start;"
+    )
+
+
+def who_blocks(program: str) -> str:
+    """A query that only reads: which sessions ``program`` waits for at this moment. Exact, but empty when it does not wait."""
+    if not re.fullmatch(r"[a-z-]+", program):
+        raise ValueError("not the name of one of our programs")
+    return (
+        "SELECT w.pid AS waiting, b.pid, b.usename, b.application_name, b.state, b.xact_start "  # noqa: S608 - a checked name
+        "FROM pg_stat_activity w CROSS JOIN LATERAL unnest(pg_blocking_pids(w.pid)) AS p(pid) JOIN pg_stat_activity b ON b.pid = p.pid "
+        f"WHERE w.datname = current_database() AND w.application_name = '{program}' ORDER BY b.xact_start;"
     )
 
 

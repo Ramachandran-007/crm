@@ -37,7 +37,7 @@ def run_facts(of: str = "research", *, phase: Any = "task:1:1", **over: Any) -> 
 
 def facts(**over: Any) -> Facts:
     values: dict[str, Any] = {
-        "run": run_facts(), "db_now": NOW, "tenant_active": True, "held": False, "goal_status": "running",
+        "run": run_facts(), "db_now": NOW, "effect_allowed": True, "goal_status": "running",
         "seconds_left": 1, "requested_roles": OWNER, "plan": plan(task()),
         "tool": "read_synthetic_accounts", "arguments": {"limit": 5},
     }  # fmt: skip

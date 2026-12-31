@@ -61,7 +61,7 @@ from revenueos_contracts import (
     system_event_allowed_from,
 )
 from revenueos_persistence import new_id, tenant_transaction
-from revenueos_persistence.effect_guard import LockedGoal, NotAllowed, lock_goal_for_effect
+from revenueos_persistence.effect_guard import LockedGoal, NotAllowed, NotAllowedReason, lock_goal_for_effect
 from revenueos_persistence.goal_writes import change_status, write_event
 from revenueos_policy import UNCOUNTED_REASONS, Gateway, Release, ToolFailed, run_rights
 from revenueos_usage import (
@@ -131,6 +131,9 @@ _UNCHANGED: Final = frozenset(
     }
 )  # fmt: skip
 _AT_WORK: Final = frozenset({GoalStatus.PLANNING, GoalStatus.RUNNING})
+# The deadline and the end of a budget pause end work and start none, so they pass these over. Any other reason, also one that
+# nobody has thought about here, stops them like every effect.
+_NO_BAR_TO_AN_END: Final[frozenset[NotAllowedReason]] = frozenset({"held"})
 
 
 class FaultHook(Protocol):
@@ -315,7 +318,7 @@ class GoalActivities:
     def fail_goal(self, goal: GoalTransitionInput) -> Snapshot:
         """Only the deadline fails a goal, on database time (D-56, D-65). A held goal too."""
         return self._transition(
-            GoalActivity.FAIL_GOAL, goal, _FAILED, lambda _conn, now: now.seconds_left <= 0, also_held=True
+            GoalActivity.FAIL_GOAL, goal, _FAILED, lambda _conn, now: now.seconds_left <= 0, despite=_NO_BAR_TO_AN_END
         )
 
     @activity.defn(name=GoalActivity.EXPIRE_BUDGET_PAUSE.value)
@@ -333,7 +336,7 @@ class GoalActivities:
                 db_now=conn.execute(_NOW_SQL).scalar_one(),
             ).allowed
 
-        return self._transition(GoalActivity.EXPIRE_BUDGET_PAUSE, goal, _EXPIRED, due, also_held=True)
+        return self._transition(GoalActivity.EXPIRE_BUDGET_PAUSE, goal, _EXPIRED, due, despite=_NO_BAR_TO_AN_END)
 
     @activity.defn(name=GoalActivity.SYNTHETIC_STEP.value)
     def synthetic_step(self, goal: SyntheticStepInput) -> Snapshot:
@@ -354,7 +357,7 @@ class GoalActivities:
         change: _Transition,
         due: Callable[[Connection, LockedGoal], bool],
         *,
-        also_held: bool = False,
+        despite: frozenset[NotAllowedReason] = frozenset(),
     ) -> Snapshot:
         def apply(conn: Connection, now: LockedGoal) -> Snapshot:
             if (
@@ -371,7 +374,7 @@ class GoalActivities:
                 seconds_left=now.seconds_left,
             )
 
-        return self._effect(name, goal, f"{change.key}:{goal.row_version}", None, apply, also_held=also_held)
+        return self._effect(name, goal, f"{change.key}:{goal.row_version}", None, apply, despite=despite)
 
     def _effect(
         self,
@@ -381,7 +384,7 @@ class GoalActivities:
         digest: str | None,
         apply: Callable[[Connection, LockedGoal], Snapshot],
         *,
-        also_held: bool = False,
+        despite: frozenset[NotAllowedReason] = frozenset(),
     ) -> Snapshot:
         """The transaction of S03 design section 4.2, with the locks of S04 design section 9.3."""
         try:
@@ -392,8 +395,9 @@ class GoalActivities:
                     raise _RefusedError(Snapshot(outcome=SnapshotOutcome.GOAL_NOT_FOUND))
                 if not _operation(conn, goal, operation_key, digest):
                     raise _RefusedError(_snapshot(SnapshotOutcome.REPEATED, now))
-                if isinstance(locked, NotAllowed) and not (also_held and locked.reason == "held"):
-                    raise _RefusedError(_snapshot(SnapshotOutcome(locked.reason), now))
+                if isinstance(locked, NotAllowed) and locked.reason not in despite:
+                    _report_unknown(locked, goal)
+                    raise _RefusedError(_snapshot(SnapshotOutcome(locked.outcome), now))
                 answer = apply(conn, now)
                 before_commit()
         except _RefusedError as refused:
@@ -581,6 +585,8 @@ class GoalActivities:
         if run is None or not run.tool_allowed or run.state is RunState.OPEN:
             now = _goal_at_work(conn, ref)
             return now if isinstance(now, RunOutcome) else _O.NOTHING_DUE
+        if isinstance(locked, NotAllowed):
+            _report_unknown(locked, ref)
         # The gateway also records why an allowed tool does not run any more, so it is asked in every state of the goal.
         try:
             with conn.begin_nested():
@@ -598,7 +604,8 @@ def _goal_at_work(conn: Connection, ref: GoalRef) -> LockedGoal | RunOutcome:
     """Locks, and steps 2 to 5 of section 5.3."""
     goal = lock_goal_for_effect(conn, ref.tenant_id, ref.goal_id)
     if isinstance(goal, NotAllowed):
-        return RunOutcome(goal.reason)
+        _report_unknown(goal, ref)
+        return RunOutcome(goal.outcome)
     return goal if goal.status in _AT_WORK and goal.seconds_left > 0 else _O.STALE
 
 
@@ -629,6 +636,12 @@ def _is_last_call(plan: PlanV1 | None, run: Run) -> bool:
     phase = parse_phase(run.phase)
     task = next((t for t in plan.tasks if phase is not None and t.no == phase.task_no), None) if plan else None
     return phase is not None and task is not None and phase.call_no >= task.max_calls
+
+
+def _report_unknown(refusal: NotAllowed, goal: GoalRef) -> None:
+    """The answer says only ``held`` then, so the real reason has to be in the log."""
+    if refusal.outcome != refusal.reason:
+        _report("no effect, for a reason without an outcome of its own", goal, level=logging.WARNING, reason_code=refusal.reason)
 
 
 def _report(message: str, goal: GoalRef, *, level: int = logging.INFO, **fields: str | int) -> None:

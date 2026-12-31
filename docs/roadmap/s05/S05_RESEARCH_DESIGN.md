@@ -1,14 +1,14 @@
-# Revenue OS: S05 design, evidence-based research (v0.4.3)
+# Revenue OS: S05 design, evidence-based research (v0.4.7)
 
 | Field | Value |
 |---|---|
 | Status | **DRAFT, design only.** No product code is built. Code starts only after the human gate of S04 (`docs/evidence/S04_GATE.md`: open and unsigned at `4007ba7`) |
-| Date | 2026-12-31, version 0.4.3. v0.4 answers the 12 points of the security reviewer's draft test list (Appendix A.5). v0.4.1 takes over the conditions from the reviewer's answer (A.6). v0.4.2 adds two points (A.7). v0.4.3 adds §8.6: locks that nobody can use to hold up an act that protects (A.8) |
-| Reviewed | By an independent reviewer of the design, in two rounds on 2026-12-30: F-01 to F-19, then N-1 to N-3. Findings and answers: Appendix A. The security reviewer read v0.4: ten of the twelve points are met, two with conditions. **v0.4.1 to v0.4.3 have not been read again.** The rules of §8.6 are the security reviewer's own; this wording of them they have not read |
+| Date | 2026-12-31, version 0.4.7. v0.4 answers the 12 points of the security reviewer's draft test list (Appendix A.5). v0.4.1 takes over the conditions from the reviewer's answer (A.6). v0.4.2 adds two points (A.7). v0.4.3 adds §8.6: locks that nobody can use to hold up an act that protects (A.8). v0.4.4 takes over the security reviewer's conditions on it (A.9). v0.4.5 closes gaps that showed when the list of test files was made (A.10). v0.4.6 takes over three points from the reviewer's answer to it (A.11). v0.4.7 takes over their two wording points on that (A.12) |
+| Reviewed | By an independent reviewer of the design, in two rounds on 2026-12-30: F-01 to F-19, then N-1 to N-3. Findings and answers: Appendix A. The security reviewer read v0.4: ten of the twelve points are met, two with conditions. They have also read §8.6 and package B1b in v0.4.3 (`3f3ba339…`), tried them on the real migrations 0001 to 0005 with a model of 0006, and said yes with three conditions. They have read v0.4.4 (`4e164412…`) and changed their list to it, without a new run. They said yes to the changes of v0.4.5 (`94896f97…`, A.10) and tried two points of it. They said yes to v0.4.6 (`b55aabe7…`), the lines on SR-157 included, with two wording points. **Not read again:** the lines of v0.4.1 and v0.4.2, and how v0.4.7 writes these two points (A.12) |
 | Base | S04 code at HEAD `0cc604e`; for v0.4 only the places named in A.5 were read again, at `4007ba7`. `contracts/agent_answers.py:82` means `packages/contracts/src/revenueos_contracts/agent_answers.py`, line 82, and so on |
 | Sources | Master blueprint v2, local agents kickoff, `S04_PLANNER_DESIGN.md`, `S01-ratified.md`, `S04-ratified.md`, ADR-005, 007, 009, 010, 012, 014, `docs/security/*`. `docs/roadmap/01_*` gave ideas only: it is not ratified |
 | Decisions | `docs/decisions/S05-decisions.md`. Questions Q-188 to Q-216 in `ADR_QUESTIONS.md` |
-| Marks | **P-R** = probed by the reviewer, **P** = probed by the author, both on throwaway PostgreSQL 17.12 with a small schema, not the later migration. The probe scripts are not in the repository; the tests of §16 take their place. **T** (only §8.6) = probed by the security reviewer on small model tables. **U** = not probed. No mark = read in code or text, or a plain choice |
+| Marks | **P-R** = probed by the reviewer, **P** = probed by the author, both on throwaway PostgreSQL 17.12 with a small schema, not the later migration. The probe scripts are not in the repository; the tests of §16 take their place. **T** (only §8.6) = probed by the security reviewer, on small model tables (`s03review/tlprobe/`) or on the real migrations 0001 to 0005 with their model of 0006 (`s03review/b1bprobe/`), never on our code. **U** = not probed. No mark = read in code or text, or a plain choice |
 
 ---
 
@@ -512,18 +512,18 @@ Down revision `0005`. Tenant tables: `tenant_id` first in every key and foreign 
 | `revenueos_app` | `SELECT` and `INSERT` on named columns of the 8 tenant tables, `SELECT` on `rubric_criteria` | No `UPDATE`, no `DELETE` |
 | `revenueos_agent` | **None.** `tool_calls.result` of goals with an open run is enough | None of the 9 tables |
 | `revenueos_monitor`, `revenueos_relay` | None | |
-| **Changed (§8.6)** | `revenueos_app`: `SELECT` and `UPDATE (effect_lock)` on `tenant_locks`. `revenueos_purge`: `EXECUTE` on `purge_goal_requests()` | **Taken away:** `UPDATE (effect_lock)` on `tenants` from the app login; `DELETE` on `goal_requests` from the clean-up login; the default rights of the app login on new tables |
+| **Changed (§8.6)** | `revenueos_app`: `SELECT` and `UPDATE (effect_lock)` on `tenant_locks`; `SELECT` on `alembic_version`, which it has today only by the default rights, now by name. `revenueos_purge`: `EXECUTE` on `purge_goal_requests()` | **Taken away:** `UPDATE (effect_lock)` on `tenants` from the app login; `DELETE` on `goal_requests` from the clean-up login; the default rights of the app login on new tables; the default right of everybody to run a new function of the owner role (SR-157) |
 | Inspector (test only) | `SELECT` | |
 
 The dated section must also name: the **API** uses the same app role, so by its database rights it could insert facts too; only its code does not. And: whoever takes over the agent process can read the documents of every goal with an open run, as with tool results in S04.
 
-Form of D-61: a dated section, in force only with the owner's approving review (Q-199). No new login role. **But the operator step that gives the clean-up login its right changes and must run again after the upgrade** (§8.6).
+Form of D-61: a dated section, in force only with the owner's approving review (Q-199). No new login role. **But the clean-up login gets its right in a new form, by a new operator step after the upgrade** (§8.6 no. 5).
 
 ### 8.4 Upgrade and downgrade (U)
 
 The upgrade adds tables, fills `rubric_criteria` before its RLS is switched on (P for the order), and widens CHECK lists; no row is rewritten. The downgrade refuses if a tenant table has a row, a goal is `completed`, or a new tool, event or reason is stored (`CHECK (false)`, pattern of 0005). The API accepts revision `0006` only (`api/store.py:140`). `check_migrations.py` must learn the new policies, the tenant-less table and the functions of §8.6 word for word: it refuses `SECURITY DEFINER` today (C), and that stays the rule for all others.
 
-The downgrade puts `tenants.effect_lock` and its right back, the old policies, and the default rights; the operator gives the old `DELETE` again. **An S04 program does not run on schema 0006:** it needs the column that is gone, and its own check of rights refuses it anyway.
+The downgrade puts `tenants.effect_lock` and its right back, the old policies, and the default rights of the app login; it gives everybody the default right on new functions back (`GRANT EXECUTE ON FUNCTIONS TO PUBLIC`, only in the form without `IN SCHEMA`; with it an entry would stay). For this default the state afterwards is that of 0005 (T: the reviewer, in a transaction that was rolled back); the function goes, and with it the new right; the old step B of S02 gives the old `DELETE` again. The right to read `alembic_version` stays, because S04 has it too. **An S04 program does not run on schema 0006:** it needs the column that is gone, and its own check of rights refuses it anyway.
 
 ### 8.5 Why documents are in PostgreSQL
 
@@ -537,17 +537,38 @@ An object store for texts below 1 KB adds a service, credentials, signed links a
 
 1. **`tenant_locks`** (`tenant_id` as key; `effect_lock boolean NOT NULL DEFAULT false CHECK (NOT effect_lock)`). One row per tenant. **No foreign key points to it, and it has none itself** (exception to the house rule, named in `check_migrations.py`). Row security as usual.
    - `tenants.effect_lock` is dropped, and with it the last right of a program to update `tenants`.
-   - A trigger after each insert into `tenants` makes the row. The migration makes the rows for the tenants that exist. For that it needs a policy that shows it every tenant and that it drops again: the row rules bind the owner of the tables too, so without it the migration would fill nothing and say nothing. Then it counts both tables and stops if the numbers differ.
+   - A trigger after each insert into `tenants` makes the row. The migration makes the rows for the tenants that exist. For that it needs a policy that shows it every tenant and that it drops again: the row rules bind the owner of the tables too, so without it the migration would fill nothing and say nothing. **While these policies are still there** it checks in the catalogue that they are, counts both tables, and stops if a policy is missing or the numbers differ. Counted after the drop, both numbers would be 0 and everything would pass. A blank database has 0 tenants and passes: with the policy in place 0 means that there are none.
+   - Without a foreign key, a row stays when its tenant is deleted, and the same ID cannot be made again. No program deletes a tenant. The test helpers that empty or delete `tenants` do the same with `tenant_locks`.
 2. **Effects:** `share_tenant` keeps its name. Queue lock shared, then the row in `tenant_locks` `FOR SHARE`, then **in a statement of its own** the state in `tenants`, without a lock. **A missing row refuses.**
-3. **Change of a tenant's state (R3).** A trigger `BEFORE UPDATE OF status` on `tenants` acts if the state really changes: it takes the queue lock alone, then the row in `tenant_locks` `FOR UPDATE`, and refuses if there is none. So SQL by hand is covered too. Without the trigger the promise of SR-122 broke in 30 of 30 rounds, with it in none (T).
-   - The function runs with the rights of the owner of the tables (`SECURITY DEFINER`), has a fixed `search_path` and names every table with its schema. `EXECUTE` is taken from everybody and given to the owner role by name.
+   - `ADVISORY_RIGHTS` in `role_catalog.py` gives the right to the shared queue lock to whoever may lock the tenant's row. Today it reads that from the right on `tenants.effect_lock`, from 0006 on from the one on `tenant_locks`. The result stays the same: only the app login.
+   - `who_holds` in `advisory_locks.py` looks at row locks on `tenant_locks` as well as on `tenants`. Otherwise a command that gives up could not name an effect that holds only the row.
+3. **Change of a tenant's state (R3).** A trigger `BEFORE UPDATE OF status` on `tenants` acts if the state really changes: it takes the queue lock alone, then the row in `tenant_locks` `FOR UPDATE`, and refuses if there is none. So SQL by hand is covered too. **The command and the seed go on taking the queue lock themselves, before their `UPDATE`; the trigger is the second line.** Without the trigger the promise of SR-122 broke in 28 and 29 of 30 rounds on the real tables, with it in none (T).
+   - **By hand `app.tenant_id` must be set to this tenant, also for the superuser** (T): the function runs as the owner of the tables, and the row rules bind the owner. Without it the change is refused, never let through. The message says: "tenant … has no row in tenant_locks, or app.tenant_id is not this tenant". The runbook says it too. In the same way a new tenant by SQL without `app.tenant_id` is refused as a whole; there is never a tenant without a row.
+   - **The command and SQL by hand at the same moment:** the command has the queue lock and wants the tenant's row; by hand it is the other way round, because PostgreSQL locks the row before the trigger runs. PostgreSQL then ends exactly one of the two with error 40P01, and the other one stores (T: the security reviewer's model of this section on the real migrations 0001 to 0005, 4 runs, with and without a running effect). No queue lock and no open transaction were left. **Not tried (U):** the real command; the model ran its SQL in `psql`.
+     - **Which side ends depends on the moment (T).** If the command reaches the row 0.3 s after SQL by hand began to wait, SQL by hand ends; after 2.5 s the command ends. The border is `deadlock_timeout`, normally 1 s. So nobody may count on one side.
+     - **"Stored nothing" holds for the transaction that was ended,** not for a whole session. If somebody works by hand without `BEGIN`, each statement is a transaction of its own, and the earlier ones are already stored.
+     - **The command reports 40P01 with a reason of its own,** `seed_refused:collision`, exit code 2: "tenant …: this command stored nothing. Another change of this tenant collided with it and may be stored. Read the state, then try again." Today it says "was not changed" (C), which can be misread as "its state is as before". It does not try again by itself.
+     - The runbook says the same: use the command; after this error, on either side, read the state first, then try again; by hand always with `BEGIN`.
+   - **A lock on `tenants` by hand.** The runbook says: "Never lock `tenants` by hand with `SELECT … FOR UPDATE`, and never update its key, before changing a state, and never delete a tenant's row by hand. That lock blocks every insert that points to the tenant. An effect holding the queue lock then deadlocks with the change, and PostgreSQL may end the effect. Use the command, or a plain `UPDATE`: it does not block such inserts. Whichever side is ended stored nothing; read the state and try again."
+     - In the reviewer's model, with real inserts into `domain_events` and `audit_log`, exactly one side ended in each of 4 runs with `FOR UPDATE`, twice the effect; nothing was half stored (T). With a plain `UPDATE` by hand, 1 run, the effect stored and the change followed (T). **Not tried (U):** a `DELETE` or a change of the key by hand, which take the same strong lock; the real command and the seed in this case.
+     - A plain `UPDATE` of the state stays harmless only as long as no unique index contains `status`, and the command and the seed must never lock `tenants` with `FOR UPDATE`. N5-73 has both as planted faults.
+   - The function runs with the rights of the owner of the tables (`SECURITY DEFINER`), has a fixed `search_path` (`pg_catalog, pg_temp`) and names every table with its schema. `EXECUTE` is taken from everybody and given to the owner role by name.
    - The owner of the tables can switch the trigger off (T). So CI and the monitor check that it is enabled (finding `guard_missing`). The monitor reads this in PostgreSQL's own catalogue and needs no new right.
 4. **No strong right on a parent (R1).** `role_catalog.py` gets the list `PROTECTIVE_TABLES`, in S05 `domain_events`, `outbox_events` and `audit_log`; S07 to S09 add theirs. A test reads the migrated database: no login of a program has `UPDATE`, `DELETE`, `TRUNCATE` or `MAINTAIN`, on the table or on a column, on a table to which one of these points. And no program login has one of these four on any whole table. A second check finds a foreign key that points to a lock table.
    - `goals`: only the app login may update it, today and from now on. The same test checks that. So nobody else can hold up a pause; what helps if the app login does is the tenant stop of S07.
-5. **Clean-up (SR-155).** `purge_goal_requests()` belongs to the owner role and deletes what has expired; it returns the number. `revenueos_purge` loses `DELETE` and gets only `EXECUTE` on it.
-   - **The two policies of 0003 must then name the owner role,** the second one as a limit (`RESTRICTIVE`). Otherwise the function would delete nothing, or, if the caller has set a tenant, all keys of that tenant. The function has no `WHERE`, as today.
-   - As in D-37 this right is given by the operator step, never by the migration. So the operator step changes, and after the upgrade it must run once more. Until then the clean-up refuses to start, and nothing else is affected.
-6. **Default rights grant nothing.** Today the app login gets three rights on each new table by itself, and each migration has to take them away. 0006 takes this default away for good, and the script for a new database does not set it any more.
+5. **Clean-up (SR-155).** `purge_goal_requests()` belongs to the owner role and deletes what has expired (`WHERE expires_at <= now()`); it returns the number. `revenueos_purge` loses `DELETE` and gets only `EXECUTE` on it.
+   - **The two policies of 0003 must then name the owner role,** the second one as a limit (`RESTRICTIVE`). Without the first the function deletes nothing, or only keys of the tenant that the caller has set (T). The second and the `WHERE` guard the same thing twice: if one of them is ever lost, no key that still counts is deleted. Because the `WHERE` hides a missing policy, the test of the two policies is a direct `DELETE` as the owner.
+   - **The migration takes `DELETE` away itself,** otherwise the old right would stay until an operator comes. It also takes `EXECUTE` on the new function from everybody in the transaction that makes it, because PostgreSQL gives it to all. A migration may take a right; giving one to this login stays with the operator (D-37).
+   - **A new operator step gives the new right:** `infra/local/s05-operator.sh clean-up-right`, after the migration, in both databases. It gives `EXECUTE` on this one function, reads it back and fails if there is a right too many or too few. It looks for the owner's word first and for the revision second, and refuses on a database that is not at 0006. **The old step B of S02 refuses at 0006 and gives nothing,** because it looks for the policies in their old form (C).
+   - **For the owner it is one command, `make upgrade-local`** (form agreed with the author of SR-153). On the owner's stack the step wants a word of its own, `REVENUEOS_S05_CLEANUP_APPROVED=yes`, as the rights for advisory locks do (SR-153). If both are missing, both words stand in front of the one command; it looks for all missing words before it changes anything. A missing right counts as "not done" also if both databases are at 0006, so a run that broke off is finished by the same command. `make upgrade-status` says "The step for the clean-up right (S05) is missing". Throwaway stacks need no word.
+   - `make migrate` does not call the old step B at 0006 any more. The new step runs before the comparisons of S03 and S04, because they compare the whole catalogue. Until it has run, the clean-up refuses to start, and nothing else is affected.
+   - **`role_catalog.py` must also read every function in `public`:** who may run it, who may pass that on, its owner, whether it is `SECURITY DEFINER`, and its `search_path`. The list names three: the clean-up and the two behind the triggers. **A function that is not in the list is a difference,** whatever its rights are. Today the catalogue reads only the functions of PostgreSQL itself (C). The migration takes `EXECUTE` on each of the three from everybody in the transaction that makes it.
+   - **What the clean-up login can still hold up:** if it keeps its transaction open, it holds the rows of the expired keys. A new request that uses such an old key again waits until its lock timeout and gets an error that may be repeated (T). No other row and no other table waits.
+6. **Default rights grant nothing.** Today the app login gets three rights on each new table by itself, and each migration has to take them away. 0006 takes this default away for good, on old and new databases. **What the script for a new database does stays as it is:** migrations 0001 to 0005 were written for a database with these defaults, and 0006 comes after them in every case.
+   - **New functions (SR-157, low).** PostgreSQL lets everybody run a new function. The script has a line against that, `ALTER DEFAULT PRIVILEGES … IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`, **but it does nothing (T):** a default for one schema can only add rights. 0006 uses the form without `IN SCHEMA`: `ALTER DEFAULT PRIVILEGES FOR ROLE <owner role> REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`. With it the app login could not run a new function of the owner (T). It counts for this role in this database, so it runs in both databases. The defaults on tables and sequences were given with `IN SCHEMA public` and are taken away in that form.
+   - It counts only for functions made after it. Each migration still takes `EXECUTE` from everybody by name, and the list of functions (no. 5) stays as the second line. A later function that a program may run gets this right by name.
+   - The line in the script misleads. It gets a comment that says so, or it goes; B1b decides. **What the script does must not change by it:** the catalogue of a new database at 0005 is the same before and after.
+   - The app login's right to read `alembic_version` comes only from this default: 0001 takes `INSERT` and `UPDATE` away and never gives `SELECT` (C). So 0006 gives `SELECT` by name. A new database and an upgraded one must have the same catalogue at 0006 (N5-81).
 
 **What stays.** The app login can still hold the row in `tenant_locks` or the queue lock. That holds up effects and a suspension, but no insert into another table. No time limit helps, because such a login can switch its own off: in the end an operator must end its session. No program gets the right to do that (Q-316). From S07 on the suspension presses the tenant stop first.
 
@@ -778,7 +799,7 @@ Rules: each act counts only as §11.4 says. Labels go into a file, and each pers
 
 ## 14. Running goals and order of deployment
 
-**Order, binding in the runbook:** stop all processes; migrate; **run the operator step for the clean-up right (§8.6);** start **relay and API** first; then the workers and the monitor. An old relay would put `goal.completed` aside for good. Only the API checks the database revision (`api/store.py:140`). **A wrong order is therefore not noticed by any program;** the runbook must say this, and how to see it afterwards: **the monitor reports the event that was set aside** (`quarantined`; it looks at every kind of event, `held_events.sql`), and a test shows that with an old relay. The other processes do not get the check: it would give four roles a new right to read the version table, for a local setup that one command starts.
+**Order, binding in the runbook:** stop all processes; migrate; **run the operator step for the clean-up right (§8.6 no. 5);** on the owner's computer `make upgrade-local` does this in the right order; start **relay and API** first; then the workers and the monitor. An old relay would put `goal.completed` aside for good. Only the API checks the database revision (`api/store.py:140`). **A wrong order is therefore not noticed by any program;** the runbook must say this, and how to see it afterwards: **the monitor reports the event that was set aside** (`quarantined`; it looks at every kind of event, `held_events.sql`), and a test shows that with an old relay. The other processes do not get the check: it would give four roles a new right to read the version table, for a local setup that one command starts.
 
 Goals from S04 keep their plan and go on with the old tools (§4.1, N5-47). Their tasks produce no facts; at the end nothing is due, or `target_not_reached` if they want 0 meetings. An open call of the old release is settled as in S04. Rollback works only without S05 data.
 
@@ -862,20 +883,22 @@ Expected for all: no change except the record named.
 | N5-70 | Register changed after the review; review file with another hash or without a link, outside profile `test` | Start refused |
 | N5-71 | Second use of a class, or `pg_advisory` outside `advisory_locks.py` | CI red |
 | **§8.6** | | |
-| N5-72 | Each program login takes every lock it can get on `tenants` and `tenant_locks`, in all four strengths, and keeps it. Meanwhile an event, an audit row and a goal request of this tenant | No login can lock `tenants` (42501). All three rows are stored at once. *Planted fault: the app login gets `UPDATE` on one column of `tenants` back; the test turns red* |
-| N5-73 | State of a tenant changed by the command, by SQL by hand without the queue lock, and by the seed, 30 times each, while 5 effects run | No effect is open across the commit. *Planted faults: trigger switched off (30 of 30, T); state read in the same statement as the lock* |
-| N5-74 | Tenant without a row in `tenant_locks`; new tenant by command and by SQL | No effect and no change of state, with an error; the row is there |
+| N5-72 | Each program login takes every lock it can get on `tenants` and `tenant_locks`, in all four strengths, and keeps it. Meanwhile an event, an audit row and a goal request of this tenant | No login can lock `tenants` (42501; the monitor 25006, it only reads); on `tenant_locks` only the app login can. All three rows are stored at once, within a lock timeout of 1 s. *Planted fault: the app login gets `UPDATE` on one column of `tenants` back; the test turns red* |
+| N5-73 | State of a tenant changed by the command, by SQL by hand without the queue lock, and by the seed, 30 times each, while 5 effects run; the command and SQL by hand at the same moment; with a barrier between the command's queue lock and its `UPDATE`, so that it reaches the row less than and more than `deadlock_timeout` after SQL by hand began to wait, each with and without a running effect (row SEC-34 (f)); an effect that holds the queue lock and inserts an event and an audit row, while SQL by hand locks the tenant with `SELECT … FOR UPDATE` and then changes its state, in both orders and both timings, and as a counter-check the same effect against a plain `UPDATE` by hand, the command and the seed (row SEC-34 (g)); an effect that holds only the row while the command waits | No effect is open across the commit; at the same moment exactly one of the two ends with 40P01, its transaction has stored nothing, the other one stores, and no queue lock or open transaction is left; if it was the command, it says `collision` and "read the state", and the state read then is the one stored by hand; with `FOR UPDATE` by hand exactly one of the two ends with 40P01, which may be the effect, and it has stored nothing: no event and no audit row, or no change of state; in the counter-check the effect always stores and the change follows it; in the last case the command gives up and names the holder. *Planted faults: trigger switched off (28 and 29 of 30, T); queue lock or row lock taken out of it; state read in the same statement as the lock; the command reports 40P01 as a stored change, or writes something outside the transaction of the queue lock; a unique index that contains `status`; `FOR UPDATE` on `tenants` in the command or the seed* |
+| N5-74 | Tenant without a row in `tenant_locks`; new tenant by command; by SQL without `app.tenant_id`; change of a state by hand without it, also as superuser | No effect and no change of state, with an error; the row is there; refused as a whole; refused, and the message names `app.tenant_id` |
 | N5-75 | A program login changes a state, calls the function of the trigger, or puts a table or function of the same name into another schema first in its path | Refused; refused; not used |
-| N5-76 | The clean-up login: `DELETE`, `SELECT`, `TRUNCATE`, `LOCK TABLE` in every mode; the function while another tenant is set in the session; the function called by any other login | Refused; only expired keys go, of all tenants; refused. *Planted fault: the limiting policy is missing* |
+| N5-76 | The clean-up login: `DELETE`, `SELECT`, `TRUNCATE`, `LOCK TABLE` in every mode; the function while tenant A is set in the session; the function called by any other login; a direct `DELETE` as the owner; an expired key used again while the clean-up keeps its transaction open | Refused; exactly the expired keys of all tenants go; refused; only expired keys go; error after the lock timeout, stored when tried again. *Planted faults, tested with the direct `DELETE`: the limiting policy is missing; the permitting one is missing. And: `DELETE` given back* |
 | N5-77 | A migration that gives a program one of the four rights on a parent of a protective table, by table or by column; one on any whole table; `UPDATE` on `goals` to another login than the app; a foreign key to a lock table; a new table without a line on rights | Red, each one; no login has a right on the new table |
 | N5-78 | Trigger of §8.6 switched off | Monitor finding `guard_missing`; CI red |
-| N5-79 | Upgrade with active and suspended tenants, and without the policy that shows all of them; downgrade and up again | One row for each; the migration stops; both work |
+| N5-79 | Upgrade with active and suspended tenants; of a blank database; without the policy that shows all tenants; 0006, 0005 and 0006 again | One row for each; passes; the migration stops; both work, and at 0005 the old step B gives `DELETE` again. Afterwards no policy of the fill exists. *Planted faults: the counts are compared after the drop; a fill policy stays* |
+| N5-80 | After 0006, before the operator step: clean-up, every other program, `make upgrade-status`. Old step B on 0006; new step on 0005; `make upgrade-local` with none, one and both words when both steps are missing; killed after the migration and started again; the same again when all is done; after an old copy was put back; another login gets `EXECUTE` | Clean-up refuses to start, the others run, the missing step is named; both refuse and give nothing; nothing changed unless all needed words are there, then one command does it all; it finishes the rest; nothing changed; the word is asked for again; the comparison of the catalogue is red |
+| N5-81 | The whole catalogue at 0006 of three databases: new; upgraded from 0005; new, with the default rights taken away before 0001. Then in `public`: a function that is not in the list; one of the three with another owner, without `SECURITY DEFINER`, with another `search_path`, with `EXECUTE` for everybody, or with the right to pass it on. And a new function of the owner without a `REVOKE` of its own (SR-157) | The same in all three: rights, default rights, policies, functions, triggers; the app login reads `alembic_version`. Each fault is named and red. The new function can be run by no program login and not by PUBLIC. *Planted faults: 0006 does not give `SELECT` on `alembic_version`; the third database turns red. 0006 takes the right on functions away only with `IN SCHEMA`; the app login can run the new function* |
 
 ---
 
 ## 16. Test list (proposal)
 
-By D-07 the security reviewer writes the binding list before code, and QA implements it. This is the design's input. Their draft has more rows (up to SEC-32); its numbers are used here. SEC-33 and SEC-34 are proposals of this design and not in their list yet.
+By D-07 the security reviewer writes the binding list before code, and QA implements it. This is the design's input. Their draft has more rows (up to SEC-34); its numbers are used here. SEC-33 and SEC-34 are in their list too, in their own words (`e30b1315…`); theirs count. N5-80 belongs to SEC-33 (e); N5-81 to SEC-33 (f), its list of functions to SEC-33 (b); the command and SQL by hand at the same moment (N5-73) to SEC-34 (f), a lock on `tenants` by hand (N5-73) to SEC-34 (g).
 
 | ID | Content | Covers | Layer |
 |---|---|---|---|
@@ -903,7 +926,7 @@ By D-07 the security reviewer writes the binding list before code, and QA implem
 | S05-SEC-22 MUT | What ends a task and what blocks a goal: every row of §4.6; copies and dates per reading | N5-12, 55, 56, 61, 63, 64 | e2e |
 | S05-SEC-23 | New plan rules | N5-48 | unit |
 | S05-SEC-26 | An old relay beside new workers is visible | N5-69 | e2e |
-| S05-SEC-33 MUT | No program can hold up inserts of a tenant or lock a whole table (R1, SR-155) | N5-72, 75 to 77 | DB + CI |
+| S05-SEC-33 MUT | No program can hold up inserts of a tenant or lock a whole table (R1, SR-155) | N5-72, 75 to 77, 80, 81 | DB + CI |
 | S05-SEC-34 MUT | A change of a tenant's state waits for the running effects, also by hand (R3, SR-122) | N5-73, 74, 78, 79 | DB, race, monitor |
 | S05-EVAL-01 EXIT | Metrics of §11.2 on the test part | N5-60 | gate |
 | S05-EVAL-02 EXIT MUT | Hashes, seed and repeat of the run; order by the times on GitHub | N5-43 | CI + gate record |
@@ -965,8 +988,8 @@ One owner per file at a time. "Handed over" = a later package gets the file afte
 | ID | Content | Owned paths | Needs |
 |---|---|---|---|
 | B0 | Decision record with the dated section for rights, IDs, ADR-015, data map. | `docs/decisions/S05-*`, `docs/architecture/{ADR_QUESTIONS,S05_RESEARCH_DESIGN,adr-015-*}.md`, `docs/security/PRIVACY_DATA_MAP_S05.md` | S04 gate |
-| B1 | Skeleton and entries in all CI lists | see below | S04 gate |
-| **B1b** | §8.6: `tenant_locks`, trigger, rights, clean-up function, CI checks, monitor finding. **Negative cases N5-72 to 79 first, with the planted faults** | see below | B1; corrections of SR-153 and SR-156 |
+| B1 | Skeleton and entries in all CI lists. Its rule in `check_one_writer.py` comes after B1b | see below | S04 gate |
+| **B1b** | §8.6: `tenant_locks`, trigger, rights, clean-up function, CI checks, monitor finding. **Negative cases N5-72 to 81 first, with the planted faults** | see below | B1; corrections of SR-153 and SR-156 |
 | B2 | Contract 0.7.0, limits test on the real types | `packages/contracts/**`, `docs/contracts/**` | B1b |
 | B3 | Migration 0006, second part: all of §8.1 to §8.3; catalog. Files handed over from B1b | `packages/persistence/**`, `tests/ci/check_migrations.py`, `tests/ci/test_check_migrations_reviewed.py` | B2. **Merge** needs Q-199 and the data map |
 | B4 | Port, source register, synthetic source, address rules | `packages/integrations/**` | B2 |
@@ -975,7 +998,7 @@ One owner per file at a time. "Handed over" = a later package gets the file afte
 | B7 | Release 0.2.0, two tools, `review_step` | `packages/policy/**` | B2; last step B4, B5, B6, B8 |
 | B8 | Prompts, context, mock readers | `packages/agents/**` | B2 |
 | B9 | `use_run`, `reserve_run`, `run_tool`, run state, histories 0.7.0 | `packages/orchestrator/**` | B5, B6, B7 |
-| B10 | Two routes, right, revision; worker wiring | `apps/api/**`, `apps/workers/**`, `tests/workers_testkit.py` | B2, B3; last step B9 |
+| B10 | Two routes, right; worker wiring. The revision in `store.py` is already changed by B1b | `apps/api/**`, `apps/workers/**`, `tests/workers_testkit.py` | B2, B3; last step B9 |
 | B11 | Generator, labels, dev part, red team, harness, freeze check, label sheets | `evals/**`, `tests/ci/check_eval_runs.py`, `tests/ci/test_check_eval_runs.py` | B2; format of B4 |
 | B12 | Security, acceptance, kill and race tests (QA) | `tests/security/**`, `tests/acceptance/**`, `tests/failure_injection/**`, `tests/fixtures/**`, `tests/gate_exclusions.toml`, `tests/ci/check_gate_report.py` and its tests; the `test_s0*_source_checks.py` handed over from B1 | Reviewer's list; B3 to B10 |
 | B13 | Make targets, CI jobs, gate script, ports, demo, runbooks | `.github/**`, `infra/local/**`, `docs/runbooks/**`; `Makefile` handed over from B1 | B9 to B11 |
@@ -991,13 +1014,19 @@ One owner per file at a time. "Handed over" = a later package gets the file afte
 **Step 1, two packages at once:**
 
 - **B0:** `docs/decisions/S05-decisions.md` (new; not called "ratified", because the owner has not signed them; the dated section for Q-199 gets its force by the owner's review), `docs/architecture/ADR_QUESTIONS.md` (append only), `docs/architecture/S05_RESEARCH_DESIGN.md` (new), `docs/architecture/adr-015-research-details-s05.md` (new), `docs/security/PRIVACY_DATA_MAP_S05.md` (new).
-- **B1:** `pyproject.toml` (workspace members and sources), `uv.lock`, `Makefile` (`TYPECHECK_SRC`, suites of `make test`), `packages/evidence/{pyproject.toml,README.md,.gitignore,src/revenueos_evidence/__init__.py,src/revenueos_evidence/py.typed}`, the same five under `packages/integrations` (`revenueos_integrations`), `tests/ci/{check_imports,check_no_outbound,check_one_writer}.py`, `tests/ci/{test_s03_source_checks,test_s04_source_checks}.py`. New: a test that every folder under `packages/` is in all these lists. Import rules: `revenueos_integrations` only in `apps/workers`; `revenueos_evidence` only in `packages/orchestrator`, `apps/api`, `apps/workers`; nobody under `apps/` or `packages/` imports `evals`. The two test files have uncommitted changes of someone else today: B1 waits until these are committed.
+- **B1:** `pyproject.toml` (workspace members and sources), `uv.lock`, `Makefile` (`TYPECHECK_SRC`, suites of `make test`), `packages/evidence/{pyproject.toml,README.md,.gitignore,src/revenueos_evidence/__init__.py,src/revenueos_evidence/py.typed}`, the same five under `packages/integrations` (`revenueos_integrations`), `tests/ci/{check_imports,check_no_outbound}.py`, `tests/ci/{test_s03_source_checks,test_s04_source_checks}.py`. New: a test that every folder under `packages/` is in all these lists. Import rules: `revenueos_integrations` only in `apps/workers`; `revenueos_evidence` only in `packages/orchestrator`, `apps/api`, `apps/workers`; nobody under `apps/` or `packages/` imports `evals`. The two test files have uncommitted changes of someone else today: B1 waits until these are committed. **`tests/ci/check_one_writer.py` is a small second part of B1:** the rule for the nine tables of §8.1, with its test. It comes after B1b has changed that file, and before B5, which writes to these tables first.
 
 **Step 1b, alone:** **B1b,** built before B2 because every effect goes through these locks:
 
 - `packages/persistence/src/revenueos_persistence/{advisory_locks.py,effect_guard.py,role_catalog.py,catalog.py,seed.py}`, `migrations/versions/0006_s05_research.py` (first part), `packages/persistence/tests/**`;
-- `apps/workers/src/revenueos_workers/purge.py` and the monitor's findings, with their tests; the operator step for the clean-up right and the script for a new database in `infra/local/`;
-- `tests/ci/{check_migrations,test_check_migrations_reviewed,check_shared_rows,test_shared_rows}.py`, new `tests/ci/{check_parent_rights,test_check_parent_rights}.py`. In `check_shared_rows.py` the list of rows gets `tenant_locks` and keeps `tenants`: from now on nobody locks `tenants`.
+- `apps/workers/src/revenueos_workers/purge.py` and the monitor's findings, with their tests. In the script for a new database, `infra/local/db/init/10-roles-and-databases.sh`, only the line on functions gets a comment or goes (§8.6 no. 6); what the script does stays the same;
+- the clean-up right (§8.6 no. 5): new `infra/local/s05-operator.sh`; `infra/local/{upgrade-local,local-databases,run-with-env}.sh` on top of the J-12 change of the author of SR-153; `Makefile` (handed over from B1); new `docs/runbooks/S05_LOCAL_UPGRADE.md`; the callers of the old step B in `infra/local/{gate-a07,gate-s01,demo-s01,demo-s02,demo-s03,demo-s04}.sh`. B13 gets them later;
+- **files of QA** that call the old step B, fix the order of the operator scripts or expect `DELETE`, in `tests/{ci,security,failure_injection,fixtures}/` (for example `test_upgrade_local.py`, `test_s03_source_checks.py`, `fi_stack.sh`, `s02_scratch.sh`, `test_s02_purge.py`, `test_db_roles.py`): QA changes them in the same pull request, or hands them over. B1b searches again on its own base;
+- `tests/ci/{check_migrations,test_check_migrations_reviewed,check_shared_rows,test_shared_rows}.py`, new `tests/ci/{check_parent_rights,test_check_parent_rights}.py`. In `check_shared_rows.py` the list of rows gets `tenant_locks` and keeps `tenants`: from now on nobody locks `tenants`;
+- `tests/ci/check_one_writer.py`, before B1's second part: no program writes to `tenant_locks`, only the migration and its trigger. The rule for `tenants` stays, without the exception's text on `effect_lock`. The cases for it are in `test_s03_source_checks.py`, which QA changes in this pull request;
+- **the revision that the API accepts:** in `apps/api/src/revenueos_api/store.py` only the line `SUPPORTED_SCHEMA_REVISIONS`, now `0006`. Without it the API is not ready on the new schema until B10;
+- **tests in `apps/api` and `packages/{agents,orchestrator,policy,usage}`:** only what turns red because of 0006, each file named in the pull request. By reading (sources of S04 with SR-153, not run) that is one file: `apps/api/tests/test_readiness_db.py` (0005 becomes 0006, and the unknown revision becomes 0007). In the others every new tenant and every change of its state is made as the owner with `app.tenant_id` set. The run decides, not this reading;
+- **helpers that empty or delete `tenants`** get `tenant_locks` too: `apps/workers/tests/workers_testkit.py`, `packages/persistence/tests/{test_effect_guard_db,test_goal_writes_db}.py`.
 
 **There is one migration 0006.** B1b writes its first part, B3 the second part in the same file. A migration is frozen once it is in `main`, so B1b goes to `main` together with B2 and B3, never alone, and only with the owner's review (Q-199). Until then it lives on the branch and on throwaway databases.
 
@@ -1032,7 +1061,7 @@ Rules: B11 is not done by whoever does B5, B6 or B8. The word lists of B5 are tu
 | R11 | A nearly identical text in a second source gives 10 points | 60 becomes 70 | Exact copies and same quotes are excluded | **Open.** Reported per account |
 | R12 | Plan rules are strict (12 tasks, equal numbers) | A real model may fail them | Prompt and mock follow them | Look again with a real model |
 | R13 | A page steers a real model into two broken answers or two wrong tool requests | Its goal is blocked, nothing is approved wrongly | §4.6: named, visible, at most two calls | **Open for a real model.** Cannot happen with the mock. Decide before one is connected (Q-216) |
-| R14 | §8.6 changes the lock of every effect of S03 and S04, and a right that D-37 describes | A fault there stops all work or opens SR-122 again | Package of its own, negative cases first, all old gates again | The real migration is not tried |
+| R14 | §8.6 changes the lock of every effect of S03 and S04, and a right that D-37 describes | A fault there stops all work or opens SR-122 again | Package of its own, negative cases first, all old gates again | Tried on the real 0001 to 0005 with a model of 0006 (T), not with our code |
 
 ---
 
@@ -1042,7 +1071,7 @@ Rules: B11 is not done by whoever does B5, B6 or B8. The word lists of B5 are tu
 - **Probed by the author** (P): `rubric_criteria`, all rules of §7.3, races, account and range rules, mark in `goal_documents`, refused rows, the condition on the company. **Computed:** §5.4 on the real base types. **Probed by the reviewer only** (P-R): the identity lock, `COPY`, multi-byte cuts, cost of the quote policy.
 - **Not probed (U):** the real migration up and down, `check_migrations.py` with the new policies, 72 documents in one goal, more than two goals at once, `derive`, the rules of §4.6 (by reading of `runs.py`, `activities.py`, `decision.py`), run length of the gates, the claim about replay.
 - **New in v0.4 and not tried (U):** the lock with two numbers, pairs of runs, the run without the label files, reading the times from GitHub. That GitHub keeps the entry of a cancelled run, and for how long, is from memory and was not looked up.
-- **New in v0.4.3 (U):** everything in §8.6 with the real migrations, row rules and logins; the function of the clean-up under forced row security; the fill of `tenant_locks`; the right `MAINTAIN`; what the other gates of S02 to S04 say to it. The security reviewer's probe (T) had small tables without row security.
+- **§8.6:** the security reviewer tried a model of it on the real migrations 0001 to 0005, with row rules and the real logins (T): locks, fill, trigger, clean-up, default rights, both forms of the default on functions, the command's SQL and SQL by hand at the same moment, `FOR UPDATE` on `tenants` by hand against an effect that inserts, the downgrade of the default on functions. **Not tried (U):** our own code, the real `lock_goal_for_effect`, the seed and the command against it, also not the real command against SQL by hand; its message `collision`; a `DELETE` on `tenants` by hand; the monitor's finding; the rest of the downgrade; a blank database; the three databases of N5-81; the operator step and `make upgrade-local`; what the other gates of S02 to S04 say to it.
 - Rubric numbers, freshness days, mark lists, template minimums and the 2 % are proposals without data.
 
 ---
@@ -1164,3 +1193,55 @@ On the orchestrator's instruction, from the security reviewer's answer on locks 
 | R2 (two halves) is S07's; `user_locks` is S09's | §8.6 |
 | Added by the author: policies of the clean-up must name the owner role; the fill needs a policy; no program login has a strong right on any whole table | §8.6 no. 1, 4, 5 |
 | SR-156 goes in before B1b | §19.1 |
+
+### A.9 Changes from v0.4.3 to v0.4.4 (2026-12-31)
+
+From the security reviewer's answer to §8.6 and B1b (`s03review/b1bprobe/`), taken over by the orchestrator.
+
+| Point | Change | Place |
+|---|---|---|
+| C1 | Counts compared while the policies of the fill are there; a blank database passes | §8.6 no. 1, N5-79 |
+| C2 | The migration takes `DELETE`; the operator only gives `EXECUTE`; the old step B refuses at 0006 | §8.6 no. 5, §8.4, N5-80 |
+| C3 | By hand `app.tenant_id` must be set, also for the superuser; message and runbook say so | §8.6 no. 3, N5-74 |
+| `WHERE` in the function; policy faults tested by a direct `DELETE` | As proposed | §8.6 no. 5, N5-76 |
+| What the clean-up login can still hold up | Named | §8.6 no. 5, N5-76 |
+| One command for the owner | New step in `make upgrade-local`, with its own word; `make upgrade-status` names it. Agreed with the author of SR-153, whose eight points are in | §8.6 no. 5, §14, §19.1, N5-79, N5-80 |
+| Rows SEC-33 and SEC-34 | Fitted to the reviewer's words | §15, §16 |
+| **Added by the author:** the migration also checks that the fill policies are there | Without it a missing policy would show 0 tenants and 0 rows, and look like a blank database | §8.6 no. 1, N5-79 |
+
+### A.10 Changes from v0.4.4 to v0.4.5 (2026-12-31)
+
+From the search for the test files that change with B1b, decided by the orchestrator. Nothing of it was run.
+
+| Change | Place |
+|---|---|
+| The script for a new database stays; 0006 alone takes the default rights away, and gives `SELECT` on `alembic_version` by name. v0.4.4 would have left a new database without that right | §8.3, §8.4, §8.6 no. 6, §19.1, N5-81 |
+| `ADVISORY_RIGHTS` and `who_holds` follow `tenant_locks` | §8.6 no. 2, N5-73 |
+| The command and the seed go on taking the queue lock themselves | §8.6 no. 3 |
+| Test helpers empty `tenant_locks` too | §8.6 no. 1, §19.1 |
+| Functions in `public`: owner, `SECURITY DEFINER` and `search_path` are read as well, and one that is not in the list is a difference (row SEC-33 (b)) | §8.6 no. 5, N5-81 |
+| `check_one_writer.py`: B1b first, then B1. Tests in `apps/api` and four packages: only what 0006 turns red | §19, §19.1 |
+| **Added by the author:** the command and SQL by hand at the same moment can block each other; one ends with an error | §8.6 no. 3, N5-73, §21 |
+| **Added by the author:** B1b changes the revision in `store.py`, not B10. Otherwise the API is not ready between the two | §19, §19.1 |
+
+### A.11 Changes from v0.4.5 to v0.4.6 (2026-12-31)
+
+From the security reviewer's answer to v0.4.5 (yes to all three groups) and their trials in `s03review/dlprobe/`, decided by the orchestrator. Nothing was run by the author.
+
+| Change | Place |
+|---|---|
+| SR-157 (low, accepted, closed by 0006): the default on new functions is taken away without `IN SCHEMA`; the script's line does nothing and gets a comment or goes; the downgrade gives the default back. **The reviewer looks at these lines once** | §8.3, §8.4, §8.6 no. 6, §19.1, N5-81 |
+| The command and SQL by hand at the same moment: tried in a model; which side ends depends on the moment; "stored nothing" holds for one transaction | §8.6 no. 3, N5-73, §21 |
+| The command reports 40P01 as `collision`, with "read the state, then try again" | §8.6 no. 3, N5-73, §21 |
+| The reviewer's list is now `156e275c…`, with SEC-33 (f) and SEC-34 (f) | §16 |
+
+### A.12 Changes from v0.4.6 to v0.4.7 (2026-12-31)
+
+From the security reviewer's answer to v0.4.6 (yes, with two wording points) and their trials `fu.*` and `fdown.*` in `s03review/dlprobe/`, passed on by the orchestrator. Nothing was run by the author.
+
+| Change | Place |
+|---|---|
+| The downgrade gives the default on functions back only in the form without `IN SCHEMA`; tried | §8.4, §21 |
+| Never lock `tenants` by hand with `FOR UPDATE` before a change of state: text for the runbook, cases, two planted faults | §8.6 no. 3, N5-73, §21 |
+| Never delete a tenant's row by hand: same strong lock, not tried (from the author of the lock list, the author of the lock list) | §8.6 no. 3, §21 |
+| The reviewer's list is now `e30b1315…`, with SEC-34 (g) | §16 |

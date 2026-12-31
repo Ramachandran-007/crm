@@ -3,7 +3,7 @@
 - **Source:** the owner, in the working session on 2026-12-30, in the owner's words: "take your own decision and take over this entire build! dont ask me anything". On that instruction the orchestrator decided the points of section 2.
 - **What the owner did not say:** the instruction names none of the points below. **No row here is the owner's own words, and none is a ruling of the owner.** So this file is not called "ratified" and gives no D-numbers.
 - **Status:** section 1 **OPEN**. Section 2 **decided by the orchestrator under the owner's instruction of 2026-12-30, open to the owner's objection at the S04 or S05 gate**. Section 3 **OPEN**. Section 4 **PROPOSAL** until the owner's approving review. Sections 5 and 6 decided by the orchestrator on 2026-12-31 in the same way as section 2.
-- **Written by:** the orchestrator, from `docs/architecture/S05_RESEARCH_DESIGN.md` v0.4.3 (the § numbers refer to it) and the independent review of that design (its Appendix A).
+- **Written by:** the orchestrator, from `docs/architecture/S05_RESEARCH_DESIGN.md` v0.4.7 (the § numbers refer to it) and the independent review of that design (its Appendix A).
 - **Binding for:** every agent working on S05. `S01-ratified.md` to `S04-ratified.md` (D-01 to D-68) stay in force. Where a row here and a ruling of the owner say different things, the ruling counts.
 - **Growth rule:** append-only (S01-ratified §8.6). Nothing below is edited after it is committed. An objection or a ruling of the owner is appended with its date.
 
@@ -101,8 +101,9 @@ Three rules of the database go beyond the tenant:
 | Who | Taken away | Given instead |
 |---|---|---|
 | `revenueos_app` | `UPDATE (effect_lock)` on `tenants`. With it the program could lock the customer's row, and every new row of that customer would wait | `SELECT` and `UPDATE (effect_lock)` on the new table `tenant_locks`, rows of the own tenant. The column can hold one value only |
-| `revenueos_purge` | `DELETE` on the whole table `goal_requests`. With it the program could lock the whole table for everybody (SR-155) | `EXECUTE` on the function `purge_goal_requests()`, which deletes only expired keys. **Given by the operator step, as D-37 says; the form of that right changes, so it needs your review** |
-| `revenueos_app` | The default: three rights on each new table, without anybody asking | Nothing. Each migration names what it gives |
+| `revenueos_purge` | `DELETE` on the whole table `goal_requests`. With it the program could lock the whole table for everybody (SR-155). **The migration takes it away** | `EXECUTE` on the function `purge_goal_requests()`, which deletes only expired keys. **Given by an operator step, never by the migration, as D-37 says; the form of that right changes, so it needs your review.** On your computer the step is part of `make upgrade-local` and waits for your word `REVENUEOS_S05_CLEANUP_APPROVED=yes`, which you give only after you have approved the pull request |
+| `revenueos_app` | The default: three rights on each new table, without anybody asking | Each migration names what it gives. One right that it has today only by this default is now given by name: `SELECT` on `alembic_version`, the table with the version of the schema. That is no new right |
+| Everybody (`PUBLIC`) | The default: PostgreSQL lets every login run each new function of the owner role (SR-157) | Nothing. A migration names who may run a function |
 | Every program login | Nothing today | **Rule from now on:** none has UPDATE, DELETE, TRUNCATE or MAINTAIN on a whole table, nor any of them on a table to which a protecting table points. Only the app login may update `goals`. CI checks it |
 | Owner of the tables (operator commands; no running program has it) | Nothing | Three functions run with its rights: the clean-up, one before a customer's state changes, one that makes the row in `tenant_locks`. Only the clean-up may be called by a program. The two clean-up policies on `goal_requests` name this role |
 
@@ -112,7 +113,7 @@ Three rules of the database go beyond the tenant:
 - **The value of a fact is not checked by the database.** A broken program with this role could store "400 employees" beside the quote "We have 40 employees". Our code reads the value again before it is used or shown (§6.4).
 - `qualified` with 0 points, and one fact used for both need criteria, are accepted by the database. Only code refuses them.
 - **Whoever takes over the agent worker** can read the names of companies and the passages of every goal with an open run, of any customer whose ID they know. The same was true for tool results in S04.
-- **A taken-over API or activity worker can still hold up effects and the suspension of a customer** through `tenant_locks` or the queue lock, and a pause through the goal itself. It can no longer hold up new rows of the customer. From S07 on a stop counts at once in any case. The hold ends only when an operator ends the session.
+- **A taken-over API or activity worker can still hold up effects and the suspension of a customer** through `tenant_locks` or the queue lock, and a pause through the goal itself. It can no longer hold up new rows of the customer. A taken-over clean-up can hold up only a request that uses an expired key again, until its lock timeout. From S07 on a stop counts at once in any case. The hold ends only when an operator ends the session.
 - The owner of the tables can switch off the guard on a customer's state. CI and the monitor look whether it is on.
 - The owner of the tables is not bound by rule 1. No running program has that login.
 

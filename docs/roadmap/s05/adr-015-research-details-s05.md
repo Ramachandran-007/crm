@@ -3,7 +3,7 @@
 - **Status:** Proposed (written 2026-12-30 with the S05 design; awaiting owner acceptance). The work follows it: decided by the orchestrator under the owner's instruction of 2026-12-30, open to the owner's objection at the S04 or S05 gate (`docs/decisions/S05-decisions.md`)
 - **Date:** 2026-12-30
 - **Deciders:** Orchestrator (author of the decision), research design agent (design)
-- **Reviewed by:** Independent reviewer of the S05 design (two rounds, 2026-12-30; Appendix A of the design). The security reviewer's test list follows before code
+- **Reviewed by:** Independent reviewer of the S05 design (two rounds, 2026-12-30; Appendix A of the design). The security reviewer's draft test list of 2026-12-31 led to version 0.4 of the design (its Appendix A.5). They read it, and their conditions are in version 0.4.1 (A.6). The binding list follows before code
 - **Adds to:** repo ADR-005, ADR-007, ADR-012 and ADR-014. It changes none of these files
 - **Departs from:** `S04_PLANNER_DESIGN.md` §5.5 and §8 in one point, for the new tools only (decision 6)
 
@@ -38,6 +38,7 @@ S05 is the first stage in which text from outside our own system reaches the mod
 
 - **A mistake in the code that reads values is not caught by the database.** It is one shared function, with its own mutation test and an audit query.
 - A real sentence that does not support the fact stays possible. Word lists catch known traps only. This is measured, shown to people and never claimed to be zero.
+- A page that makes the model end its task costs the other accounts of that task too, up to four, and later ones may not be looked at. They become stricter or stay undecided, never better.
 - With a real model, a page could still stop its own goal in the two ways of decision 6. It cannot make a wrong account `qualified` through them.
 - A second rubric needs a reviewed migration. Before it, the version that a goal must use has to be fixed in the database, because the policy checks the rubric that the decision names.
 - Connecting a real source or a real model is a decision of its own. Nothing here prepares it silently.

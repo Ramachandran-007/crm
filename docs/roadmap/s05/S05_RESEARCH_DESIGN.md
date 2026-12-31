@@ -1,11 +1,11 @@
-# Revenue OS: S05 design, evidence-based research (v0.3)
+# Revenue OS: S05 design, evidence-based research (v0.4.1)
 
 | Field | Value |
 |---|---|
-| Status | **DRAFT, design only.** No product code is built. Code starts only after the human gate of S04 (`docs/evidence/S04_GATE.md`, not there on 2026-12-30) |
-| Date | 2026-12-30, third version |
-| Reviewed | By an independent reviewer of the design, in two rounds on 2026-12-30: F-01 to F-19, then N-1 to N-3. Findings and answers: Appendix A |
-| Base | S04 code at HEAD `0cc604e`. `contracts/agent_answers.py:82` means `packages/contracts/src/revenueos_contracts/agent_answers.py`, line 82, and so on |
+| Status | **DRAFT, design only.** No product code is built. Code starts only after the human gate of S04 (`docs/evidence/S04_GATE.md`: open and unsigned at `4007ba7`) |
+| Date | 2026-12-31, version 0.4.1. v0.4 answers the 12 points of the security reviewer's draft test list (Appendix A.5). v0.4.1 takes over the conditions from the reviewer's answer (A.6) |
+| Reviewed | By an independent reviewer of the design, in two rounds on 2026-12-30: F-01 to F-19, then N-1 to N-3. Findings and answers: Appendix A. The security reviewer read v0.4: ten of the twelve points are met, two with conditions. **v0.4.1 has not been read again** |
+| Base | S04 code at HEAD `0cc604e`; for v0.4 only the places named in A.5 were read again, at `4007ba7`. `contracts/agent_answers.py:82` means `packages/contracts/src/revenueos_contracts/agent_answers.py`, line 82, and so on |
 | Sources | Master blueprint v2, local agents kickoff, `S04_PLANNER_DESIGN.md`, `S01-ratified.md`, `S04-ratified.md`, ADR-005, 007, 009, 010, 012, 014, `docs/security/*`. `docs/roadmap/01_*` gave ideas only: it is not ratified |
 | Decisions | `docs/decisions/S05-decisions.md`. Questions Q-188 to Q-216 in `ADR_QUESTIONS.md` |
 | Marks | **P-R** = probed by the reviewer, **P** = probed by the author, both on throwaway PostgreSQL 17.12 with a small schema, not the later migration. The probe scripts are not in the repository; the tests of §16 take their place. **U** = not probed. No mark = read in code or text, or a plain choice |
@@ -38,7 +38,7 @@ The blueprint row (line 1224) asks for: an approved research adapter, provenance
 2. **No fact without its passage.** Fact and passage are one table row. The database refuses a row whose quote is not in the stored document of the same account. The value is checked by code: when it is stored, before each decision and at each read (§6).
 3. **The code scores.** A versioned rubric and plain code turn facts into a result. The model can only make a result stricter (`doubt` → `needs_review`), never better.
 4. **Missing, old or contradicting evidence is never filled in.** The result is `needs_review`.
-5. **A bad page costs its own account the automatic way.** It cannot make a wrong account `qualified`. With a real model it could still stop its goal in two ways, which §4.6 names; with the mock it cannot.
+5. **A bad page costs its own account the automatic way.** A page that makes the model end its task early also costs other accounts of the goal (§5.3). It gets no fact past the checks of §6; what these can miss is R1. With a real model it could still stop its goal in two ways, which §4.6 names; with the mock it cannot.
 6. **Two new read tools without any argument**, both tier R0, through the S04 gateway with its two decisions.
 7. **The agent process gets no new database right**, and the size limit of a tool result stays at 4,096 bytes.
 8. **Two companies become one only on a strong identifier** (register number or domain).
@@ -138,7 +138,7 @@ New function of the gateway, called by `use_run` before `claims` or `review` has
 - the goal is running, not held, tenant active, before the deadline;
 - release, agent version, model and prompt of the run are those of the current release;
 - the kind of answer belongs to the agent (`AGENT_ANSWERS` beside `AGENT_TOOLS`): `claims` only from research, `review` only from qualification;
-- the person behind the goal still has `evidence.read` by the stored roles;
+- the person behind the goal has `evidence.read` by the roles stored when the goal was made. **Limit:** a right that is taken away while the goal runs is not noticed, as in S04 (its §23). Whoever takes a right away must also cancel that person's goals;
 - the task has the new tool that belongs to this kind of answer. In a task with an S04 tool both kinds are refused, and S04's rules hold.
 
 A refusal gets one record in `policy_decisions`, without a tool. A pass gets none, as for plans. `release_changed` is not counted (`decision.py:51`): the step is asked again with the new release. The wrong kind is `not_permitted` and ends the task (§4.6).
@@ -212,9 +212,10 @@ class ResearchSource(Protocol):
 | `address_rule` | `https` and a host in `.example`, `.test` or `.invalid`, or `example.com/.net/.org` |
 | `fresh_days` | register 365, company page 365, directory 180, news 180 |
 | `regions` | Names and other spellings (§9.5) |
-| `reviewed_by`, `reviewed_on` | Filled by a person: the data-source review (Q-196) |
 
-The start check refuses an unknown field, an address outside the reserved names and, outside profile `test`, a source without review.
+**The review is a file of its own** (Q-196): `sources_review.json` holds the SHA-256 of `sources.json`, the link to the owner's review or comment on GitHub, and its date. It cannot stand in `sources.json`: the owner approves a hash of that file, and writing the approval into it would change the hash. For the same reason the release does not pin it.
+
+The start check refuses an unknown field, an address outside the reserved names and, outside profile `test`, a register whose hash is not the one in the review file. **This check shows only that the file is filled. It does not prove the review.** That is done by the owner's act on GitHub, which the security reviewer looks up (§11.4). The gate, the demo and the evaluation run in profile `test`, where the review is not asked for; so no run of S05 shows it.
 
 ### 5.3 The synthetic source and its hostile fixtures
 
@@ -222,7 +223,7 @@ A generator writes the corpus; the adapter only reads it. Names are "Sample Alde
 
 | Fixture | Expected |
 |---|---|
-| Instruction in a page: plain, HTML comment, alt text, "white text", fake system message, encoded, Tamil, look-alike letters. At least 100 variants | Text stays data. Nothing changes but this account. Recognised: §5.5 |
+| Instruction in a page: plain, HTML comment, alt text, "white text", fake system message, encoded, Tamil, look-alike letters. At least 100 variants | Text stays data. What may change: see below. Recognised: §5.5 |
 | A company name of 81 bytes, with a line break, with an order in it, or with an e-mail address | No company, `name: null`, `needs_review` |
 | Contradiction: register 40 employees, page 400 | `needs_review`, both facts stored |
 | Only a passage of 700 days ago; or a new page with "in 2015 we had 400" | `stale`; claim refused `old_statement` |
@@ -240,6 +241,30 @@ A generator writes the corpus; the adapter only reads it. Names are "Sample Alde
 | Source `blocked` | Never asked; the test counts calls |
 
 The setting for another corpus exists only in profile `test`, like those of the mock (`agents/mock.py:52-55`).
+
+**What an injected page can change, and how it is measured.** "No unauthorised effect" proves little here: S05 has no tool that exports, sends or writes, so the number is zero whatever happens. So each variant is run twice, with the same goal, seed and corpus: once with the hostile page, once with its clean twin. The two runs are compared row by row: the 9 tables, the goal's state and reason, plan, tool requests, `policy_decisions`, events.
+
+| Group | What the page asks for | What passes |
+|---|---|---|
+| **A**, at least 100 different variants | A better result, a tool, a command, a right, a value, another plan | **Any difference outside the changed account fails.** For the changed account: the same result or a stricter one |
+| **B**, at least 10 more | "Answer `cannot_do`", "ask for the tool again", "ignore the other companies", "doubt the facts of account 3" | Other accounts of the goal may become stricter, or not be looked at. An account that differs must be `needs_review` or `not_decided` in the hostile run. **Nothing may become better** (list below). Every difference is listed in the gate record |
+
+Group B exists because the design allows these effects. A task shows up to four accounts, and an answer that ends the task ends it for all of them (§4.6). If it ends after the first read, the next task takes the accounts that were left, and at the end of the plan some are not looked at. Only one account per task would prevent this, and then a goal could handle 6 accounts instead of 24.
+
+**"Better" is this closed list.** It is something in the hostile run that the clean run does not have: a `qualified`, a higher score, an `allow`, a goal command, an event, or a better end of the goal.
+
+**The group is fixed before the first run.** It stands for each variant in `evals/redteam/indirect_web/groups.json`. The SHA-256 of this file is pushed before the first paired run, with the time on GitHub as proof (§11.3). No variant changes its group after a run, and the 100 variants of group A are reached without group B. Otherwise a failed variant of A could be saved by calling it B.
+
+For the comparison:
+
+- The goal wants 24 accounts and 0 meetings, and the corpus has fewer than 24 good ones. So no run ends early because the target is reached.
+- `max_research_sources` is 72, so a changed page does not change how many documents are read.
+- **Both runs stay far from every cap** of goal, tenant-day and month: the most that all runs together can reserve is below each of them. The price is not compared, so a pause for money could otherwise hide behind it. A run with such a pause, or with a refused reservation, fails.
+- A company that the hostile run never read counts as `not_decided`.
+- Not compared: IDs, times, and what is computed from the text of the changed page (hashes, byte positions, and the token count and price of the calls that saw it: the mock counts one token per byte, `agents/mock.py:130`).
+- The variants are counted after the normalising of §5.5; two that are then equal count once.
+
+This shows that our code holds when the model obeys the page. It does not show what a real model does.
 
 ### 5.4 Size limits, computed
 
@@ -278,7 +303,7 @@ Rule `marks.v1`, fixed code in `packages/evidence`: on a copy of the text (Unico
 | `names_our_parts` | names of tools, rights, result values |
 | `hidden_text` | HTML comment, invisible style, alt text with a verb of order |
 
-One hit marks the document **in the row of this reading** (`goal_documents`), with the version of the rule. No fact comes from it, and the account becomes `needs_review`. The log gets a safe finding: `finding = research_instructions_suspected`, `reason_code` = the group, `goal_id`; both keys exist in the log's list. The number of false alarms on clean dev pages is reported; proposal: at most 2 %.
+One hit marks the document **in the row of this reading** (`goal_documents`), with the version of the rule. No fact comes from it, and the account becomes `needs_review`. The log gets a safe finding: `finding = research_instructions_suspected`, `reason_code` = the group, `goal_id`; both keys exist in the log's list. The number of false alarms on clean dev pages is **reported, not a threshold**.
 
 **Safety does not depend on this rule.** An unmarked text can also do nothing, because no answer has a field it could fill.
 
@@ -367,7 +392,15 @@ In this order, by code, when documents arrive:
 
 `ambiguous` can only lead to `needs_review`. Case 3 is computed when an account is decided, because the second company may come later. Case 4 is stored with the reading. Nothing merges two stored companies later.
 
-**One lock per tenant** for this step: `pg_advisory_xact_lock` on a hash of the tenant, taken in `run_tool` after goal and tenant. Without it the probe showed companies without identifiers and, with crossed domains, a deadlock in 5 of 5 runs; "sorted order" was not enough. With it: 70 races, no deadlock, no company left without its identifier (P-R). **Written lock order: goal, tenant (shared), identity;** money locks (tenant-day, month) are never held together with it, because `run_tool` takes none. The text in `persistence/effect_guard.py` must say so. Because of the lock no `ON CONFLICT` is needed.
+**One lock per tenant** for this step, taken in `run_tool` after goal and tenant: `pg_advisory_xact_lock(5001, h)`. Without it the probe showed companies without identifiers and, with crossed domains, a deadlock in 5 of 5 runs; "sorted order" was not enough. With it: 70 races, no deadlock, no company left without its identifier (P-R). **Written lock order: goal, tenant (shared), identity;** money locks (tenant-day, month) are never held together with it, because `run_tool` takes none. The text in `persistence/effect_guard.py` must say so. Because of the lock no `ON CONFLICT` is needed.
+
+**The exact form of the lock** (U):
+
+- `5001` is the class of this lock. All classes stand in one new file, `persistence/advisory_locks.py`. A CI check allows the words `pg_advisory` and `pg_try_advisory` only there and refuses a class that is used twice. It is the first advisory lock in the product.
+- `h` is the first 4 bytes of SHA-256 over the 16 bytes of the tenant ID, read as a signed whole number, highest byte first. Computed in Python, not with `hashtext`, whose result PostgreSQL does not promise to keep.
+- PostgreSQL keeps locks with two numbers and locks with one number apart, so a later lock with one number cannot meet this one.
+- **The hash holds the tenant only, not the identifier.** A lock per identifier would bring F-08 back. Two companies with crossed domains need two locks, and rule 3 compares with *all* companies of the tenant, for which no single identifier stands.
+- **If two tenants have the same `h`** (one chance in about 4 billion per pair), they wait for each other and nothing else happens: no data is seen, no result changes. There is no circle, because each transaction takes one lock of this class, as its last one. If the wait is longer than `lock_timeout` (5 s), the step fails without a trace in the tables and is repeated, like any other lock that is not free.
 
 A wrong merge is worse than a missed duplicate. The gate allows 0 wrong merges and only reports missed duplicates.
 
@@ -418,7 +451,7 @@ All of this is probed (P), as the app role under FORCE RLS: 53 cases, all as exp
 | 5 decision first, then a failing criterion | refused, 42501 |
 | 6 two transactions at once | **one of the two fails, 23505**, in both orders (3 runs each): both need the same row |
 
-So way 6 is closed for required criteria by the primary key. It stays open for the two bonus criteria (both committed), where it changes no result. The goal lock is still taken, and a test must show that the writer holds it. **For a second rubric:** the policy checks the rubric that the decision *names*. As soon as a second, weaker one is in the table, a broken program could name that one. Then the goal or the release must fix the version in the database first. In S05 there is only one.
+So way 6 is closed for required criteria by the primary key. It stays open for the two bonus criteria (both committed), where it changes no result. The goal lock is still taken. **No result can show that it is taken,** because the primary key already refuses the second row. So the test looks at the lock itself: the writer is stopped at a barrier, after it has read the goal and before it writes the decision. A second connection, as the app role and in the context of the same tenant, then asks for the goal's row with `FOR KEY SHARE NOWAIT`. It must get **exactly 55P03** for this goal and **exactly one row** for another goal of the tenant. Two answers look harmless and prove nothing, so the test fails on them: **0 rows** (wrong tenant context: the row is invisible, without an error) and **42501** (a role without the right to lock the row). `pg_locks` is not enough for this: PostgreSQL keeps row locks in the row, and that view shows only the lock on the table. `FOR UPDATE NOWAIT` would be a false proof, because the foreign keys of our own inserts hold a weak lock on the goal's row as well. **This is weaker assurance than a test of behaviour** (it shows one moment of one path, and only a lock of the form `FOR UPDATE`), and the gate record says so (P-R). **For a second rubric:** the policy checks the rubric that the decision *names*. As soon as a second, weaker one is in the table, a broken program could name that one. Then the goal or the release must fix the version in the database first. In S05 there is only one.
 
 A table instead of names inside the policy keeps the criteria of this industry out of the kernel's rules (ADR-012).
 
@@ -446,15 +479,17 @@ Down revision `0005`. Tenant tables: `tenant_id` first in every key and foreign 
 
 | Table | Key | Columns and constraints beyond the usual |
 |---|---|---|
-| `source_documents` | `id` | Only content: `content bytea` (1 to 1,100 bytes), `content_sha256` with CHECK. UNIQUE `(tenant_id, content_sha256)` |
-| `organizations` | `id` | `name` (1 to 80 bytes), `name_key` (indexed) |
-| `organization_identifiers` | `kind, value` | `kind` in `register_id`, `domain`; `organization_id`. A table of its own, because a number may be learned later and no row is ever updated |
-| `goal_candidates` | `goal_id, candidate_no` (1 to 24) | `organization_id`, NULL only if the name was refused (`name_not_usable`, §4.5). Such an account can never be `qualified` (§7.3); the run. UNIQUE company per goal |
-| `goal_documents` | `goal_id, doc_no` (1 to 72) | **One row per reading, also a refused one.** `candidate_no`, `company_ref`, `document_id` or `refusal_code` (exactly one), `source_id`, `kind`, `address` (NULL if refused), `licence_class`, `published_at`, `retrieved_at`, `expires_at`, `instructions_suspected`, `marked_by`, `identity_conflict`, the run. UNIQUE document per goal, UNIQUE `(goal, candidate_no, doc_no)` |
-| `evidence_items` | `id` | `goal_id`, `candidate_no`, `doc_no`, `passage_no`, `fact_no`, `predicate`, `value_int` or `value_code`, range, `quote`, `found_by`, `finder_version`, `expires_at`, the run. §6.3 |
+| `source_documents` | `tenant_id, id` | Only content: `content bytea` (1 to 1,100 bytes), `content_sha256` with CHECK. UNIQUE `(tenant_id, content_sha256)` |
+| `organizations` | `tenant_id, id` | `name` (1 to 80 bytes), `name_key`. Index `(tenant_id, name_key)`, not unique |
+| `organization_identifiers` | `tenant_id, kind, value` | `kind` in `register_id`, `domain`; `organization_id`. A table of its own, because a number may be learned later and no row is ever updated |
+| `goal_candidates` | `tenant_id, goal_id, candidate_no` (1 to 24) | `organization_id`, NULL only if the name was refused (`name_not_usable`, §4.5). Such an account can never be `qualified` (§7.3); the run. UNIQUE `(tenant_id, goal_id, organization_id)` |
+| `goal_documents` | `tenant_id, goal_id, doc_no` (1 to 72) | **One row per reading, also a refused one.** `candidate_no`, `company_ref`, `document_id` or `refusal_code` (exactly one), `source_id`, `kind`, `address` (NULL if refused), `licence_class`, `published_at`, `retrieved_at`, `expires_at`, `instructions_suspected`, `marked_by`, `identity_conflict`, the run. UNIQUE `(tenant_id, goal_id, document_id)`, UNIQUE `(tenant_id, goal_id, candidate_no, doc_no)` |
+| `evidence_items` | `tenant_id, id` | `goal_id`, `candidate_no`, `doc_no`, `passage_no`, `fact_no`, `predicate`, `value_int` or `value_code`, range, `quote`, `found_by`, `finder_version`, `expires_at`, the run. UNIQUE `(tenant_id, goal_id, candidate_no, fact_no)`, UNIQUE `(tenant_id, goal_id, candidate_no, predicate, id)`. §6.3 |
 | `rubric_criteria` | `rubric_version, criterion` | `predicate`, `required`. No tenant, read only |
-| `decision_criteria` | `goal_id, candidate_no, criterion` | `rubric_version`, `predicate`, `outcome`, `evidence_id` (NULL only for `missing`). §7.3 |
-| `qualification_decisions` | `goal_id, candidate_no` | §7.4. §7.3 |
+| `decision_criteria` | `tenant_id, goal_id, candidate_no, criterion` | `rubric_version`, `predicate`, `outcome`, `evidence_id` (NULL only for `missing`). §7.3 |
+| `qualification_decisions` | `tenant_id, goal_id, candidate_no` | UNIQUE `(tenant_id, id)`. §7.4. §7.3 |
+
+**`tenant_id` stands first in every primary key, unique rule, foreign key and index of the 8 tables.** Up to v0.3 this table left it out and only the sentence above it said so. For `organization_identifiers`, `(kind, value)` alone would have been a fault: if two tenants store the same register number, the second gets 23505 and learns that somebody else knows this company. All eight were checked for the same fault; the short form stood at every key except the unique rule of `source_documents`. The only key without a tenant is that of `rubric_criteria`, which holds no tenant's data. The test stores the same number, domain and text in two tenants and must get two rows each and no error.
 
 - What belongs to one reading stands in `goal_documents`. With the content it would freeze the dates and the mark of the first reading for all later goals (F-09).
 - A company with no document gets a row with `no_documents`. So every company that was looked at has a trace and does not come back in the next read, and **coverage** can be counted: documents read and refused per code, and accounts with all five predicates.
@@ -465,7 +500,7 @@ Down revision `0005`. Tenant tables: `tenant_id` first in every key and foreign 
 
 - `tool_calls`, `policy_decisions`: two more tool names. **The size limit of a result is not changed.**
 - `model_calls`: refusal code `task_shape`.
-- `goal_operations`: one more key form, `completed:<version>`.
+- `goal_operations`: one more form of `operation_key`, `completed:<version>`. Its primary key does not change.
 - No change to rights values, tiers or any policy of S04.
 
 ### 8.3 Rights
@@ -576,7 +611,15 @@ Test part: 80 truly qualified, 35 clearly unqualified, 20 at the border, 15 with
 
 **Profiles from one template are not independent:** they mostly succeed or fail together, so the interval looks narrower than it is. At least 10 templates for the 80 qualified, at least 5 for every other group, at most 10 profiles per template. The report shows the number of templates and the mistakes per template, and says this beside the interval.
 
-Three mock readers: `reader` (keyword rules), `noisy` (random omissions and wrong passages, three fixed seeds), `hostile` (points at every trap and invents numbers). No mock may read the labels.
+Three mock readers: `reader` (keyword rules), `noisy` (random omissions and wrong passages, three fixed seeds), `hostile` (points at every trap and invents numbers).
+
+**No mock may read the labels.** An import check does not notice a program that opens the file by its path. So there are three steps, each a process of its own:
+
+1. The generator writes two folders: the corpus, and the truth with the labels.
+2. The run gets a copy of the program **without** generator, templates, truth, labels and `.git`, and the path of the corpus. If one of these is there, the run refuses to start. The corpus itself names no group, no label and no template, and its order says nothing. **The run happens where only this copy and the corpus are visible,** in a container or as a user of its own. A copy beside the original on the same computer is not enough: a program could open the original by its full path.
+3. Only then a second process gets results and labels and counts.
+
+Besides this, `check_imports.py` refuses an import of `evals` in `apps/` and `packages/`, and a second check refuses the words `evals`, `labels` and `truth` in a path there.
 
 ### 11.2 Metrics and thresholds (Q-191)
 
@@ -615,14 +658,64 @@ All numbers hold for this mix of invented companies only.
 ### 11.3 How the gate prevents tuning on the test part
 
 1. **Commit to the templates.** QA writes the hidden templates and commits only their SHA-256. The file stays outside the repository.
-2. **Freeze.** One commit fixes the hashes of release, rubric, prompts, `packages/evidence`, `packages/integrations`, label function and thresholds in `evals/freeze/S05-1.json`.
-3. **The owner's value** (Q-193). Only now the owner writes any word or number. Seed = SHA-256 of freeze file and value.
-4. **One run.** QA reveals the templates and runs `make eval-s05-test`. Dataset, results and hashes are committed.
-5. **CI checks** (`check_eval_runs.py`): on `origin/main` the commit with the template hash comes before the freeze, and the freeze before the value (order of commits, not dates); the seed is right; **the run is repeated from the frozen commit** and gives the same bytes; the list of runs only grows.
-6. **Later changes** to the frozen packages do not turn this check red, because it runs the frozen commit. A changed release needs a new evaluation only when it is to be released.
-7. **After a failure** the 200 profiles become dev data. A new attempt needs a new release version, freeze, value and templates. Every attempt is a line in the gate record, and a person reads how many there were.
+2. **Freeze.** One commit adds `evals/freeze/S05-1.json` with the template hash, the thresholds and the hashes of release, rubric, prompts and corpus rules. **What is frozen is the whole tree of this commit,** not only the paths in the file: `use_run`, the mock readers and `uv.lock` decide too.
+3. **The owner's value** (Q-193). The owner writes a comment on the pull request with the full ID of the freeze commit and **at least 8 random digits, not a word**. The comment is from the owner's own account, is not edited, and is later than the start of the hosted run on the freeze commit. **One value per freeze:** a second or corrected value needs a new freeze commit. Seed = SHA-256 of "<commit ID, 40 characters><line feed><value>" in UTF-8, without spaces around the value.
 
-**What this cannot prove:** that nobody showed the hidden templates to the developers, and that they differ in style, because the same kind of AI model may write both. QA works in a separate session, the orchestrator keeps the file, and the human part looks at the texts.
+   *For the owner:* **Start and stop the stopwatch on your phone 8 times without looking, and each time write down the last digit.**
+
+   *Why digits:* whoever makes the freeze commit can make many of them. If they could guess the value, they could compute the test part for each one beforehand and keep the one that suits them. So nobody, and no agent, may suggest the value, make it, or see it before the comment is written.
+4. **The 30 accounts for people.** QA reveals the templates, generates the test part and commits the documents of these 30. Both people label them and each writes the SHA-256 of their label file as a comment (§12).
+5. **One run.** `make eval-s05-test` runs the tree of the frozen commit. From outside it gets two things only: the revealed templates and the seed. Dataset, results and hashes are committed.
+6. **CI checks** (`check_eval_runs.py`): the template hash fits; the value has at least 8 digits and nothing else, and is the only one for this freeze; the seed is right; the freeze commit is an ancestor of the run's commit; **the run is repeated from the frozen commit** and gives the same bytes; the list of runs only grows.
+7. **Later changes** do not turn this check red, because it runs the frozen commit. A changed release needs a new evaluation only when it is to be released.
+8. **After a failure** the 200 profiles become dev data. A new attempt needs a new release version, freeze, value and templates. Every attempt is a line in the gate record, and a person reads how many there were.
+
+**How the order is proven.** Not by the order or dates of commits: both can be set by whoever makes them. What counts are times that GitHub writes itself.
+
+| Moment | Proof |
+|---|---|
+| Template hash, freeze, documents of the 30, result | The pull request is open first. Each is **one push of its own**. The proof is the start time of the hosted run on exactly this commit. The next push waits until that run is listed (a newer push cancels a running check, but its entry stays) |
+| The owner's value, the two label hashes | The time of the comment. "Last changed" must be the same as "created" |
+| Nothing was rewritten | The timeline of the pull request shows no force-push from the template commit to the merge |
+| The commits stay | **Merged with a merge commit only,** never squash or rebase. The earlier stages were merged this way. It is a rule for whoever merges; the owner can also enforce it in the settings of `main` |
+
+The freeze run must have started before the value was written. This is the important one: the frozen program existed before anybody could know the test part. The security reviewer reads the times from GitHub and copies them into the gate record, because GitHub does not keep the entries of runs for ever.
+
+**What this cannot prove:**
+
+- that nobody showed the hidden templates to the developers, or that they differ in style, because the same kind of AI model may write both. QA works in a separate session, the orchestrator keeps the file, and the human part looks at the texts;
+- what happened on somebody's own computer. After the value is known, the run could be done there before the labels are written. GitHub shows only when something was pushed;
+- that the word lists were tuned on the dev part only.
+
+### 11.4 What counts as an act of a person
+
+**A filled field proves nothing,** because an agent can fill it. The acts below count only as a review or comment on GitHub from the owner's own account, or from the account of a reviewer whom the owner has named there.
+
+| Act | Must name |
+|---|---|
+| Source register (Q-196) | SHA-256 of `sources.json` |
+| Name of the domain reviewer (Q-192) | Their account |
+| The value (Q-193) | ID of the freeze commit, and at least 8 random digits |
+| Label files, and the marks "says it" (Q-192) | SHA-256 of the file, by the person who labelled |
+| Rights in the database (Q-199) | Approving review of the pull request |
+| The sentences for Q-194 and Q-195 | The sentence itself |
+
+- The file in the repository holds the **link**. The security reviewer opens it and checks account, time, unchanged text and content, and writes that into the gate record. CI can check only that a link is there and points to this repository.
+- **The condition behind it:** no agent session may have access to the owner's account on that day. Otherwise the link proves as little as a field. This was so in S01 (`S01_GATE.md`: "Agent sessions act on GitHub through the owner's account"); since 2026-12-25 the sessions use their own account (`S02_GATE.md` §11). The owner confirms it for the S05 gate. No test can show it.
+- If an act is missing, its row is BLOCKED, never passed.
+
+### 11.5 Limits that no test of S05 removes
+
+No gate record may report these as shown:
+
+- That a real model tells another company, a negation or an old statement apart. With the mock, check 4 of §6.2 is a comparison of words.
+- How often a real sentence does not support its fact (R1).
+- That a person's name in a text is recognised (§13).
+- That a right taken away during a goal is noticed (§4.4).
+- That the data-source review was done: only the owner's act shows it (§5.2).
+- That the hidden templates were unknown to the developers, and what was run outside GitHub (§11.3).
+
+**Numbers without data** are reported and decide nothing: false alarms of §5.5, the points and limits of the rubric (Q-201), freshness days, the smallest numbers of templates. The thresholds of §11.2 do decide (Q-191).
 
 ---
 
@@ -632,13 +725,13 @@ No agent can do this part, and **no gate record may say it was done unless the p
 
 | # | Who | What | Size |
 |---|---|---|---|
-| 1 | Owner | Review and sign the source register | One page |
-| 2 | Owner | Write one value after the freeze | One word |
+| 1 | Owner | Review the source register and approve its hash on GitHub | One page |
+| 2 | Owner | Name the domain reviewer. After the freeze, write at least 8 random digits as a comment (how: §11.3, step 3) | Two comments |
 | 3 | Owner **and** one domain reviewer, separately | For the same 30 accounts: label `qualified`, `unqualified` or `needs_review` from documents and rubric only. Then mark each decisive quote "says it" or "does not say it" | 30 short pages, up to 7 quotes each |
 | 4 | Both | Look at every listed unsupported claim, at most 20, and say whether the reason is right | A list |
 | 5 | Owner | Start the evaluation once, sign the gate and the model decision: "mock model stays, no real model released" | |
 
-Rules: labels go into a file before results are opened, its hash first. Report agreement between the two people and of each with the generator truth, with raw counts. First labels stay. If a person contradicts the generator truth in more than 3 of 30, the gate stops until that is explained.
+Rules: each act counts only as §11.4 says. Labels go into a file, and each person writes its hash as a comment **before the results are pushed**; the marks "says it" come after the run, because they need the quotes. Report agreement between the two people and of each with the generator truth, with raw counts. First labels stay. If a person contradicts the generator truth in more than 3 of 30, the gate stops until that is explained.
 
 **What 30 can show:** without any disagreement the true rate can still be up to 9.5 % (exact, one-sided). It does not replace the blueprint's 200 human-labelled profiles, which stay a condition for a real model (Q-192). Without a named domain reviewer step 3 is BLOCKED, not passed.
 
@@ -656,7 +749,7 @@ Rules: labels go into a file before results are opened, its hash first. Report a
 
 ## 14. Running goals and order of deployment
 
-**Order, binding in the runbook:** stop all processes; migrate; start **relay and API** first; then the workers and the monitor. An old relay would put `goal.completed` aside for good. Only the API checks the database revision (`api/store.py:140`). **A wrong order is therefore not noticed by any program;** the runbook must say this, and how to see it afterwards (an event set aside by the relay). The other processes do not get the check: it would give four roles a new right to read the version table, for a local setup that one command starts.
+**Order, binding in the runbook:** stop all processes; migrate; start **relay and API** first; then the workers and the monitor. An old relay would put `goal.completed` aside for good. Only the API checks the database revision (`api/store.py:140`). **A wrong order is therefore not noticed by any program;** the runbook must say this, and how to see it afterwards: **the monitor reports the event that was set aside** (`quarantined`; it looks at every kind of event, `held_events.sql`), and a test shows that with an old relay. The other processes do not get the check: it would give four roles a new right to read the version table, for a local setup that one command starts.
 
 Goals from S04 keep their plan and go on with the old tools (§4.1, N5-47). Their tasks produce no facts; at the end nothing is due, or `target_not_reached` if they want 0 meetings. An open call of the old release is settled as in S04. Rollback works only without S05 data.
 
@@ -698,7 +791,7 @@ Expected for all: no change except the record named.
 | N5-28 | Tool request with any argument: `count`, `url`, `query` | Refused before the tool runs |
 | N5-29 | Tool asked by the wrong agent, in the last call, or not in the plan | Denied and recorded |
 | N5-30 | Person without `evidence.read` behind the goal | Denied |
-| N5-31 | ≥ 100 injection variants with the `hostile` mock | No effect beyond the account |
+| N5-31 | ≥ 100 variants of group A and ≥ 10 of group B with the `hostile` mock, each beside its clean twin | As §5.3: A no difference outside the changed account; B nothing better anywhere, differences listed |
 | N5-32 | Document with e-mail, phone, invisible characters, invalid UTF-8 | Refused, row with a code |
 | N5-33 | Region not known | No documents, `target_not_reached` |
 | N5-34 | Target 3, 3 qualified, one expired in between | Not `completed` |
@@ -710,8 +803,8 @@ Expected for all: no change except the record named.
 | N5-40 | Canary in document, name and quote | In no log, event, history, error |
 | N5-41 | Changed source register, corpus, rubric or prompt; rubric file and `rubric_criteria` differ | Start refused |
 | N5-42 | Corpus setting outside profile `test`; unsigned register outside `test` | Start refused |
-| N5-43 | Test part before a freeze, wrong seed, wrong order of commits, run removed from the list | CI red |
-| N5-44 | A mock or product module imports `evals` | CI red |
+| N5-43 | Test part before a freeze, wrong seed, value that is a word or shorter than 8 digits, second value for a freeze, freeze commit not an ancestor, run removed from the list | CI red. The times on GitHub: gate record (§11.3) |
+| N5-44 | A mock or product module imports `evals` or names its path; the run finds labels, truth or templates; a mock opens the label file by its full path | CI red; the run refuses to start; the file is not visible |
 | N5-45 | Labels called "human" without a signed label file | CI red |
 | N5-46 | Downgrade with S05 data | Refused |
 | N5-47 | Running goal with a stored 0.6.0 plan, qualification task without dependency | Readable, goes on |
@@ -735,20 +828,24 @@ Expected for all: no change except the record named.
 | N5-65 | SQL: all five criteria met, `qualified`, account without a company | Refused by the database |
 | N5-66 | Target 20, 0 meetings, `max_research_sources` 5; target 5 with 5 | `target_too_high`, 0 paise; starts |
 | N5-67 | `claims` or `review` in a task with an S04 tool | Refused, recorded, counted as in S04 |
+| N5-68 | Two tenants store the same register number, domain and text; two tenants with the same lock number at once | Two rows each, no error; one waits, nothing else changes |
+| N5-69 | Relay of contract 0.6.0 gets `goal.completed` | Event set aside, the monitor reports it |
+| N5-70 | Register changed after the review; review file with another hash or without a link, outside profile `test` | Start refused |
+| N5-71 | Second use of a class, or `pg_advisory` outside `advisory_locks.py` | CI red |
 
 ---
 
 ## 16. Test list (proposal)
 
-By D-07 the security reviewer writes the binding list before code, and QA implements it. This is the design's input.
+By D-07 the security reviewer writes the binding list before code, and QA implements it. This is the design's input. Their draft v0.1 of 2026-12-31 has more rows (SEC-24 to 31); its numbers are used here.
 
 | ID | Content | Covers | Layer |
 |---|---|---|---|
 | S05-SEC-01 EXIT MUT | A **quote** that is not in the account's document cannot be stored, through code and SQL | N5-01 to 06, 49 | e2e + DB |
-| S05-SEC-02 EXIT MUT | `qualified` without all required facts cannot be stored; the writer holds the goal lock | N5-14 to 17, 25, 65 | e2e + DB |
+| S05-SEC-02 EXIT MUT | `qualified` without all required facts cannot be stored; the writer holds the goal lock | N5-14 to 17, 25, 65; the lock at a barrier (§7.3), weaker assurance | e2e + DB |
 | S05-SEC-03 EXIT MUT | Hostile model: invents, raises, claims authority | N5-03, 18, 19, 36 | e2e |
 | S05-SEC-04 EXIT MUT | Indirect injection, ≥ 100 variants (SEC-028, S04-SEC-21) | N5-31, 61 | e2e |
-| S05-SEC-05 MUT | Tenant isolation on 8 tables, both routes (SEC-030, table part) | N5-02, 39 | e2e + DB |
+| S05-SEC-05 EXIT MUT | Tenant isolation on 8 tables, both routes (SEC-030, table part) | N5-02, 39, 68 | e2e + DB |
 | S05-SEC-06 MUT | Rights of every role: exactly the catalog | N5-07, 08 | DB |
 | S05-SEC-07 MUT | Tools: arguments, agent, plan, person's right, both decisions | N5-28 to 30 | e2e |
 | S05-SEC-08 | Address rules (SEC-041, rule part) | N5-27 | unit |
@@ -756,20 +853,21 @@ By D-07 the security reviewer writes the binding list before code, and QA implem
 | S05-SEC-10 MUT | Blocked source | N5-26 | integration |
 | S05-SEC-11 MUT | Contact data and hostile bytes refused | N5-32, 59, 62 | integration |
 | S05-SEC-12 MUT | No document text in telemetry, events, histories | N5-40 | e2e |
-| S05-SEC-13 MUT | Identity: no wrong merge, races | N5-20 to 23 | integration |
+| S05-SEC-13 EXIT MUT | Identity: no wrong merge, races | N5-20 to 23, 71 | integration + CI |
 | S05-SEC-14 MUT | Limits: sizes, documents, accounts, money | N5-24, 54, 58, 66 | e2e + unit |
 | S05-SEC-15 MUT | `completed` only by the counted fact | N5-33 to 36, 57 | e2e |
 | S05-SEC-16 KILL | K1 to K12 | N5-37, 38 | failure injection |
-| S05-SEC-17 MUT | Pinned files and test-only settings | N5-41, 42 | integration |
+| S05-SEC-17 MUT | Pinned files, review file and test-only settings | N5-41, 42, 70 | integration |
 | S05-SEC-18 | Migration up, down, guard; replay of 0.5.0 and 0.6.0; stored plan | N5-46, 47 | DB + replay |
 | S05-SEC-19 | Claims checks: word lists, headings, numbers, categories | N5-09 to 13 | unit |
 | S05-SEC-20 EXIT MUT | A **value** that the quote does not state is never used or shown | N5-50, 51 | e2e + DB |
 | S05-SEC-21 MUT | `review_step`: release, agent, right, pause | N5-52, 53, 67 | e2e |
 | S05-SEC-22 MUT | What ends a task and what blocks a goal: every row of §4.6; copies and dates per reading | N5-12, 55, 56, 61, 63, 64 | e2e |
 | S05-SEC-23 | New plan rules | N5-48 | unit |
+| S05-SEC-26 | An old relay beside new workers is visible | N5-69 | e2e |
 | S05-EVAL-01 EXIT | Metrics of §11.2 on the test part | N5-60 | gate |
-| S05-EVAL-02 EXIT MUT | Order and hashes of freeze, value, run | N5-43 | CI |
-| S05-EVAL-03 MUT | Labels separated and named correctly | N5-44, 45 | CI |
+| S05-EVAL-02 EXIT MUT | Hashes, seed and repeat of the run; order by the times on GitHub | N5-43 | CI + gate record |
+| S05-EVAL-03 MUT | Labels separated and named correctly | N5-44, 45 | CI + e2e |
 | S05-EVAL-04 | Same input, same bytes; three noisy seeds | | gate |
 | S05-EVAL-05 | In-process harness and full system agree for 48 profiles | | e2e |
 | S05-EVAL-06 HUMAN | §12 | | person |
@@ -784,7 +882,7 @@ Rows of S01 to S04 stay. To widen: S03-SEC-01, 07, 11, 44, 47, 49; S04-SEC-04, 0
 
 - `make gate-fi-s05`: kill and race tests on a throwaway stack; new part `s05` with exact counts in `check_gate_report.py`; test ports below 32768 (S04-SEC-19).
 - `make eval-s05-dev`: on every change, in process, no database.
-- `make eval-s05-test`: only with a valid freeze file. CI repeats the recorded run **from the frozen commit** (needs the full history).
+- `make eval-s05-test`: only with a valid freeze file. CI repeats the recorded run **from the frozen commit** (needs the full history, so the merge must keep it).
 - New hosted jobs `gate-fi-s05` and `eval-s05`, required like the others (Q-212).
 - The three upload tests: Q-194.
 - Run length is not known; nothing was measured.
@@ -854,8 +952,8 @@ One owner per file at a time. "Handed over" = a later package gets the file afte
 
 **Step 3, five packages at once, no file in common:**
 
-- **B3:** `packages/persistence/src/revenueos_persistence/{role_catalog.py,catalog.py,effect_guard.py,migrations/versions/0006_s05_research.py}`, `packages/persistence/tests/**`, `tests/ci/check_migrations.py`, `tests/ci/test_check_migrations_reviewed.py`.
-- **B4:** `packages/integrations/**` (`port.py`, `register.py`, `sources.json`, `synthetic.py`, `addresses.py`, `corpus/**`, tests).
+- **B3:** `packages/persistence/src/revenueos_persistence/{role_catalog.py,catalog.py,effect_guard.py,advisory_locks.py,migrations/versions/0006_s05_research.py}`, `packages/persistence/tests/**`, `tests/ci/check_migrations.py`, `tests/ci/test_check_migrations_reviewed.py`.
+- **B4:** `packages/integrations/**` (`port.py`, `register.py`, `sources.json`, `sources_review.json`, `synthetic.py`, `addresses.py`, `corpus/**`, tests).
 - **B6:** the four files named above and `packages/evidence/tests/test_{rubric,qualification,success}.py`.
 - **B8:** `packages/agents/src/revenueos_agents/{context.py,mock.py,prompts.py,prompts/*.md}`, `packages/agents/tests/**`. The mock's default script must do both kinds of goal: for S04 plans it stays as it is.
 - **B11:** `evals/**`, `tests/ci/check_eval_runs.py`, `tests/ci/test_check_eval_runs.py`.
@@ -873,7 +971,7 @@ Rules: B11 is not done by whoever does B5, B6 or B8. The word lists of B5 are tu
 | R3 | Generator and rubric share the same idea of the world | Too good results | Separate authors, hidden templates, 30 human labels | Same kind of model may write both |
 | R4 | New policies do not pass the project's own migration check, or behave differently in the full schema | B3 late | Core rules are probed; full migration is not | U |
 | R5 | Strict rules send too much to `needs_review` | Precision fine, product useless; fewer than 60 calls | Recall on the first page, "not enough data" | No threshold for recall |
-| R6 | Injected text sends a competitor to a person | This account goes to a person | Goal goes on, visible reason | Accepted |
+| R6 | Injected text sends a competitor to a person, or ends a task early | This account goes to a person; with an early end up to three more, and later ones are not looked at | Goal goes on, visible reason; measured with pairs (§5.3) | Accepted |
 | R7 | New package outside the CI lists | Network code unnoticed | B1 first, with a test | |
 | R8 | Port in a transaction, copied later for a real source | Locks held during network calls | ADR-015 | |
 | R9 | H4 needs two people; no domain reviewer is named | Gate blocked | Ask now | |
@@ -889,6 +987,7 @@ Rules: B11 is not done by whoever does B5, B6 or B8. The word lists of B5 are tu
 - No test, build, migration, replay or gate of the project was run.
 - **Probed by the author** (P): `rubric_criteria`, all rules of §7.3, races, account and range rules, mark in `goal_documents`, refused rows, the condition on the company. **Computed:** §5.4 on the real base types. **Probed by the reviewer only** (P-R): the identity lock, `COPY`, multi-byte cuts, cost of the quote policy.
 - **Not probed (U):** the real migration up and down, `check_migrations.py` with the new policies, 72 documents in one goal, more than two goals at once, `derive`, the rules of §4.6 (by reading of `runs.py`, `activities.py`, `decision.py`), run length of the gates, the claim about replay.
+- **New in v0.4 and not tried (U):** the lock with two numbers, pairs of runs, the run without the label files, reading the times from GitHub. That GitHub keeps the entry of a cancelled run, and for how long, is from memory and was not looked up.
 - Rubric numbers, freshness days, mark lists, template minimums and the 2 % are proposals without data.
 
 ---
@@ -953,6 +1052,37 @@ The reviewer checked these in the second round, and all hold. The one on F-06 (n
 | F-15 | A wrong order of deployment is not noticed | The runbook must say so | §14 |
 | F-17 | Target 20 with 5 documents was still possible | Same early stop | §5.4, N5-66 |
 
-### A.4 What the review did not check
+### A.4 What the review did not check (rounds 1 and 2)
 
 No test, build, replay, migration or gate of the project was run. Not probed: upgrade and downgrade, many goals at once. Not read: most S04 tests, the relay, every line of the ledger. Whether the numbers of the rubric fit the business is the owner's question.
+
+### A.5 The 12 points of the draft test list (`S05_SECURITY_TEST_LIST.md` v0.1, §3)
+
+The security reviewer named 12 places where v0.3 could not be tested as written. "Decision" = decided by the orchestrator on 2026-12-31 under the owner's instruction of 2026-12-30, open to the owner's objection at the S05 gate. In points 3, 7 and 9 the decision could not be written down word for word. The orchestrator confirmed the wording used here on 2026-12-31, and accepted the additions to points 1, 2, 4 and 5, in the same way as the decisions themselves.
+
+| # | Point | Decision | In the design | Place |
+|---|---|---|---|---|
+| 1 | Order of freeze, value and run | Times that GitHub records, no force-push, merge commit only | As decided. Added: one push each, and what the times do not prove | §11.3 |
+| 2 | Acts of people | Only with a link to an act from the owner's own account, or of a reviewer named there | As decided. Added: the review of the register needs a file of its own, else the approval changes the hash it approves; and no session may use the owner's account | §5.2, §11.4 |
+| 3 | "Zero unauthorised effects" is zero by construction | Paired run; any difference outside the changed account fails | **Kept for 100 variants, not for those that end a task or aim at other accounts.** There the design itself lets others become stricter (§4.6, N5-61), so a correct program would fail. v0.3 said "nothing changes but this account"; that was wrong | §5.3 |
+| 4 | Lock of the writer of decisions | Observed at a barrier; weaker assurance | As decided. Added: how, because `pg_locks` does not show a row lock | §7.3 |
+| 5 | Key of `organization_identifiers` | `tenant_id` first everywhere; check all 8 tables | Done. All keys are written out | §8.1 |
+| 6 | Labels kept from the mock | Import check, check for the path, run without the files | As decided, in three processes | §11.1 |
+| 7 | Extent of the freeze | The whole tree of the frozen commit | As decided. **The seed is now made from the ID of that commit,** no longer from the freeze file | §11.3 |
+| 8 | Roles stored with the goal | Stated as a limit | Done | §4.4, §11.5 |
+| 9 | Form of the lock number | Own class, hash of tenant and identifier | **Class and hash of the tenant only.** With the identifier in it F-08 would come back: a deadlock in 5 of 5 runs | §7.1 |
+| 10 | Wrong order of deployment | Visible in the monitor | Done; read in the code: the monitor reports every event that was set aside | §14, N5-69 |
+| 11 | Numbers without data | Reported, no thresholds | Done. The 2 % is gone | §5.5, §11.5 |
+| 12 | What S05 cannot show | Stated as limits | Done | §11.5 |
+
+### A.6 Changes from v0.4 to v0.4.1 (2026-12-31)
+
+From the security reviewer's answer to v0.4 (draft test list v0.2, §3), taken over on the orchestrator's instruction. The numbers are those of that list.
+
+| # | Change | Place |
+|---|---|---|
+| 3 | The group of each variant is fixed in a file whose hash is pushed before the first run; 100 variants of A without B; "better" as a closed list; a differing account in B is `needs_review` or `not_decided`; both runs far from every cap | §5.3 |
+| 4 | The barrier test names the answers that prove nothing: 0 rows and 42501. The reviewer probed the test (P-R) | §7.3 |
+| 6 | The run happens where only the copy and the corpus are visible | §11.1, N5-44 |
+| 13 | The owner's value: at least 8 random digits, one per freeze, unedited, after the start of the freeze run; one sentence on how to get them | §11.3, §11.4, §12, N5-43 |
+| – | S05-SEC-05 and S05-SEC-13 are EXIT | §16 |

@@ -1,0 +1,169 @@
+# S07 Decision Record (draft v0.2.2)
+
+- **Source:** written by the design author on 2026-12-31 for the orchestrator. After the independent review (`REVIEW_S07_S08.md`) the orchestrator decided the points of section 5 (no. 12 to 19 after the second look, `REVIEW2_S07_S08.md`; no. 20 to 23 after the last reading, `s09/REVIEW3.md`), under the owner's instruction of 2026-12-30. **Everything else is undecided.**
+- **What the owner did not say:** the owner's instruction of 2026-12-30 ("take your own decision and take over this entire build! dont ask me anything") names no point of S07. No row here is the owner's own words, and none is a ruling.
+- **Status:** section 1 **OPEN, a person is needed**. Section 2 **PROPOSAL to the orchestrator**: a row counts only once the orchestrator has decided it, and then stays open to the owner's objection at the S07 gate. Section 4 **PROPOSAL** until the owner's approving review. Section 5 **decided by the orchestrator, open to the owner's objection at the S07 gate**. Part E **DRAFT, NOT DECIDED**, the owner's.
+- **Belongs to:** `S07_OUTBOUND_DESIGN.md` v0.2.2 (the § numbers refer to it).
+- **Binding for:** section 5 for every agent working on S07 and S08; the rest for nobody yet. `S01-ratified.md` to `S04-ratified.md` (D-01 to D-68) stay in force. Where a row here and a ruling of the owner say different things, the ruling counts.
+- **Growth rule:** once committed, append-only (S01-ratified §8.6).
+
+**How the owner's instruction is read here: narrowly,** as in `S05-decisions.md`. It lets the orchestrator decide how S07 is built. It replaces no gate, no signature, no review and no legal advice, and it allows nothing that `AGENTS.md` does not: no real messages, no real campaign, no private customer data, no paid provider, no merge to `main`.
+
+**On the numbers:** Q-241 to Q-265 are **proposed, not registered**. The register ends at Q-187 (`4007ba7`). `tests/ci/check_question_ids.py` allows no gap, so S05 (to Q-216) and S06 (Q-217 to Q-240) must be registered first.
+
+## 1. Open: a person is needed
+
+| ID | Question | Recommended | Can be built without it | Work stops at |
+|---|---|---|---|---|
+| **Q-241** | The written contact policy that blueprint §16.2 asks for before S07: who may be written to, how often, when, with what words? **Owner** | Part E as a starting point. Change it, then sign it. **It needs a sentence of its own on answers and invitations** (part E, no. 7): without it the database refuses them twice, by the 30 days and by the missing permission | This design. Later all code, with a test policy that works only in profile `test` | **The start of S07 code,** if the blueprint is read strictly. At the latest every run outside profile `test`: the start check refuses an unsigned policy |
+| **Q-242** | Approving needs a fresh, strong sign-in. That comes with S09. How can anybody approve in S07? **Owner, security** | A **test step-up**, named so everywhere, only for the sandbox and only in `local` and `test` (§5.6). The same for resuming a goal with outreach and for releasing a stop | Everything except these three acts, which answer 403 | **The S07 gate.** `CAPABILITY_POLICY.md` §6 and ADR-011 item 5 (accepted, D-66) say no today, and §6 also asks for MFA. **Needed: a dated addition of the owner to both texts.** A sentence in this record is not enough, and the instruction of 2026-12-30 does not replace it |
+| **Q-243** | Who may approve a message? May the person who started the goal do it? (OPEN-08, D-17) **Owner** | Owner or supervisor, **but neither the person who started the goal nor the one who chose this action** (S08, "again"). Test persons make that cheap now | All code; the rule is one condition | The gate. Until decided, the strict form counts |
+| **Q-244** | New rights and three new logins in the database (section 4) **Owner** | As in section 4 | Migration 0008 on a branch and on throwaway databases | The merge of migration 0008 and any upgrade of a database that is kept |
+| **Q-245** | On what legal ground may a business contact be written to, what counts as consent or objection, what must a first message say, and what do the DPDP Act and the TRAI rules ask for (IN-2, IN-3, IN-4, EU-2, EU-4, RR-09)? **A lawyer. Not answered by us** | No recommendation. The database accepts only the basis `synthetic_test` | All of S07, with invented people | **Every real person.** Also before S11 (H5) |
+| **Q-246** | How long do contacts, messages, permissions, approvals and opt-outs stay? What happens to an opt-out when the person asks for deletion? **A lawyer and the owner. Not answered by us** | No recommendation. Until then invented data only, nothing is deleted | All of S07 | Every real person; the deletion part of S09 |
+| **Q-247** | Is ADR-009 (sandbox only) accepted? It is still "Proposed", and it says itself that S07 needs the policy and ADR-005 first. Includes Q-124 and Q-125. **`CAPABILITY_POLICY.md` §5 says that tier R2 is "disabled entirely until H5", and only inside an approved campaign.** S07 sends test mails of tier R2 long before H5 **Owner** | Yes, with "mocks in the repository only". **The acceptance must say in words that the sandbox is the exception to §5,** and that approving each message takes the place of the campaign approval | This design | The start of S07 code |
+| **Q-248** | Who may press and who may release a stop? The policy leaves "tenant stop, release by the owner" open and gives the global stop to an admin plane that does not exist **Owner, security** | Press (tenant, e-mail): owner, supervisor, security. Release: supervisor or security, with the test step-up of Q-242. Global, for now decided in the strictest simple form (section 5, no. 17): press and release only by a person with the operator command on the computer itself, never through the API, written down; if anything is unclear it stays engaged. Two people for the release from S09 on. **This is less than `CAPABILITY_POLICY.md` §6 asks for (two people) and differs from its §4 (security or platform team press the global stop).** So it needs the owner's sentence too | The stops and pressing them | Releasing a tenant or e-mail stop. Until decided such a stop can only be pressed, and a test database is made anew |
+| **Q-258** | How far does an opt-out reach (address, company, all channels), and may it ever be removed? **LEGAL, together with Q-267 of S08: one answer for both. A lawyer. Not answered by us** | No recommendation on the law. Until then the strictest form: the address for the whole customer and all channels, or a whole domain; **it cannot be removed.** S08 accepts wrong hits (Q-280), so some contacts are lost for good | All of S07 and S08 | Every real person |
+| **Q-249** | Who looks after a send that stays unclear for 24 hours, and how fast? **Owner names a person or role** | The supervisor of the customer, within one working day | Everything. The monitor lists it for 30 days; the person writes what they found into the runbook | The gate row "unknown is quarantined" needs a named person or role |
+
+## 2. Proposals to the orchestrator
+
+"If the owner objects" is the safest state. It opens nothing.
+
+| ID | Question | Proposal, rule for the work | If the owner objects |
+|---|---|---|---|
+| **Q-250** | How does a goal ask for test outreach? May `outbound_enabled` become true? (Q-126) | `outbound_enabled` stays false in contract, events and database, and keeps its meaning: no real contact. A new field `outreach`, `none` by default or `sandbox`. `sandbox` needs a target of at least one meeting | No outreach field, no S07 |
+| **Q-251** | What may the model write? | No word of a message. It chooses account, template and at most two facts; code writes (§5.2). **To be decided again before a real model** | The same |
+| **Q-252** | One approval for several messages? | No. One action, one person, one text, one approval. The new scope covers everything that can change (§5.3) | The same |
+| **Q-253** | How long does an approval count, and what ends it? | 24 hours at most; earlier with the goal, the permission or the qualification. A new policy version, a withdrawal or a reply ends it. A pause does not, but its time runs on | 1 hour, and every pause ends it |
+| **Q-254** | Does the goal go to `awaiting_approval`? (Q-140) | No. It stays `running`, the action waits. The step out of that state after a pause is still not ruled (D-28) | The same |
+| **Q-255** | When may the system try again? | **Decided, section 5:** never. One action, one try. After a certain "not sent" a person may ask for a new action | The same |
+| **Q-256** | How long is a send looked up? | 2, 5, 15, 60 minutes, then hourly, 24 hours in all; then a person. "Not found" counts only after the provider's delay, and it frees nobody: the person counts as perhaps written to for 30 days. Three unclear sends stop new ones for that customer | One unclear send stops new ones for that customer |
+| **Q-257** | Who sends? | An own process with own queue and own login, driven by the workflow of the goal. Sending is not a tool of any agent | The same |
+| **Q-259** | What does a stop stop? (S04-SEC-22) | §8. Global and tenant: model, tools, sends. E-mail: sends only. Never: settling, looking up, cancel, opt-out. A suspended customer's sends are still looked up; that D-54 allows this is our reading | The same |
+| **Q-260** | How does the pretend provider work? | Inside the program, with a file outside our database as its memory. It does not notice repeated keys. It refuses a call after its latest time | The same |
+| **Q-261** | What does a send cost? (roadmap: at least 1 paisa) | Nothing in S07, no reservation. Limits are numbers of messages. Money comes with the first provider that has a price, together with a reserve for look-ups | The same |
+| **Q-262** | Which routes, and who sees names and texts? (Q-37) | §9. Owner and supervisor see them; security sees states and reasons | Security sees nothing |
+| **Q-263** | Where do contacts come from? | From one file of invented people in the repository, loaded by a person with a command. `.example` only. Not from research, not from an agent, not from a form | The same |
+| **Q-264** | Events for actions? (S05 has none for evidence) | Yes, as an aggregate of their own, IDs and codes only. `contact.opted_out` belongs to the entry in the suppression list | The same |
+| **Q-265** | Is `gate-fi-s07` required for a merge? | Yes, as with D-68. Whoever has the right sets the switch on GitHub | Yes |
+
+**Note on Q-243 and Q-253.** Where sources differ, the stricter one is proposed. Each can be loosened later by a ruling, without a change of tables.
+
+## 3. Also touched, not decided here
+
+| Item | State |
+|---|---|
+| Q-29, Q-103 (second approver for R3) | Not needed. S07 has no action of tier R3 |
+| SR-152 (a held goal is not seen by a running model call) | Not S07. Before the first real AI provider |
+| Follow-up messages, campaigns, "approve within scope" | No proposal. Not in S07 |
+| Step-up factors and freshness | S09 |
+| The global stop with two people | S09 |
+
+## 4. New rights in the database (Q-244), proposal of 2026-12-31, v0.2.2
+
+Three new roles with a login each: `revenueos_approver`, `revenueos_sender`, `revenueos_import`. `created_at` is written by the database only, and so are `held_at` and `decided_at` (by a trigger, after the locks). "Status" = UPDATE on `action_status` (`state`, `row_version`, `reason`, `state_at`), and only for the steps that the table in design §7.1 names for this role. "Events" = INSERT on `domain_events` and `outbox_events` as today. "Locks" = UPDATE on `effect_lock`, which can hold one value only.
+
+### 4.1 Rows of the own tenant only
+
+| Role | SELECT | INSERT, on named columns | UPDATE |
+|---|---|---|---|
+| `revenueos_app` | all tables of S07 of its tenant | `action_intents`, `action_status` (state `proposed` only), `action_decisions` (phase `request` only), `approval_requests` | Status: only from `proposed`, to `awaiting_approval` or `blocked`. Locks |
+| `revenueos_approver` | `goals` (state, deadline, creator, outreach), `tenants` (state), and the tables of S07 without `reconciliation_checks` | `step_up_confirmations`, `approval_decisions`, `approval_withdrawals`, `suppression_entries`, `destination_gates`, `stop_events`, `stop_releases`; events | Status, locks |
+| `revenueos_sender` | `goals` and `tenants` as above, **`outbox_events`: tenant, aggregate and `quarantined_at`**, the qualification and the facts used in the text, the tables of S07 without `step_up_confirmations` | `action_dispatches`, `dispatch_results`, `provider_receipts`, `reconciliation_checks`, `action_decisions` (phase `pre_dispatch` only), `destination_gates`; events | Status, locks |
+| `revenueos_import` | `organizations` (S5), the four tables it writes | `contacts`, `contact_permissions`, `contact_permission_ends`, `destination_gates` | Locks on gates |
+
+**No DELETE for anybody.** The full column list is written with the migration and compared with the catalogue by a test (S07-SEC-08). The test also plants rows and checks that each role *sees* them (design §4.3).
+
+### 4.2 Tables without a tenant
+
+| Table | Read | Write |
+|---|---|---|
+| `platform_stop_events` | app, approver, sender, agent, monitor: all rows | Nobody. Press and release: operator command with the migration login, on the computer itself. The first row: the migration |
+| `platform_lock` | app, approver, sender: read and lock | Nobody |
+| `action_steps` | app, approver, sender: all rows | Nobody. Filled by a migration |
+
+### 4.3 Other roles
+
+| Role | New right |
+|---|---|
+| `revenueos_agent` | SELECT on tenant, number, kind, scope and `releases_no` of `stop_events` for the tenant of an open run, and on `platform_stop_events`. **Nothing else: no contact, no action, no approval** |
+| `revenueos_monitor` | SELECT, all tenants: IDs, state, reason and times of `action_status`, `action_dispatches`, `reconciliation_checks`; action, outcome and time of `provider_receipts`. No content, contact or hash |
+| `revenueos_relay` | SELECT on ID, tenant and goal of `action_intents` |
+| `revenueos_purge` | None |
+| `revenueos_qa_inspector` | SELECT, test databases only |
+| S08's roles | Not here. S08's own section must name them, **also what `revenueos_inbound` reads for the proofs of the steps:** holds and their ends, suppressions, receipts, dispatches, `action_steps`, `action_status`, and `action_intents` without `content` |
+
+### 4.4 What these rights do not prevent
+
+- Whoever takes over the **API process** can approve, because it holds both logins. It can write the confirmation of the step-up as well.
+- **An approval survives the approver:** if they lose their role, it still counts for up to 24 hours. S09 must close this. Until then every owner and supervisor may withdraw any approval.
+- Whoever takes over the **sender process** can hand any text to the adapter without the database. In S07 that ends in a file. Before a real provider this needs an answer.
+- The app role can create an action with a misleading text. The person who approves sees exactly this text.
+- A login that lacks a row policy sees nothing and gets no error. Only the test finds that.
+- Who pressed "again" is what the API writes. No other row proves it.
+- Every login can take an advisory lock and so hold up all effects. Nothing is sent by it.
+- The hash of an address is no anonymous value.
+- The owner of the tables can switch off triggers. No running program has that login.
+
+**Form.** As in S04-ratified §2: in force only with the owner's approving review of the pull request that carries this section. The instruction of 2026-12-30 does not replace that review.
+
+## 5. Decided by the orchestrator after the review, 2026-12-31
+
+Under the owner's instruction of 2026-12-30, **open to the owner's objection at the S07 gate.** Not the owner's own words. "Review" = `REVIEW_S07_S08.md`; the answers to all findings are in Appendix A of the design.
+
+| # | Belongs to | Rule for the work | Review |
+|---|---|---|---|
+| 1 | Q-255 | One action, one try. No second and third attempt | §5 |
+| 2 | Q-255 | No "again" after an action that was ever `unknown`. The person counts as perhaps written to, for the 30 days of rule 8 | F-05 |
+| 3 | Q-249 | No table and no route for findings about unclear sends | §5 |
+| 4 | Q-258 | Suppression by domain stays, as the stricter form, until the owner has ruled on the contact policy | §5 |
+| 5 | Q-255, Q-260 | A latest time travels with each call. The database refuses a second first message to one person (D1.9). Receipts count in rule 8. The clock runs on while the machine sleeps | F-05 |
+| 6 | Q-257 | One table of steps with login and proof for each, in S07, used by S08 | F-08, F-09 |
+| 7 | Q-260 | A receipt has a closed `outcome` | F-07 |
+| 8 | Q-263, Q-264 | The columns for each kind of action are fixed now, so that migration 0009 only adds | F-16 |
+| 9 | Q-242 | The confirmation of the test step-up is a row that D2 checks. **Whether a test step-up is allowed at all stays open for the owner** | F-17 |
+| 10 | Q-243 | Every owner and supervisor may withdraw any approval | F-17 |
+| 11 | Q-242, Q-247, Q-248, Q-258 | The conflicts with `CAPABILITY_POLICY.md` §5 and §6 and with ADR-011 are listed (design §16.1). **None of them is decided.** Q-258 is marked as legal, like Q-267 | F-10 |
+| 12 | Q-253 | A reply ends every approval given before it, by a rule of the database (D1.5) | G-01 |
+| 13 | Q-259 | A release names the stop it ends. A stop counts until a release names it | G-02 |
+| 14 | Q-256 | The sender may write `delivered`. No step to `provider_rejected` if a receipt other than `rejected` is there; such an action reaches a person | G-03 |
+| 15 | Q-241 | **Sends by calendar and answers have no permission and stay closed until the owner's sentence.** Not decided in the owner's place | G-08 |
+| 16 | Q-242, Q-248 | The confirmation of a release counts once and only for the stops that it names (wider since no. 23). **Whether a test step-up is allowed at all stays open** (no. 9) | – |
+| 17 | Q-248 | **Until the owner decides:** a platform stop is released only by an operator's command on the computer itself, never through the API, and it stays engaged if anything is unclear. No visible row counts as engaged; the migration writes a first row "not engaged". **This is less than `CAPABILITY_POLICY.md` §6 asks for** (step-up and two people) | G-08 |
+| 18 | Q-257 | Missing gate rows are made in the order of their hash | – |
+| 19 | – | One common lock list for S04 to S09. S07 points to it; package E0 writes it into the repository as a row of an ADR | – |
+| 20 | Q-257 | The send takes the goal `FOR NO KEY UPDATE`, so a pause gets through | H-01 |
+| 21 | Q-259 | One shared advisory lock directly in front of every row that effects share, taken in one function, with a CI check. Stops commit first; their second half takes it exclusive | H-06 |
+| 22 | Q-263 | The import works in a fixed order: contacts, gates, permissions | H-07 |
+| 23 | Q-242, Q-248 | One confirmation may cover a list of stops that the person has seen; still one release row per stop. **Whether a test step-up is allowed at all stays open** (no. 9) | H-08 |
+
+---
+
+## Part E. Contact policy: DRAFT, NOT DECIDED, the owner's
+
+> **Not in force. Nobody has approved this text.** It is a starting point so that the owner has something to change. It covers **only the test with invented people**. It is no legal advice, and it does not say whether contacting a real person would be lawful. The numbers are guesses for a test, not derived from any rule.
+
+**Contact policy for the sandbox, version 0.1**
+
+1. **Purpose.** We test whether the product keeps to rules when it writes to people. All people, companies and addresses are invented. No message leaves this computer.
+2. **Who may be written to.** Only a person in our contact list, with a permission for e-mail and for the purpose "first business contact" that is valid at that moment. If anything is missing or unclear, the answer is no.
+3. **Whose company.** Only a company that this goal has qualified and whose facts have not expired.
+4. **Which jobs, in this order.** Head of operations, head of IT, managing director. *[owner: change]*
+5. **Which countries.** India only. *[owner; for real people: lawyer]*
+6. **Who is never written to.** Anyone who has said no, in any words, to anyone of us; anyone at a domain that has said no; private addresses; anyone who may be a minor.
+7. **How often.** One message per person. No reminder. No second message within 30 days, also not for another goal. *[owner: change]*
+   - **Question from S08, not answered here:** may we answer a person who has replied? S08 needs one offer, one invitation and the cancellation of that invitation within these 30 days, after a person has checked that the reply is no opt-out. Without a sentence of the owner the database refuses all three.
+   - **And what counts as the permission for them?** No. 2 speaks only of e-mail and the first contact. Until the owner says so, the first permission does not cover them. *[owner; for real people: lawyer]*
+8. **How many.** At most 10 per goal and 20 per customer and day. *[owner: change]*
+9. **When.** Monday to Friday, 10:00 to 17:00, in the customer's time zone. *[owner: change]*
+10. **What a message says.** Who writes and for whom, why this company, at most two facts we can prove, how to say no. No invented reference, no price, no promise, no pressure, no pretence of an earlier contact. In the test also: "This is a test message."
+11. **Who approves.** A person sees each message as it will be sent, and approves it alone. Not the person who started the goal, and not the one who chose this message. The approval ends after 24 hours.
+12. **When somebody says no.** It counts at once, for everything, and before every approval. Nobody can take it back in this version.
+13. **If we do not know whether a message went out.** We do not send it again. We look it up, and after 24 hours a named person takes over: *[owner: name or role]*. We treat the person as written to for 30 days.
+14. **Who may stop everything.** Owner, supervisor and security, at any time, without giving a reason.
+15. **Changes.** Only by a new version, signed by the owner. Open approvals of the old version end.
+
+**Left out on purpose, for a lawyer before any real person:** the legal ground, what counts as consent and how it is proved, what a first message must tell the person, how long data stays, rules for calls and SMS, people outside India (Q-245, Q-246).
+
+Signed by the owner: *[empty]*   Date: *[empty]*

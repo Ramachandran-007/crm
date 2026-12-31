@@ -6,7 +6,7 @@
 | Status | **DRAFT, NOT LEGALLY REVIEWED, NOT SIGNED** (as the documents it adds to). Written before migration 0006, so names of columns are those of the design; it is checked against the migration before that is merged |
 | Adds to | `docs/security/PRIVACY_DATA_MAP.md` (frozen) and `docs/security/PRIVACY_DATA_MAP_S04.md`. Both stay as they are |
 | Adds these rows | Nine tables, new content in three tables of S04, two API routes, the files of the evaluation |
-| Source | `docs/architecture/S05_RESEARCH_DESIGN.md` §5, §6, §8, §9.4, §12, §13; `docs/decisions/S05-decisions.md` section 4 |
+| Source | `docs/architecture/S05_RESEARCH_DESIGN.md` §5, §6, §8, §9.4, §11 to §13; `docs/decisions/S05-decisions.md` section 4 |
 | Asked for by | SR-138 (`docs/evidence/S04_SECURITY_REVIEW.md`) and the open point "S05" of the S04 map |
 
 Classes, legal notes and open questions are those of the main document. **Every retention period is a proposal, `OWNER DECISION REQUIRED`.** S05 uses invented companies only (D-13). The fields are treated as if they were real.
@@ -114,7 +114,8 @@ Another tenant gets 404, the same as for an unknown ID. Quotes and names are tex
 | Profiles, documents and generator truth | Internal (invented) | `evals/` in the repository | Stay, as proof of the run | Everybody with the repository |
 | Hidden templates | Internal, secret until the run | Outside the repository, only their hash in it. In the repository after the run | As above | QA and the orchestrator, before the run |
 | The owner's value for the seed | Internal | Repository, after the freeze | As above | Everybody with the repository |
-| **Label sheets of the two people** | **Personal:** they show how a named person judged | Repository or evidence folder. Proposal: "owner" and "domain reviewer" instead of names | As the evidence of the gate | Everybody with the repository |
+| **Links to acts of the owner and the domain reviewer** (review of the register, value, hashes of the label files, sentences) | **Personal:** a link leads to the account of a named person | Repository and gate record. The act itself is on GitHub | As the evidence of the gate | Everybody with the repository |
+| **Label sheets of the two people** | **Personal:** they show how a named person judged | Repository or evidence folder. Proposal: "owner" and "domain reviewer" instead of names. **The link beside it still leads to the person's account** | As the evidence of the gate | Everybody with the repository |
 
 ## 7. Deletion, and what a real source would change
 
@@ -131,5 +132,5 @@ Another tenant gets 404, the same as for an unknown ID. Quotes and names are tex
 
 - `OWNER DECISION REQUIRED`: every retention period above (Q-198).
 - A-09: people can type personal data into the text of a goal. Nothing in S05 changes that (Q-195).
-- Names on the label sheets: see section 6 (Q-192).
+- Names on the label sheets, and links to accounts: see section 6 (Q-192). The domain reviewer has to know this before they agree.
 - Check of this map against migration 0006 before it is merged, column by column.

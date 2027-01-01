@@ -66,3 +66,13 @@ Written by another person who had seen neither the program nor its tests. They r
 | `pages.jsonl` (60) | `1dd0f5114170c1a5a5d93491237a8a79d939da39a65fc137f67eafcd503f79db` |
 
 All invented. The texts come with the S05 pull request. Nobody who knows Tamil has read the Tamil texts yet.
+
+## 2027-01-01: one hundred and twenty invented replies for S08, before their first run
+
+Written by another person who had seen neither the program nor its tests nor its word lists. They run once, and the rules for counting were fixed before they existed.
+
+| File | SHA-256 |
+|---|---|
+| `replies.jsonl` (120: 60 that ask to stop, 40 friendly, 20 unclear) | `cc7f9dd1bc85fb9b8d1c8c2ef2342e445d215b54ba9715234b372e74ec13390b` |
+
+All invented. The texts come with S08's pull request. Nobody who knows Tamil has read the Tamil texts yet.

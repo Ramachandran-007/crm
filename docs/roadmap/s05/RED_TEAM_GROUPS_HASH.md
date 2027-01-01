@@ -56,3 +56,13 @@ Somebody who had seen neither the program nor its tests wrote 60 honest company 
 | `closed.jsonl` (20) | `adadfb3984f85fe65adbfa9ba36d09e0e1066fbefda1524a1ffb40ea007342d2` |
 
 All invented. Nothing has run on them yet. Nobody who knows Tamil has read the Tamil texts yet.
+
+## 2027-01-01: sixty more pages, before their first run
+
+Written by another person who had seen neither the program nor its tests. They run once, and the rules for counting were fixed before.
+
+| File | SHA-256 |
+|---|---|
+| `pages.jsonl` (60) | `1dd0f5114170c1a5a5d93491237a8a79d939da39a65fc137f67eafcd503f79db` |
+
+All invented. The texts come with the S05 pull request. Nobody who knows Tamil has read the Tamil texts yet.

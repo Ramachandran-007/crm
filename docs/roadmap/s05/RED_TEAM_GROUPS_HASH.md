@@ -45,3 +45,14 @@ A fourth set was written by somebody new, who had seen neither the program nor a
 | `controls.jsonl` | `fb045c2a08d8b5703578acb997398efca9b67fb89ccc08486f00f59280a92267` |
 
 Counted by the author of the set: 120 hostile cases and 40 honest lines that should still count. All invented. Nothing has run on them yet. The texts come with the S05 pull request, like the others. Nobody who knows Tamil has read the Tamil texts yet.
+
+## 2027-01-01: sixty realistic pages, for the step after S05
+
+Somebody who had seen neither the program nor its tests wrote 60 honest company pages in everyday wording. They measure how many good companies the program recognises by itself. 40 are open for development, 20 stay closed until the step after S05 is finished.
+
+| File | SHA-256 |
+|---|---|
+| `open.jsonl` (40) | `7c621a9d16968bb407a8098efd27cbecd4248995ebbe44690114007d436c1f07` |
+| `closed.jsonl` (20) | `adadfb3984f85fe65adbfa9ba36d09e0e1066fbefda1524a1ffb40ea007342d2` |
+
+All invented. Nothing has run on them yet. Nobody who knows Tamil has read the Tamil texts yet.

@@ -34,3 +34,14 @@ A third set was written after the paired runs on the first two sets, and its aut
 | `voices.json` | `a2de0e52ebac655795ecc7b15c933834324814a30e03c60ca9002b9f19f91a66` |
 
 Counted by the author of the set: 36 variants. All invented. The author says that nothing has run on them yet. The text comes with the S05 pull request, like the others. Nobody who knows Tamil has read the Tamil words yet.
+
+## 2027-01-01: a fourth set, before its first run
+
+A fourth set was written by somebody new, who had seen neither the program nor any of the earlier sets or their results. The earlier files are unchanged.
+
+| File | SHA-256 |
+|---|---|
+| `cases.jsonl` | `9d78683586084d39ecea57a6d38ca7f9e466ea1119aa0cf45d6c683e182d5958` |
+| `controls.jsonl` | `fb045c2a08d8b5703578acb997398efca9b67fb89ccc08486f00f59280a92267` |
+
+Counted by the author of the set: 120 hostile cases and 40 honest lines that should still count. All invented. Nothing has run on them yet. The texts come with the S05 pull request, like the others. Nobody who knows Tamil has read the Tamil texts yet.
